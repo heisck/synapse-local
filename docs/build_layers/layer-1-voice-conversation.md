@@ -1,4 +1,6 @@
-Yes, I understand exactly what you're trying to build. You're essentially creating a **lightweight, open-source, local-first version of Synapse**, where the intelligence comes from existing AI providers rather than requiring users to download large language models.
+# Layer 1: voice conversation (vision)
+
+The owner's design for this layer. What gets built, and how, is in the matching phase PLAN.md.
 
 And for now, we're focusing strictly on **Layer 1: The conversational AI and real-time voice pipeline.**
 
@@ -61,5 +63,3 @@ We'll measure these separately:
 | Resource usage       | How much CPU and RAM does the pipeline consume?                     |
 
 The key measurement is **time from finishing your speech to hearing the first generated audio**, not just model inference speed.
-
-And one important thing: we're **not designing the entire application yet**. We're establishing the first layer, identifying its technical constraints, and preparing to test it.

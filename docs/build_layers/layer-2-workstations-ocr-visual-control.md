@@ -1,4 +1,6 @@
-Yes, I understand. This second layer is where the open-source Synapse becomes more than a voice chatbot. It becomes a **voice-controlled, AI-operated visual learning workspace**.
+# Layer 2: workstations, OCR and visual control (vision)
+
+The owner's design for this layer. What gets built, and how, is in the matching phase PLAN.md.
 
 And the important distinction is that **the AI doesn't own the files or the interface. The local application owns them, and the AI controls them through tools.**
 
@@ -161,11 +163,3 @@ We'll test tool selection, arguments, state changes, layout animations, OCR targ
 In particular, we'll test with the **fastest practical models at low reasoning effort**, not just powerful models that can compensate for ambiguous tool definitions.
 
 That way, the interface works reliably because the tools are well designed, not because the model is doing unnecessary reasoning.
-
-So we now have:
-
-**Layer 1:** Provider routing, voice input, streaming responses, and Pocket TTS.
-
-**Layer 2:** Local workstations, active-document OCR, structured perception, and AI-controlled morphing interface.
-
-I also understand that we are still defining the architecture, not writing the implementation yet. We'll reuse the relevant working components from Synapse and test the new integration piece by piece.

@@ -1,4 +1,6 @@
-Yes, I understand. This is **Layer 4: Spatial Intelligence, Persistent Visual Context, and Interactive Quizzing.**
+# Layer 4: spatial canvas and quizzes (vision)
+
+The owner's design for this layer. What gets built, and how, is in the matching phase PLAN.md.
 
 The biggest idea here is that **the AI isn't just generating answers. It's organizing a live learning environment while having a conversation with you.**
 
@@ -140,7 +142,5 @@ Layer 4 introduces three major systems:
 - **Learning interaction controller:** Tracks conversational turns, quiz intervals, learner responses, and step-by-step progress.
 
 These can all be lightweight local modules. They don't require Redis, a hosted database, or additional model services.
-
-And I understand your testing requirement: we need to verify not only whether the model can call these tools, but whether it can reliably coordinate several actions using fast models with minimal reasoning.
 
 **One principle I'd preserve throughout:** the model decides *what* to display and *where*; the application handles rendering, animation, validation, and state. That separation gives us the flexibility you're describing without making the tools unnecessarily complicated.

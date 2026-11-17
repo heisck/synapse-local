@@ -1,27 +1,39 @@
-# Synapse Local: how we build (read this first)
+# Synapse Local: project map
 
-Synapse Local is the free, open-source version of Synapse: the best agent-intelligence UI tool.
+Synapse Local is the free, open-source, local-first version of Synapse: a voice-driven learning workspace.
+The user's own AI CLIs (Codex, Claude, Gemini) do the thinking; this app owns the files, the screen and the voice.
 
-## Test models (owner's rule, 2026-11-17)
+Rules: [AGENTS.md](../AGENTS.md). Read that first.
 
-All tests and test-agent work during the build use the cheapest model of the tool in use:
+## Phases
 
-| Tool | Test model |
+| Phase | Builds | Vision doc | Status |
+| --- | --- | --- | --- |
+| [phase-0-project-setup](phases/phase-0-project-setup/) | Stack, Next.js app, test folders, gates | [layer 5](build_layers/layer-5-tech-stack-and-summary.md) | Done |
+| [phase-1-voice-conversation](phases/phase-1-voice-conversation/) | Provider CLIs, streaming reply, Pocket TTS speech | [layer 1](build_layers/layer-1-voice-conversation.md) | **Current** |
+| [phase-2-voice-mode-ui-port](phases/phase-2-voice-mode-ui-port/) | Synapse voice mode screen and mascot, ported as is | none (port) | Not planned yet |
+| [phase-3-workstations-ocr-visual-control](phases/phase-3-workstations-ocr-visual-control/) | Local documents, OCR, AI-controlled layout | [layer 2](build_layers/layer-2-workstations-ocr-visual-control.md) | Not planned yet |
+| [phase-4-page-intelligence-rendering](phases/phase-4-page-intelligence-rendering/) | Page index, page retrieval, tables/maths/code rendering | [layer 3](build_layers/layer-3-page-intelligence-rendering.md) | Not planned yet |
+| [phase-5-spatial-canvas-quizzes](phases/phase-5-spatial-canvas-quizzes/) | Named screen elements, quizzes, live problem solving | [layer 4](build_layers/layer-4-spatial-canvas-quizzes.md) | Not planned yet |
+| [phase-6-rust-engine-and-packaging](phases/phase-6-rust-engine-and-packaging/) | Rust only where benchmarks prove it pays; installers | [layer 5](build_layers/layer-5-tech-stack-and-summary.md) | Not planned yet |
+
+A phase's chunks are written when it starts, using what the previous phase learnt.
+
+## Where things live
+
+| Path | What |
 | --- | --- |
-| Claude Code | Haiku |
-| Codex | Luna |
-| Antigravity | Flash |
+| `src/` | App code |
+| `tests/` | All tests, mirroring `src/`. Run by `npx vitest run` |
+| `model-tests/` | Tests that call real AI models, CLIs or TTS. Run by `npm run test:models` |
+| `docs/phases/` | One folder per phase: PLAN, PROGRESS, HANDOFF |
+| `docs/build_layers/` | The owner's vision for each layer (the why) |
+| `docs/build-guide/` | Reference: [Advisor.md](build-guide/Advisor.md) (Opus advisor), [Orchestrate.md](build-guide/Orchestrate.md) (multi-agent API docs) |
 
-## The loop
+## Reused from the Synapse repo (`../synapse`)
 
-See [the-build-loop.md](the-build-loop.md): small chunks, build and test each (tests are mandatory), ONE review after everything is built, then commit. The reviewer is Sonnet, or Opus for technical ranges. Review does not replace tests.
-
-## Where the instructions live
-
-- Root [AGENTS.md](../AGENTS.md) and [CLAUDE.md](../CLAUDE.md): the live rules every agent loads. GEMINI and Codex read AGENTS.md.
-- [build-guide/Orchestrate.md](build-guide/Orchestrate.md), [build-guide/Advisor.md](build-guide/Advisor.md): orchestration and the Opus advisor.
-- [agent-memory/](agent-memory/): saved working preferences for the build agents.
-
-## UI
-
-Port the Synapse voice mode UI as is, with the same mascot. Add elements from the new design on top of the existing Synapse design. Not started; plan it as its own phase folder (AGENTS.md section 5).
+| What | Where in Synapse | Used in |
+| --- | --- | --- |
+| Pocket TTS local helper (Python) | `public/voice-helper.py` | Phase 1 |
+| Voice client code (helper, PCM, WAV, speech splitting) | `src/lib/voice/` | Phase 1 |
+| Voice mode screen and mascot | `src/components/tutor/VoiceMode.tsx` | Phase 2 |

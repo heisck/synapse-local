@@ -1,4 +1,6 @@
-Yes. I understand Layer 3. And there's an important architectural principle emerging from everything you've described:
+# Layer 3: page intelligence and rendering (vision)
+
+The owner's design for this layer. What gets built, and how, is in the matching phase PLAN.md.
 
 **Synapse Offline shouldn't recreate the intelligence or capabilities of Codex, Claude, or Gemini. It should provide the learning context, visual interface, and controls that allow those existing capabilities to work together.**
 
@@ -111,7 +113,7 @@ Subtract 6 from both sides to isolate the term containing \\(x\\).
 
 Remaining steps hidden
 
-Next step&#x20;
+Next step
 
 In the actual application, the model would control when each step appears. The interface wouldn't reveal the entire solution prematurely.
 
@@ -126,21 +128,5 @@ The model needs to know only the essential things: what Synapse is, what local t
 Tool schemas should communicate their own arguments and behavior. We shouldn't repeat lengthy instructions describing what every tool does.
 
 The user can also choose a name for the assistant without forcing a particular personality.
-
-## **Where we stand**
-
-**Layer 1 — Conversation and voice**
-
-CLI providers, native-audio experiments, streaming Pocket TTS
-
-**Layer 2 — Workstations and visual control**
-
-Local files, active-document OCR, model-controlled layout
-
-**Layer 3 — Document intelligence and rendering**
-
-Page indexes, selective retrieval, native output rendering, progressive teaching
-
-These are the three layers we've defined conceptually, not implemented yet.
 
 The central philosophy is clear: **make the local application extremely lightweight, give the model precise tools and document context, reuse its existing capabilities, and let the model drive the learning experience naturally.**

@@ -1,6 +1,6 @@
-That completes the architecture of **Synapse Offline — the open-source, local-first AI learning workstation.**
+# Layer 5: tech stack (vision)
 
-Now we need to choose the technologies that will make it feel incredibly fast, responsive, and professional.
+The owner's design for this layer. What gets built, and how, is in the matching phase PLAN.md.
 
 My recommendation is a **TypeScript + Rust + Python architecture**, with Next.js handling the interface, Rust handling performance-critical local operations, and Python handling the existing OCR and Pocket TTS pipelines.
 
@@ -26,13 +26,7 @@ The goal isn't to use the fastest language everywhere. It's to eliminate unneces
 
 I would avoid introducing Redis, cloud storage, message queues, or a separate microservice for every feature.
 
-The latest stable release I found is **Next.js 16.4**, released October 6, 2026. It includes improvements to compilation, Turbopack output size, and development tooling.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://nextjs.org\&sz=32)
-
-The React Framework
-
-
+The latest stable release I found is **Next.js 16.4**, released October 6, 2026. It includes improvements to compilation, Turbopack output size, and development tooling.
 
 ## **How the components communicate**
 
@@ -54,13 +48,7 @@ Codex, Claude, Gemini, others
 
 OCR • labeling • Pocket TTS
 
-For the interface, I'd use Motion as the primary animation library. Its layout animations are designed for smooth resizing, repositioning, and interruptible transitions—particularly useful when the model rearranges slides and explanations while speaking.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://motion.dev\&sz=32)
-
-Motion for React
-
-
+For the interface, I'd use Motion as the primary animation library. Its layout animations are designed for smooth resizing, repositioning, and interruptible transitions—particularly useful when the model rearranges slides and explanations while speaking.
 
 GSAP can handle more elaborate mascot or choreographed animations, but we shouldn't run both libraries on the same properties unnecessarily.
 
@@ -88,13 +76,3 @@ Start with Next.js, TypeScript, and the existing Python components. Implement on
 Then introduce Rust where benchmarks demonstrate a meaningful benefit, particularly for CLI process management, filesystem operations, and scheduling. That avoids creating an unnecessary maintenance burden in a project explicitly designed to be lightweight.
 
 Also, because this is a local-only application, we'll need to package the runtime carefully. Next.js can serve the localhost interface, but filesystem access, CLI authentication, microphone permissions, and native Python dependencies must work reliably across supported operating systems.
-
-**So the five layers are now defined:**
-
-1. Real-time conversation and Pocket TTS.
-2. Local workstations, OCR, and visual controls.
-3. Page intelligence and native capability rendering.
-4. Spatial learning and periodic quizzes.
-5. High-performance local runtime and animated Next.js interface.
-
-The next step is to turn these five layers into a single engineering specification with component boundaries, tool contracts, performance benchmarks, and an implementation order. That will give us a clear blueprint before writing code.
