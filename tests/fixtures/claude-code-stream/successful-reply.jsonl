@@ -1,0 +1,12 @@
+{"type":"system","subtype":"init","session_id":"00000000-0000-4000-8000-000000000001","model":"claude-haiku-5-5"}
+{"type":"system","subtype":"status","session_id":"00000000-0000-4000-8000-000000000001","status":"requesting"}
+{"type":"rate_limit_event","session_id":"00000000-0000-4000-8000-000000000001","rate_limit_info":{}}
+{"type":"stream_event","session_id":"00000000-0000-4000-8000-000000000001","event":{"type":"message_start"}}
+{"type":"stream_event","session_id":"00000000-0000-4000-8000-000000000001","event":{"type":"content_block_start","index":0}}
+{"type":"stream_event","session_id":"00000000-0000-4000-8000-000000000001","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hello there, this"}}}
+{"type":"stream_event","session_id":"00000000-0000-4000-8000-000000000001","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":" is a"}}}
+{"type":"stream_event","session_id":"00000000-0000-4000-8000-000000000001","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":" test."}}}
+{"type":"assistant","session_id":"00000000-0000-4000-8000-000000000001","message":{"content":[{"type":"text","text":"Hello there, this is a test."}]}}
+{"type":"stream_event","session_id":"00000000-0000-4000-8000-000000000001","event":{"type":"content_block_stop","index":0}}
+{"type":"stream_event","session_id":"00000000-0000-4000-8000-000000000001","event":{"type":"message_stop"}}
+{"type":"result","subtype":"success","is_error":false,"result":"Hello there, this is a test.","session_id":"00000000-0000-4000-8000-000000000001","duration_ms":2665}

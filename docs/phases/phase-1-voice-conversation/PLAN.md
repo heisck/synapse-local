@@ -34,8 +34,9 @@ Each chunk: verify the CLI's real flags first (`--help`, or a haiku lookup), rec
 - **Done when:** returns each provider with installed yes/no and version.
 
 ### 1.2 Stream a reply from Claude Code
-- **Files:** `src/lib/providers/claude-code/stream-claude-code-reply.ts`, `parse-claude-code-stream-line.ts`
-- **Tests:** recorded stream fixtures (normal, error, malformed line, CLI exits mid-stream) in `tests/`; one live call in `model-tests/`.
+- **Files:** `src/lib/providers/provider-reply-stream-types.ts` (the shared interface), `src/lib/providers/claude-code/{parse-claude-code-stream-line,stream-claude-code-reply}.ts`
+- **CLI call (checked on Claude Code 2.1.325):** `claude --print --output-format stream-json --verbose --include-partial-messages --model <m> --tools "" --strict-mcp-config --setting-sources "" [--resume <id>] [--system-prompt <p>]`, prompt on stdin. Text arrives as `stream_event` → `content_block_delta` → `text_delta`; the run ends with a `result` event (`is_error`, `result`, `session_id`).
+- **Tests:** fixtures in `tests/fixtures/claude-code-stream/` (hand-trimmed from real output: the real `init` event holds local paths); live calls in `model-tests/`.
 - **Done when:** yields text deltas in order and surfaces CLI errors clearly.
 
 ### 1.3 Codex and Gemini adapters

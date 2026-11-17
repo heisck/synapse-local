@@ -1,0 +1,53 @@
+/**
+ * Reads one line of `claude -p --output-format stream-json --verbose --include-partial-messages`.
+ * Format checked against Claude Code 2.1.325 on 2026-11-17.
+ */
+
+export type ClaudeCodeStreamLine =
+  | { kind: "session-started"; sessionId: string }
+  | { kind: "text-delta"; text: string }
+  | { kind: "finished"; sessionId: string | null; isError: boolean; resultText: string; durationMs: number };
+
+/** Only the fields we read; everything else in the CLI's events is ignored. */
+interface RawClaudeCodeEvent {
+  type?: string;
+  subtype?: string;
+  session_id?: unknown;
+  is_error?: unknown;
+  result?: unknown;
+  duration_ms?: unknown;
+  event?: { type?: string; delta?: { type?: string; text?: unknown } };
+}
+
+/** Returns null for events we do not use (status, rate limits, message boundaries, the full assistant message). */
+export function parseClaudeCodeStreamLine(line: string): ClaudeCodeStreamLine | null {
+  if (!line.trim()) return null;
+
+  let event: RawClaudeCodeEvent | null;
+  try {
+    event = JSON.parse(line);
+  } catch (error) {
+    throw new SyntaxError(`Claude Code stream line is not JSON: ${JSON.stringify(line.slice(0, 120))}`, { cause: error });
+  }
+
+  if (event?.type === "system" && event.subtype === "init" && typeof event.session_id === "string") {
+    return { kind: "session-started", sessionId: event.session_id };
+  }
+
+  if (event?.type === "stream_event" && event.event?.type === "content_block_delta" && event.event.delta?.type === "text_delta") {
+    const text = event.event.delta.text;
+    return typeof text === "string" && text ? { kind: "text-delta", text } : null;
+  }
+
+  if (event?.type === "result") {
+    return {
+      kind: "finished",
+      sessionId: typeof event.session_id === "string" ? event.session_id : null,
+      isError: event.is_error === true,
+      resultText: typeof event.result === "string" ? event.result : "",
+      durationMs: typeof event.duration_ms === "number" ? event.duration_ms : 0,
+    };
+  }
+
+  return null;
+}
