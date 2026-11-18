@@ -1,5 +1,5 @@
 # phase-1-voice-conversation: handoff
 
-**Current chunk:** 1.6 split reply text into speech chunks.
-**Next step:** read `../synapse/src/lib/voice/compactSpeech.ts` and `speechFeed.ts`, port the splitting into `src/lib/speech/split-reply-into-speech-chunks.ts`. Codex sends whole messages and Claude/Antigravity send small deltas: the splitter must handle both.
+**Current chunk:** 1.7 Pocket TTS speaking.
+**Next step:** port `../synapse/public/voice-helper.py` to `voice-helper/` and `../synapse/src/lib/voice/{helper,pcm,wav}.ts` into `src/lib/speech/pocket-tts-client.ts`, wired to `SpeechFeed` / `splitReplyIntoSpeechChunks`.
 **Blockers:** none. Gemini CLI adapter waits until it is installed.

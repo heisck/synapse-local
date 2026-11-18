@@ -53,3 +53,11 @@
   - `codex exec resume` has no `--sandbox` flag; the read-only sandbox is set with `-c sandbox_mode="read-only"` for both forms (mutation-checked).
   - About 26k input tokens per Codex turn even for "hi" (its own system prompt).
   - A ChatGPT plan can hit its usage limit; the error arrives as `turn.failed` and is shown to the user as-is.
+
+## 1.6 Split reply text into speech chunks — done 2026-11-18
+
+- **State:** 225 fast tests (26 new speech-splitting tests), tsc and lint clean. Handles both incremental deltas (Claude/Antigravity) and whole messages (Codex).
+- **Changed:** `src/lib/speech/split-reply-into-speech-chunks.ts` (`SpeechFeed`, `splitReplyIntoSpeechChunks`, `splitForScreen`, `toSpeakableText`, `lastSentenceEnd`), `tests/lib/speech/split-reply-into-speech-chunks.test.ts`, `PLAN.md` note.
+- **Traps:**
+  - In Synapse, `compactSpeech.ts` is Opus audio compression; the text/markdown splitting lived in `speechFeed.ts` and `tts.ts`.
+  - Raw CLI streams can emit periods and newlines inside an unclosed ```` ``` ```` code fence or incomplete table row mid-stream; holding back unclosed screen markers during `push`/`update` prevents speaking half-written code or tripping the rewrite guard when the closing fence arrives.

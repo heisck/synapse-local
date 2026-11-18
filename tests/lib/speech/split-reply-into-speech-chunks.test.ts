@@ -1,0 +1,241 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  MAX_SPEECH_CHUNK_CHARS,
+  SpeechFeed,
+  lastSentenceEnd,
+  splitForScreen,
+  splitReplyIntoSpeechChunks,
+  toSpeakableText,
+} from "@/lib/speech/split-reply-into-speech-chunks";
+
+describe("lastSentenceEnd", () => {
+  it.each([
+    ["No end yet", 0],
+    ["One. Two", 5],
+    ["One. Two.", 9],
+    ['A question? "Quoted." Then', 22],
+    ["A line\nthen more", 7],
+    ["", 0],
+  ])("%j ends its last whole sentence at %d", (text, end) => {
+    expect(lastSentenceEnd(text)).toBe(end);
+  });
+});
+
+describe("splitForScreen", () => {
+  it("moves code blocks, display maths, and tables to shown and keeps prose in spoken", () => {
+    const reply = [
+      "Here is the loop.",
+      "```python",
+      "for i in range(3):",
+      "    print(i)",
+      "```",
+      "And the formula: $$E = mc^2$$",
+      "| Planet | Moons |",
+      "| --- | --- |",
+      "| Mars | 2 |",
+      "Which has more?",
+    ].join("\n");
+
+    const { spoken, shown } = splitForScreen(reply);
+    expect(spoken).toBe("Here is the loop.\nAnd the formula:\nWhich has more?");
+    expect(shown).toContain("for i in range(3):");
+    expect(shown).toContain("$$E = mc^2$$");
+    expect(shown).toContain("| Mars | 2 |");
+  });
+
+  it("does not mistake a pipe inside prose for a table", () => {
+    expect(splitForScreen("Use a | b for either one.")).toEqual({
+      spoken: "Use a | b for either one.",
+      shown: "",
+    });
+  });
+
+  it("moves an unclosed trailing code block to shown instead of speaking it", () => {
+    const { spoken, shown } = splitForScreen("Before.\n```ts\nconst secret = 1;");
+    expect(spoken).toBe("Before.");
+    expect(shown).toContain("const secret = 1;");
+  });
+});
+
+describe("toSpeakableText", () => {
+  it("strips markdown formatting, links, and raw URLs", () => {
+    const clean = toSpeakableText(
+      "### **Next Steps**\nCheck [the guide](https://example.com) and `npm test` at https://localhost:3000.\n\n---\n- First item\n- Second item"
+    );
+    expect(clean).toBe("Next Steps. Check the guide and npm test at link. First item. Second item.");
+    expect(clean).not.toContain("#");
+    expect(clean).not.toContain("*");
+    expect(clean).not.toContain("`");
+    expect(clean).not.toContain("https://");
+  });
+
+  it("reads inline maths as words while leaving prices alone", () => {
+    expect(toSpeakableText("Use $x^2 + \\frac{1}{2}$ and \\(\\sqrt{y}\\).")).toBe(
+      "Use x squared plus 1 over 2 and the square root of y."
+    );
+    expect(toSpeakableText("Tickets cost $5-$10 or US$5.")).toBe("Tickets cost $5-$10 or US$5.");
+  });
+
+  it("joins wrapped prose lines while keeping numbered steps separated", () => {
+    expect(toSpeakableText("The cell is\nthe basic unit.")).toBe("The cell is the basic unit.");
+    expect(toSpeakableText("Steps:\n1. Open the file\n2. Run tests")).toBe(
+      "Steps. 1, Open the file. 2, Run tests."
+    );
+  });
+});
+
+describe("splitReplyIntoSpeechChunks", () => {
+  it("returns an empty array for empty, whitespace, or code-only replies", () => {
+    expect(splitReplyIntoSpeechChunks("")).toEqual([]);
+    expect(splitReplyIntoSpeechChunks("   \n\t  ")).toEqual([]);
+    expect(splitReplyIntoSpeechChunks("```js\nconsole.log(1)\n```")).toEqual([]);
+    expect(splitReplyIntoSpeechChunks("$$a^2 + b^2 = c^2$$")).toEqual([]);
+  });
+
+  it("keeps short multi-sentence replies as one chunk and omits code blocks", () => {
+    const reply = "First sentence. **Second** sentence!\n```bash\nrm -rf /\n```\nThird sentence?";
+    expect(splitReplyIntoSpeechChunks(reply)).toEqual([
+      "First sentence. Second sentence! Third sentence?",
+    ]);
+  });
+
+  it("splits at sentence boundaries before exceeding the chunk limit", () => {
+    const reply = "First sentence is here. Second sentence is here. Third sentence is here.";
+    const chunks = splitReplyIntoSpeechChunks(reply, 50);
+    expect(chunks).toEqual([
+      "First sentence is here. Second sentence is here.",
+      "Third sentence is here.",
+    ]);
+    expect(chunks.every((chunk) => chunk.length <= 50)).toBe(true);
+  });
+
+  it("cuts a very long unpunctuated sentence at spaces without dropping words", () => {
+    const words = Array.from({ length: 250 }, (_, index) => `word${index}`).join(" ");
+    const chunks = splitReplyIntoSpeechChunks(words);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every((chunk) => chunk.length <= MAX_SPEECH_CHUNK_CHARS)).toBe(true);
+    expect(chunks.join(" ")).toBe(`${words}.`);
+  });
+
+  it("hard-cuts a single token longer than the chunk limit", () => {
+    const chunks = splitReplyIntoSpeechChunks("x".repeat(200), 80);
+    expect(chunks.map((chunk) => chunk.length)).toEqual([80, 80, 41]);
+  });
+
+  it("rejects a non-positive maxChunkChars limit", () => {
+    expect(() => splitReplyIntoSpeechChunks("Hello.", 0)).toThrow(RangeError);
+    expect(() => splitReplyIntoSpeechChunks("Hello.", -5)).toThrow(RangeError);
+  });
+});
+
+describe("SpeechFeed", () => {
+  it("emits sentences as small deltas stream in, then flushes the tail on finish", () => {
+    const feed = new SpeechFeed();
+    for (const delta of ["Diff", "usion ", "is **move", "ment**. ", "It needs"]) {
+      feed.push(delta);
+    }
+    expect(feed.take()).toBe("Diffusion is movement.");
+    expect(feed.take()).toBe("");
+    expect(feed.done).toBe(false);
+
+    feed.push(" no energy. And it is passive");
+    expect(feed.take()).toBe("It needs no energy.");
+    expect(feed.take()).toBe("");
+
+    feed.finish();
+    expect(feed.take()).toBe("And it is passive.");
+    expect(feed.done).toBe(true);
+  });
+
+  it("handles whole multi-sentence messages like Codex emits and bounds each chunk", () => {
+    const feed = new SpeechFeed(60);
+    feed.push("First whole sentence here. Second whole sentence here. Third whole sentence here.\n\n");
+    expect(feed.takeAll()).toEqual([
+      "First whole sentence here. Second whole sentence here.",
+      "Third whole sentence here.",
+    ]);
+    feed.push("Fourth message arrives whole.\n\n");
+    expect(feed.take()).toBe("Fourth message arrives whole.");
+    feed.finish();
+    expect(feed.done).toBe(true);
+  });
+
+  it("never speaks code blocks even while the closing fence has not streamed yet", () => {
+    const feed = new SpeechFeed();
+    feed.push("Here is the loop.\n");
+    expect(feed.take()).toBe("Here is the loop.");
+
+    // Mid-stream inside an unclosed code block that contains periods and newlines.
+    feed.push("```python\nfor i in range(3):\n    print(i).\n");
+    expect(feed.take()).toBe("");
+
+    feed.push("```\nIt prints three numbers.");
+    expect(feed.take()).toBe("It prints three numbers.");
+    feed.finish();
+    expect(feed.done).toBe(true);
+    expect(feed.caption.shown).toContain("print(i).");
+    expect(feed.caption.spoken).not.toContain("print(i)");
+  });
+
+  it("never speaks incomplete markdown table rows mid-stream", () => {
+    const feed = new SpeechFeed();
+    feed.push("Look at the table.\n| Col A | Col B |\n| --- | --- |\n| 1.5");
+    expect(feed.take()).toBe("Look at the table.");
+    expect(feed.take()).toBe("");
+
+    feed.push(" | ok |\nDone.");
+    expect(feed.take()).toBe("Done.");
+    feed.finish();
+    expect(feed.caption.shown).toContain("| 1.5 | ok |");
+  });
+
+  it("splits a long unpunctuated stream at spaces once it passes maxChunkChars", () => {
+    const feed = new SpeechFeed(40);
+    feed.push("alpha bravo charlie delta echo foxtrot golf hotel");
+    const first = feed.take();
+    expect(first.length).toBeGreaterThan(0);
+    expect(first.length).toBeLessThanOrEqual(40);
+    expect(first).not.toMatch(/\s$/);
+
+    feed.finish();
+    const rest = feed.take();
+    expect(`${first.replace(/\.$/, "")} ${rest.replace(/\.$/, "")}`).toBe(
+      "alpha bravo charlie delta echo foxtrot golf hotel"
+    );
+    expect(feed.done).toBe(true);
+  });
+
+  it("stops speaking and warns if a later update rewrites already-taken text", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const feed = new SpeechFeed();
+      feed.update("First version. More");
+      expect(feed.take()).toBe("First version.");
+      feed.finish("Different version. More.");
+      expect(feed.take()).toBe("");
+      expect(feed.done).toBe(true);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("[SpeechFeed]"), expect.any(Object));
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("wakes waiters on new text and on abort", async () => {
+    const feed = new SpeechFeed();
+    const woken = feed.next();
+    feed.push("One sentence.");
+    await expect(woken).resolves.toBeUndefined();
+
+    const controller = new AbortController();
+    const aborted = feed.next(controller.signal);
+    controller.abort();
+    await expect(aborted).resolves.toBeUndefined();
+  });
+
+  it("is immediately done when finished with only code or empty text", () => {
+    const feed = new SpeechFeed();
+    feed.finish("```ts\nconst x = 1\n```");
+    expect(feed.take()).toBe("");
+    expect(feed.done).toBe(true);
+  });
+});

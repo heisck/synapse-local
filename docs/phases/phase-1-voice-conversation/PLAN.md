@@ -77,7 +77,7 @@ Each chunk: verify the CLI's real flags first (`--help`, or a haiku lookup), rec
 - **Gemini CLI:** same pattern, once installed (its own chunk).
 
 ### 1.6 Split reply text into speech chunks
-- **Files:** `src/lib/speech/split-reply-into-speech-chunks.ts` (ported from Synapse `compactSpeech`/`speechFeed`)
+- **Files:** `src/lib/speech/split-reply-into-speech-chunks.ts` (ported from Synapse `speechFeed`/`tts`)
 - **Tests:** sentence boundaries, code blocks and markdown not spoken, very long sentence, empty input.
 
 ### 1.7 Pocket TTS speaking

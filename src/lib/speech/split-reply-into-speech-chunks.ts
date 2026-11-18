@@ -1,0 +1,309 @@
+/**
+ * Splits streamed or complete provider replies into speakable chunks for Pocket TTS.
+ *
+ * Ported from Synapse (`speechFeed.ts` and `tts.ts`) so both streaming deltas
+ * (Claude Code, Antigravity) and whole-message replies (Codex) share one splitter.
+ */
+
+/** Below the Pocket TTS helper's 2,000-character request cap so long replies never cut off silently. */
+export const MAX_SPEECH_CHUNK_CHARS = 900;
+
+const SCREEN_BLOCK =
+  /```[\s\S]*?```|\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|(?:^[ \t]*\|.*\|[ \t]*(?:\n|$))+/gm;
+const UNCLOSED_FENCE_AT_EOF = /```[\s\S]*$/;
+const TRAILING_TABLE_LINE = /(?:^|\n)[ \t]*\|[^\n]*$/;
+
+/** Marks a list item's line once its bullet is gone, so it never runs into the line before. */
+const LIST_ITEM_MARK = "\u0000";
+
+function findEarliestUnclosedScreenMarker(text: string): number {
+  let earliest = text.length;
+  for (const marker of ["```", "$$", "\\["]) {
+    const index = text.indexOf(marker);
+    if (index >= 0 && index < earliest) earliest = index;
+  }
+  const tableMatch = TRAILING_TABLE_LINE.exec(text);
+  if (tableMatch) {
+    const lineStart = tableMatch[0].startsWith("\n") ? tableMatch.index + 1 : tableMatch.index;
+    if (lineStart < earliest) earliest = lineStart;
+  }
+  return earliest;
+}
+
+function extractScreenBlocks(text: string, streaming: boolean): { spoken: string; shown: string } {
+  const shown: string[] = [];
+  let spoken = text.replace(SCREEN_BLOCK, (block) => {
+    shown.push(block.trim());
+    return " ";
+  });
+
+  if (streaming) {
+    const cut = findEarliestUnclosedScreenMarker(spoken);
+    if (cut < spoken.length) spoken = spoken.slice(0, cut);
+  } else {
+    spoken = spoken.replace(UNCLOSED_FENCE_AT_EOF, (block) => {
+      shown.push(block.trim());
+      return " ";
+    });
+  }
+
+  return {
+    spoken: spoken.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim(),
+    shown: shown.join("\n\n"),
+  };
+}
+
+/** Moves code fences, display maths, and Markdown tables to `shown`, leaving only prose in `spoken`. */
+export function splitForScreen(text: string): { spoken: string; shown: string } {
+  return extractScreenBlocks(text, false);
+}
+
+function spokenMaths(tex: string): string {
+  return tex
+    .replace(/\\d?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, " $1 over $2 ")
+    .replace(/\\sqrt\s*\{([^{}]*)\}/g, " the square root of $1 ")
+    .replace(/\^\s*(?:\{2\}|2(?![\w]))/g, " squared ")
+    .replace(/\^\s*(?:\{3\}|3(?![\w]))/g, " cubed ")
+    .replace(/\^\s*\{([^{}]*)\}|\^\s*(\w)/g, (_m, group?: string, single?: string) => ` to the power of ${group ?? single} `)
+    .replace(/_\s*\{([^{}]*)\}|_\s*(\w)/g, (_m, group?: string, single?: string) => ` sub ${group ?? single} `)
+    .replace(/\\(?:cdot|times)/g, " times ")
+    .replace(/\\div/g, " divided by ")
+    .replace(/\\pm/g, " plus or minus ")
+    .replace(/\s*\+\s*/g, " plus ")
+    .replace(/(?<=[\w)}])\s*-\s*(?=[\w(\\{])/g, " minus ")
+    .replace(/\\(?:neq|ne)\b/g, " is not equal to ")
+    .replace(/\\(?:leq|le)\b/g, " is less than or equal to ")
+    .replace(/\\(?:geq|ge)\b/g, " is greater than or equal to ")
+    .replace(/\\(?:approx)\b/g, " is about ")
+    .replace(/\\(pi|theta|alpha|beta|gamma|delta|lambda|mu|sigma|omega)\b/g, " $1 ")
+    .replace(/\\[a-zA-Z]+/g, " ")
+    .replace(/[{}]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Strips Markdown syntax and normalizes inline maths, lists, headings, and URLs for natural speech. */
+export function toSpeakableText(text: string): string {
+  return text
+    .replace(/\\\(([\s\S]*?)\\\)|\$(?!\s)([^$\n]+?)(?<!\s)\$/g, (whole, paren: string | undefined, dollar: string | undefined, at: number, full: string) => {
+      // Leave prices like "$5-$10" or "US$5" intact so the voice says dollars.
+      if (dollar !== undefined && (/[A-Za-z]$/.test(full.slice(0, at)) || /^[\d.,\s]*[-–]?\s*$/.test(dollar))) {
+        return whole;
+      }
+      return ` ${spokenMaths(paren ?? dollar ?? "")} `;
+    })
+    .replace(/(\d)\s*\*\s*(\d)/g, "$1 times $2")
+    .replace(/^[ \t]*[-*+][ \t]+/gm, LIST_ITEM_MARK)
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/https?:\/\/[^\s]+/g, "link")
+    .replace(/\s*[—–]\s*/g, ", ")
+    .replace(/^[ \t]*>+[ \t]?/gm, "")
+    .replace(/[*_~#]/g, "")
+    .split("\n")
+    .map((line) => line.trim().replace(/^(\d{1,3})[.)]\s+/, "$1, "))
+    .filter((line) => line && !/^[-=_]{3,}$/.test(line) && !/^\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-*:?\s*$/.test(line))
+    .map((line) =>
+      /^\|.*\|$/.test(line)
+        ? line.slice(1, -1).split("|").map((cell) => cell.trim()).filter(Boolean).join(", ").replace(/^(?=.)/, LIST_ITEM_MARK)
+        : line
+    )
+    .filter(Boolean)
+    .map((line) => line.replace(/:$/, "."))
+    .map((line, index, lines) =>
+      /[.!?:;,]["')\]]*$/.test(line) || /^[a-z]/.test(lines[index + 1] ?? "") ? line : `${line}.`
+    )
+    .map((line) => line.replace(LIST_ITEM_MARK, ""))
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .replace(/ (?=[,.;:!?])/g, "")
+    .trim();
+}
+
+/** Returns the end index of the last complete sentence in `text`, or 0 when none is complete yet. */
+export function lastSentenceEnd(text: string): number {
+  if (/[.!?]["')\]]*\s*$/.test(text)) return text.length;
+  let end = 0;
+  for (const match of text.matchAll(/[.!?]["')\]]*\s+|\n+/g)) {
+    end = match.index + match[0].length;
+  }
+  return end;
+}
+
+function capPieces(pieces: string[], maxChars: number): string[] {
+  return pieces.flatMap((piece) => {
+    const out: string[] = [];
+    let rest = piece;
+    while (rest.length > maxChars) {
+      const space = rest.lastIndexOf(" ", maxChars);
+      const cut = space > maxChars / 2 ? space : maxChars;
+      out.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    if (rest && /[\p{L}\p{N}]/u.test(rest)) out.push(rest);
+    return out;
+  });
+}
+
+function groupSpeakableSentences(clean: string, maxChunkChars: number): string[] {
+  const sentences = clean.match(/[^.!?]+[.!?]+(?:["')\]]+)?\s*|[^.!?]+$/g) ?? [clean];
+  const chunks: string[] = [];
+  let buffer = "";
+
+  for (const sentence of sentences) {
+    if ((buffer + sentence).length > maxChunkChars && buffer.trim()) {
+      chunks.push(buffer.trim());
+      buffer = sentence;
+    } else {
+      buffer += sentence;
+    }
+  }
+  if (buffer.trim()) chunks.push(buffer.trim());
+
+  return capPieces(chunks.filter(Boolean), maxChunkChars);
+}
+
+/**
+ * Turns a reply (or reply segment) into ordered, speakable chunks of at most `maxChunkChars`.
+ * Code blocks, display maths, and Markdown tables are omitted from speech.
+ */
+export function splitReplyIntoSpeechChunks(
+  text: string,
+  maxChunkChars = MAX_SPEECH_CHUNK_CHARS,
+): string[] {
+  if (!Number.isFinite(maxChunkChars) || maxChunkChars < 1) {
+    throw new RangeError(`maxChunkChars must be at least 1 (got ${maxChunkChars}).`);
+  }
+  const { spoken } = splitForScreen(text);
+  if (!spoken) return [];
+  const clean = toSpeakableText(spoken);
+  if (!clean || !/[\p{L}\p{N}]/u.test(clean)) return [];
+  return groupSpeakableSentences(clean, Math.floor(maxChunkChars));
+}
+
+/**
+ * Buffers a streaming reply (incremental deltas via `push`, or full text via `update`) and
+ * yields cleaned, bounded speech chunks as sentences complete.
+ */
+export class SpeechFeed {
+  private readonly maxChunkChars: number;
+  private raw = "";
+  private spoken = "";
+  private shown = "";
+  private queued = 0;
+  private finished = false;
+  private stuck = false;
+  private pendingChunks: string[] = [];
+  private waiting: Array<() => void> = [];
+
+  constructor(maxChunkChars = MAX_SPEECH_CHUNK_CHARS) {
+    if (!Number.isFinite(maxChunkChars) || maxChunkChars < 1) {
+      throw new RangeError(`maxChunkChars must be at least 1 (got ${maxChunkChars}).`);
+    }
+    this.maxChunkChars = Math.floor(maxChunkChars);
+  }
+
+  /** Appends a streamed delta (small token deltas from Claude/Antigravity, or a whole message from Codex). */
+  push(delta: string): void {
+    if (!delta) return;
+    this.raw += delta;
+    this.set(this.raw, false);
+  }
+
+  /** Sets the whole reply accumulated so far. */
+  update(visible: string): void {
+    this.raw = visible;
+    this.set(visible, false);
+  }
+
+  /** Marks the reply complete so any remaining text can be taken. */
+  finish(finalReply?: string): void {
+    if (finalReply !== undefined) this.raw = finalReply;
+    this.finished = true;
+    this.set(this.raw, true);
+  }
+
+  /** What is spoken as prose and what stays on screen (code blocks, display maths, tables). */
+  get caption(): { spoken: string; shown: string } {
+    return { spoken: this.spoken, shown: this.shown };
+  }
+
+  /** True once finished and no speech chunks remain. */
+  get done(): boolean {
+    return (
+      this.finished &&
+      this.pendingChunks.length === 0 &&
+      (this.stuck || this.queued >= this.spoken.length)
+    );
+  }
+
+  /** Returns the next ready speakable chunk (`<= maxChunkChars`), or `""` when waiting for more text. */
+  take(): string {
+    while (this.pendingChunks.length === 0) {
+      if (this.stuck) return "";
+      const rest = this.spoken.slice(this.queued);
+      if (!rest) return "";
+
+      const cut = this.findCut(rest);
+      if (cut <= 0) return "";
+
+      this.queued += cut;
+      const slice = rest.slice(0, cut).trim();
+      if (!slice) continue;
+
+      this.pendingChunks.push(...splitReplyIntoSpeechChunks(slice, this.maxChunkChars));
+    }
+    return this.pendingChunks.shift() ?? "";
+  }
+
+  /** Drains every speech chunk currently ready. */
+  takeAll(): string[] {
+    const chunks: string[] = [];
+    for (let next = this.take(); next; next = this.take()) {
+      chunks.push(next);
+    }
+    return chunks;
+  }
+
+  /** Resolves on the next update/finish, or when `signal` aborts. */
+  next(signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        signal?.removeEventListener("abort", done);
+        resolve();
+      };
+      this.waiting.push(done);
+      signal?.addEventListener("abort", done, { once: true });
+    });
+  }
+
+  private findCut(rest: string): number {
+    if (this.finished) return rest.length;
+    const sentenceEnd = lastSentenceEnd(rest);
+    if (sentenceEnd > 0) return sentenceEnd;
+    if (rest.length <= this.maxChunkChars) return 0;
+
+    const space = rest.lastIndexOf(" ", this.maxChunkChars);
+    return space > 0 ? space + 1 : this.maxChunkChars;
+  }
+
+  private set(reply: string, isFinal: boolean): void {
+    const { spoken, shown } = extractScreenBlocks(reply, !isFinal);
+    this.shown = shown;
+    if (!this.stuck && !spoken.startsWith(this.spoken.slice(0, this.queued))) {
+      this.stuck = true;
+      console.warn("[SpeechFeed] the reply changed text already spoken; saying no more of it", {
+        spokenChars: this.queued,
+      });
+    }
+    if (!this.stuck) this.spoken = spoken;
+    this.wake();
+  }
+
+  private wake(): void {
+    const waiting = this.waiting;
+    this.waiting = [];
+    for (const resolve of waiting) resolve();
+  }
+}
