@@ -17,9 +17,10 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "framer-motion";
-import { Check, MoreHorizontal } from "lucide-react";
+import { Check, MoreHorizontal, PanelLeftOpen } from "lucide-react";
+import { SynapseLogo } from "@/components/brand/synapse-logo";
 import { TeachingBlocks } from "@/components/workspace/teaching-blocks";
-import { ConversationHistory, readLocalTurns } from "@/components/workspace/conversation-history";
+import { ConversationHistory, HISTORY_CLEARED_EVENT, historyKeyFor, readLocalTurns } from "@/components/workspace/conversation-history";
 import { SlideViewer } from "@/components/workspace/slide-viewer";
 import type { NormalizedBox } from "@/lib/documents/document-types";
 import { measureWorkspaceScene } from "@/lib/tools/measure-workspace-scene";
@@ -120,6 +121,8 @@ export interface VoiceModeProps {
   onSessionIdChange?: (sessionId: string) => void;
   onTurnComplete?: (turn: { userText: string; assistantText: string; shown: string }) => void;
   onClose: () => void;
+  /** Opens the workstation navigation, which stays hidden during voice until asked for. */
+  onOpenNavigation?: () => void;
   openMic?: () => Promise<MediaStream>;
   startVad?: typeof startLocalMicVad;
   fetchImpl?: typeof fetch;
@@ -139,6 +142,7 @@ export function VoiceMode({
   onSessionIdChange,
   onTurnComplete,
   onClose,
+  onOpenNavigation,
   openMic = openNoiseSuppressedMic,
   startVad = startLocalMicVad,
   fetchImpl = fetch,
@@ -147,10 +151,17 @@ export function VoiceMode({
   const [userCaption, setUserCaption] = useState("");
   const [aiCaption, setAiCaption] = useState("");
   const [shown, setShown] = useState("");
-  const historyKey = `synapse-local:history:${activeWorkstation?.id ?? "voice"}`;
+  const historyKey = historyKeyFor(activeWorkstation?.id);
   // liveSaved: the latest turn is already in `turns` while its caption is still on screen.
   const [saved, setSaved] = useState(() => ({ key: historyKey, turns: readLocalTurns(historyKey), liveSaved: false }));
   if (saved.key !== historyKey) setSaved({ key: historyKey, turns: readLocalTurns(historyKey), liveSaved: false });
+  useEffect(() => {
+    const onCleared = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === historyKey) setSaved({ key: historyKey, turns: [], liveSaved: false });
+    };
+    window.addEventListener(HISTORY_CLEARED_EVENT, onCleared);
+    return () => window.removeEventListener(HISTORY_CLEARED_EVENT, onCleared);
+  }, [historyKey]);
   const [muted, setMuted] = useState(false);
   const [handsFree, setHandsFree] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -528,7 +539,13 @@ export function VoiceMode({
                 setFocusElementId(null);
                 setFocusBox(null);
               } else if (cmd.type === "set_layout") {
-                saveVoiceScreen({ layout: cmd.layout, size: cmd.size, showText: cmd.showText });
+                saveVoiceScreen({
+                  layout: cmd.layout,
+                  size: cmd.size,
+                  showText: cmd.showText,
+                  ...(cmd.visualWidth !== undefined ? { visualWidth: cmd.visualWidth === "auto" ? null : cmd.visualWidth } : {}),
+                  ...(cmd.mascotCorner ? { mascotCorner: cmd.mascotCorner } : {}),
+                });
               } else if (cmd.type === "set_viewport") {
                 setScrollRequest(cmd.scroll ? { edge: cmd.scroll } : undefined);
                 setMode(cmd.mode ?? "fit");
@@ -898,6 +915,7 @@ export function VoiceMode({
       <div className="flex h-full min-h-0 flex-col gap-3">
         {showSlide && (
           <SlideViewer
+            fitToContent={screen.visualWidth === "content"}
             workstation={activeWorkstation}
             page={viewerPage}
             scrollRequest={scrollRequest}
@@ -946,6 +964,7 @@ export function VoiceMode({
     viewerVisible,
     activeWorkstation,
     shown,
+    screen.visualWidth,
     viewerPage,
     scrollRequest,
     mode,
@@ -996,6 +1015,19 @@ export function VoiceMode({
       closeLabel="Close voice mode"
       onClose={onClose}
       leading={
+        <div className="flex items-center gap-1">
+        {onOpenNavigation && (
+          <button
+            type="button"
+            onClick={onOpenNavigation}
+            aria-label="Open workstations"
+            title="Open workstations"
+            className="group relative flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+          >
+            <SynapseLogo className="h-6 w-6 transition-all duration-200 group-hover:scale-0 group-hover:opacity-0 group-focus-visible:scale-0 group-focus-visible:opacity-0" title="" />
+            <PanelLeftOpen className="absolute h-5 w-5 scale-0 opacity-0 transition-all duration-200 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100" strokeWidth={1.75} />
+          </button>
+        )}
         <div ref={menuRef} className="relative">
           <button
             type="button"
@@ -1097,29 +1129,31 @@ export function VoiceMode({
             </div>
           )}
         </div>
+        </div>
       }
     >
       <VoiceStage
         prefs={screen}
         visual={visual}
+        onMascotCornerChange={(mascotCorner) => saveVoiceScreen({ mascotCorner })}
         notices={
           <>
             {helperProbe.status === "unreachable" && (
-              <div className="max-w-md rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-center text-xs text-amber-300">
+              <div className="max-w-md rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-center text-xs text-amber-800 dark:text-amber-300">
                 <p>Voice helper offline. Start it for Parakeet STT and Pocket TTS:</p>
-                <code className="mt-1 block select-all font-mono text-[11px] text-amber-100">
+                <code className="mt-1 block select-all font-mono text-[11px] text-amber-950 dark:text-amber-100">
                   {helperStartCommand(origin)}
                 </code>
               </div>
             )}
             {helperProbe.status === "ready" && !helperProbe.stt && (
-              <p className="max-w-md text-center text-xs text-amber-300">
+              <p className="max-w-md text-center text-xs text-amber-700 dark:text-amber-300">
                 Voice helper started without speech recognition (<code>--stt-model none</code>).
                 Restart without that flag to transcribe voice.
               </p>
             )}
             {speechWarning && (
-              <p className="max-w-sm text-center text-xs text-amber-300">{speechWarning}</p>
+              <p className="max-w-sm text-center text-xs text-amber-700 dark:text-amber-300">{speechWarning}</p>
             )}
             {state === "error" && (
               <p className="max-w-sm text-center text-xs text-red-500">{errorMsg}</p>

@@ -45,16 +45,28 @@ export function usePushToTalk({
   }, []);
 
   useEffect(() => {
+    let focusFromPointer = false;
+    const pointerFocus = () => {
+      focusFromPointer = true;
+    };
+    const keyboardFocus = (event: KeyboardEvent) => {
+      if (event.key === "Tab") focusFromPointer = false;
+    };
+    window.addEventListener("pointerdown", pointerFocus, true);
+    window.addEventListener("keydown", keyboardFocus, true);
     const down = (event: KeyboardEvent) => {
       if (event.code !== "Space" || event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target instanceof Element ? event.target : null;
       if (
         target?.closest(
-          'input,textarea,select,[contenteditable="true"],[role="menu"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"],button:not([data-voice-talk])',
+          'input,textarea,select,[contenteditable="true"],[role="menu"],[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"]',
         )
       ) {
         return;
       }
+      // A button reached with Tab keeps Space for itself; one that only holds focus after a click does not.
+      // Tracked by hand: Chrome reports :focus-visible as soon as a key is pressed, even after a click.
+      if (!focusFromPointer && target?.closest("button:not([data-voice-talk])")) return;
       if (!callbacks.current.enabled) return;
       event.preventDefault();
       if (!event.repeat) begin();
@@ -92,6 +104,8 @@ export function usePushToTalk({
     window.addEventListener("pointerup", touchUp);
     window.addEventListener("pointercancel", touchCancel);
     return () => {
+      window.removeEventListener("pointerdown", pointerFocus, true);
+      window.removeEventListener("keydown", keyboardFocus, true);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
       window.removeEventListener("blur", cancel);

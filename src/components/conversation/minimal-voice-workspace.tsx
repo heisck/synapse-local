@@ -8,11 +8,15 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { Check, ChevronDown, Mic, RotateCcw, RotateCw, Volume2 } from "lucide-react";
+import { AudioLines, Bot, Check, ChevronDown, FolderOpen, Mic, RotateCcw, RotateCw, TerminalSquare, Volume2 } from "lucide-react";
+import { ThemeSwitch } from "@/components/brand/theme-switch";
+import { ControlLabel, ControlSection, SidePanel, SidePanelToggle, useSidePanel } from "@/components/workspace/side-controls-panel";
 import { SynapseLogo } from "@/components/brand/synapse-logo";
 import { SynapseMascot } from "@/components/mascot/synapse-mascot";
 import { VoiceMode } from "@/components/voice/voice-mode";
-import { WorkstationBar } from "@/components/workspace/workstation-bar";
+import { WorkstationRail } from "@/components/workspace/workstation-rail";
+import { clearLocalTurns, historyKeyFor } from "@/components/workspace/conversation-history";
+import { keepVoiceScreenFor } from "@/lib/voice/voice-screen";
 import type { DetectedProviderCli, ProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import type { ProviderModelList } from "@/lib/providers/list-provider-models";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
@@ -22,7 +26,6 @@ import {
   SPEECH_ENGINES,
   defaultVoiceForEngine,
   helperSpeechStream,
-  helperStartCommand,
   probeVoiceHelper,
   voicesForEngine,
   type HelperProbe,
@@ -47,7 +50,7 @@ const FIELD_CLASS =
   "w-full rounded-xl border border-border bg-background/80 px-3 py-2 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-50";
 
 /**
- * Bare WiFi status indicator: solid white when connected, filling bottom-up and
+ * Bare WiFi status indicator: solid (theme text colour) when connected, filling bottom-up and
  * emptying top-down while connecting or disconnected.
  */
 function VoiceHelperWifi({
@@ -67,7 +70,7 @@ function VoiceHelperWifi({
   return (
     <svg
       viewBox="0 0 24 24"
-      className={cn("h-5 w-5 shrink-0", ready ? "text-white" : "text-white/80")}
+      className={cn("h-5 w-5 shrink-0", ready ? "text-foreground" : "text-foreground/80")}
       role="status"
       aria-label={label}
       data-helper-state={ready ? "ready" : checking ? "checking" : "offline"}
@@ -274,10 +277,10 @@ export function MinimalVoiceWorkspace() {
 
   const [providers, setProviders] = useState<DetectedProviderCli[]>([]);
   const [modelList, setModelList] = useState<ProviderModelList | null>(null);
+  const [modelListProvider, setModelListProvider] = useState<string | null>(null);
   const [commandDrafts, setCommandDrafts] = useState<Partial<Record<ProviderId, string>>>({});
   const [commandNotice, setCommandNotice] = useState<string | null>(null);
   const [savingCommand, setSavingCommand] = useState(false);
-  const [commandOpen, setCommandOpen] = useState(false);
 
   const [helperProbe, setHelperProbe] = useState<HelperProbe>({ status: "unreachable" });
   const [checkingHelper, setCheckingHelper] = useState(true);
@@ -286,6 +289,18 @@ export function MinimalVoiceWorkspace() {
   const [voiceModeOpen, setVoiceModeOpen] = useState(false);
   const [workstations, setWorkstations] = useState<WorkstationRecord[]>([]);
   const [activeWorkstationId, setActiveWorkstationId] = useState<string | null>(null);
+  // The workstation picked in the menu during this visit; until then, the one last active.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [railOpen, setRailOpen] = useState(false);
+  const [workstationNotice, setWorkstationNotice] = useState<string | null>(null);
+  const [switching, setSwitching] = useState(false);
+  const panel = useSidePanel();
+  // New workstation form on the main page: a name, then the local file.
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [newPath, setNewPath] = useState("");
+  const [createBusy, setCreateBusy] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const modelsRequestRef = useRef(0);
   const previewAbortRef = useRef<AbortController | null>(null);
@@ -349,6 +364,7 @@ export function MinimalVoiceWorkspace() {
 
   const applyModels = useCallback((targetId: ProviderId, nextList: ProviderModelList | null) => {
     setModelList(nextList);
+    setModelListProvider(targetId);
     updateWorkspacePrefs((prev) => {
       const current = prev.modelsByProvider[targetId] ?? "";
       const nextModel = nextList?.models.length
@@ -400,8 +416,18 @@ export function MinimalVoiceWorkspace() {
         if (cancelled || !data) return;
         setWorkstations(data.workstations ?? []);
         setActiveWorkstationId(data.activeId ?? null);
+        const active = data.workstations?.find((w) => w.id === data.activeId);
+        if (active?.providerId && active.model) {
+          const savedProvider = active.providerId as ProviderId;
+          const savedModel = active.model;
+          updateWorkspacePrefs((prev) => ({
+            ...prev,
+            providerId: savedProvider,
+            modelsByProvider: { ...prev.modelsByProvider, [savedProvider]: savedModel },
+          }));
+        }
       })
-      .catch(() => undefined);
+      .catch((error) => console.warn("[Workstations] could not load the workstation list", error));
     const onFocus = () => {
       void probeVoiceHelper().then((probe) => {
         if (!cancelled) setHelperProbe(probe);
@@ -418,7 +444,6 @@ export function MinimalVoiceWorkspace() {
     };
   }, [loadModels, stopPreview]);
 
-  const activeWorkstation = workstations.find((w) => w.id === activeWorkstationId) ?? null;
 
   async function refreshWorkstations() {
     const res = await fetch("/api/workstations").catch(() => null);
@@ -428,26 +453,113 @@ export function MinimalVoiceWorkspace() {
     setActiveWorkstationId(data.activeId ?? null);
   }
 
-  async function addWorkstation(filePath: string) {
+  async function addWorkstation(filePath: string, name?: string) {
     const res = await fetch("/api/workstations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ filePath, activate: true }),
+      body: JSON.stringify({ filePath, ...(name ? { name } : {}), activate: true }),
     });
     const data = (await res.json().catch(() => ({}))) as { workstation?: WorkstationRecord; error?: string };
     if (!res.ok) throw new Error(data.error ?? "Failed to open local file.");
     await refreshWorkstations();
+    if (data.workstation) await openWorkstation(data.workstation);
   }
 
-  async function activateWorkstation(id: string) {
-    const res = await fetch(`/api/workstations/${encodeURIComponent(id)}/activate`, { method: "POST" });
-    if (res.ok) await refreshWorkstations();
+  /** Opens a workstation on this screen and switches to the provider and model it last used. */
+  /** Makes a workstation the open one: the server's active document first, then this screen. */
+  async function openWorkstation(workstation: WorkstationRecord): Promise<boolean> {
+    setSwitching(true);
+    const activated = await activateWorkstation(workstation.id).finally(() => setSwitching(false));
+    if (!activated) {
+      setWorkstationNotice(`Could not open ${workstation.name}. It is still on its old document; try again.`);
+      return false;
+    }
+    setSelectedId(workstation.id);
+    setCreating(false);
+    setWorkstationNotice(null);
+    if (workstation.providerId && workstation.model) {
+      const savedProvider = workstation.providerId as ProviderId;
+      const savedModel = workstation.model;
+      updateWorkspacePrefs((prev) => ({
+        ...prev,
+        providerId: savedProvider,
+        modelsByProvider: { ...prev.modelsByProvider, [savedProvider]: savedModel },
+      }));
+    }
+    return true;
+  }
+
+  async function updateWorkstation(id: string, settings: Partial<Pick<WorkstationRecord, "pinned" | "group" | "providerId" | "model">>) {
+    const res = await fetch(`/api/workstations/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(settings),
+    }).catch((error) => {
+      console.error("[Workstations] could not save settings", { id, error });
+      return null;
+    });
+    if (!res?.ok) {
+      setWorkstationNotice("Could not save that change.");
+      return;
+    }
+    const data = (await res.json()) as { workstation: WorkstationRecord };
+    setWorkstations((prev) => prev.map((w) => (w.id === id ? data.workstation : w)));
+  }
+
+  async function activateWorkstation(id: string): Promise<boolean> {
+    const res = await fetch(`/api/workstations/${encodeURIComponent(id)}/activate`, { method: "POST" }).catch((error) => {
+      console.error("[Workstations] could not activate", { id, error });
+      return null;
+    });
+    if (!res?.ok) return false;
+    await refreshWorkstations();
+    return true;
   }
 
   async function removeWorkstation(id: string) {
     const res = await fetch(`/api/workstations/${encodeURIComponent(id)}`, { method: "DELETE" });
-    if (res.ok) await refreshWorkstations();
+    if (res.ok) {
+      if (selectedId === id) setSelectedId(null);
+      await refreshWorkstations();
+    }
   }
+
+  const selectedWorkstation = workstations.find((w) => w.id === (selectedId ?? activeWorkstationId)) ?? null;
+  // Voice mode, history and the model session all follow the workstation on screen.
+  const activeWorkstation = selectedWorkstation;
+
+  // Each workstation keeps its own layout in this browser.
+  const currentWorkstationId = selectedWorkstation?.id ?? null;
+  useEffect(() => (currentWorkstationId ? keepVoiceScreenFor(currentWorkstationId) : undefined), [currentWorkstationId]);
+
+  // The provider and model are saved on the workstation only when the user picks them. On load the defaults and
+  // the model list arrive in any order, and saving then would overwrite the workstation's own choice.
+  const saveSeqRef = useRef(0);
+  const rememberModel = useCallback((workstation: WorkstationRecord | null, nextProvider: string, nextModel: string) => {
+    if (!workstation || !nextModel.trim()) return;
+    if (workstation.providerId === nextProvider && workstation.model === nextModel) return;
+    const seq = ++saveSeqRef.current;
+    const id = workstation.id;
+    void fetch(`/api/workstations/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ providerId: nextProvider, model: nextModel }),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`status ${res.status}`);
+        const data = (await res.json()) as { workstation: WorkstationRecord };
+        // An older save that answers late must not replace a newer one on screen.
+        if (seq === saveSeqRef.current) setWorkstations((prev) => prev.map((w) => (w.id === id ? data.workstation : w)));
+      })
+      .catch((error) => console.error("[Workstations] could not remember the model for this workstation", { id, error }));
+  }, []);
+  // After a provider pick, wait for that provider's model list to settle the model, then save both.
+  const pendingProviderRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (pendingProviderRef.current !== providerId || modelListProvider !== providerId || !model.trim()) return;
+    pendingProviderRef.current = null;
+    rememberModel(selectedWorkstation, providerId, model);
+  }, [providerId, model, modelListProvider, selectedWorkstation, rememberModel]);
 
   const activeProvider = providers.find((p) => p.id === providerId);
   const commandInput = commandDrafts[providerId] ?? activeProvider?.command ?? "";
@@ -547,42 +659,40 @@ export function MinimalVoiceWorkspace() {
   }));
 
   return (
-    <main className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="mx-auto flex w-full max-w-4xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
-        <div className="flex items-center gap-2.5">
-          <SynapseLogo className="h-7 w-7" title="" />
-          <span className="text-[1.1rem] font-semibold tracking-[-0.02em] text-foreground">
-            Synapse
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <VoiceHelperWifi ready={helperProbe.status === "ready"} checking={checkingHelper} />
-          <button
-            type="button"
-            onClick={() => void checkHelper()}
-            aria-label="Recheck voice helper"
-            title="Recheck voice helper"
-            className="text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <RotateCw className={cn("h-4 w-4", checkingHelper && "animate-spin")} />
-          </button>
-        </div>
-      </header>
-
-      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center gap-6 px-5 pb-10 pt-2">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <SynapseMascot pose="idle" size={148} label="Synapse mascot" />
-          <h2 className="text-[1.75rem] font-normal tracking-[-0.02em] text-foreground/95 sm:text-[2.15rem]">
-            Choose your model and talk
-          </h2>
-        </div>
-
-        <section
-          aria-label="Model and voice setup"
-          className="w-full space-y-4 rounded-2xl border border-border/80 bg-card/80 p-5 shadow-sm"
-        >
-          <div className="grid gap-4 sm:grid-cols-2">
+    <main className={cn("flex min-h-screen flex-col bg-background text-foreground sm:pl-[72px]", panel.open !== false && "lg:pr-64")}>
+      <WorkstationRail
+        workstations={workstations}
+        selectedId={selectedId}
+        expanded={railOpen}
+        hideWhenCollapsed={voiceModeOpen}
+        onExpandedChange={setRailOpen}
+        onSelect={(id) => {
+          const target = workstations.find((w) => w.id === id);
+          if (target) void openWorkstation(target);
+        }}
+        onCreate={() => {
+          setVoiceModeOpen(false);
+          setCreating(true);
+          setCreateError(null);
+        }}
+        footer={(expanded) => <ThemeSwitch vertical={!expanded} />}
+        onTogglePin={(w) => void updateWorkstation(w.id, { pinned: !w.pinned })}
+        onClearHistory={(w) => {
+          const cleared = clearLocalTurns(historyKeyFor(w.id));
+          setWorkstationNotice(cleared ? `History of ${w.name} cleared. The model's context and your layout are kept.` : "Could not clear history.");
+        }}
+        onForgetContext={(w) => {
+          // Sessions are kept per model; forget this workstation's under every model it has used.
+          updateWorkspacePrefs((prev) => ({
+            ...prev,
+            sessionIdsByKey: Object.fromEntries(Object.entries(prev.sessionIdsByKey).filter(([key]) => !key.endsWith(`:${w.id}`))),
+          }));
+          setWorkstationNotice(`${w.name} will start a fresh model conversation. Its history and layout are kept.`);
+        }}
+        onRemove={(w) => void removeWorkstation(w.id)}
+      />
+      <SidePanel open={panel.open} onClose={panel.close} label="Model and voice">
+          <ControlSection title="Model" icon={Bot}>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="provider-picker" className="text-xs font-medium text-muted-foreground">
                 Provider
@@ -595,6 +705,7 @@ export function MinimalVoiceWorkspace() {
                 selectedValue={providerId}
                 disabled={savingCommand}
                 onSelect={(next) => {
+                  pendingProviderRef.current = next;
                   updateWorkspacePrefs((prev) => ({ ...prev, providerId: next as ProviderId }));
                   setCommandNotice(null);
                 }}
@@ -620,12 +731,13 @@ export function MinimalVoiceWorkspace() {
                   triggerText={activeModelLabel}
                   items={modelItems}
                   selectedValue={model}
-                  onSelect={(next) =>
+                  onSelect={(next) => {
+                    rememberModel(selectedWorkstation, providerId, next);
                     updateWorkspacePrefs((prev) => ({
                       ...prev,
                       modelsByProvider: { ...prev.modelsByProvider, [providerId]: next },
-                    }))
-                  }
+                    }));
+                  }}
                 />
               ) : (
                 <input
@@ -637,12 +749,16 @@ export function MinimalVoiceWorkspace() {
                       modelsByProvider: { ...prev.modelsByProvider, [providerId]: e.target.value },
                     }))
                   }
+                  // Saved once, when the user leaves the box, not on every keystroke.
+                  onBlur={() => rememberModel(selectedWorkstation, providerId, model)}
                   placeholder="Enter model id"
                   className={FIELD_CLASS}
                 />
               )}
             </div>
 
+          </ControlSection>
+          <ControlSection title="Voice" icon={AudioLines}>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="speech-engine-picker" className="text-xs font-medium text-muted-foreground">
                 Speech
@@ -696,24 +812,35 @@ export function MinimalVoiceWorkspace() {
                 </button>
               </div>
               {previewError && (
-                <p className="text-xs text-amber-300">{previewError}</p>
+                <p className="text-xs text-amber-700 dark:text-amber-300">{previewError}</p>
               )}
             </div>
-          </div>
-
-          <div className="border-t border-border/60 pt-3">
-            <button
-              type="button"
-              onClick={() => setCommandOpen((open) => !open)}
-              aria-expanded={commandOpen}
-              className="flex w-full items-center justify-between text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <span>CLI command override</span>
-              <ChevronDown
-                className={cn("h-4 w-4 transition-transform", commandOpen && "rotate-180")}
-              />
-            </button>
-            {commandOpen && (
+          </ControlSection>
+          {selectedWorkstation && (
+            <ControlSection title="Workstation" icon={FolderOpen}>
+              <div>
+                <ControlLabel htmlFor="workstation-group">Group</ControlLabel>
+                <input
+                  id="workstation-group"
+                  key={selectedWorkstation.id}
+                  defaultValue={selectedWorkstation.group ?? ""}
+                  maxLength={80}
+                  placeholder="e.g. Physiology"
+                  onBlur={(e) => {
+                    const group = e.target.value.trim();
+                    if (group !== (selectedWorkstation.group ?? "")) void updateWorkstation(selectedWorkstation.id, { group });
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                  }}
+                  className={cn(FIELD_CLASS, "text-xs")}
+                />
+              </div>
+              <p className="break-all font-mono text-[10px] leading-snug text-muted-foreground">{selectedWorkstation.filePath}</p>
+            </ControlSection>
+          )}
+          <ControlSection title="CLI command" icon={TerminalSquare} defaultOpen={false}>
+            {(
               <div className="mt-3 space-y-2">
                 <div className="flex gap-2">
                   <input
@@ -747,33 +874,120 @@ export function MinimalVoiceWorkspace() {
                 )}
               </div>
             )}
+          </ControlSection>
+      </SidePanel>
+      <header className="mx-auto flex w-full max-w-4xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setRailOpen(true)}
+            aria-label="Open workstations"
+            className="rounded-full sm:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+          >
+            <SynapseLogo className="h-7 w-7" title="" />
+          </button>
+        </div>
+
+        {/* Pinned to the top-right corner, over the side panel, with the panel toggle rightmost. */}
+        <div className="fixed right-3 top-3 z-50 flex items-center gap-3" data-testid="corner-controls">
+          <VoiceHelperWifi ready={helperProbe.status === "ready"} checking={checkingHelper} />
+          <button
+            type="button"
+            onClick={() => void checkHelper()}
+            aria-label="Recheck voice helper"
+            title="Recheck voice helper"
+            className="text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <RotateCw className={cn("h-4 w-4", checkingHelper && "animate-spin")} />
+          </button>
+          <SidePanelToggle open={panel.open} onToggle={panel.toggle} label="Model and voice" />
+        </div>
+      </header>
+
+      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center gap-6 px-5 pb-10 pt-2">
+        <section aria-label="Workstation" className="flex w-full flex-col items-center gap-4 text-center">
+          <div className="min-w-0 max-w-full">
+            <h2 className="truncate text-[1.9rem] font-normal tracking-[-0.02em] text-foreground/95 sm:text-[2.3rem]">
+              {creating ? "New workstation" : selectedWorkstation?.name ?? "Choose your model and talk"}
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              {creating
+                ? "Name it, then point to a document on this computer. Nothing is uploaded."
+                : selectedWorkstation
+                  ? `Page ${selectedWorkstation.currentPage} of ${selectedWorkstation.pageCount}`
+                  : "Add a document from the menu to study it together."}
+            </p>
           </div>
+          <div
+            data-testid="hero-mascot"
+            data-shrunk={creating}
+            className={cn("transition-[transform,margin] duration-300 ease-out motion-reduce:transition-none", creating && "-my-11 scale-[0.7]")}
+          >
+            <SynapseMascot pose="idle" size={300} label="Synapse mascot" />
+          </div>
+          {creating && (
+            <form
+              aria-label="New workstation"
+              className="w-full max-w-sm space-y-3 text-left"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!newPath.trim() || createBusy) return;
+                setCreateBusy(true);
+                setCreateError(null);
+                void addWorkstation(newPath.trim(), newName.trim() || undefined)
+                  .then(() => {
+                    setCreating(false);
+                    setNewName("");
+                    setNewPath("");
+                  })
+                  .catch((error) => setCreateError(error instanceof Error ? error.message : "Could not open that file."))
+                  .finally(() => setCreateBusy(false));
+              }}
+            >
+              <div>
+                <label htmlFor="new-workstation-name" className="mb-1.5 block text-xs font-medium text-muted-foreground">Workstation name</label>
+                <input id="new-workstation-name" autoFocus value={newName} maxLength={80} onChange={(e) => setNewName(e.target.value)}
+                  placeholder="e.g. Cardiac physiology" disabled={createBusy} className={FIELD_CLASS} />
+              </div>
+              <div>
+                <label htmlFor="new-workstation-path" className="mb-1.5 block text-xs font-medium text-muted-foreground">File path</label>
+                <input id="new-workstation-path" value={newPath} onChange={(e) => setNewPath(e.target.value)}
+                  placeholder="/home/you/Documents/lecture-slides.pdf" disabled={createBusy} className={cn(FIELD_CLASS, "font-mono text-xs")} />
+              </div>
+              {createError && <p role="alert" className="text-xs text-amber-600 dark:text-amber-300">{createError}</p>}
+              <div className="flex justify-center gap-2 pt-1">
+                <button type="button" onClick={() => setCreating(false)} disabled={createBusy}
+                  className="rounded-full border border-border/80 px-5 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
+                  Cancel
+                </button>
+                <button type="submit" disabled={createBusy || !newPath.trim()}
+                  className="rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50">
+                  {createBusy ? "Opening…" : "Create workstation"}
+                </button>
+              </div>
+            </form>
+          )}
         </section>
 
-        <WorkstationBar
-          workstations={workstations}
-          activeId={activeWorkstationId}
-          onAdd={addWorkstation}
-          onActivate={activateWorkstation}
-          onRemove={removeWorkstation}
-        />
-
+        {!creating && (
         <div className="flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
               stopPreview();
               void checkHelper();
+              // Another tab may have opened a different document since; bring this one back first.
+              if (selectedWorkstation && selectedWorkstation.id !== activeWorkstationId && !(await openWorkstation(selectedWorkstation))) return;
               setVoiceModeOpen(true);
             }}
-            disabled={!model.trim()}
+            disabled={!model.trim() || switching}
             className="inline-flex min-h-[3.25rem] items-center gap-2.5 rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.985] disabled:opacity-50"
           >
             <Mic className="h-4 w-4" />
-            Voice mode
+            {selectedWorkstation && activeSessionId ? "Resume voice" : "Voice mode"}
           </button>
 
-          {activeSessionId && (
+          {activeSessionId && !selectedWorkstation && (
             <button
               type="button"
               onClick={() =>
@@ -790,22 +1004,15 @@ export function MinimalVoiceWorkspace() {
             </button>
           )}
         </div>
-
-        {helperProbe.status === "unreachable" && (
-          <div className="w-full rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-200">
-            <p className="font-medium text-amber-100">
-              Start the local voice helper inside your <code>synapse-local</code> folder for speech
-              recognition and local TTS:
-            </p>
-            <code className="mt-2 block select-all rounded-xl border border-amber-500/20 bg-background/70 px-3 py-2 font-mono text-[11px] text-amber-100">
-              {helperStartCommand(origin)}
-            </code>
-          </div>
         )}
+        {workstationNotice && <p className="text-center text-xs text-muted-foreground" role="status">{workstationNotice}</p>}
+
       </div>
 
       {voiceModeOpen && (
         <VoiceMode
+          key={activeWorkstation?.id ?? "no-document"}
+          onOpenNavigation={() => setRailOpen(true)}
           providerId={providerId}
           model={model.trim()}
           voice={voice}

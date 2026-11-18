@@ -1,5 +1,5 @@
 import type { DocumentElement, PageAnalysis } from "../documents/document-types";
-import type { VoiceLayout, VisualSize } from "../voice/voice-screen";
+import { MASCOT_CORNERS, VISUAL_WIDTH_RANGE, type MascotCorner, type VoiceLayout, type VisualSize } from "../voice/voice-screen";
 import type { WorkstationRecord } from "../workstations/workstation-store";
 
 export type WorkspaceLayoutOption = VoiceLayout | "visual-only";
@@ -24,7 +24,15 @@ export type WorkspaceUiCommand =
   | { type: "inspect_scene"; requestId: string; targetId?: string }
   | { type: "show_page"; page: number; workstationId: string | null }
   | { type: "hide_page" }
-  | { type: "set_layout"; layout: VoiceLayout; size: VisualSize; showText: boolean }
+  | {
+      type: "set_layout";
+      layout: VoiceLayout;
+      size: VisualSize;
+      showText: boolean;
+      /** Percent of the screen width, "content" to wrap the page, "auto" for the layout's own width. */
+      visualWidth?: number | "content" | "auto";
+      mascotCorner?: MascotCorner;
+    }
   | {
       type: "set_viewport";
       mode?: "fit" | "fill" | "cover";
@@ -84,7 +92,7 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
   {
     name: "set_layout",
     description:
-      "Move or resize the slide viewer and mascot/transcript layout on screen (split left/right, stacked top/bottom, or fullscreen visual-only).",
+      "Arrange the screen: where the slide box sits next to the reply text, how wide the slide box is, and which corner the small mascot head sits in. Returns the measured panel sizes afterwards.",
     parameters: {
       type: "object",
       properties: {
@@ -102,8 +110,22 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
           type: "boolean",
           description: "Whether to show spoken captions beside the viewer.",
         },
+        visualWidthPercent: {
+          type: "number",
+          minimum: VISUAL_WIDTH_RANGE.min,
+          maximum: VISUAL_WIDTH_RANGE.max,
+          description: "Width of the slide box as a percent of the screen width, e.g. 40. The reply text gets the rest.",
+        },
+        fitVisualToContent: {
+          type: "boolean",
+          description: "true: shrink the slide box to wrap the page. false: back to the layout's own width.",
+        },
+        mascotCorner: {
+          type: "string",
+          enum: [...MASCOT_CORNERS],
+          description: "Corner for the small mascot head shown while a slide is on screen.",
+        },
       },
-      required: ["layout"],
       additionalProperties: false,
     },
   },
@@ -234,11 +256,25 @@ export async function executeWorkspaceTool(
   if (toolName === "set_layout") {
     const layout = args.layout;
     const validLayouts = ["visual-left", "visual-right", "visual-top", "text-top", "visual-only"];
-    if (typeof layout !== "string" || !validLayouts.includes(layout)) {
+    if (layout !== undefined && (typeof layout !== "string" || !validLayouts.includes(layout))) {
       return { ok: false, result: { error: `layout must be one of: ${validLayouts.join(", ")}.` } };
     }
+    const width = args.visualWidthPercent;
+    if (width !== undefined && (typeof width !== "number" || !Number.isFinite(width) || width < VISUAL_WIDTH_RANGE.min || width > VISUAL_WIDTH_RANGE.max)) {
+      return { ok: false, result: { error: `visualWidthPercent must be between ${VISUAL_WIDTH_RANGE.min} and ${VISUAL_WIDTH_RANGE.max}.` } };
+    }
+    if (args.fitVisualToContent !== undefined && typeof args.fitVisualToContent !== "boolean") {
+      return { ok: false, result: { error: "fitVisualToContent must be true or false." } };
+    }
+    const corner = args.mascotCorner;
+    if (corner !== undefined && !MASCOT_CORNERS.includes(corner as MascotCorner)) {
+      return { ok: false, result: { error: `mascotCorner must be one of: ${MASCOT_CORNERS.join(", ")}.` } };
+    }
+    if (layout === undefined && width === undefined && args.fitVisualToContent === undefined && corner === undefined && args.size === undefined && args.showText === undefined) {
+      return { ok: false, result: { error: "Give at least one of layout, size, showText, visualWidthPercent, fitVisualToContent or mascotCorner." } };
+    }
     const cur = deps.getUiState();
-    const resolvedLayout: VoiceLayout = layout === "visual-only" ? "visual-top" : (layout as VoiceLayout);
+    const resolvedLayout: VoiceLayout = layout === undefined ? cur.layout : layout === "visual-only" ? "visual-top" : (layout as VoiceLayout);
     const resolvedSize: VisualSize =
       args.size === "balanced" || args.size === "large"
         ? args.size
@@ -246,16 +282,25 @@ export async function executeWorkspaceTool(
           ? "large"
           : cur.size;
     const resolvedShowText =
-      layout === "visual-only" ? false : typeof args.showText === "boolean" ? args.showText : true;
+      layout === "visual-only" ? false : typeof args.showText === "boolean" ? args.showText : layout === undefined ? cur.showText : true;
+    const visualWidth = width !== undefined ? Math.round(width) : args.fitVisualToContent === true ? "content" : args.fitVisualToContent === false ? "auto" : undefined;
 
     const command: WorkspaceUiCommand = {
       type: "set_layout",
       layout: resolvedLayout,
       size: resolvedSize,
       showText: resolvedShowText,
+      ...(visualWidth !== undefined ? { visualWidth } : {}),
+      ...(corner ? { mascotCorner: corner as MascotCorner } : {}),
     };
     deps.applyCommand(command);
-    return { ok: true, result: { layout, size: resolvedSize, showText: resolvedShowText }, command };
+    const measured = await deps.inspectScene?.();
+    const result = {
+      layout: layout ?? resolvedLayout, size: resolvedSize, showText: resolvedShowText,
+      ...(visualWidth !== undefined ? { visualWidth } : {}), ...(corner ? { mascotCorner: corner } : {}),
+      ...(measured ? { status: measured.status, viewport: measured.viewport, panels: measured.panels } : {}),
+    };
+    return { ok: true, result, command };
   }
 
   const active = await deps.getActiveWorkstation();
@@ -406,6 +451,6 @@ export function buildWorkspaceSystemPrompt(
     "You are answering through a live streaming voice interface.",
     "Speak in natural, concise conversational sentences. Never read raw JSON, bounding-box coordinates, tool names, or Markdown syntax aloud.",
     docSummary,
-    "Use get_page_index for document navigation and perceive_page for details. Use set_viewport for fit, fill and scroll within the viewer. Its measured result shows the edges. Use get_workspace_state for other geometry. Give only the current teaching step unless asked for more.",
+    "Use get_page_index for document navigation and perceive_page for details. Use set_viewport for fit, fill and scroll within the viewer. Its measured result shows the edges. Use set_layout to size the slide box (visualWidthPercent or fitVisualToContent) and to move your mascot head to a corner. Use get_workspace_state for other geometry. Give only the current teaching step unless asked for more.",
   ].join(" ");
 }

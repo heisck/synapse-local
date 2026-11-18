@@ -173,3 +173,47 @@ describe("workspace geometry tools", () => {
     expect(await executeWorkspaceTool("set_viewport", { scroll: "left" }, deps)).toEqual({ ok: false, result: { error: "scroll must be top or bottom." } });
   });
 });
+
+describe("set_layout sizing and mascot", () => {
+  function layoutDeps(inspectScene?: () => Promise<Record<string, unknown>>) {
+    const session = new WorkspaceSessionStore();
+    session.applyCommand("s1", { type: "set_layout", layout: "visual-left", size: "large", showText: true });
+    return {
+      getActiveWorkstation: async () => WS, setWorkstationPage: vi.fn(async () => WS), processPage: vi.fn(async () => PAGE_12),
+      renderPageDataUrl: async () => "data:image/png;base64,AAA", getUiState: () => session.getState("s1"),
+      applyCommand: vi.fn((cmd: Parameters<WorkspaceSessionStore["applyCommand"]>[1]) => session.applyCommand("s1", cmd)),
+      ...(inspectScene ? { inspectScene } : {}),
+    };
+  }
+
+  it("sizes the slide box and moves the mascot without changing the layout, and reports measured panels", async () => {
+    const panels = [{ id: "slide", bounds: { x: 0, y: 0, width: 614, height: 500 } }];
+    const deps = layoutDeps(async () => ({ status: "measured", viewport: { width: 1536 }, panels }));
+    const result = await executeWorkspaceTool("set_layout", { visualWidthPercent: 40, mascotCorner: "top-right" }, deps);
+    expect(deps.applyCommand).toHaveBeenCalledWith({ type: "set_layout", layout: "visual-left", size: "large", showText: true, visualWidth: 40, mascotCorner: "top-right" });
+    expect(result.result).toMatchObject({ visualWidth: 40, mascotCorner: "top-right", status: "measured", panels });
+  });
+
+  it("wraps the slide box around the page, or gives it back its layout width", async () => {
+    const deps = layoutDeps();
+    await executeWorkspaceTool("set_layout", { fitVisualToContent: true }, deps);
+    expect(deps.applyCommand).toHaveBeenLastCalledWith(expect.objectContaining({ visualWidth: "content" }));
+    await executeWorkspaceTool("set_layout", { fitVisualToContent: false }, deps);
+    expect(deps.applyCommand).toHaveBeenLastCalledWith(expect.objectContaining({ visualWidth: "auto" }));
+  });
+
+  it.each([
+    [{ visualWidthPercent: 5 }, /between 20 and 90/],
+    [{ visualWidthPercent: "40%" }, /between 20 and 90/],
+    [{ mascotCorner: "middle" }, /mascotCorner must be one of/],
+    [{ fitVisualToContent: "yes" }, /true or false/],
+    [{}, /at least one of/],
+    [{ layout: "diagonal" }, /layout must be one of/],
+  ])("refuses %j", async (args, message) => {
+    const deps = layoutDeps();
+    const result = await executeWorkspaceTool("set_layout", args, deps);
+    expect(result.ok).toBe(false);
+    expect(JSON.stringify(result.result)).toMatch(message);
+    expect(deps.applyCommand).not.toHaveBeenCalled();
+  });
+});

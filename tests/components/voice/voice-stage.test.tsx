@@ -8,6 +8,7 @@ import {
   VoiceMascot,
   VoiceShell,
   VoiceStage,
+  nearestCorner,
   useControlsAwake,
 } from "@/components/voice/voice-stage";
 import { DEFAULT_VOICE_SCREEN } from "@/lib/voice/voice-screen";
@@ -128,5 +129,56 @@ describe("VoiceStage", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("VoiceStage slide width and mascot corner", () => {
+  const stage = (prefs: Partial<typeof DEFAULT_VOICE_SCREEN>, onMascotCornerChange = vi.fn()) => render(
+    <VoiceStage prefs={{ ...DEFAULT_VOICE_SCREEN, layout: "visual-left", ...prefs }} visual={<div>slide</div>} words={<p>words</p>}
+      orb={<VoiceMascot state="listening" small />} controls={null} controlsVisible onMascotCornerChange={onMascotCornerChange} />,
+  );
+
+  it("sizes the slide box to a share of the width, or wraps it around the page", () => {
+    const { rerender } = stage({ visualWidth: 40 });
+    const slide = screen.getByLabelText("On screen");
+    expect(slide.style.width).toBe("40%");
+    expect(slide.getAttribute("data-visual-width")).toBe("40");
+    rerender(<VoiceStage prefs={{ ...DEFAULT_VOICE_SCREEN, layout: "visual-left", visualWidth: "content" }} visual={<div>slide</div>}
+      words={<p>words</p>} orb={<VoiceMascot state="listening" small />} controls={null} controlsVisible />);
+    expect(screen.getByLabelText("On screen").className).toContain("w-fit");
+    expect(screen.getByLabelText("On screen").style.width).toBe("");
+  });
+
+  it("puts the mascot head in the bottom-left corner by default and moves it with the arrow keys", () => {
+    const onCorner = vi.fn();
+    stage({}, onCorner);
+    const head = screen.getByTestId("corner-mascot");
+    expect(head.getAttribute("data-corner")).toBe("bottom-left");
+    fireEvent.keyDown(head, { key: "ArrowUp" });
+    expect(onCorner).toHaveBeenLastCalledWith("top-left");
+    fireEvent.keyDown(head, { key: "ArrowRight" });
+    expect(onCorner).toHaveBeenLastCalledWith("bottom-right");
+    fireEvent.keyDown(head, { key: "ArrowLeft" });
+    expect(onCorner).toHaveBeenCalledTimes(2); // already on the left
+  });
+
+  it("drops a dragged head in the nearest corner, and ignores a tap", () => {
+    const onCorner = vi.fn();
+    stage({}, onCorner);
+    const head = screen.getByTestId("corner-mascot");
+    head.parentElement!.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 800 }) as DOMRect;
+    fireEvent.pointerDown(head, { pointerId: 1, button: 0, clientX: 30, clientY: 770 });
+    fireEvent.pointerUp(head, { pointerId: 1, clientX: 32, clientY: 768 });
+    expect(onCorner).not.toHaveBeenCalled();
+    fireEvent.pointerDown(head, { pointerId: 2, button: 0, clientX: 30, clientY: 770 });
+    fireEvent.pointerMove(head, { pointerId: 2, clientX: 900, clientY: 60 });
+    fireEvent.pointerUp(head, { pointerId: 2, clientX: 900, clientY: 60 });
+    expect(onCorner).toHaveBeenCalledWith("top-right");
+  });
+
+  it("finds the nearest corner of a box", () => {
+    const box = { left: 100, top: 50, width: 400, height: 200 };
+    expect(nearestCorner(box, 120, 60)).toBe("top-left");
+    expect(nearestCorner(box, 480, 240)).toBe("bottom-right");
   });
 });

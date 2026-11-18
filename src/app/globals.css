@@ -49,6 +49,7 @@
   --border: oklch(0.918 0.018 155);
   --input: oklch(0.918 0.018 155);
   --ring: oklch(0.53 0.17 149.214);
+  --rail-surface: oklch(1 0 0);
 }
 
 .dark {
@@ -70,4 +71,78 @@
   --border: oklch(0.32 0.035 155);
   --input: oklch(0.32 0.035 155);
   --ring: oklch(0.687 0.159 177.89);
+  --rail-surface: oklch(0.175 0.016 155);
+}
+
+/*
+  Ported from Synapse: a concave fillet above and below the rail's right edge, joining the
+  panel to the page. The element needs position relative/fixed and no overflow hidden.
+*/
+@utility curve-out-r {
+  --curve-out-size: 24px;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    right: calc(var(--curve-out-size) * -1);
+    width: var(--curve-out-size);
+    height: var(--curve-out-size);
+    pointer-events: none;
+  }
+
+  &::before {
+    top: 0;
+    background: radial-gradient(
+      var(--curve-out-size) var(--curve-out-size) at 100% 100%,
+      transparent calc(var(--curve-out-size) - 0.5px),
+      var(--rail-surface) var(--curve-out-size)
+    );
+  }
+
+  &::after {
+    bottom: 0;
+    background: radial-gradient(
+      var(--curve-out-size) var(--curve-out-size) at 100% 0%,
+      transparent calc(var(--curve-out-size) - 0.5px),
+      var(--rail-surface) var(--curve-out-size)
+    );
+  }
+}
+
+/* The mirror of curve-out-r, for a panel on the right (Synapse's slide controls). */
+@utility curve-out-l {
+  --curve-out-size: 24px;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    left: calc(var(--curve-out-size) * -1);
+    width: var(--curve-out-size);
+    height: var(--curve-out-size);
+    pointer-events: none;
+  }
+
+  &::before {
+    top: 0;
+    background: radial-gradient(
+      var(--curve-out-size) var(--curve-out-size) at 0% 100%,
+      transparent calc(var(--curve-out-size) - 0.5px),
+      var(--rail-surface) var(--curve-out-size)
+    );
+  }
+
+  &::after {
+    bottom: 0;
+    background: radial-gradient(
+      var(--curve-out-size) var(--curve-out-size) at 0% 0%,
+      transparent calc(var(--curve-out-size) - 0.5px),
+      var(--rail-surface) var(--curve-out-size)
+    );
+  }
+}
+
+@utility rail-surface {
+  background-color: var(--rail-surface);
 }

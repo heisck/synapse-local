@@ -83,4 +83,34 @@ describe("usePushToTalk", () => {
 
     unmount();
   });
+
+  it("talks while Space is held even when a clicked button still has focus, but leaves Space to a button reached with Tab", () => {
+    const onStart = vi.fn();
+    const onEnd = vi.fn();
+    renderHook(() => usePushToTalk({ enabled: true, onStart, onEnd, onCancel: vi.fn() }));
+    const close = document.createElement("button");
+    close.textContent = "Close";
+    document.body.appendChild(close);
+    try {
+      // Clicked with the mouse: Space is hold-to-talk, whatever the browser says about :focus-visible.
+      fireEvent.pointerDown(close);
+      close.focus();
+      act(() => {
+        fireEvent.keyDown(close, { code: "Space", key: " " });
+        fireEvent.keyUp(close, { code: "Space", key: " " });
+      });
+      expect(onStart).toHaveBeenCalledTimes(1);
+      expect(onEnd).toHaveBeenCalledTimes(1);
+
+      // Reached with Tab: Space presses the button instead.
+      fireEvent.keyDown(window, { key: "Tab", code: "Tab" });
+      close.focus();
+      act(() => {
+        fireEvent.keyDown(close, { code: "Space", key: " " });
+      });
+      expect(onStart).toHaveBeenCalledTimes(1);
+    } finally {
+      close.remove();
+    }
+  });
 });

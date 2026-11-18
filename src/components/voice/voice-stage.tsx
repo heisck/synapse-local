@@ -19,7 +19,7 @@ import {
 import { LayoutGroup, motion } from "framer-motion";
 import { Mic, MicOff, X } from "lucide-react";
 import { SynapseMascot } from "@/components/mascot/synapse-mascot";
-import type { VoiceLayout, VoiceScreenPrefs } from "@/lib/voice/voice-screen";
+import type { MascotCorner, VoiceLayout, VoiceScreenPrefs } from "@/lib/voice/voice-screen";
 import { cn } from "@/lib/utils";
 
 const FADE = {
@@ -47,6 +47,69 @@ function visualClasses(layout: VoiceLayout, large: boolean): string {
   }
 }
 
+const CORNER_CLASSES: Record<MascotCorner, string> = {
+  "top-left": "left-0 top-0",
+  "top-right": "right-0 top-0",
+  "bottom-left": "bottom-0 left-0",
+  "bottom-right": "bottom-0 right-0",
+};
+
+/** Which corner a point is nearest to, inside `box`. */
+export function nearestCorner(box: { left: number; top: number; width: number; height: number }, x: number, y: number): MascotCorner {
+  const vertical = y < box.top + box.height / 2 ? "top" : "bottom";
+  const horizontal = x < box.left + box.width / 2 ? "left" : "right";
+  return `${vertical}-${horizontal}`;
+}
+
+/** The small mascot head while a slide is on screen: sits in a corner, dragged (or moved with arrow keys) to another. */
+function CornerMascot({ corner, onCornerChange, children }: { corner: MascotCorner; onCornerChange?: (corner: MascotCorner) => void; children: ReactNode }) {
+  const [drag, setDrag] = useState<{ id: number; startX: number; startY: number; dx: number; dy: number } | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const move = (event: KeyboardEvent) => {
+    const [vertical, horizontal] = corner.split("-");
+    const next = {
+      ArrowUp: `top-${horizontal}`, ArrowDown: `bottom-${horizontal}`, ArrowLeft: `${vertical}-left`, ArrowRight: `${vertical}-right`,
+    }[event.key] as MascotCorner | undefined;
+    if (!next || !onCornerChange) return;
+    event.preventDefault();
+    if (next !== corner) onCornerChange(next);
+  };
+  return (
+    <div
+      ref={ref}
+      role={onCornerChange ? "button" : undefined}
+      tabIndex={onCornerChange ? 0 : undefined}
+      aria-label={onCornerChange ? `Mascot in the ${corner.replace("-", " ")} corner. Drag it, or use the arrow keys, to move it.` : undefined}
+      data-testid="corner-mascot"
+      data-corner={corner}
+      className={cn("absolute z-10 touch-none rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50", CORNER_CLASSES[corner], onCornerChange && (drag ? "cursor-grabbing" : "cursor-grab"))}
+      style={drag ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` } : undefined}
+      onKeyDown={move}
+      onPointerDown={(event) => {
+        if (!onCornerChange || event.button !== 0) return;
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        setDrag({ id: event.pointerId, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0 });
+      }}
+      onPointerMove={(event) => {
+        if (drag?.id !== event.pointerId) return;
+        setDrag({ ...drag, dx: event.clientX - drag.startX, dy: event.clientY - drag.startY });
+      }}
+      onPointerUp={(event) => {
+        if (drag?.id !== event.pointerId) return;
+        setDrag(null);
+        const stage = ref.current?.parentElement?.getBoundingClientRect();
+        // A tap that barely moved is not a move.
+        if (!stage || Math.hypot(drag.dx, drag.dy) < 8) return;
+        const next = nearestCorner(stage, event.clientX, event.clientY);
+        if (next !== corner) onCornerChange?.(next);
+      }}
+      onPointerCancel={() => setDrag(null)}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function VoiceStage({
   prefs,
   visual,
@@ -55,6 +118,7 @@ export function VoiceStage({
   controls,
   controlsVisible,
   notices,
+  onMascotCornerChange,
 }: {
   prefs: VoiceScreenPrefs;
   visual: ReactNode | null;
@@ -63,12 +127,17 @@ export function VoiceStage({
   controls: ReactNode;
   controlsVisible: boolean;
   notices?: ReactNode;
+  onMascotCornerChange?: (corner: MascotCorner) => void;
 }) {
   const visualOnly = Boolean(visual) && !prefs.showText;
   const side = !visualOnly && (prefs.layout === "visual-left" || prefs.layout === "visual-right");
   const large = prefs.size === "large";
+  // The model or the user may size the slide box: a share of the width, or wrapped around the page.
+  const width = prefs.visualWidth;
+  const sized = typeof width === "number";
   return (
     <div className="@container relative flex min-h-0 w-full flex-1 flex-col">
+      {visual && <CornerMascot corner={prefs.mascotCorner} onCornerChange={onMascotCornerChange}>{orb}</CornerMascot>}
       <div
         className={cn(
           "flex min-h-0 w-full flex-1 flex-col items-center gap-4",
@@ -84,7 +153,11 @@ export function VoiceStage({
             className={cn(
               "min-h-0 min-w-0 overflow-auto rounded-2xl border bg-card/80 p-4 text-left",
               visualOnly ? "min-h-24 w-full max-w-5xl" : visualClasses(prefs.layout, large),
+              sized && "max-w-none @2xl:flex-none",
+              width === "content" && "w-fit max-w-full @2xl:flex-none",
             )}
+            style={sized ? { width: `${width}%` } : undefined}
+            data-visual-width={width ?? "auto"}
             data-scene-panel="slide"
             aria-label="On screen"
           >
@@ -105,7 +178,6 @@ export function VoiceStage({
         </div>
       </div>
       <div className="mt-6 flex w-full shrink-0 items-center justify-center gap-4 pb-4">
-        {visual && <div className="absolute left-0 top-0">{orb}</div>}
         <div
           className={cn(
             "flex items-center justify-center gap-3 transition-opacity duration-300",
@@ -151,7 +223,8 @@ export function ReadAlongText({
       {following ? (
         <>
           <p className="sr-only">{words.join(" ")}</p>
-          <p aria-hidden>
+          {/* px-1 keeps each word's highlight pill (which overhangs by 2px) inside the box, so it never scrolls sideways. */}
+          <p aria-hidden className="px-1">
             {words.map((word, index) => (
               <span key={index}>
                 <span
@@ -244,6 +317,8 @@ export function VoiceShell({
       if (!shell || !(target instanceof HTMLElement) || target === document.body || shell.contains(target)) {
         return;
       }
+      // Panels opened on top of voice mode (the workstation rail) may hold focus.
+      if (target.closest("[data-over-voice]")) return;
       focusInside();
     };
     document.addEventListener("focusin", keepInside);

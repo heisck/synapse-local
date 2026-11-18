@@ -1,0 +1,96 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { WorkstationRail, groupWorkstations } from "@/components/workspace/workstation-rail";
+import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
+
+const ws = (id: string, opened: string, extra: Partial<WorkstationRecord> = {}): WorkstationRecord => ({
+  id, name: id, filePath: `/docs/${id}.pdf`, format: "pdf", fingerprint: "f".repeat(64), pageCount: 5, currentPage: 1,
+  active: false, createdAt: opened, lastOpenedAt: opened, ...extra,
+});
+
+describe("groupWorkstations", () => {
+  it("puts pinned first, then groups by name, then the rest, most recent first inside each", () => {
+    const sections = groupWorkstations([
+      ws("old", "2026-01-01"), ws("new", "2026-03-01"), ws("pin", "2026-02-01", { pinned: true }),
+      ws("zoo", "2026-02-01", { group: "Zoology" }), ws("ana", "2026-02-01", { group: "Anatomy" }),
+      ws("pinned-in-group", "2026-04-01", { pinned: true, group: "Anatomy" }),
+    ]);
+    expect(sections.map((s) => [s.label, s.items.map((w) => w.id)])).toEqual([
+      ["Pinned", ["pinned-in-group", "pin"]], ["Anatomy", ["ana"]], ["Zoology", ["zoo"]], ["Other", ["new", "old"]],
+    ]);
+  });
+
+  it("labels a plain list Workstations and returns nothing for no workstations", () => {
+    expect(groupWorkstations([ws("a", "2026-01-01")]).map((s) => s.label)).toEqual(["Workstations"]);
+    expect(groupWorkstations([])).toEqual([]);
+  });
+});
+
+describe("WorkstationRail", () => {
+  function setup(props: Partial<Parameters<typeof WorkstationRail>[0]> = {}) {
+    const handlers = { onExpandedChange: vi.fn(), onSelect: vi.fn(), onCreate: vi.fn(), onTogglePin: vi.fn(), onClearHistory: vi.fn(), onForgetContext: vi.fn(), onRemove: vi.fn() };
+    render(<WorkstationRail workstations={[ws("deck", "2026-01-01")]} selectedId="deck" expanded {...handlers} {...props} />);
+    return handlers;
+  }
+
+  it("opens from the logo when collapsed and shows only icons", () => {
+    const h = setup({ expanded: false });
+    expect(screen.queryByText("deck")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open workstations" }));
+    expect(h.onExpandedChange).toHaveBeenCalledWith(true);
+  });
+
+  it("selects a workstation, marks the current one, and closes", () => {
+    const h = setup();
+    const row = screen.getByRole("button", { name: /^deck/ });
+    expect(row.getAttribute("aria-current")).toBe("true");
+    fireEvent.click(row);
+    expect(h.onSelect).toHaveBeenCalledWith("deck");
+    expect(h.onExpandedChange).toHaveBeenCalledWith(false);
+  });
+
+  it("keeps pin, clear history, forget context and remove in the row's three-dot menu", () => {
+    const h = setup();
+    const open = () => fireEvent.click(screen.getByRole("button", { name: "Actions for deck" }));
+    open();
+    fireEvent.click(screen.getByRole("menuitem", { name: /Pin to top/ }));
+    expect(h.onTogglePin).toHaveBeenCalledWith(expect.objectContaining({ id: "deck" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    open();
+    fireEvent.click(screen.getByRole("menuitem", { name: /Clear history/ }));
+    expect(h.onClearHistory).not.toHaveBeenCalled(); // asks once more: it cannot be undone
+    fireEvent.click(screen.getByRole("menuitem", { name: /Clear all history\? This cannot be undone/ }));
+    expect(h.onClearHistory).toHaveBeenCalledTimes(1);
+    open();
+    fireEvent.click(screen.getByRole("menuitem", { name: /Forget model context/ }));
+    expect(h.onForgetContext).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks once more before removing, and Escape closes the menu before the rail", () => {
+    const h = setup();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for deck" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Remove workstation/ }));
+    expect(h.onRemove).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(h.onExpandedChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Actions for deck" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Remove workstation/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Remove\? Your file is kept/ }));
+    expect(h.onRemove).toHaveBeenCalledWith(expect.objectContaining({ id: "deck" }));
+  });
+
+  it("starts a new workstation and closes on Escape", () => {
+    const h = setup();
+    fireEvent.click(screen.getByRole("button", { name: /New workstation/ }));
+    expect(h.onCreate).toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(h.onExpandedChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("is out of reach while hidden during voice mode", () => {
+    setup({ expanded: false, hideWhenCollapsed: true });
+    expect(screen.getByTestId("workstation-rail").hasAttribute("inert")).toBe(true);
+  });
+});

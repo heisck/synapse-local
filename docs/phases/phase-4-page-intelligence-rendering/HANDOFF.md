@@ -1,8 +1,8 @@
 # phase-4-page-intelligence-rendering: handoff
 
-Chunks 1–5 done and committed. Next: chunk 6, workstation-first UI (see PLAN).
+Chunks 1–6 built, reviewed and committed.
 
-- Start: read chunk 6 in PLAN, then `src/components/conversation/minimal-voice-workspace.tsx`, `src/components/workspace/workstation-bar.tsx`, `src/components/brand/`.
-- Design source: the Synapse repo (`../synapse`) sidebar, curved navigation and logo animations. Port, do not redesign.
-- Open: Kokoro fp32 ONNX comparison (download was throttled); voice transcripts in localStorage need a "clear history" control (chunk 6).
-- Proof artefacts live in `/tmp/synapse-phase4-proof/` (not durable).
+- Next: mark phase 4 done in docs/BUILD.md once the owner has used the new screen, then plan phase 5.
+- Open: Kokoro fp32 ONNX comparison (download keeps stalling). Kokoro first audio is ~0.8 s, Pocket ~0.4 s.
+- Open: a live model run asking for "slides at 40%" or "move your head to the top right" (the commands are verified in Chrome; model choice of tool is not).
+- Start the app with `npm run dev` (starts the voice helper too).

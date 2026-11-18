@@ -18,6 +18,37 @@ export interface WorkstationRecord {
   active: boolean;
   createdAt: string;
   lastOpenedAt: string;
+  /** Shown first in the workstation list. */
+  pinned?: boolean;
+  /** Free-text group name, e.g. a course. */
+  group?: string;
+  /** The provider and model this workstation talks to. */
+  providerId?: string;
+  model?: string;
+}
+
+/** What the user may change on a workstation besides its page. */
+export type WorkstationSettings = Partial<Pick<WorkstationRecord, "pinned" | "group" | "providerId" | "model">>;
+
+// Letters, digits, spaces and everyday punctuation; no markup or control characters.
+const SETTING_TEXT = /^[\p{L}\p{N} ._:/@()+,'&!?#-]{0,80}$/u;
+
+/** Returns the checked settings, or an error message for the first bad field. Unknown fields are refused. */
+export function parseWorkstationSettings(body: Record<string, unknown>): WorkstationSettings | string {
+  const settings: WorkstationSettings = {};
+  for (const [key, value] of Object.entries(body)) {
+    if (key === "page") continue;
+    if (key === "pinned") {
+      if (typeof value !== "boolean") return "pinned must be true or false.";
+      settings.pinned = value;
+    } else if (key === "group" || key === "providerId" || key === "model") {
+      if (typeof value !== "string" || !SETTING_TEXT.test(value)) return `${key} must be short plain text.`;
+      settings[key] = value.trim();
+    } else {
+      return `Unknown workstation setting "${key}".`;
+    }
+  }
+  return settings;
 }
 
 interface WorkstationsFile {
@@ -172,6 +203,16 @@ export class WorkstationStore {
       if (!target) return null;
       const clamped = Math.max(1, Math.min(target.pageCount, Math.trunc(page)));
       const updated = all.map((w) => (w.id === id ? { ...w, currentPage: clamped } : w));
+      await this.writeAll(updated);
+      return updated.find((w) => w.id === id) ?? null;
+    });
+  }
+
+  async update(id: string, settings: WorkstationSettings): Promise<WorkstationRecord | null> {
+    return this.withLock(async () => {
+      const all = await this.readAll();
+      if (!all.some((w) => w.id === id)) return null;
+      const updated = all.map((w) => (w.id === id ? { ...w, ...settings } : w));
       await this.writeAll(updated);
       return updated.find((w) => w.id === id) ?? null;
     });

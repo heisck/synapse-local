@@ -10,6 +10,8 @@ export interface SlideViewerProps {
   workstation: WorkstationRecord;
   page: number;
   scrollRequest?: { edge: "top" | "bottom" };
+  /** Wrap the box around the page: as wide as the whole page is at the viewer's height. */
+  fitToContent?: boolean;
   mode?: "fit" | "fill" | "cover";
   zoom: number;
   panX: number;
@@ -26,6 +28,7 @@ export function SlideViewer({
   workstation,
   page,
   scrollRequest,
+  fitToContent = false,
   mode = "fit",
   zoom,
   panX,
@@ -72,18 +75,21 @@ export function SlideViewer({
   const imageUrl = `/api/workstations/${encodeURIComponent(workstation.id)}/pages/${page}/image`;
   const clampedZoom = Math.max(1, Math.min(4, zoom));
   const viewport = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [size, setSize] = useState({ width: 0, height: 0, chrome: 0 });
   const [loaded, setLoaded] = useState({ key: "", width: 0, height: 0 });
   useLayoutEffect(() => {
     const el = viewport.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight });
+    // chrome: border plus scrollbar gutter, which a set width must include.
+    const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight, chrome: Math.max(0, el.offsetWidth - el.clientWidth) });
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     measure();
     return () => observer.disconnect();
   }, []);
   const source = analysis?.size ?? (loaded.key === pageKey ? loaded : null);
+  // Fitting the box to the page sets the viewer's width from its height; the page then fills it exactly in Fit.
+  const contentWidth = fitToContent && source && size.height ? Math.ceil((source.width / source.height) * size.height) : undefined;
   const fitWidth = source && size.width && size.height ? size.width / source.width : 0;
   const fitHeight = source && size.height ? size.height / source.height : 0;
   const scale = mode === "fill" ? fitWidth : mode === "cover" ? Math.max(fitWidth, fitHeight) : Math.min(fitWidth, fitHeight);
@@ -107,16 +113,22 @@ export function SlideViewer({
   }, [width, height, panX, panY, focusBox, mode, pageKey, scrollRequest, placementKey]);
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col gap-2" data-testid="slide-viewer" data-page={page}>
+    <div
+      className={cn("flex h-full min-h-0 flex-col gap-2", contentWidth ? "max-w-full" : "w-full")}
+      // Fitted to the page: the toolbar wraps to the page's width instead of widening the box.
+      style={contentWidth ? { width: contentWidth + size.chrome } : undefined}
+      data-testid="slide-viewer"
+      data-page={page}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <div className="flex min-w-0 items-center gap-2">
           <span className="truncate font-medium text-foreground">{workstation.name}</span>
-          <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px]">
+          <span className="shrink-0 whitespace-nowrap rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px]">
             {page} / {workstation.pageCount}
           </span>
-          {status === "loading" && <span className="text-[11px] text-amber-300">Reading slide…</span>}
+          {status === "loading" && <span className="text-[11px] text-amber-700 dark:text-amber-300">Reading slide…</span>}
           {status === "ready" && analysis && (
-            <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[11px] text-emerald-300">
+            <span className="shrink-0 whitespace-nowrap rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[11px] text-emerald-700 dark:text-emerald-300">
               {analysis.mode} · {analysis.elements.length} parts
             </span>
           )}
@@ -184,6 +196,7 @@ export function SlideViewer({
       </div>
 
       <div ref={viewport} data-page-viewport data-scene-panel="viewer" tabIndex={0} aria-label="Scrollable document"
+        style={contentWidth ? { width: contentWidth + size.chrome, maxWidth: "100%" } : undefined}
         className="relative h-[52dvh] min-h-32 overflow-auto [scrollbar-gutter:stable] rounded-xl border border-border/60 bg-background/95">
         <div className="relative mx-auto" style={{ width, height, marginTop: height ? Math.max(0, (size.height - height) / 2) : 0 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}

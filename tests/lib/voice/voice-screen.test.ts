@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_VOICE_SCREEN,
+  keepVoiceScreenFor,
   readVoiceScreen,
   saveVoiceScreen,
   subscribeVoiceScreen,
@@ -29,5 +30,36 @@ describe("voice-screen prefs", () => {
     window.localStorage.setItem("synapse-local-voice-screen", "{bad json");
     expect(readVoiceScreen()).toEqual(DEFAULT_VOICE_SCREEN);
     unsubscribe();
+  });
+});
+
+describe("keepVoiceScreenFor", () => {
+  it("loads a workstation's saved layout, saves later changes under its id, and stops after unsubscribe", () => {
+    window.localStorage.setItem("synapse-local-voice-screen:ws-a", JSON.stringify({ layout: "visual-left", size: "large" }));
+    const stop = keepVoiceScreenFor("ws-a");
+    expect(readVoiceScreen()).toMatchObject({ layout: "visual-left", size: "large" });
+    saveVoiceScreen({ showText: false });
+    expect(JSON.parse(window.localStorage.getItem("synapse-local-voice-screen:ws-a")!)).toMatchObject({ layout: "visual-left", showText: false });
+    stop();
+    saveVoiceScreen({ size: "balanced" });
+    expect(JSON.parse(window.localStorage.getItem("synapse-local-voice-screen:ws-a")!).size).toBe("large");
+  });
+
+  it("keeps the current layout for a workstation with none saved yet", () => {
+    saveVoiceScreen({ layout: "text-top" });
+    const stop = keepVoiceScreenFor("ws-new");
+    expect(readVoiceScreen().layout).toBe("text-top");
+    stop();
+  });
+});
+
+describe("voice-screen slide width and mascot corner", () => {
+  it("defaults to the layout's own width and the bottom-left corner, and clamps a saved width", () => {
+    expect(DEFAULT_VOICE_SCREEN).toMatchObject({ visualWidth: null, mascotCorner: "bottom-left" });
+    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ visualWidth: 140, mascotCorner: "top-right" }));
+    expect(readVoiceScreen()).toMatchObject({ visualWidth: 90, mascotCorner: "top-right" });
+    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ visualWidth: "content", mascotCorner: "nowhere" }));
+    expect(readVoiceScreen()).toMatchObject({ visualWidth: "content", mascotCorner: "bottom-left" });
+    window.localStorage.removeItem("synapse-local-voice-screen");
   });
 });

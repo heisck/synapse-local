@@ -1,0 +1,91 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+const SCRIPT = path.resolve(__dirname, "../../scripts/dev-with-voice-helper.mjs");
+let dir: string;
+
+/** A child that writes its pid to a file and then waits, or exits after `exitAfterMs`. */
+const sleeper = (name: string, exitAfterMs?: number) => ({
+  name,
+  command: process.execPath,
+  args: ["-e", `require("fs").writeFileSync(${JSON.stringify(path.join("DIR", `${name}.pid`))}, String(process.pid)); setTimeout(() => {}, ${exitAfterMs ?? 60_000});`],
+});
+
+function startHarness(app: object, helper: object) {
+  const code = `import(${JSON.stringify(SCRIPT)}).then(async (m) => { const code = await m.runTogether(${JSON.stringify(app)}, ${JSON.stringify(helper)}); require("fs").writeFileSync(${JSON.stringify(path.join(dir, "done"))}, String(code)); process.exit(0); });`;
+  return spawn(process.execPath, ["-e", code.replaceAll("DIR", dir)], { stdio: "ignore" });
+}
+
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+async function waitFor<T>(read: () => Promise<T | undefined>, ms = 8000): Promise<T> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const value = await read().catch(() => undefined);
+    if (value !== undefined) return value;
+    if (Date.now() > until) throw new Error("timed out");
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+const pidOf = (name: string) => waitFor(async () => Number(await fs.readFile(path.join(dir, `${name}.pid`), "utf8")) || undefined);
+const gone = (pid: number) => waitFor(async () => (alive(pid) ? undefined : true));
+
+afterEach(async () => {
+  for (const name of ["app", "helper"]) {
+    const pid = Number(await fs.readFile(path.join(dir, `${name}.pid`), "utf8").catch(() => "0"));
+    if (pid && alive(pid)) process.kill(pid, "SIGKILL");
+  }
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+});
+
+describe("dev-with-voice-helper", () => {
+  it("stops both the app and the voice helper on Ctrl+C", async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-dev-"));
+    const harness = startHarness(sleeper("app"), sleeper("helper"));
+    const [app, helper] = [await pidOf("app"), await pidOf("helper")];
+    harness.kill("SIGINT");
+    await gone(app);
+    await gone(helper);
+  }, 15_000);
+
+  it("stops the voice helper when the app exits", async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-dev-"));
+    startHarness(sleeper("app", 300), sleeper("helper"));
+    const helper = await pidOf("helper");
+    await gone(helper);
+    expect(await waitFor(() => fs.readFile(path.join(dir, "done"), "utf8"))).toBe("0");
+  }, 15_000);
+
+  it("keeps the app running when the voice helper stops on its own", async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-dev-"));
+    const harness = startHarness(sleeper("app"), sleeper("helper", 200));
+    const [app, helper] = [await pidOf("app"), await pidOf("helper")];
+    await gone(helper);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(alive(app)).toBe(true);
+    harness.kill("SIGINT");
+    await gone(app);
+  }, 15_000);
+
+  it("stops both at once when Ctrl+C is pressed twice while they are stopping", async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-dev-"));
+    // This app ignores the first SIGINT, so only the second Ctrl+C (SIGKILL to its group) stops it.
+    const stubborn = { ...sleeper("app"), args: ["-e", `process.on("SIGINT", () => {}); require("fs").writeFileSync(${JSON.stringify(path.join("DIR", "app.pid"))}, String(process.pid)); setTimeout(() => {}, 60_000);`] };
+    const harness = startHarness(stubborn, sleeper("helper"));
+    const [app, helper] = [await pidOf("app"), await pidOf("helper")];
+    harness.kill("SIGINT");
+    await gone(helper);
+    expect(alive(app)).toBe(true);
+    harness.kill("SIGINT");
+    await gone(app);
+  }, 15_000);
+
+  it("finishes instead of hanging when the app cannot start", async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-dev-"));
+    startHarness({ name: "app", command: path.join(dir, "missing-program"), args: [] }, sleeper("helper"));
+    expect(await waitFor(() => fs.readFile(path.join(dir, "done"), "utf8"))).toBe("1");
+  }, 15_000);
+});
+

@@ -4,6 +4,24 @@ import { TeachingBlocks } from "./teaching-blocks";
 
 export interface LocalTurn { userText: string; assistantText: string }
 
+/** Where a workstation's spoken turns are kept in this browser. */
+export const historyKeyFor = (workstationId: string | null | undefined) => `synapse-local:history:${workstationId ?? "voice"}`;
+
+/** Deletes a workstation's local history. Its model context and layout are separate and stay. */
+export const HISTORY_CLEARED_EVENT = "synapse-local:history-cleared";
+
+export function clearLocalTurns(key: string): boolean {
+  try {
+    localStorage.removeItem(key);
+    // An open voice screen showing this history empties at once.
+    window.dispatchEvent(new CustomEvent(HISTORY_CLEARED_EVENT, { detail: key }));
+    return true;
+  } catch (error) {
+    console.error("[ConversationHistory] could not clear history", error);
+    return false;
+  }
+}
+
 export function readLocalTurns(key: string): LocalTurn[] {
   try {
     const items = JSON.parse(localStorage.getItem(key) ?? "[]");
@@ -32,7 +50,7 @@ export function ConversationHistory({ history, children, live }: { history: Loca
     el.scrollTop = target;
   }, [following, live, history]);
   return <div className="relative w-full">
-    <div ref={box} role="region" aria-label="Conversation" tabIndex={0} className="max-h-[36dvh] overflow-auto overscroll-contain"
+    <div ref={box} role="region" aria-label="Conversation" tabIndex={0} className="max-h-[36dvh] overflow-y-auto overflow-x-hidden overscroll-contain [overflow-wrap:anywhere]"
       onScroll={e => {
         if (ownScroll.current) { ownScroll.current = false; return; }
         const el = e.currentTarget;

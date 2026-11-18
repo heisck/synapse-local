@@ -7,6 +7,12 @@
 
 export type VoiceLayout = "visual-top" | "text-top" | "visual-left" | "visual-right";
 export type VisualSize = "balanced" | "large";
+export type MascotCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+/** Slide box width: a share of the screen in percent, "content" to wrap the page, or null for the layout's own. */
+export type VisualWidth = number | "content" | null;
+
+export const MASCOT_CORNERS: readonly MascotCorner[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
+export const VISUAL_WIDTH_RANGE = { min: 20, max: 90 } as const;
 
 export interface VoiceScreenPrefs {
   layout: VoiceLayout;
@@ -14,6 +20,8 @@ export interface VoiceScreenPrefs {
   showText: boolean;
   followWords: boolean;
   showControls: boolean;
+  visualWidth: VisualWidth;
+  mascotCorner: MascotCorner;
 }
 
 export const VOICE_LAYOUTS: readonly VoiceLayout[] = [
@@ -30,7 +38,17 @@ export const DEFAULT_VOICE_SCREEN: VoiceScreenPrefs = {
   showText: true,
   followWords: true,
   showControls: true,
+  visualWidth: null,
+  mascotCorner: "bottom-left",
 };
+
+function parseVisualWidth(value: unknown): VisualWidth {
+  if (value === "content") return "content";
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.round(Math.min(VISUAL_WIDTH_RANGE.max, Math.max(VISUAL_WIDTH_RANGE.min, value)));
+  }
+  return null;
+}
 
 const KEY = "synapse-local-voice-screen";
 const listeners = new Set<() => void>();
@@ -53,6 +71,10 @@ function parse(raw: string | null): VoiceScreenPrefs {
         typeof saved.followWords === "boolean" ? saved.followWords : DEFAULT_VOICE_SCREEN.followWords,
       showControls:
         typeof saved.showControls === "boolean" ? saved.showControls : DEFAULT_VOICE_SCREEN.showControls,
+      visualWidth: parseVisualWidth(saved.visualWidth),
+      mascotCorner: MASCOT_CORNERS.includes(saved.mascotCorner as MascotCorner)
+        ? (saved.mascotCorner as MascotCorner)
+        : DEFAULT_VOICE_SCREEN.mascotCorner,
     };
   } catch (error) {
     console.warn("[VoiceScreen] the stored layout could not be read; using the default.", error);
@@ -101,4 +123,25 @@ export function subscribeVoiceScreen(listener: () => void): () => void {
     listeners.delete(listener);
     window.removeEventListener("storage", onStorage);
   };
+}
+
+/**
+ * Gives one workstation its own layout: loads the layout saved for it (if any) now, then saves every later
+ * change under its id. Returns the unsubscribe function.
+ */
+export function keepVoiceScreenFor(workstationId: string): () => void {
+  const key = `${KEY}:${workstationId}`;
+  try {
+    const saved = window.localStorage.getItem(key);
+    if (saved) saveVoiceScreen(parse(saved));
+  } catch (error) {
+    console.warn("[VoiceScreen] could not read this workstation's layout; keeping the current one.", error);
+  }
+  return subscribeVoiceScreen(() => {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(readVoiceScreen()));
+    } catch (error) {
+      console.warn("[VoiceScreen] could not save this workstation's layout.", error);
+    }
+  });
 }
