@@ -86,6 +86,7 @@ vi.mock("node:child_process", () => ({ spawn: spawnMock }));
 const { buildCodexArgs, createCodexAppServerHandler, streamCodexReply } = await import(
   "@/lib/providers/codex/stream-codex-reply"
 );
+const { disposeWarmProviderClis } = await import("@/lib/providers/warm-provider-cli");
 const { ProviderReplyError } = await import("@/lib/providers/provider-reply-stream-types");
 
 const fixture = (name: string) =>
@@ -100,6 +101,7 @@ async function collect(stream: AsyncGenerator<ProviderReplyEvent>) {
 }
 
 beforeEach(() => {
+  disposeWarmProviderClis();
   fakeProcess = new FakeCodexAppServer();
   spawnMock.mockClear();
   vi.spyOn(console, "info").mockImplementation(() => {});
@@ -207,6 +209,7 @@ describe("streamCodexReply", () => {
       developerInstructions: "<system>",
     });
 
+    disposeWarmProviderClis();
     fakeProcess = new FakeCodexAppServer();
     fakeProcess.play(fixture("successful-reply.jsonl"));
     await collect(streamCodexReply({ prompt: "Again", model: MODEL, sessionId: SESSION_ID, systemPrompt: "<system>" }));
@@ -214,6 +217,39 @@ describe("streamCodexReply", () => {
     const resumeReq = fakeProcess.sentRequests.find((r) => r.method === "thread/resume");
     expect(resumeReq?.params).toMatchObject({ threadId: SESSION_ID, model: MODEL, sandbox: "read-only" });
     expect((resumeReq?.params as Record<string, unknown>).developerInstructions).toBeUndefined();
+  });
+
+  it("reuses a warm Codex app-server worker on Turn 2 without re-running initialize or thread/start", async () => {
+    class WarmCodexServer extends FakeCodexAppServer {
+      override play() { /* driven dynamically on req.id */ }
+    }
+    const warm = new WarmCodexServer();
+    let reqCount = 0;
+    warm.stdin.on("data", () => {
+      const req = warm.sentRequests.at(-1);
+      if (!req) return;
+      reqCount += 1;
+      if (req.id === 1) {
+        setImmediate(() => warm.stdout.write(`${JSON.stringify({ id: 1, result: {} })}\n`));
+      } else if (req.id === 2) {
+        setImmediate(() => warm.stdout.write(`${JSON.stringify({ id: 2, result: { thread: { id: SESSION_ID } } })}\n`));
+      } else if (req.method === "turn/start") {
+        const text = reqCount <= 3 ? "Turn one." : "Turn two.";
+        setImmediate(() => {
+          warm.stdout.write(`${JSON.stringify({ method: "item/agentMessage/delta", params: { delta: text } })}\n`);
+          warm.stdout.write(`${JSON.stringify({ method: "turn/completed", params: { threadId: SESSION_ID, turn: { status: "completed", durationMs: 10 } } })}\n`);
+        });
+      }
+    });
+    fakeProcess = warm;
+
+    const first = await collect(streamCodexReply({ prompt: "Hi", model: MODEL }));
+    const second = await collect(streamCodexReply({ prompt: "Next", model: MODEL, sessionId: SESSION_ID }));
+
+    expect(spawnMock).toHaveBeenCalledTimes(1);
+    expect(first[0]).toEqual({ type: "text-delta", text: "Turn one." });
+    expect(second[0]).toEqual({ type: "text-delta", text: "Turn two." });
+    expect(warm.sentRequests.map((r) => r.method)).toEqual(["initialize", "thread/start", "turn/start", "turn/start"]);
   });
 
   it("starts the default command 'codex' or the user's command", async () => {

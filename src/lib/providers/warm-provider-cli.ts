@@ -1,0 +1,341 @@
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { createInterface } from "node:readline";
+import type { ProviderId } from "./detect-installed-provider-clis";
+import { ProviderReplyError, type ProviderReplyEvent } from "./provider-reply-stream-types";
+import type { ProviderCliStreamLine } from "./run-streaming-provider-cli";
+
+const STDERR_KEEP_CHARS = 2_000;
+const DEFAULT_INACTIVITY_TIMEOUT_MS = 120_000;
+const DEFAULT_KILL_GRACE_MS = 2_000;
+const WARM_IDLE_TTL_MS = 10 * 60_000;
+
+export interface WarmCliWorker {
+  readonly providerId: ProviderId;
+  readonly key: string;
+  readonly child: ChildProcessWithoutNullStreams;
+  readonly sendToStdin: (text: string) => void;
+  sessionId: string | null;
+  nextRequestId: number;
+  busy: boolean;
+  dead: boolean;
+  stderr: string;
+  readonly exited: Promise<{ code: number | null; spawnError?: NodeJS.ErrnoException }>;
+  nextLine: () => Promise<string | null>;
+  destroy: () => void;
+  idleTimer: ReturnType<typeof setTimeout> | null;
+}
+
+export interface WarmCliTurnSpec {
+  providerId: ProviderId;
+  providerName: string;
+  logPrefix: string;
+  command: string;
+  args: string[];
+  /** Cache key matching identical command + model + workingDirectory. */
+  key: string;
+  workingDirectory?: string;
+  sessionId?: string;
+  initialStdin: string;
+  reuseStdin: (worker: WarmCliWorker) => string;
+  parseLine: (line: string) => ProviderCliStreamLine | null;
+  onRawLine?: (line: string, worker: WarmCliWorker, abortTurn: () => void) => void;
+  signal?: AbortSignal;
+  logContext?: Record<string, unknown>;
+  inactivityTimeoutMs?: number;
+}
+
+const GLOBAL_POOL_KEY = "__synapseLocalWarmCliPool__";
+const GLOBAL_EXIT_KEY = "__synapseLocalWarmCliExitHook__";
+
+function getWarmPool(): Map<ProviderId, WarmCliWorker> {
+  const g = globalThis as Record<string, unknown>;
+  let pool = g[GLOBAL_POOL_KEY] as Map<ProviderId, WarmCliWorker> | undefined;
+  if (!pool) {
+    pool = new Map();
+    g[GLOBAL_POOL_KEY] = pool;
+  }
+  if (!g[GLOBAL_EXIT_KEY]) {
+    g[GLOBAL_EXIT_KEY] = true;
+    process.once("exit", () => disposeWarmProviderClis());
+  }
+  return pool;
+}
+
+function terminateChild(child: ChildProcessWithoutNullStreams, tag: string): void {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  child.kill("SIGTERM");
+  const timer = setTimeout(() => {
+    if (child.exitCode === null && child.signalCode === null) {
+      console.warn(`${tag} warm CLI did not exit after SIGTERM, sending SIGKILL`);
+      child.kill("SIGKILL");
+    }
+  }, DEFAULT_KILL_GRACE_MS);
+  timer.unref?.();
+}
+
+/** Terminates and clears warm CLI processes (all providers, or one specific provider). */
+export function disposeWarmProviderClis(providerId?: ProviderId): void {
+  const pool = getWarmPool();
+  const entries = providerId
+    ? (() => {
+        const w = pool.get(providerId);
+        return w ? [[providerId, w] as const] : [];
+      })()
+    : [...pool.entries()];
+  for (const [id, worker] of entries) {
+    pool.delete(id);
+    worker.destroy();
+  }
+}
+
+function spawnWarmWorker(spec: WarmCliTurnSpec, pool: Map<ProviderId, WarmCliWorker>): WarmCliWorker {
+  const tag = `[${spec.logPrefix}]`;
+  const child = spawn(spec.command, spec.args, {
+    stdio: ["pipe", "pipe", "pipe"],
+    cwd: spec.workingDirectory,
+  });
+
+  const lineBuffer: Array<string | null> = [];
+  const lineWaiters: Array<(line: string | null) => void> = [];
+  const pushLine = (line: string | null) => {
+    const waiter = lineWaiters.shift();
+    if (waiter) waiter(line);
+    else lineBuffer.push(line);
+  };
+
+  let exitedResolved = false;
+  let settleExited!: (result: { code: number | null; spawnError?: NodeJS.ErrnoException }) => void;
+  const exited = new Promise<{ code: number | null; spawnError?: NodeJS.ErrnoException }>((resolve) => {
+    settleExited = resolve;
+  });
+
+  const finishClose = (result: { code: number | null; spawnError?: NodeJS.ErrnoException }) => {
+    worker.dead = true;
+    if (worker.idleTimer) {
+      clearTimeout(worker.idleTimer);
+      worker.idleTimer = null;
+    }
+    if (pool.get(spec.providerId) === worker) pool.delete(spec.providerId);
+    if (!exitedResolved) {
+      exitedResolved = true;
+      settleExited(result);
+    }
+    pushLine(null);
+  };
+
+  child.once("error", (spawnError) => finishClose({ code: null, spawnError }));
+  child.once("close", (code) => finishClose({ code }));
+
+  const rl = createInterface({ input: child.stdout, crlfDelay: Infinity });
+  rl.on("line", (line) => pushLine(line));
+  rl.once("close", () => pushLine(null));
+
+  const worker: WarmCliWorker = {
+    providerId: spec.providerId,
+    key: spec.key,
+    child,
+    sendToStdin: (text) => {
+      if (!child.stdin.writableEnded && !worker.dead) child.stdin.write(text);
+    },
+    sessionId: spec.sessionId ?? null,
+    nextRequestId: 3,
+    busy: true,
+    dead: false,
+    stderr: "",
+    exited,
+    nextLine: () => {
+      if (lineBuffer.length > 0) return Promise.resolve(lineBuffer.shift() ?? null);
+      if (worker.dead) return Promise.resolve(null);
+      return new Promise((resolve) => lineWaiters.push(resolve));
+    },
+    destroy: () => {
+      if (worker.idleTimer) {
+        clearTimeout(worker.idleTimer);
+        worker.idleTimer = null;
+      }
+      worker.dead = true;
+      rl.close();
+      if (!child.stdin.writableEnded) child.stdin.end();
+      terminateChild(child, tag);
+    },
+    idleTimer: null,
+  };
+
+  child.stderr.on("data", (chunk) => {
+    worker.stderr = (worker.stderr + chunk).slice(-STDERR_KEEP_CHARS);
+  });
+  child.stdin.on("error", (error) => {
+    console.warn(`${tag} could not write prompt to warm CLI`, { error: error.message });
+  });
+
+  return worker;
+}
+
+/**
+ * Streams one conversation turn through a reusable per-provider CLI worker, keeping it open across
+ * matching follow-up turns so heavy CLI boot/handshake (`agy`, `codex`) only happens on Turn 1.
+ */
+export async function* runWarmProviderCliTurn(spec: WarmCliTurnSpec): AsyncGenerator<ProviderReplyEvent> {
+  if (spec.signal?.aborted) throw new ProviderReplyError("Reply cancelled before it started");
+
+  const pool = getWarmPool();
+  const tag = `[${spec.logPrefix}]`;
+  const inactivityTimeoutMs = spec.inactivityTimeoutMs ?? DEFAULT_INACTIVITY_TIMEOUT_MS;
+  const startedAt = Date.now();
+  const log = { command: spec.command, ...spec.logContext };
+
+  const existing = pool.get(spec.providerId);
+  const canReuse =
+    existing !== undefined &&
+    !existing.dead &&
+    !existing.busy &&
+    existing.key === spec.key &&
+    spec.sessionId !== undefined &&
+    existing.sessionId === spec.sessionId;
+
+  let worker: WarmCliWorker;
+  let ownsPoolSlot = true;
+  if (canReuse) {
+    worker = existing;
+    if (worker.idleTimer) {
+      clearTimeout(worker.idleTimer);
+      worker.idleTimer = null;
+    }
+    worker.busy = true;
+    console.info(`${tag} reused warm CLI`, { ...log, sessionId: worker.sessionId });
+    worker.sendToStdin(spec.reuseStdin(worker));
+  } else {
+    if (existing && !existing.busy) {
+      pool.delete(spec.providerId);
+      existing.destroy();
+    } else if (existing?.busy) {
+      // Leave an active concurrent worker alone and run this extra turn standalone.
+      ownsPoolSlot = false;
+    }
+    worker = spawnWarmWorker(spec, pool);
+    if (ownsPoolSlot) pool.set(spec.providerId, worker);
+    console.info(`${tag} started`, { ...log, workingDirectory: spec.workingDirectory, warm: ownsPoolSlot });
+    worker.sendToStdin(spec.initialStdin);
+  }
+
+  let timedOut = false;
+  let turnFailed = false;
+  let turnDone = false;
+  let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const killTurnWorker = () => {
+    if (pool.get(spec.providerId) === worker) pool.delete(spec.providerId);
+    worker.destroy();
+  };
+
+  const resetInactivityTimer = () => {
+    if (inactivityTimer) clearTimeout(inactivityTimer);
+    if (!Number.isFinite(inactivityTimeoutMs) || inactivityTimeoutMs <= 0) return;
+    inactivityTimer = setTimeout(() => {
+      timedOut = true;
+      console.error(`${tag} warm CLI stopped responding`, { ...log, inactivityTimeoutMs });
+      killTurnWorker();
+    }, inactivityTimeoutMs);
+    inactivityTimer.unref?.();
+  };
+  resetInactivityTimer();
+
+  const onAbort = () => killTurnWorker();
+  spec.signal?.addEventListener("abort", onAbort, { once: true });
+
+  let firstTextAt: number | null = null;
+  let replyChars = 0;
+
+  try {
+    let finished: Extract<ProviderCliStreamLine, { kind: "finished" }> | null = null;
+    for (;;) {
+      const line = await worker.nextLine();
+      if (line === null) break;
+      resetInactivityTimer();
+
+      if (spec.onRawLine) {
+        try {
+          spec.onRawLine(line, worker, killTurnWorker);
+        } catch (error) {
+          console.warn(`${tag} skipped unreadable stream line`, { ...log, error: (error as Error).message });
+          continue;
+        }
+      }
+
+      let parsed: ProviderCliStreamLine | null;
+      try {
+        parsed = spec.parseLine(line);
+      } catch (error) {
+        console.warn(`${tag} skipped unreadable stream line`, { ...log, error: (error as Error).message });
+        continue;
+      }
+      if (!parsed) continue;
+
+      if (parsed.kind === "session-started") {
+        worker.sessionId = parsed.sessionId;
+      } else if (parsed.kind === "finished") {
+        finished = parsed;
+        if (parsed.sessionId) worker.sessionId = parsed.sessionId;
+        break;
+      } else {
+        if (firstTextAt === null) {
+          firstTextAt = Date.now();
+          console.info(`${tag} first text`, { ...log, timeToFirstTextMs: firstTextAt - startedAt, reused: canReuse });
+        }
+        replyChars += parsed.text.length;
+        yield { type: "text-delta", text: parsed.text };
+      }
+    }
+
+    if (!finished) {
+      const { code, spawnError } = await worker.exited;
+      turnFailed = true;
+      if (spawnError) {
+        const message =
+          spawnError.code === "ENOENT"
+            ? `${spec.providerName} was not found (command \`${spec.command}\`). Install it, or set the command you use to start it.`
+            : `Could not start ${spec.providerName}: ${spawnError.message}`;
+        console.error(`${tag} could not start CLI`, { ...log, error: spawnError.message });
+        throw new ProviderReplyError(message, { cause: spawnError });
+      }
+      if (spec.signal?.aborted) throw new ProviderReplyError("Reply cancelled");
+      if (timedOut) {
+        throw new ProviderReplyError(`${spec.providerName} stopped responding (no output for ${Math.round(inactivityTimeoutMs / 1000)}s)`);
+      }
+      console.error(`${tag} CLI ended without a result`, { ...log, exitCode: code, stderr: worker.stderr });
+      throw new ProviderReplyError(
+        `${spec.providerName} stopped unexpectedly (exit code ${code})${worker.stderr ? `: ${worker.stderr.trim()}` : ""}`,
+      );
+    }
+
+    if (spec.signal?.aborted) {
+      turnFailed = true;
+      throw new ProviderReplyError("Reply cancelled");
+    }
+    if (finished.isError) {
+      turnFailed = true;
+      console.error(`${tag} provider returned an error`, { ...log, error: finished.resultText });
+      throw new ProviderReplyError(finished.resultText || `${spec.providerName} reported an error without a message`);
+    }
+
+    turnDone = true;
+    const durationMs = Date.now() - startedAt;
+    console.info(`${tag} done`, { ...log, durationMs, replyChars, sessionId: worker.sessionId, reused: canReuse });
+    yield { type: "done", sessionId: worker.sessionId, durationMs };
+  } finally {
+    if (inactivityTimer) clearTimeout(inactivityTimer);
+    spec.signal?.removeEventListener("abort", onAbort);
+    if (!turnDone || turnFailed || spec.signal?.aborted || worker.dead || !ownsPoolSlot) {
+      killTurnWorker();
+    } else {
+      worker.busy = false;
+      worker.idleTimer = setTimeout(() => {
+        if (pool.get(spec.providerId) === worker && !worker.busy) {
+          pool.delete(spec.providerId);
+          worker.destroy();
+        }
+      }, WARM_IDLE_TTL_MS);
+      worker.idleTimer.unref?.();
+    }
+  }
+}

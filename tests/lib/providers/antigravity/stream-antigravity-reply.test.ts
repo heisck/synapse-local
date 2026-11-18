@@ -54,6 +54,7 @@ vi.mock("node:child_process", () => ({ spawn: spawnMock }));
 const { ANTIGRAVITY_LOCKED_DOWN_SETTINGS, buildAntigravityArgs, streamAntigravityReply } = await import(
   "@/lib/providers/antigravity/stream-antigravity-reply"
 );
+const { disposeWarmProviderClis } = await import("@/lib/providers/warm-provider-cli");
 const { ProviderReplyError } = await import("@/lib/providers/provider-reply-stream-types");
 
 const fixture = (name: string) =>
@@ -68,6 +69,7 @@ async function collect(stream: AsyncGenerator<ProviderReplyEvent>) {
 }
 
 beforeEach(() => {
+  disposeWarmProviderClis();
   fakeProcess = new FakeAntigravityProcess();
   spawnMock.mockClear();
   vi.spyOn(console, "info").mockImplementation(() => {});
@@ -217,5 +219,37 @@ describe("streamAntigravityReply", () => {
     await expect(collect(streamAntigravityReply({ prompt: "hi", model: MODEL }))).rejects.toThrow(
       "Antigravity was not found (command `agy`). Install it, or set the command you use to start it.",
     );
+  });
+
+  it("keeps the agy process warm across matching follow-up turns without re-spawning", async () => {
+    const persistent = new FakeAntigravityProcess();
+    let turns = 0;
+    persistent.stdin.on("data", () => {
+      turns += 1;
+      if (turns === 1) {
+        setImmediate(() => {
+          persistent.stdout.write(`${JSON.stringify({ event: "init", conversation_id: SESSION_ID })}\n`);
+          persistent.stdout.write(`${JSON.stringify({ event: "step_update", step_update: { step_type: "agent_response", text_delta: "One" } })}\n`);
+          persistent.stdout.write(`${JSON.stringify({ event: "result", result: { conversation_id: SESSION_ID, status: "SUCCESS", response: "One", duration_seconds: 0.1 } })}\n`);
+        });
+      } else {
+        setImmediate(() => {
+          persistent.stdout.write(`${JSON.stringify({ event: "step_update", step_update: { step_type: "agent_response", text_delta: "Two" } })}\n`);
+          persistent.stdout.write(`${JSON.stringify({ event: "result", result: { conversation_id: SESSION_ID, status: "SUCCESS", response: "Two", duration_seconds: 0.1 } })}\n`);
+        });
+      }
+    });
+    fakeProcess = persistent;
+
+    const first = await collect(streamAntigravityReply({ prompt: "First", model: MODEL, systemPrompt: "<system>" }));
+    const second = await collect(
+      streamAntigravityReply({ prompt: "Second", model: MODEL, systemPrompt: "<system>", sessionId: SESSION_ID }),
+    );
+
+    expect(spawnMock).toHaveBeenCalledTimes(1);
+    expect(first.map((e) => e.type)).toEqual(["text-delta", "done"]);
+    expect(second).toEqual([{ type: "text-delta", text: "Two" }, { type: "done", sessionId: SESSION_ID, durationMs: expect.any(Number) }]);
+    const sentLines = persistent.stdinReceived.trim().split("\n").map((l) => JSON.parse(l) as { message: { content: string } });
+    expect(sentLines.map((l) => l.message.content)).toEqual(["<system>\n\nFirst", "Second"]);
   });
 });

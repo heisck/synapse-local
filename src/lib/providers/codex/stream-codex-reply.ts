@@ -1,5 +1,5 @@
 import type { ProviderReplyEvent, ProviderReplyRequest } from "../provider-reply-stream-types";
-import { runStreamingProviderCli } from "../run-streaming-provider-cli";
+import { runWarmProviderCliTurn } from "../warm-provider-cli";
 import { parseCodexStreamLine } from "./parse-codex-stream-line";
 
 const CODEX_DISABLED_FEATURES = [
@@ -58,8 +58,27 @@ export function buildCodexInitializeLine(): string {
   })}\n`;
 }
 
+export function buildCodexTurnStartLine(
+  id: number,
+  threadId: string | undefined,
+  model: string,
+  prompt: string,
+): string {
+  return `${JSON.stringify({
+    jsonrpc: "2.0",
+    id,
+    method: "turn/start",
+    params: {
+      threadId,
+      model,
+      input: [{ type: "text", text: prompt }],
+    },
+  })}\n`;
+}
+
 export function createCodexAppServerHandler(
   request: Pick<ProviderReplyRequest, "model" | "prompt" | "sessionId" | "systemPrompt" | "workingDirectory">,
+  keepWarm = false,
 ): (line: string, sendToStdin: (text: string) => void, closeStdin: () => void) => void {
   return (line, sendToStdin, closeStdin) => {
     if (!line.trim()) return;
@@ -98,38 +117,33 @@ export function createCodexAppServerHandler(
 
     if (msg.id === 2) {
       const threadId = typeof msg.result?.thread?.id === "string" ? msg.result.thread.id : request.sessionId;
-      sendToStdin(
-        `${JSON.stringify({
-          jsonrpc: "2.0",
-          id: 3,
-          method: "turn/start",
-          params: {
-            threadId,
-            model: request.model,
-            input: [{ type: "text", text: request.prompt }],
-          },
-        })}\n`,
-      );
+      sendToStdin(buildCodexTurnStartLine(3, threadId, request.model, request.prompt));
       return;
     }
 
-    if (msg.method === "turn/completed" || (msg.method === "error" && msg.params?.willRetry === false)) {
+    if ((!keepWarm && msg.method === "turn/completed") || (msg.method === "error" && msg.params?.willRetry === false)) {
       closeStdin();
     }
   };
 }
 
-/** Streams word-by-word replies from the signed-in Codex CLI via `app-server --stdio` in read-only mode. */
+/** Streams word-by-word replies from Codex via `app-server --stdio`, keeping the worker warm across turns. */
 export function streamCodexReply(request: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
-  return runStreamingProviderCli({
+  const command = request.command ?? "codex";
+  const handler = createCodexAppServerHandler(request, true);
+  return runWarmProviderCliTurn({
+    providerId: "codex",
     providerName: "Codex",
     logPrefix: "CodexReply",
-    command: request.command ?? "codex",
+    command,
     args: buildCodexArgs(),
-    stdinText: buildCodexInitializeLine(),
-    onRawLine: createCodexAppServerHandler(request),
+    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}`,
     workingDirectory: request.workingDirectory,
     sessionId: request.sessionId,
+    initialStdin: buildCodexInitializeLine(),
+    reuseStdin: (worker) =>
+      buildCodexTurnStartLine(worker.nextRequestId++, worker.sessionId ?? request.sessionId, request.model, request.prompt),
+    onRawLine: (line, worker, abortTurn) => handler(line, worker.sendToStdin, abortTurn),
     signal: request.signal,
     parseLine: parseCodexStreamLine,
     logContext: { provider: "codex", model: request.model, resumed: Boolean(request.sessionId) },

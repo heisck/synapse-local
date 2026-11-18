@@ -1,5 +1,5 @@
 import type { ProviderReplyEvent, ProviderReplyRequest } from "../provider-reply-stream-types";
-import { runStreamingProviderCli } from "../run-streaming-provider-cli";
+import { runWarmProviderCliTurn } from "../warm-provider-cli";
 import { parseAntigravityStreamLine } from "./parse-antigravity-stream-line";
 
 /**
@@ -32,16 +32,24 @@ export function buildAntigravityStdinMessage(request: Pick<ProviderReplyRequest,
   return `${JSON.stringify({ event: "user", message: { role: "user", content } })}\n`;
 }
 
-/** Streams a reply from the signed-in Antigravity CLI with tools locked down. Throws ProviderReplyError on any failure. */
+/** Streams a reply from the signed-in Antigravity CLI, keeping the worker warm across matching turns. */
 export function streamAntigravityReply(request: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
-  return runStreamingProviderCli({
+  const command = request.command ?? "agy";
+  return runWarmProviderCliTurn({
+    providerId: "antigravity",
     providerName: "Antigravity",
     logPrefix: "AntigravityReply",
-    command: request.command ?? "agy",
+    command,
     args: buildAntigravityArgs(request),
-    stdinText: buildAntigravityStdinMessage(request),
+    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}`,
     workingDirectory: request.workingDirectory,
     sessionId: request.sessionId,
+    initialStdin: buildAntigravityStdinMessage(request),
+    reuseStdin: (worker) =>
+      buildAntigravityStdinMessage({
+        prompt: request.prompt,
+        sessionId: worker.sessionId ?? request.sessionId,
+      }),
     signal: request.signal,
     parseLine: parseAntigravityStreamLine,
     logContext: { provider: "antigravity", model: request.model, resumed: Boolean(request.sessionId) },
