@@ -9,6 +9,7 @@
 #   # and it is what stops generation the moment the page hangs up.
 #   "pocket-tts==3.3.0",
 #   "onnx-asr[cpu,hub]==0.12.0",
+#   "kokoro-onnx>=0.4.9",
 #   "numpy>=2",
 # ]
 #
@@ -20,19 +21,19 @@
 # url = "https://download.pytorch.org/whl/cpu"
 # explicit = true
 # ///
-"""Local Pocket TTS and speech recognition helper for Synapse Local.
+"""Local Pocket TTS, Kokoro-82M, and speech recognition helper for Synapse Local.
 
 Run with uv, which fetches Python and every dependency on first use:
 
     uv run voice-helper/voice-helper.py --origin http://localhost:3000
 
-Pass `--stt-model none` to load Pocket TTS only without downloading Parakeet.
+Pass `--stt-model none` to load TTS only without downloading Parakeet.
 It listens on 127.0.0.1 only, answers only the origins it is started with, and
 serves three endpoints:
 
-    GET  /health                    what is loaded, and the helper's version
-    POST /v1/audio/speech           {"input": text, "voice": name} -> raw PCM
-                                    s16le mono, streamed as it is generated.
+    GET  /health                    what is loaded, engines, and helper version
+    POST /v1/audio/speech           {"input": text, "voice": name, "engine": ...} ->
+                                    raw PCM s16le mono, streamed as it is generated.
                                     With "units": [text, ...], frames marks + audio.
     POST /v1/audio/transcriptions   a 16 kHz mono 16 bit WAV -> {"text": ...}
 """
@@ -43,12 +44,17 @@ import argparse
 import inspect
 import io
 import json
+import os
+import re
+import resource
 import sys
 import threading
 import time
+import urllib.request
 import wave
 from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import urlsplit
 
 VERSION = 1
@@ -56,8 +62,8 @@ DEFAULT_PORT = 18230
 TTS_SAMPLE_RATE = 24_000
 STT_SAMPLE_RATE = 16_000
 
-MAX_SPEECH_CHARS = 2_000
-MAX_JSON_BYTES = 16 * 1024
+MAX_SPEECH_CHARS = 6_000
+MAX_JSON_BYTES = 32 * 1024
 MAX_WAV_BYTES = 4 * 1024 * 1024
 
 VOICES = (
@@ -65,6 +71,28 @@ VOICES = (
     "anna", "vera", "charles", "paul", "george", "mary", "jane", "michael", "eve",
 )
 DEFAULT_VOICE = "eponine"
+
+KOKORO_VOICES = (
+    "af_heart", "af_alloy", "af_aoede", "af_bella", "af_jessica", "af_kore",
+    "af_nicole", "af_nova", "af_river", "af_sarah", "af_sky",
+    "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_michael", "am_onyx", "am_puck",
+    "bf_alice", "bf_emma", "bf_isabella", "bf_lily",
+    "bm_daniel", "bm_fable", "bm_george", "bm_lewis",
+)
+DEFAULT_KOKORO_VOICE = "af_heart"
+
+ENGINES = ("pocket-tts", "kokoro-chunked", "kokoro-unchunked")
+DEFAULT_ENGINE = "pocket-tts"
+
+KOKORO_MODEL_URL = (
+    "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx"
+)
+KOKORO_VOICES_URL = (
+    "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin"
+)
+DEFAULT_KOKORO_CACHE = Path.home() / ".cache" / "synapse-voice-helper" / "kokoro"
+KOKORO_STREAM_SLICE_SAMPLES = TTS_SAMPLE_RATE // 5  # 200 ms slices
+KOKORO_CHUNK_TARGET_CHARS = 180
 
 FRAMED_CONTENT_TYPE = "application/x-synapse-speech"
 MAX_UNITS = 64
@@ -74,12 +102,26 @@ def frame(kind: bytes, payload: bytes) -> bytes:
     return kind + len(payload).to_bytes(4, "big") + payload
 
 
-SpeakFn = Callable[[str, str, threading.Event], Iterator[bytes]]
+SpeakFn = Callable[[str, str, threading.Event, str], Iterator[bytes]]
 TranscribeFn = Callable[[bytes], str]
 
 
 def log(message: str) -> None:
     print(f"[VoiceHelper] {message}", flush=True)
+
+
+def memory_mb() -> tuple[int, int]:
+    """Current RSS and peak RSS in MiB (Linux /proc fallback to ru_maxrss)."""
+    peak_mb = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024)
+    rss_mb = peak_mb
+    try:
+        for line in Path("/proc/self/status").read_text(encoding="utf-8").splitlines():
+            if line.startswith("VmRSS:"):
+                rss_mb = int(line.split()[1]) // 1024
+                break
+    except OSError:
+        pass
+    return rss_mb, peak_mb
 
 
 def normalise_origin(value: str) -> str | None:
@@ -207,9 +249,19 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             self._json(400, {"error": "The body is not JSON."})
             return
-        text = request.get("input") if isinstance(request, dict) else None
-        voice = request.get("voice", DEFAULT_VOICE) if isinstance(request, dict) else DEFAULT_VOICE
-        units = request.get("units") if isinstance(request, dict) else None
+        if not isinstance(request, dict):
+            self._json(400, {"error": "The JSON body must be an object."})
+            return
+
+        engine = request.get("engine", DEFAULT_ENGINE)
+        if engine not in ENGINES:
+            self._json(400, {"error": f"Unknown engine {engine!r}.", "engines": list(ENGINES)})
+            return
+
+        text = request.get("input")
+        default_voice = DEFAULT_VOICE if engine == "pocket-tts" else DEFAULT_KOKORO_VOICE
+        voice = request.get("voice", default_voice)
+        units = request.get("units")
         if not isinstance(text, str) or not text.strip():
             self._json(400, {"error": "`input` must be non-empty text."})
             return
@@ -222,8 +274,10 @@ class Handler(BaseHTTPRequestHandler):
         if len(text) > MAX_SPEECH_CHARS or (units and sum(len(unit) for unit in units) > MAX_SPEECH_CHARS):
             self._json(413, {"error": f"`input` is longer than {MAX_SPEECH_CHARS} characters."})
             return
-        if voice not in VOICES:
-            self._json(400, {"error": f"Unknown voice {voice!r}.", "voices": list(VOICES)})
+
+        allowed_voices = VOICES if engine == "pocket-tts" else KOKORO_VOICES
+        if voice not in allowed_voices:
+            self._json(400, {"error": f"Unknown voice {voice!r} for {engine}.", "voices": list(allowed_voices)})
             return
 
         started = time.perf_counter()
@@ -242,7 +296,7 @@ class Handler(BaseHTTPRequestHandler):
             for index, part in enumerate(units or [text]):
                 if units:
                     yield frame(b"M", index.to_bytes(4, "big"))
-                inner = speak(part, voice, stop)
+                inner = speak(part, voice, stop, engine)
                 try:
                     for chunk in inner:
                         if chunk:
@@ -278,9 +332,11 @@ class Handler(BaseHTTPRequestHandler):
             chunks.close()
         seconds = sent / 2 / TTS_SAMPLE_RATE
         elapsed = time.perf_counter() - started
+        rss_mb, peak_mb = memory_mb()
         log(
-            f"spoke chars={len(text)} units={len(units) if units else 0} voice={voice} first={first_ms or 0:.0f}ms "
-            f"audio={seconds:.2f}s took={elapsed:.2f}s speed={seconds / max(elapsed, 1e-6):.2f}x"
+            f"spoke engine={engine} chars={len(text)} units={len(units) if units else 0} voice={voice} "
+            f"first={first_ms or 0:.0f}ms audio={seconds:.2f}s took={elapsed:.2f}s "
+            f"speed={seconds / max(elapsed, 1e-6):.2f}x rss={rss_mb}MB peak={peak_mb}MB"
         )
 
     def _transcription(self) -> None:
@@ -359,7 +415,105 @@ def without_lead_silence(chunks: Iterator[bytes]) -> Iterator[bytes]:
         yield chunk[max(0, loud - LEAD_KEEP_SAMPLES) * 2:]
 
 
-def load_speaker(threads: int) -> SpeakFn:
+def split_kokoro_phrases(text: str, max_chars: int = KOKORO_CHUNK_TARGET_CHARS) -> list[str]:
+    """Split text into short sentence/clause phrases so Kokoro bounds activation memory."""
+    cleaned = re.sub(r"\s+", " ", text).strip()
+    if not cleaned:
+        return []
+    parts = re.split(r"(?<=[.!?;:])\s+", cleaned)
+    phrases: list[str] = []
+    for part in parts:
+        rest = part.strip()
+        while len(rest) > max_chars:
+            cut = max(rest.rfind(", ", 0, max_chars), rest.rfind(" ", 0, max_chars))
+            if cut < max_chars // 3:
+                cut = max_chars
+            phrases.append(rest[:cut].strip())
+            rest = rest[cut:].lstrip(" ,")
+        if rest:
+            phrases.append(rest)
+    return phrases
+
+
+def _download_atomic(url: str, dest: Path) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(dest.suffix + ".tmp")
+    log(f"downloading Kokoro asset {dest.name} ...")
+    started = time.perf_counter()
+    try:
+        with urllib.request.urlopen(url, timeout=180) as response, tmp.open("wb") as out:
+            while chunk := response.read(256 * 1024):
+                out.write(chunk)
+        os.replace(tmp, dest)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+    log(f"downloaded {dest.name} ({dest.stat().st_size // (1024 * 1024)} MB) in {time.perf_counter() - started:.1f}s")
+
+
+def float32_to_pcm16(audio) -> bytes:
+    import numpy as np
+
+    clipped = np.clip(audio, -1.0, 1.0)
+    return (clipped * 32767.0).astype(np.int16).tobytes()
+
+
+def load_kokoro_speaker(cache_dir: Path, threads: int) -> Callable[[str, str, threading.Event, bool], Iterator[bytes]]:
+    """Lazy loader for Kokoro-82M ONNX; loads cleanly once when a Kokoro engine is requested."""
+    load_lock = threading.Lock()
+    synth_lock = threading.Lock()
+    kokoro_instance = None
+
+    def ensure_loaded():
+        nonlocal kokoro_instance
+        if kokoro_instance is not None:
+            return kokoro_instance
+        with load_lock:
+            if kokoro_instance is not None:
+                return kokoro_instance
+            model_path = cache_dir / "kokoro-v1.0.onnx"
+            voices_path = cache_dir / "voices-v1.0.bin"
+            if not model_path.is_file():
+                _download_atomic(KOKORO_MODEL_URL, model_path)
+            if not voices_path.is_file():
+                _download_atomic(KOKORO_VOICES_URL, voices_path)
+
+            import onnxruntime as ort
+            from kokoro_onnx import Kokoro
+
+            started = time.perf_counter()
+            options = ort.SessionOptions()
+            options.intra_op_num_threads = threads
+            session = ort.InferenceSession(str(model_path), sess_options=options, providers=["CPUExecutionProvider"])
+            kokoro_instance = Kokoro.from_session(session, str(voices_path))
+            rss_mb, peak_mb = memory_mb()
+            log(
+                f"Kokoro-82M loaded in {time.perf_counter() - started:.1f}s, "
+                f"threads={threads} rss={rss_mb}MB peak={peak_mb}MB"
+            )
+            return kokoro_instance
+
+    def speak_kokoro(text: str, voice: str, stop: threading.Event, chunked: bool) -> Iterator[bytes]:
+        engine = ensure_loaded()
+        lang = "en-gb" if voice.startswith("b") else "en-us"
+        segments = split_kokoro_phrases(text) if chunked else [text]
+        with synth_lock:
+            for segment in segments:
+                if stop.is_set():
+                    return
+                samples, _sr = engine.create(segment, voice=voice, speed=1.0, lang=lang)
+                pcm = float32_to_pcm16(samples)
+                del samples
+                step = KOKORO_STREAM_SLICE_SAMPLES * 2
+                for offset in range(0, len(pcm), step):
+                    if stop.is_set():
+                        return
+                    yield pcm[offset:offset + step]
+
+    return speak_kokoro
+
+
+def load_speaker(threads: int, kokoro_cache: Path = DEFAULT_KOKORO_CACHE) -> SpeakFn:
     import torch
     from pocket_tts import TTSModel
 
@@ -374,7 +528,16 @@ def load_speaker(threads: int) -> SpeakFn:
     if not cancel:
         log("this pocket-tts cannot be interrupted mid sentence; a barge-in stops at the next sentence")
 
-    def speak(text: str, voice: str, stop: threading.Event) -> Iterator[bytes]:
+    speak_kokoro = load_kokoro_speaker(kokoro_cache, max(threads, 4))
+
+    def speak(text: str, voice: str, stop: threading.Event, engine: str = DEFAULT_ENGINE) -> Iterator[bytes]:
+        if engine == "kokoro-chunked":
+            yield from speak_kokoro(text, voice, stop, True)
+            return
+        if engine == "kokoro-unchunked":
+            yield from speak_kokoro(text, voice, stop, False)
+            return
+
         with lock:
             if voice not in states:
                 states[voice] = model.get_state_for_audio_prompt(voice)
@@ -420,15 +583,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--stt-model", default="nemo-parakeet-tdt-0.6b-v2",
                         help="Any onnx-asr model name, or 'none' to run speech only.")
     parser.add_argument("--stt-threads", type=int, default=4)
+    parser.add_argument("--kokoro-cache", type=Path, default=DEFAULT_KOKORO_CACHE,
+                        help="Directory where Kokoro-82M ONNX weights are cached.")
     args = parser.parse_args(argv)
 
-    speak = load_speaker(args.tts_threads)
+    speak = load_speaker(args.tts_threads, args.kokoro_cache)
     transcribe = None if args.stt_model == "none" else load_transcriber(args.stt_model, args.stt_threads)
     health = {
         "status": "ok",
         "name": "synapse-voice-helper",
         "version": VERSION,
-        "tts": {"model": "pocket-tts", "sampleRate": TTS_SAMPLE_RATE, "voices": list(VOICES)},
+        "tts": {
+            "model": "pocket-tts",
+            "engines": list(ENGINES),
+            "sampleRate": TTS_SAMPLE_RATE,
+            "voices": list(VOICES),
+            "kokoroVoices": list(KOKORO_VOICES),
+        },
         "stt": None if transcribe is None else {"model": args.stt_model, "sampleRate": STT_SAMPLE_RATE},
     }
     try:

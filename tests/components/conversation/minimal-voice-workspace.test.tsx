@@ -48,7 +48,7 @@ describe("MinimalVoiceWorkspace", () => {
   it("renders Synapse popover pickers, voice preview speaker, default badge, CLI override, and Voice mode", async () => {
     stubFakeAudioContext();
     let helperOnline = false;
-    const speechRequests: Array<{ input: string; voice: string }> = [];
+    const speechRequests: Array<{ input: string; voice: string; engine?: string }> = [];
 
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -149,6 +149,24 @@ describe("MinimalVoiceWorkspace", () => {
     expect(speechRequests[1].voice).toBe("alba");
     fireEvent.click(within(voiceListbox).getByRole("option", { name: /alba/i }));
     expect(voiceTrigger.textContent).toContain("alba");
+
+    // Switch Speech engine to Kokoro chunked (switches voices to Kokoro) and then Kokoro unchunked (keeps selected voice).
+    const speechTrigger = screen.getByRole("button", { name: "Speech" });
+    expect(speechTrigger.textContent).toContain("Pocket TTS");
+    fireEvent.click(speechTrigger);
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: /Kokoro 82M \(chunked\)/i }));
+    expect(voiceTrigger.textContent).toContain("af_heart");
+
+    fireEvent.click(voiceTrigger);
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: /af_bella/i }));
+    expect(voiceTrigger.textContent).toContain("af_bella");
+
+    fireEvent.click(speechTrigger);
+    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: /Kokoro 82M \(no chunking\)/i }));
+    expect(voiceTrigger.textContent).toContain("af_bella");
+    fireEvent.click(screen.getByRole("button", { name: "Preview voice" }));
+    await waitFor(() => expect(speechRequests).toHaveLength(3));
+    expect(speechRequests[2]).toMatchObject({ voice: "af_bella", engine: "kokoro-unchunked" });
 
     // No chat log or text message composer on the opening voice screen.
     expect(screen.queryByPlaceholderText("Ask a question…")).toBeNull();

@@ -3,10 +3,13 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_HELPER_VOICE,
+  DEFAULT_KOKORO_VOICE,
   FRAMED_SPEECH_TYPE,
   HELPER_MAX_SPEECH_CHARS,
   HELPER_VOICES,
+  KOKORO_VOICES,
   PcmQueue,
+  SPEECH_ENGINES,
   VOICE_HELPER_BASE,
   VOICE_HELPER_PORT,
   VoiceHelperError,
@@ -314,21 +317,45 @@ describe("speaking chunks in order and stopping mid-reply", () => {
 
   it("collectSpeech gathers all streamed samples and bounds input to HELPER_MAX_SPEECH_CHARS", async () => {
     const fetchImpl = vi.fn(async () => new Response(streamOf([new Uint8Array(8)]), { headers: { "X-Sample-Rate": "24000" } }));
-    const stream = await helperSpeechStream("x".repeat(3_000), { fetchImpl: fetchImpl as unknown as typeof fetch });
+    const stream = await helperSpeechStream("x".repeat(7_000), { fetchImpl: fetchImpl as unknown as typeof fetch });
     const body = JSON.parse(String((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as { input: string };
     expect(body.input).toHaveLength(HELPER_MAX_SPEECH_CHARS);
     const collected = await collectSpeech(stream);
     expect(collected.samples).toHaveLength(4);
     expect(collected.sampleRate).toBe(24_000);
   });
+
+  it("leaves natural phrasing untouched and defaults to af_heart when using Kokoro engines", async () => {
+    const fetchImpl = vi.fn(async () => new Response(streamOf([new Uint8Array(4)]), { headers: { "X-Sample-Rate": "24000" } }));
+    await helperSpeechStream("On 2026-09-26, 50% passed.", {
+      engine: "kokoro-chunked",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const body = JSON.parse(String((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as {
+      input: string;
+      voice: string;
+      engine: string;
+    };
+    expect(body).toEqual({
+      input: "On 2026-09-26, 50% passed.",
+      voice: DEFAULT_KOKORO_VOICE,
+      engine: "kokoro-chunked",
+    });
+  });
 });
 
 describe("voice-helper.py and client stay in sync", () => {
-  it("shares the exact port, max speech length, and voice list", () => {
+  it("shares the exact port, max speech length, engines, and voice lists", () => {
     const script = readFileSync(path.resolve(process.cwd(), "voice-helper/voice-helper.py"), "utf8");
     const voicesBlock = script.match(/^VOICES = \(([\s\S]*?)\)/m)?.[1] ?? "";
     const accepted = [...voicesBlock.matchAll(/"([a-z_]+)"/g)].map((match) => match[1]);
     for (const voice of HELPER_VOICES) expect(accepted).toContain(voice);
+
+    const kokoroBlock = script.match(/^KOKORO_VOICES = \(([\s\S]*?)\)/m)?.[1] ?? "";
+    const acceptedKokoro = [...kokoroBlock.matchAll(/"([a-z_]+)"/g)].map((match) => match[1]);
+    for (const voice of KOKORO_VOICES) expect(acceptedKokoro).toContain(voice);
+
+    for (const engine of SPEECH_ENGINES) expect(script).toContain(`"${engine.id}"`);
     expect(script).toContain(`DEFAULT_PORT = ${VOICE_HELPER_PORT}`);
     expect(script).toContain(`MAX_SPEECH_CHARS = ${HELPER_MAX_SPEECH_CHARS.toLocaleString("en").replace(",", "_")}`);
   });

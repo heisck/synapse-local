@@ -16,12 +16,16 @@ import type { DetectedProviderCli, ProviderId } from "@/lib/providers/detect-ins
 import type { ProviderModelList } from "@/lib/providers/list-provider-models";
 import {
   DEFAULT_HELPER_VOICE,
-  HELPER_VOICES,
+  DEFAULT_SPEECH_ENGINE,
   PcmQueue,
+  SPEECH_ENGINES,
+  defaultVoiceForEngine,
   helperSpeechStream,
   helperStartCommand,
   probeVoiceHelper,
+  voicesForEngine,
   type HelperProbe,
+  type SpeechEngineId,
 } from "@/lib/speech/pocket-tts-client";
 import { cn } from "@/lib/utils";
 
@@ -261,6 +265,7 @@ export function MinimalVoiceWorkspace() {
 
   const [helperProbe, setHelperProbe] = useState<HelperProbe>({ status: "unreachable" });
   const [checkingHelper, setCheckingHelper] = useState(true);
+  const [speechEngine, setSpeechEngine] = useState<SpeechEngineId>(DEFAULT_SPEECH_ENGINE);
   const [voice, setVoice] = useState<string>(DEFAULT_HELPER_VOICE);
   const [previewingVoice, setPreviewingVoice] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -294,6 +299,7 @@ export function MinimalVoiceWorkspace() {
 
       try {
         const stream = await helperSpeechStream(VOICE_PREVIEW_SAMPLE, {
+          engine: speechEngine,
           voice: targetVoice,
           origin,
           signal: controller.signal,
@@ -314,7 +320,7 @@ export function MinimalVoiceWorkspace() {
         setPreviewingVoice((current) => (current === targetVoice ? null : current));
       }
     },
-    [origin, stopPreview],
+    [origin, speechEngine, stopPreview],
   );
 
   const checkHelper = useCallback(async () => {
@@ -446,10 +452,20 @@ export function MinimalVoiceWorkspace() {
   const activeModelObj = modelList?.models.find((item) => item.id === model);
   const activeModelLabel = activeModelObj ? `${activeModelObj.label} (${activeModelObj.id})` : model || "Select model";
 
-  const voiceItems: PickerItem[] = HELPER_VOICES.map((name) => ({
+  const activeSpeechEngine = SPEECH_ENGINES.find((item) => item.id === speechEngine) ?? SPEECH_ENGINES[0];
+  const speechItems: PickerItem[] = SPEECH_ENGINES.map((item) => ({
+    value: item.id,
+    label: item.label,
+    detail: item.detail,
+    badge: item.id === DEFAULT_SPEECH_ENGINE ? "Default" : undefined,
+  }));
+
+  const availableVoices = voicesForEngine(speechEngine);
+  const defaultVoice = defaultVoiceForEngine(speechEngine);
+  const voiceItems: PickerItem[] = availableVoices.map((name) => ({
     value: name,
     label: name,
-    badge: name === DEFAULT_HELPER_VOICE ? "Default" : undefined,
+    badge: name === defaultVoice ? "Default" : undefined,
     action: (
       <button
         type="button"
@@ -556,7 +572,29 @@ export function MinimalVoiceWorkspace() {
               )}
             </div>
 
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="speech-engine-picker" className="text-xs font-medium text-muted-foreground">
+                Speech
+              </label>
+              <OptionPopover
+                id="speech-engine-picker"
+                label="Speech"
+                triggerText={activeSpeechEngine.label}
+                triggerBadge={activeSpeechEngine.id === DEFAULT_SPEECH_ENGINE ? "Default" : undefined}
+                items={speechItems}
+                selectedValue={speechEngine}
+                onSelect={(next) => {
+                  const nextEngine = next as SpeechEngineId;
+                  stopPreview();
+                  setSpeechEngine(nextEngine);
+                  if (!voicesForEngine(nextEngine).includes(voice)) {
+                    setVoice(defaultVoiceForEngine(nextEngine));
+                  }
+                }}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
               <label htmlFor="voice-picker" className="text-xs font-medium text-muted-foreground">
                 Voice
               </label>
@@ -565,7 +603,7 @@ export function MinimalVoiceWorkspace() {
                   id="voice-picker"
                   label="Voice"
                   triggerText={voice}
-                  triggerBadge={voice === DEFAULT_HELPER_VOICE ? "Default" : undefined}
+                  triggerBadge={voice === defaultVoice ? "Default" : undefined}
                   items={voiceItems}
                   selectedValue={voice}
                   onSelect={(next) => setVoice(next)}
@@ -671,7 +709,7 @@ export function MinimalVoiceWorkspace() {
           <div className="w-full rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-200">
             <p className="font-medium text-amber-100">
               Start the local voice helper inside your <code>synapse-local</code> folder for speech
-              recognition and Pocket TTS:
+              recognition and local TTS:
             </p>
             <code className="mt-2 block select-all rounded-xl border border-amber-500/20 bg-background/70 px-3 py-2 font-mono text-[11px] text-amber-100">
               {helperStartCommand(origin)}
@@ -685,6 +723,7 @@ export function MinimalVoiceWorkspace() {
           providerId={providerId}
           model={model.trim()}
           voice={voice}
+          speechEngine={speechEngine}
           sessionId={activeSessionId}
           origin={origin}
           helperProbe={helperProbe}

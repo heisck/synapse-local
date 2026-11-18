@@ -394,4 +394,77 @@ describe("VoiceMode", () => {
     fireEvent.pointerDown(holdBtn, { button: 0, pointerId: 1 });
     expect(sttAborted).toBe(true);
   });
+
+  it("waits for full reply and sends one unchunked request without units for kokoro-unchunked", async () => {
+    vi.stubGlobal("AudioContext", makeFakeAudioContext());
+    let vadOptions: StartLocalMicVadOptions | undefined;
+    const speechBodies: Array<{ input: string; voice: string; engine?: string; units?: string[] }> = [];
+
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/v1/audio/transcriptions")) {
+        return new Response(JSON.stringify({ text: "Tell me two things" }), { status: 200 });
+      }
+      if (url === "/api/conversation/stream") {
+        return new Response(
+          sseStream([
+            { event: "text", data: { text: "First sentence. " } },
+            { event: "text", data: { text: "Second sentence." } },
+            { event: "done", data: { sessionId: "s-kokoro" } },
+          ]),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        );
+      }
+      if (url.endsWith("/v1/audio/speech")) {
+        speechBodies.push(JSON.parse(String(init?.body)));
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(new Uint8Array(4800));
+              controller.close();
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "audio/pcm", "X-Sample-Rate": "24000" } },
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const onTurnComplete = vi.fn();
+    render(
+      <VoiceMode
+        providerId="claude-code"
+        model="haiku"
+        voice="af_heart"
+        speechEngine="kokoro-unchunked"
+        origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }}
+        onTurnComplete={onTurnComplete}
+        onClose={vi.fn()}
+        openMic={async () => makeFakeStream()}
+        startVad={async (opts) => {
+          vadOptions = opts;
+          return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() };
+        }}
+        fetchImpl={fetchImpl}
+      />,
+    );
+
+    await waitFor(() => expect(vadOptions).toBeDefined());
+    fireEvent.click(screen.getByTestId("voice-menu-button"));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
+
+    await act(async () => {
+      vadOptions!.onUtterance(new Float32Array(3200));
+    });
+
+    await waitFor(() => expect(onTurnComplete).toHaveBeenCalledTimes(1));
+    expect(speechBodies).toEqual([
+      {
+        input: "First sentence. Second sentence.",
+        voice: "af_heart",
+        engine: "kokoro-unchunked",
+      },
+    ]);
+  });
 });

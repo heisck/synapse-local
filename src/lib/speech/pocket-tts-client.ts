@@ -15,14 +15,49 @@ export const VOICE_HELPER_BASE = `http://127.0.0.1:${VOICE_HELPER_PORT}`;
 export const VOICE_HELPER_VERSION = 1;
 export const HELPER_SAMPLE_RATE = 24_000;
 export const HELPER_STT_SAMPLE_RATE = 16_000;
-export const HELPER_MAX_SPEECH_CHARS = 2_000;
+export const HELPER_MAX_SPEECH_CHARS = 6_000;
 export const FRAMED_SPEECH_TYPE = "application/x-synapse-speech";
+
+export type SpeechEngineId = "pocket-tts" | "kokoro-chunked" | "kokoro-unchunked";
+
+export const SPEECH_ENGINES: ReadonlyArray<{
+  id: SpeechEngineId;
+  label: string;
+  detail: string;
+}> = [
+  { id: "pocket-tts", label: "Pocket TTS", detail: "100M · streaming" },
+  { id: "kokoro-chunked", label: "Kokoro 82M (chunked)", detail: "phrase-split · low RAM" },
+  { id: "kokoro-unchunked", label: "Kokoro 82M (no chunking)", detail: "full reply · 1 pass" },
+];
+
+export const DEFAULT_SPEECH_ENGINE: SpeechEngineId = "pocket-tts";
 
 export const HELPER_VOICES = [
   "eponine", "alba", "marius", "javert", "jean", "fantine", "cosette", "azelma",
   "anna", "vera", "charles", "paul", "george", "mary", "jane", "michael", "eve",
 ] as const;
 export const DEFAULT_HELPER_VOICE = "eponine";
+
+export const KOKORO_VOICES = [
+  "af_heart", "af_alloy", "af_aoede", "af_bella", "af_jessica", "af_kore",
+  "af_nicole", "af_nova", "af_river", "af_sarah", "af_sky",
+  "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_michael", "am_onyx", "am_puck",
+  "bf_alice", "bf_emma", "bf_isabella", "bf_lily",
+  "bm_daniel", "bm_fable", "bm_george", "bm_lewis",
+] as const;
+export const DEFAULT_KOKORO_VOICE = "af_heart";
+
+export function isKokoroEngine(engine?: SpeechEngineId): boolean {
+  return engine === "kokoro-chunked" || engine === "kokoro-unchunked";
+}
+
+export function voicesForEngine(engine: SpeechEngineId): readonly string[] {
+  return isKokoroEngine(engine) ? KOKORO_VOICES : HELPER_VOICES;
+}
+
+export function defaultVoiceForEngine(engine: SpeechEngineId): string {
+  return isKokoroEngine(engine) ? DEFAULT_KOKORO_VOICE : DEFAULT_HELPER_VOICE;
+}
 
 const PROBE_TIMEOUT_MS = 2_000;
 const SPEECH_TIMEOUT_MS = 60_000;
@@ -420,6 +455,7 @@ export function encodeWav(samples: Float32Array, sampleRate: number): Blob {
 }
 
 export interface HelperSpeechOptions {
+  engine?: SpeechEngineId;
   voice?: string;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
@@ -429,10 +465,14 @@ export interface HelperSpeechOptions {
   onUnit?: (unit: number) => void;
 }
 
-/** Streams synthesized PCM audio from the local Pocket TTS helper for one chunk. */
+/** Streams synthesized PCM audio from the local voice helper (Pocket TTS or Kokoro-82M). */
 export async function helperSpeechStream(text: string, options: HelperSpeechOptions = {}): Promise<SpeechStream> {
-  const prepared = options.units?.map(prepareForPocket).filter((unit) => unit.trim());
-  const spoken = prepared ? prepared.join(" ") : prepareForPocket(text);
+  const format = (part: string) =>
+    isKokoroEngine(options.engine)
+      ? part.replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/\s+/g, " ").trim()
+      : prepareForPocket(part);
+  const prepared = options.units?.map(format).filter((unit) => unit.trim());
+  const spoken = prepared ? prepared.join(" ") : format(text);
   const input = spoken.slice(0, HELPER_MAX_SPEECH_CHARS);
   if (input.length < spoken.length) {
     console.warn("[VoiceHelper] speech cut to the helper limit", { chars: spoken.length, kept: input.length });
@@ -450,7 +490,12 @@ export async function helperSpeechStream(text: string, options: HelperSpeechOpti
     response = await (options.fetchImpl ?? fetch)(`${baseUrl}/v1/audio/speech`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ input, voice: options.voice ?? DEFAULT_HELPER_VOICE, ...(units ? { units } : {}) }),
+      body: JSON.stringify({
+        input,
+        voice: options.voice ?? defaultVoiceForEngine(options.engine ?? DEFAULT_SPEECH_ENGINE),
+        ...(options.engine ? { engine: options.engine } : {}),
+        ...(units ? { units } : {}),
+      }),
       signal: options.signal ? AbortSignal.any([options.signal, headers.signal]) : headers.signal,
     });
   } catch (error) {

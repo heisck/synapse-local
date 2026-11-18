@@ -21,13 +21,20 @@ import { Check, MoreHorizontal } from "lucide-react";
 import { readServerSentEvents } from "@/lib/conversation/stream-conversation-turn";
 import type { ProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import {
+  DEFAULT_SPEECH_ENGINE,
+  HELPER_MAX_SPEECH_CHARS,
   PcmQueue,
   VoiceHelperError,
   helperSpeechStream,
   helperStartCommand,
   type HelperProbe,
+  type SpeechEngineId,
 } from "@/lib/speech/pocket-tts-client";
-import { SpeechFeed, splitSpeechUnits } from "@/lib/speech/split-reply-into-speech-chunks";
+import {
+  MAX_SPEECH_CHUNK_CHARS,
+  SpeechFeed,
+  splitSpeechUnits,
+} from "@/lib/speech/split-reply-into-speech-chunks";
 import { BARGE_IN } from "@/lib/voice/barge-in";
 import {
   SILERO_VAD_CONFIG,
@@ -94,6 +101,7 @@ export interface VoiceModeProps {
   providerId: ProviderId;
   model: string;
   voice: string;
+  speechEngine?: SpeechEngineId;
   sessionId?: string;
   origin: string;
   helperProbe: HelperProbe;
@@ -109,6 +117,7 @@ export function VoiceMode({
   providerId,
   model,
   voice,
+  speechEngine = DEFAULT_SPEECH_ENGINE,
   sessionId,
   origin,
   helperProbe,
@@ -166,6 +175,7 @@ export function VoiceMode({
     providerId,
     model,
     voice,
+    speechEngine,
     origin,
     fetchImpl,
     onSessionIdChange,
@@ -176,12 +186,13 @@ export function VoiceMode({
       providerId,
       model,
       voice,
+      speechEngine,
       origin,
       fetchImpl,
       onSessionIdChange,
       onTurnComplete,
     };
-  }, [providerId, model, voice, origin, fetchImpl, onSessionIdChange, onTurnComplete]);
+  }, [providerId, model, voice, speechEngine, origin, fetchImpl, onSessionIdChange, onTurnComplete]);
 
   useLayoutEffect(() => {
     sessionIdRef.current = sessionId;
@@ -246,31 +257,43 @@ export function VoiceMode({
 
       for (;;) {
         if (token !== turnRef.current || controller.signal.aborted) return;
+        const {
+          speechEngine: activeEngine,
+          voice: activeVoice,
+          origin: activeOrigin,
+          fetchImpl: activeFetch,
+        } = configRef.current;
+        const unchunked = activeEngine === "kokoro-unchunked";
         const text = feed.take();
         if (!text) {
           if (feed.done) break;
           await feed.next(controller.signal);
           continue;
         }
-        const units = splitSpeechUnits(text);
-        if (!timing || units.length === 0) continue;
+        const units = unchunked ? [] : splitSpeechUnits(text);
+        const pieces = unchunked ? [text] : units;
+        if (!timing || pieces.length === 0) continue;
 
         const first = timing.pieces.length;
-        timing.pieces.push(...units);
+        timing.pieces.push(...pieces);
         setAlong(readAlongOf(timing.pieces));
 
         const marked = { next: -1 };
         let current = first;
-        const { voice: activeVoice, origin: activeOrigin, fetchImpl: activeFetch } = configRef.current;
         const stream = await helperSpeechStream(text, {
+          engine: activeEngine,
           voice: activeVoice,
           origin: activeOrigin,
           fetchImpl: activeFetch,
           signal: controller.signal,
-          units,
-          onUnit: (unit) => {
-            if (unit < units.length) marked.next = first + unit;
-          },
+          ...(unchunked
+            ? {}
+            : {
+                units,
+                onUnit: (unit) => {
+                  if (unit < units.length) marked.next = first + unit;
+                },
+              }),
         });
 
         for await (const chunk of stream.chunks) {
@@ -287,7 +310,7 @@ export function VoiceMode({
             timing.marks[current] = {
               start: at,
               end: null,
-              through: first + units.length - 1,
+              through: first + pieces.length - 1,
             };
           }
           addVoicedSpans((timing.voiced[current] ??= []), chunk, stream.sampleRate, at);
@@ -349,7 +372,8 @@ export function VoiceMode({
       };
       armDeadline();
 
-      const feed = new SpeechFeed();
+      const unchunked = configRef.current.speechEngine === "kokoro-unchunked";
+      const feed = new SpeechFeed(unchunked ? HELPER_MAX_SPEECH_CHARS : MAX_SPEECH_CHUNK_CHARS);
       let speaking: Promise<void> | undefined;
       const startSpeaking = () => {
         speaking ??= (async () => {
@@ -403,7 +427,7 @@ export function VoiceMode({
               feed.push(payload.text);
               setAiCaption(feed.caption.spoken);
               setShown(feed.caption.shown);
-              startSpeaking();
+              if (!unchunked) startSpeaking();
             } else if (sse.event === "done" && typeof payload.sessionId === "string") {
               sessionIdRef.current = payload.sessionId;
               notifySession?.(payload.sessionId);
@@ -417,6 +441,9 @@ export function VoiceMode({
         }
 
         if (streamError) throw new Error(streamError);
+        if (unchunked && feed.caption.spoken.trim() && token === turnRef.current && !controller.signal.aborted) {
+          startSpeaking();
+        }
         if (speaking) await speaking;
 
         if (token === turnRef.current && !controller.signal.aborted) {
