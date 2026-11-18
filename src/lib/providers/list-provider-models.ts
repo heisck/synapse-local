@@ -38,10 +38,10 @@ function runModelsCommand(command: string): Promise<string> {
   });
 }
 
-/** The models a provider offers, or null when we cannot know (Codex, or the CLI failed). Never throws. */
+/** The models a provider offers, or null when we cannot know (Codex, Gemini CLI, or the CLI failed). Never throws. */
 export async function listProviderModels(providerId: ProviderId, command: string): Promise<ProviderModelList | null> {
   if (providerId === "claude-code") return { models: CLAUDE_CODE_MODEL_ALIASES, source: "aliases" };
-  if (providerId !== "antigravity") return null; // Codex: decided in its adapter chunk, once it is installed
+  if (providerId !== "antigravity") return null; // Codex, Gemini CLI: decided in their adapter chunks, once installed
 
   const startedAt = Date.now();
   try {

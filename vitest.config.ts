@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 import { defineConfig } from "vitest/config";
 
@@ -7,5 +8,10 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.{ts,tsx}"],
     environment: "node",
+    // Settings and cache go to a temp folder, so no test ever touches the real ~/.config or ~/.cache.
+    env: {
+      XDG_CONFIG_HOME: path.join(os.tmpdir(), "synapse-local-tests", "config"),
+      XDG_CACHE_HOME: path.join(os.tmpdir(), "synapse-local-tests", "cache"),
+    },
   },
 });

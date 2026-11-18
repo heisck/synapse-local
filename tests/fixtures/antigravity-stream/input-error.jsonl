@@ -1,0 +1,2 @@
+{"event":"init","conversation_id":"00000000-0000-4000-8000-0000000000a1","init":{"model":"gemini-3.8-flash-low","cwd":"/scrubbed/provider-workdir"}}
+{"event":"result","result":{"conversation_id":"00000000-0000-4000-8000-0000000000a1","status":"ERROR","response":"","error":"stream input \"user\" message is missing the \"message\" field","duration_seconds":0,"num_turns":0,"finished_reason":"error"}}

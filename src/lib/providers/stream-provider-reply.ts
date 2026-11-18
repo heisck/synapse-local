@@ -1,19 +1,22 @@
 import { loadProviderCommands } from "../settings/provider-command-settings";
+import { streamAntigravityReply } from "./antigravity/stream-antigravity-reply";
 import { streamClaudeCodeReply } from "./claude-code/stream-claude-code-reply";
 import { findProviderCli, resolveProviderCommand, type ProviderId } from "./detect-installed-provider-clis";
+import { getProviderWorkingDirectory } from "./get-provider-working-directory";
 import { describeAvailableModels, listProviderModels } from "./list-provider-models";
 import { ProviderReplyError, type ProviderReplyEvent, type ProviderReplyRequest } from "./provider-reply-stream-types";
 
-export interface StreamProviderReplyInput extends Omit<ProviderReplyRequest, "command"> {
+export interface StreamProviderReplyInput extends Omit<ProviderReplyRequest, "command" | "workingDirectory"> {
   providerId: string;
 }
 
 const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => AsyncGenerator<ProviderReplyEvent>>> = {
   "claude-code": streamClaudeCodeReply,
+  antigravity: streamAntigravityReply,
 };
 
 /**
- * Picks the provider's adapter, starts it with the user's saved command, and checks the model:
+ * Picks the provider's adapter, starts it with the user's saved command in an empty folder, and checks the model:
  * - a provider that lists its models (Antigravity) rejects an unknown model before starting;
  * - otherwise, a failure before any text, for a model not in the known list, gets the list appended.
  */
@@ -35,7 +38,8 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
 
   let sentText = false;
   try {
-    for await (const event of adapter({ ...request, command })) {
+    const workingDirectory = await getProviderWorkingDirectory();
+    for await (const event of adapter({ ...request, command, workingDirectory })) {
       if (event.type === "text-delta") sentText = true;
       yield event;
     }

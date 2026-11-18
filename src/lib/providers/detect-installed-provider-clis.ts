@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 
-export type ProviderId = "claude-code" | "codex" | "antigravity";
+export type ProviderId = "claude-code" | "codex" | "antigravity" | "gemini-cli";
 
 export interface ProviderCli {
   id: ProviderId;
@@ -27,6 +27,7 @@ export const PROVIDER_CLIS: readonly ProviderCli[] = [
   { id: "claude-code", displayName: "Claude Code", defaultCommand: "claude" },
   { id: "codex", displayName: "Codex", defaultCommand: "codex" },
   { id: "antigravity", displayName: "Antigravity", defaultCommand: "agy" },
+  { id: "gemini-cli", displayName: "Gemini CLI", defaultCommand: "gemini" },
 ];
 
 export const PROVIDER_IDS = PROVIDER_CLIS.map((cli) => cli.id);

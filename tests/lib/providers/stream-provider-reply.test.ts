@@ -4,12 +4,14 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderReplyEvent } from "@/lib/providers/provider-reply-stream-types";
 
-const { streamClaudeCodeReplyMock, listProviderModelsMock } = vi.hoisted(() => ({
+const { streamClaudeCodeReplyMock, streamAntigravityReplyMock, listProviderModelsMock } = vi.hoisted(() => ({
   streamClaudeCodeReplyMock: vi.fn(),
+  streamAntigravityReplyMock: vi.fn(),
   listProviderModelsMock: vi.fn(),
 }));
 
 vi.mock("@/lib/providers/claude-code/stream-claude-code-reply", () => ({ streamClaudeCodeReply: streamClaudeCodeReplyMock }));
+vi.mock("@/lib/providers/antigravity/stream-antigravity-reply", () => ({ streamAntigravityReply: streamAntigravityReplyMock }));
 vi.mock("@/lib/providers/list-provider-models", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/providers/list-provider-models")>()),
   listProviderModels: listProviderModelsMock,
@@ -20,6 +22,8 @@ const { ProviderReplyError } = await import("@/lib/providers/provider-reply-stre
 
 const ALIASES = { source: "aliases", models: [{ id: "haiku", label: "Haiku" }, { id: "sonnet", label: "Sonnet" }] };
 const CLI_LIST = { source: "cli", models: [{ id: "a", label: "A" }] };
+const ANTIGRAVITY_MODEL = "gemini-3.8-flash-low";
+const WORKDIR_PATTERN = /synapse-local[\/]provider-workdir$/;
 
 let dir: string;
 let settingsPath: string;
@@ -54,9 +58,13 @@ beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), "synapse-stream-reply-"));
   settingsPath = path.join(dir, "provider-commands.json");
   streamClaudeCodeReplyMock.mockReset();
+  streamAntigravityReplyMock.mockReset();
   listProviderModelsMock.mockReset();
   listProviderModelsMock.mockResolvedValue(null);
   adapterRuns({ type: "done", sessionId: null, durationMs: 1 });
+  streamAntigravityReplyMock.mockImplementation(async function* () {
+    yield { type: "done", sessionId: null, durationMs: 1 };
+  });
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -80,6 +88,14 @@ describe("streamProviderReply provider checks", () => {
 
     expect((error as Error).message).toBe("Codex is not supported yet.");
   });
+
+  it("throws that Gemini CLI is not supported yet, because it has no adapter", async () => {
+    const error = await errorFrom(streamProviderReply({ providerId: "gemini-cli", model: "gemini", prompt: "hi" }, settingsPath));
+
+    expect((error as Error).message).toBe("Gemini CLI is not supported yet.");
+    expect(streamClaudeCodeReplyMock).not.toHaveBeenCalled();
+    expect(streamAntigravityReplyMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("streamProviderReply command", () => {
@@ -88,6 +104,49 @@ describe("streamProviderReply command", () => {
 
     expect(listProviderModelsMock).toHaveBeenCalledWith("claude-code", "claude");
     expect(streamClaudeCodeReplyMock).toHaveBeenCalledWith(expect.objectContaining({ command: "claude", model: "haiku", prompt: "hi" }));
+  });
+
+  it("starts the adapter in the provider working folder, never the project folder", async () => {
+    await collect(streamProviderReply({ providerId: "claude-code", model: "haiku", prompt: "hi" }, settingsPath));
+
+    expect(streamClaudeCodeReplyMock).toHaveBeenCalledWith(
+      expect.objectContaining({ workingDirectory: expect.stringMatching(WORKDIR_PATTERN) }),
+    );
+  });
+
+  it("routes antigravity to its adapter with the default command 'agy' and the working folder", async () => {
+    listProviderModelsMock.mockResolvedValue({ source: "cli", models: [{ id: ANTIGRAVITY_MODEL, label: "Gemini 3.8 Flash Low" }] });
+
+    await collect(streamProviderReply({ providerId: "antigravity", model: ANTIGRAVITY_MODEL, prompt: "hi" }, settingsPath));
+
+    expect(listProviderModelsMock).toHaveBeenCalledWith("antigravity", "agy");
+    expect(streamAntigravityReplyMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        command: "agy",
+        model: ANTIGRAVITY_MODEL,
+        prompt: "hi",
+        workingDirectory: expect.stringMatching(WORKDIR_PATTERN),
+      }),
+    );
+    expect(streamClaudeCodeReplyMock).not.toHaveBeenCalled();
+  });
+
+  it("starts the antigravity adapter with the user's own command from the settings file", async () => {
+    await writeFile(settingsPath, JSON.stringify({ antigravity: "/opt/agy" }), "utf8");
+
+    await collect(streamProviderReply({ providerId: "antigravity", model: "anything", prompt: "hi" }, settingsPath));
+
+    expect(streamAntigravityReplyMock).toHaveBeenCalledWith(expect.objectContaining({ command: "/opt/agy" }));
+  });
+
+  it("rejects an unknown antigravity model before starting the adapter, using its CLI model list", async () => {
+    listProviderModelsMock.mockResolvedValue({ source: "cli", models: [{ id: ANTIGRAVITY_MODEL, label: "Gemini 3.8 Flash Low" }] });
+
+    const error = await errorFrom(streamProviderReply({ providerId: "antigravity", model: "no-such", prompt: "hi" }, settingsPath));
+
+    expect((error as Error).message).toContain('Antigravity has no model "no-such".');
+    expect((error as Error).message).toContain(`Models you can pick: ${ANTIGRAVITY_MODEL}.`);
+    expect(streamAntigravityReplyMock).not.toHaveBeenCalled();
   });
 
   it("starts the adapter with the user's own command from the settings file", async () => {

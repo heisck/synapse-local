@@ -1,0 +1,91 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { parseAntigravityStreamLine } from "@/lib/providers/antigravity/parse-antigravity-stream-line";
+
+const fixture = (name: string) =>
+  readFileSync(path.join(__dirname, "../../../fixtures/antigravity-stream", name), "utf8").trim().split("\n");
+
+const SESSION_ID = "00000000-0000-4000-8000-0000000000a1";
+
+function parseAll(lines: string[]) {
+  return lines.map(parseAntigravityStreamLine).filter((line) => line !== null);
+}
+
+describe("parseAntigravityStreamLine", () => {
+  it("turns a recorded successful reply into session start, four text deltas in order, then finished", () => {
+    const parsed = parseAll(fixture("successful-reply.jsonl"));
+
+    expect(parsed).toEqual([
+      { kind: "session-started", sessionId: SESSION_ID },
+      { kind: "text-delta", text: "The heart" },
+      { kind: "text-delta", text: " is a muscular organ located in the " },
+      { kind: "text-delta", text: "chest." },
+      { kind: "text-delta", text: "\n" },
+      {
+        kind: "finished",
+        sessionId: SESSION_ID,
+        isError: false,
+        resultText: "The heart is a muscular organ located in the chest.\n",
+        durationMs: 3524,
+      },
+    ]);
+  });
+
+  it("speaks only the agent's words when the reply attempted tools that were refused", () => {
+    const parsed = parseAll(fixture("tool-attempts-refused.jsonl"));
+    const texts = parsed.flatMap((line) => (line.kind === "text-delta" ? [line.text] : []));
+
+    expect(texts).toEqual(["Both actions were blocked by deny rules.", "\n"]);
+    expect(texts.join("")).not.toContain("echo hi");
+  });
+
+  it("never speaks the command or file a refused tool step tried to run", () => {
+    const toolLines = fixture("tool-attempts-refused.jsonl").filter((line) => line.includes('"step_type":"tool"'));
+
+    expect(toolLines.length).toBeGreaterThan(0);
+    for (const line of toolLines) expect(parseAntigravityStreamLine(line)).toBeNull();
+  });
+
+  it("marks a recorded input error as a finished error carrying the provider's message", () => {
+    const finished = parseAll(fixture("input-error.jsonl")).at(-1);
+
+    expect(finished).toMatchObject({ kind: "finished", isError: true, sessionId: SESSION_ID });
+    expect(finished).toHaveProperty("resultText", expect.stringContaining('missing the "message" field'));
+  });
+
+  it.each([
+    ["an empty line", ""],
+    ["a whitespace-only line", "   "],
+    ["a user_input step", '{"event":"step_update","step_update":{"step_type":"user_input","state":"DONE"}}'],
+    ["an agent_response delta with empty text", '{"event":"step_update","step_update":{"step_type":"agent_response","text_delta":""}}'],
+    ["an agent_response delta with no text", '{"event":"step_update","step_update":{"step_type":"agent_response"}}'],
+    ["an unknown event", '{"event":"heartbeat"}'],
+  ])("ignores %s", (_label, line) => {
+    expect(parseAntigravityStreamLine(line)).toBeNull();
+  });
+
+  it("counts a result with no status as an error", () => {
+    const line = JSON.stringify({ event: "result", result: { conversation_id: SESSION_ID, response: "looks fine" } });
+
+    expect(parseAntigravityStreamLine(line)).toMatchObject({ kind: "finished", isError: true });
+  });
+
+  it("throws a short, readable error for a malformed line", () => {
+    expect(() => parseAntigravityStreamLine("{not json")).toThrow(/not JSON/);
+  });
+
+  it("keeps the quoted part of the error short even for a huge malformed line", () => {
+    const huge = `{${"a".repeat(100_000)}`;
+
+    let message = "";
+    try {
+      parseAntigravityStreamLine(huge);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+
+    expect(message).toContain("not JSON");
+    expect(message.length).toBeLessThan(300);
+  });
+});

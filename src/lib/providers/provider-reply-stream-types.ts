@@ -5,6 +5,8 @@ export interface ProviderReplyRequest {
   model: string;
   /** How to start the CLI: the user's own command name or full path. Defaults to the provider's standard name. */
   command?: string;
+  /** Folder the CLI runs in. The dispatcher passes an empty one (see get-provider-working-directory.ts). */
+  workingDirectory?: string;
   /** Continue an earlier conversation with this provider. */
   sessionId?: string;
   systemPrompt?: string;

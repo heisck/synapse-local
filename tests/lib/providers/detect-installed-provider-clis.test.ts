@@ -47,6 +47,7 @@ describe("detectInstalledProviderClis", () => {
     answersByCommand.set("claude", [null, "2.1.325 (Claude Code)\n", ""]);
     answersByCommand.set("codex", [errorWith({ code: "ENOENT" }), "", ""]);
     answersByCommand.set("agy", [errorWith({ code: "ENOENT" }), "", ""]);
+    answersByCommand.set("gemini", [errorWith({ code: "ENOENT" }), "", ""]);
 
     const results = byId(await detectInstalledProviderClis());
 
@@ -55,8 +56,25 @@ describe("detectInstalledProviderClis", () => {
     expect(results["antigravity"]).toMatchObject({ installed: false, version: null, problem: null });
   });
 
+  it("reports gemini-cli as not installed, without a problem, when its command is not found", async () => {
+    answersByCommand.set("claude", [null, "2.1.325 (Claude Code)", ""]);
+    answersByCommand.set("codex", [null, "codex-cli 0.48.0", ""]);
+    answersByCommand.set("agy", [null, "1.5.10", ""]);
+    answersByCommand.set("gemini", [errorWith({ code: "ENOENT" }), "", ""]);
+
+    const results = byId(await detectInstalledProviderClis());
+
+    expect(results["gemini-cli"]).toMatchObject({
+      displayName: "Gemini CLI",
+      command: "gemini",
+      installed: false,
+      version: null,
+      problem: null,
+    });
+  });
+
   it("runs each CLI as `<command> --version` without a shell and with the timeout", async () => {
-    for (const command of ["claude", "codex", "agy"]) answersByCommand.set(command, [null, "1.0.0", ""]);
+    for (const command of ["claude", "codex", "agy", "gemini"]) answersByCommand.set(command, [null, "1.0.0", ""]);
 
     await detectInstalledProviderClis({}, 1234);
 
@@ -64,6 +82,7 @@ describe("detectInstalledProviderClis", () => {
       ["claude", ["--version"], { timeout: 1234 }],
       ["codex", ["--version"], { timeout: 1234 }],
       ["agy", ["--version"], { timeout: 1234 }],
+      ["gemini", ["--version"], { timeout: 1234 }],
     ]);
   });
 
@@ -71,6 +90,7 @@ describe("detectInstalledProviderClis", () => {
     answersByCommand.set("/home/me/bin/claude-wrapper", [null, "2.1.325 (Claude Code)", ""]);
     answersByCommand.set("codex", [errorWith({ code: "ENOENT" }), "", ""]);
     answersByCommand.set("agy", [null, "1.5.9", ""]);
+    answersByCommand.set("gemini", [errorWith({ code: "ENOENT" }), "", ""]);
 
     const results = byId(await detectInstalledProviderClis({ "claude-code": "/home/me/bin/claude-wrapper" }));
 
@@ -82,6 +102,7 @@ describe("detectInstalledProviderClis", () => {
     answersByCommand.set("claude", [errorWith({ killed: true }), "", ""]);
     answersByCommand.set("codex", [errorWith({ code: "ENOENT" }), "", ""]);
     answersByCommand.set("agy", [errorWith({ code: "ENOENT" }), "", ""]);
+    answersByCommand.set("gemini", [errorWith({ code: "ENOENT" }), "", ""]);
 
     const results = byId(await detectInstalledProviderClis({}, 50));
 
@@ -97,6 +118,7 @@ describe("detectInstalledProviderClis", () => {
     answersByCommand.set("claude", [errorWith({ code: "EACCES", message: "permission denied" }), "", ""]);
     answersByCommand.set("codex", [errorWith({ code: "ENOENT" }), "", ""]);
     answersByCommand.set("agy", [errorWith({ code: "ENOENT" }), "", ""]);
+    answersByCommand.set("gemini", [errorWith({ code: "ENOENT" }), "", ""]);
 
     const results = byId(await detectInstalledProviderClis());
 
@@ -107,6 +129,7 @@ describe("detectInstalledProviderClis", () => {
     answersByCommand.set("claude", [null, "Welcome! Please log in.", ""]);
     answersByCommand.set("codex", [null, "", "codex-cli 0.48.0"]);
     answersByCommand.set("agy", [errorWith({ code: "ENOENT" }), "", ""]);
+    answersByCommand.set("gemini", [errorWith({ code: "ENOENT" }), "", ""]);
 
     const results = byId(await detectInstalledProviderClis());
 

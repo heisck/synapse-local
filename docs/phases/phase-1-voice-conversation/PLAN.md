@@ -7,11 +7,14 @@ speaking it before the reply finishes. Measure time-to-first-text and time-to-fi
 
 ## Decisions
 
-- The app never handles provider credentials. It runs the CLI the user already installed and signed in to: Claude Code (`claude`), Codex (`codex`), Antigravity (`agy`).
+- The app never handles provider credentials. It runs the CLI the user already installed and signed in to: Claude Code (`claude`), Codex (`codex`), Antigravity (`agy`), Gemini CLI (`gemini`).
 - The user says how they start each CLI (a command name or full path), saved in `~/.config/synapse-local/provider-commands.json`. A shell alias cannot be run by the app; the user pastes the path `type <alias>` shows. A command is saved only after `<command> --version` works.
 - Model names: Antigravity lists its models (`agy models`), so unknown models are refused before starting. Claude Code has no list command; its aliases (haiku, sonnet, opus, fable) are offered, and a failed unknown model gets them in the error.
 - Every route refuses requests not from this app's own page (Host must be this machine, Origin and Sec-Fetch-Site same-origin), and `npm run dev` binds to 127.0.0.1: the routes start programs on the user's machine.
-- Owner, 2026-11-18: build with Claude Code only for now; Antigravity is installed, Codex will be installed later.
+- Owner, 2026-11-18: Claude Code and Antigravity first; Codex and Gemini CLI once installed. Keep Gemini CLI in the list.
+- Every provider CLI runs in an empty folder (`~/.cache/synapse-local/provider-workdir`), never the repo, so it loads no project instructions and sees no project files. User text always goes in on stdin.
+- Antigravity sessions get session-only `--settings` that deny every tool (`command(*)`, `read_file(*)`, `write_file(*)`, `read_url(*)`) and `toolPermission: request-review`: the user's own Antigravity config may auto-approve everything. Proven by a live test that asks it to write files.
+- Known: Antigravity always loads the user's global rules (`~/.gemini/GEMINI.md`); their output conventions can appear in replies and be spoken. No flag turns this off.
 - CLIs are started with `spawn` and an argument array, never through a shell, so user text cannot become a command.
 - One shared interface for every provider: `streamProviderReply({ prompt, model, sessionId }) → async iterable of text deltas`. Each provider is an adapter behind it.
 - Speech: reuse the Synapse Pocket TTS helper and its client code, not a rewrite.
@@ -53,9 +56,11 @@ Each chunk: verify the CLI's real flags first (`--help`, or a haiku lookup), rec
 - **Files:** `src/lib/http/find-cross-site-request-problem.ts`, `src/lib/conversation/parse-conversation-request.ts`, `src/app/api/conversation/stream/route.ts` (POST, server-sent events `text`/`done`/`error`), `src/app/api/providers/route.ts` (GET detection), `src/app/api/providers/models/route.ts` (GET), `src/app/api/providers/command/route.ts` (PUT).
 - **Tests:** cross-site and other-machine requests refused; bad body → 400; events in order; provider error → `error` event; client disconnect stops the CLI.
 
-### 1.5 Antigravity and Codex adapters
-- **Files:** `src/lib/providers/antigravity/…` now (`agy --print --output-format stream-json`, check the real stream first), `src/lib/providers/codex/…` once Codex is installed.
-- **Tests:** as 1.2, per provider.
+### 1.5 Antigravity adapter and the shared CLI runner
+- **Files:** `src/lib/providers/run-streaming-provider-cli.ts` (start, stream, errors, kill: shared by every adapter), `src/lib/providers/antigravity/{parse-antigravity-stream-line,stream-antigravity-reply}.ts`, `src/lib/providers/get-provider-working-directory.ts`.
+- **CLI call (checked on agy 1.5.10):** `agy --print= --input-format stream-json --output-format stream-json --model <m> --disable-slash-commands --settings <lockdown JSON> [--conversation <id>]`, stdin `{"event":"user","message":{"role":"user","content":"..."}}`. Text arrives in `step_update` events with `step_type: agent_response`; tool attempts are `step_type: tool`; the run ends with `result` (`status`, `response`, `error`, `conversation_id`). `--print` must be attached (`--print=`), or it swallows the next flag as the prompt.
+- **Tests:** fixtures in `tests/fixtures/antigravity-stream/`; live reply, resume and lockdown proof in `model-tests/`.
+- **Codex and Gemini CLI:** same pattern, once installed (their own chunk).
 
 ### 1.6 Split reply text into speech chunks
 - **Files:** `src/lib/speech/split-reply-into-speech-chunks.ts` (ported from Synapse `compactSpeech`/`speechFeed`)

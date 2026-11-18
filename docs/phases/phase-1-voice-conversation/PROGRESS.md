@@ -32,3 +32,13 @@
   - Next route files may only export HTTP handlers and route config, so helpers live in `src/lib/`.
   - The guard's tests were checked by disabling each of its three checks: each break fails tests.
   - Tests for 1.3 and 1.4 were written by a Haiku agent (owner's rule) and checked the same way.
+
+## 1.5 Antigravity adapter and the shared CLI runner — done 2026-11-18
+
+- **State:** 163 fast tests, 8 live tests (3 Antigravity: reply, resume, lockdown), tsc and lint clean. Gemini CLI is back in the provider list (not installed here, no adapter yet).
+- **Changed:** start/stream/kill logic moved from the Claude adapter into `run-streaming-provider-cli.ts`; Antigravity parser and adapter; every CLI now runs in `~/.cache/synapse-local/provider-workdir`; vitest points XDG config/cache at a temp folder.
+- **Traps:**
+  - The owner's Antigravity config auto-approves every tool (`always-proceed`, `command(*)`). Our session-only `--settings` deny list overrides it; the live lockdown test proves no file is written. Deny-list and `--print=` mutations each fail unit tests.
+  - `agy --print` takes the next argument as the prompt. Use `--print=` with `--input-format stream-json` and the prompt on stdin.
+  - Antigravity loads the user's global `~/.gemini/GEMINI.md` rules regardless; they shaped a test reply ("Skipped: … Risk: None."). Not fixable by flag.
+  - About 11k input tokens per Antigravity turn even for "hi" (its own system prompt plus the global rules).

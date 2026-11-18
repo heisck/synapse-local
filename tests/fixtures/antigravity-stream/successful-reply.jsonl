@@ -1,0 +1,7 @@
+{"event":"init","conversation_id":"00000000-0000-4000-8000-0000000000a1","init":{"model":"gemini-3.8-flash-low","cwd":"/scrubbed/provider-workdir"}}
+{"event":"step_update","step_update":{"conversation_id":"00000000-0000-4000-8000-0000000000a1","step_index":0,"state":"DONE","step_type":"user_input"}}
+{"event":"step_update","step_update":{"conversation_id":"00000000-0000-4000-8000-0000000000a1","step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"The heart"}}
+{"event":"step_update","step_update":{"conversation_id":"00000000-0000-4000-8000-0000000000a1","step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":" is a muscular organ located in the "}}
+{"event":"step_update","step_update":{"conversation_id":"00000000-0000-4000-8000-0000000000a1","step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"chest."}}
+{"event":"step_update","step_update":{"conversation_id":"00000000-0000-4000-8000-0000000000a1","step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"\n","duration_seconds":3.5,"usage":{"input_tokens":11272,"output_tokens":85}}}
+{"event":"result","result":{"conversation_id":"00000000-0000-4000-8000-0000000000a1","status":"SUCCESS","response":"The heart is a muscular organ located in the chest.\n","duration_seconds":3.52434313,"num_turns":1}}
