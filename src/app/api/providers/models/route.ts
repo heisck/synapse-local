@@ -8,8 +8,10 @@ export async function GET(request: Request) {
   const refused = refuseCrossSiteRequest(request, "ProviderModelsRoute");
   if (refused) return refused;
 
-  const cli = findProviderCli(new URL(request.url).searchParams.get("providerId") ?? "");
+  const url = new URL(request.url);
+  const cli = findProviderCli(url.searchParams.get("providerId") ?? "");
   if (!cli) return Response.json({ error: "Unknown providerId." }, { status: 400 });
   const command = resolveProviderCommand(cli.id, await loadProviderCommands());
-  return Response.json({ providerId: cli.id, modelList: await listProviderModels(cli.id, command) });
+  const forceRefresh = url.searchParams.get("refresh") === "1";
+  return Response.json({ providerId: cli.id, modelList: await listProviderModels(cli.id, command, { forceRefresh }) });
 }

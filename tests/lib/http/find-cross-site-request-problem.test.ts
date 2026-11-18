@@ -59,6 +59,22 @@ describe("findCrossSiteRequestProblem", () => {
       'Sec-Fetch-Site "same-site"',
     );
   });
+
+  it("refuses a POST or PUT request with no Origin or Sec-Fetch-Site header", () => {
+    const post = new Request("http://localhost:3000/api/x", { method: "POST", headers: { host: "localhost:3000" } });
+    const put = new Request("http://localhost:3000/api/x", { method: "PUT", headers: { host: "localhost:3000" } });
+
+    expect(findCrossSiteRequestProblem(post)).toBe("missing Origin or Sec-Fetch-Site header");
+    expect(findCrossSiteRequestProblem(put)).toBe("missing Origin or Sec-Fetch-Site header");
+  });
+
+  it("allows a POST request from this app's page with matching Origin", () => {
+    const post = new Request("http://localhost:3000/api/x", {
+      method: "POST",
+      headers: { host: "localhost:3000", origin: "http://localhost:3000" },
+    });
+    expect(findCrossSiteRequestProblem(post)).toBeNull();
+  });
 });
 
 describe("refuseCrossSiteRequest", () => {

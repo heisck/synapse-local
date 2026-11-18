@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +10,7 @@ import { PROVIDER_IDS, type ProviderCommands, type ProviderId } from "../provide
  */
 
 const MAX_COMMAND_CHARS = 1_024;
+const saveQueues = new Map<string, Promise<unknown>>();
 
 export function getProviderCommandSettingsPath(): string {
   const configHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
@@ -63,7 +65,7 @@ export async function loadProviderCommands(settingsPath = getProviderCommandSett
   return commands;
 }
 
-/** Sets (or, with null, clears) one provider's command. Writes to a temp file and renames, so a crash never leaves half a file. */
+/** Sets (or, with null, clears) one provider's command. Serialized per path with atomic temp-file rename. */
 export async function saveProviderCommand(
   providerId: ProviderId,
   command: string | null,
@@ -73,14 +75,28 @@ export async function saveProviderCommand(
     const problem = findProviderCommandProblem(command);
     if (problem) throw new Error(problem);
   }
-  const commands = await loadProviderCommands(settingsPath);
-  if (command === null) delete commands[providerId];
-  else commands[providerId] = command;
 
-  await mkdir(path.dirname(settingsPath), { recursive: true });
-  const tempPath = `${settingsPath}.${process.pid}.tmp`;
-  await writeFile(tempPath, `${JSON.stringify(commands, null, 2)}\n`, "utf8");
-  await rename(tempPath, settingsPath);
-  console.info("[ProviderCommandSettings] saved", { settingsPath, providerId, cleared: command === null });
-  return commands;
+  const resolvedPath = path.resolve(settingsPath);
+  const previous = saveQueues.get(resolvedPath) ?? Promise.resolve();
+  const next = previous
+    .catch(() => undefined)
+    .then(async () => {
+      const commands = await loadProviderCommands(settingsPath);
+      if (command === null) delete commands[providerId];
+      else commands[providerId] = command;
+
+      await mkdir(path.dirname(settingsPath), { recursive: true });
+      const tempPath = `${settingsPath}.${process.pid}.${randomUUID()}.tmp`;
+      await writeFile(tempPath, `${JSON.stringify(commands, null, 2)}\n`, "utf8");
+      await rename(tempPath, settingsPath);
+      console.info("[ProviderCommandSettings] saved", { settingsPath, providerId, cleared: command === null });
+      return commands;
+    });
+
+  saveQueues.set(resolvedPath, next);
+  try {
+    return await next;
+  } finally {
+    if (saveQueues.get(resolvedPath) === next) saveQueues.delete(resolvedPath);
+  }
 }

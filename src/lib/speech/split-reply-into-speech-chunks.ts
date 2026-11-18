@@ -9,8 +9,8 @@
 export const MAX_SPEECH_CHUNK_CHARS = 900;
 
 const SCREEN_BLOCK =
-  /```[\s\S]*?```|\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|(?:^[ \t]*\|.*\|[ \t]*(?:\n|$))+/gm;
-const UNCLOSED_FENCE_AT_EOF = /```[\s\S]*$/;
+  /```[\s\S]*?```|~~~[\s\S]*?~~~|\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|(?:^[ \t]*\|.*\|[ \t]*(?:\n|$))+/gm;
+const UNCLOSED_FENCE_AT_EOF = /(?:```|~~~)[\s\S]*$/;
 const TRAILING_TABLE_LINE = /(?:^|\n)[ \t]*\|[^\n]*$/;
 
 /** Marks a list item's line once its bullet is gone, so it never runs into the line before. */
@@ -18,7 +18,7 @@ const LIST_ITEM_MARK = "\u0000";
 
 function findEarliestUnclosedScreenMarker(text: string): number {
   let earliest = text.length;
-  for (const marker of ["```", "$$", "\\["]) {
+  for (const marker of ["```", "~~~", "$$", "\\["]) {
     const index = text.indexOf(marker);
     if (index >= 0 && index < earliest) earliest = index;
   }
@@ -99,7 +99,8 @@ export function toSpeakableText(text: string): string {
     .replace(/https?:\/\/[^\s]+/g, "link")
     .replace(/\s*[—–]\s*/g, ", ")
     .replace(/^[ \t]*>+[ \t]?/gm, "")
-    .replace(/[*_~#]/g, "")
+    .replace(/(^|[^\w])(__?)([^\s_](?:[^\n]*?[^\s_])?)\2(?=[^\w]|$)/g, "$1$3")
+    .replace(/[*~#]/g, "")
     .split("\n")
     .map((line) => line.trim().replace(/^(\d{1,3})[.)]\s+/, "$1, "))
     .filter((line) => line && !/^[-=_]{3,}$/.test(line) && !/^\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-*:?\s*$/.test(line))

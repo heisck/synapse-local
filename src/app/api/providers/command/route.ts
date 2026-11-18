@@ -1,5 +1,6 @@
 import { refuseCrossSiteRequest } from "@/lib/http/find-cross-site-request-problem";
 import { detectProviderCli, findProviderCli } from "@/lib/providers/detect-installed-provider-clis";
+import { invalidateProviderModelsCache } from "@/lib/providers/list-provider-models";
 import { findProviderCommandProblem, saveProviderCommand } from "@/lib/settings/provider-command-settings";
 
 /**
@@ -16,6 +17,7 @@ export async function PUT(request: Request) {
 
   if (body?.command === null) {
     await saveProviderCommand(cli.id, null);
+    await invalidateProviderModelsCache(cli.id);
     return Response.json({ provider: await detectProviderCli(cli, cli.defaultCommand) });
   }
 
@@ -31,5 +33,6 @@ export async function PUT(request: Request) {
   }
 
   await saveProviderCommand(cli.id, command);
+  await invalidateProviderModelsCache(cli.id);
   return Response.json({ provider: detected });
 }

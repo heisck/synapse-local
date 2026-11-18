@@ -128,6 +128,21 @@ describe("saveProviderCommand", () => {
 
     expect(await readdir(dir)).toEqual(["provider-commands.json"]);
   });
+
+  it("keeps all entries when multiple providers are saved concurrently", async () => {
+    await Promise.all([
+      saveProviderCommand("claude-code", "/opt/claude", settingsPath),
+      saveProviderCommand("codex", "/opt/codex", settingsPath),
+      saveProviderCommand("antigravity", "/opt/agy", settingsPath),
+    ]);
+
+    expect(await loadProviderCommands(settingsPath)).toEqual({
+      "claude-code": "/opt/claude",
+      codex: "/opt/codex",
+      antigravity: "/opt/agy",
+    });
+    expect(await readdir(dir)).toEqual(["provider-commands.json"]);
+  });
 });
 
 describe("findProviderCommandProblem", () => {

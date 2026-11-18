@@ -23,13 +23,44 @@ export interface StreamingProviderCliRun {
   parseLine: (line: string) => ProviderCliStreamLine | null;
   /** Extra log context (model, resumed...). Never the prompt text. */
   logContext?: Record<string, unknown>;
+  /** Fail if the CLI prints nothing to stdout or stderr for this long (default 120s). */
+  inactivityTimeoutMs?: number;
+  /** Wait this long after SIGTERM before sending SIGKILL (default 2s). */
+  killGraceMs?: number;
 }
 
 const STDERR_KEEP_CHARS = 2_000;
+const DEFAULT_INACTIVITY_TIMEOUT_MS = 120_000;
+const DEFAULT_KILL_GRACE_MS = 2_000;
+
+function terminateChildProcess(
+  child: ReturnType<typeof spawn>,
+  tag: string,
+  log: Record<string, unknown>,
+  killGraceMs: number,
+): () => void {
+  if (child.exitCode !== null || child.signalCode !== null) return () => {};
+  child.kill("SIGTERM");
+  const timer = setTimeout(() => {
+    if (child.exitCode === null && child.signalCode === null) {
+      console.warn(`${tag} CLI did not exit after SIGTERM, sending SIGKILL`, log);
+      child.kill("SIGKILL");
+    }
+  }, killGraceMs);
+  timer.unref?.();
+  return () => clearTimeout(timer);
+}
 
 /** Starts a provider CLI, yields its text deltas, then done. Throws ProviderReplyError on any failure. */
 export async function* runStreamingProviderCli(run: StreamingProviderCliRun): AsyncGenerator<ProviderReplyEvent> {
-  const { providerName, logPrefix, command, signal } = run;
+  const {
+    providerName,
+    logPrefix,
+    command,
+    signal,
+    inactivityTimeoutMs = DEFAULT_INACTIVITY_TIMEOUT_MS,
+    killGraceMs = DEFAULT_KILL_GRACE_MS,
+  } = run;
   const tag = `[${logPrefix}]`;
   const startedAt = Date.now();
   const log = { command, ...run.logContext };
@@ -39,19 +70,42 @@ export async function* runStreamingProviderCli(run: StreamingProviderCliRun): As
   const child = spawn(command, run.args, { stdio: ["pipe", "pipe", "pipe"], cwd: run.workingDirectory });
   console.info(`${tag} started`, { ...log, workingDirectory: run.workingDirectory, stdinChars: run.stdinText.length });
 
+  let terminating = false;
+  let cancelKillTimer = () => {};
+  const stopChild = () => {
+    if (terminating) return;
+    terminating = true;
+    cancelKillTimer = terminateChildProcess(child, tag, log, killGraceMs);
+  };
   const exited = new Promise<{ code: number | null; spawnError?: NodeJS.ErrnoException }>((resolve) => {
     child.once("error", (spawnError) => resolve({ code: null, spawnError }));
     child.once("close", (code) => resolve({ code }));
-  });
+  }).finally(() => cancelKillTimer());
+
+  let timedOut = false;
+  let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
+  const resetInactivityTimer = () => {
+    if (inactivityTimer) clearTimeout(inactivityTimer);
+    if (!Number.isFinite(inactivityTimeoutMs) || inactivityTimeoutMs <= 0) return;
+    inactivityTimer = setTimeout(() => {
+      timedOut = true;
+      console.error(`${tag} CLI stopped responding`, { ...log, inactivityTimeoutMs });
+      stopChild();
+    }, inactivityTimeoutMs);
+    inactivityTimer.unref?.();
+  };
+  resetInactivityTimer();
+
   let stderr = "";
+  child.stdout.on("data", resetInactivityTimer);
   child.stderr.on("data", (chunk) => {
+    resetInactivityTimer();
     stderr = (stderr + chunk).slice(-STDERR_KEEP_CHARS);
   });
   child.stdin.on("error", (error) => console.warn(`${tag} could not write prompt to CLI`, { ...log, error: error.message }));
   child.stdin.end(run.stdinText);
 
-  const stop = () => child.kill("SIGTERM");
-  signal?.addEventListener("abort", stop, { once: true });
+  signal?.addEventListener("abort", stopChild, { once: true });
 
   let finished: Extract<ProviderCliStreamLine, { kind: "finished" }> | null = null;
   let sessionId: string | null = run.sessionId ?? null;
@@ -89,6 +143,9 @@ export async function* runStreamingProviderCli(run: StreamingProviderCliRun): As
       throw new ProviderReplyError(message, { cause: spawnError });
     }
     if (signal?.aborted) throw new ProviderReplyError("Reply cancelled");
+    if (timedOut) {
+      throw new ProviderReplyError(`${providerName} stopped responding (no output for ${Math.round(inactivityTimeoutMs / 1000)}s)`);
+    }
     if (finished?.isError) {
       console.error(`${tag} provider returned an error`, { ...log, exitCode: code, error: finished.resultText });
       throw new ProviderReplyError(finished.resultText || `${providerName} reported an error without a message`);
@@ -102,8 +159,9 @@ export async function* runStreamingProviderCli(run: StreamingProviderCliRun): As
     console.info(`${tag} done`, { ...log, durationMs, replyChars, sessionId: finished.sessionId ?? sessionId });
     yield { type: "done", sessionId: finished.sessionId ?? sessionId, durationMs };
   } finally {
-    signal?.removeEventListener("abort", stop);
+    if (inactivityTimer) clearTimeout(inactivityTimer);
+    signal?.removeEventListener("abort", stopChild);
     // Consumer stopped early (user cancelled, browser disconnected): do not leave the CLI running.
-    if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+    if (child.exitCode === null && child.signalCode === null) stopChild();
   }
 }

@@ -13,7 +13,7 @@ const VALID_BODY = { providerId: "claude-code", model: "haiku", prompt: "Hi" };
 function postRequest(body: unknown, headers: Record<string, string> = {}): Request {
   return new Request(URL_UNDER_TEST, {
     method: "POST",
-    headers: { host: "localhost:3000", "content-type": "application/json", ...headers },
+    headers: { host: "localhost:3000", origin: "http://localhost:3000", "content-type": "application/json", ...headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
 }
@@ -39,6 +39,18 @@ beforeEach(() => {
 describe("POST /api/conversation/stream request checks", () => {
   it("refuses a request sent from another website with 403 and never starts the provider", async () => {
     const response = await POST(postRequest(VALID_BODY, { origin: "https://evil.com" }));
+
+    expect(response.status).toBe(403);
+    expect(streamProviderReplyMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a bare POST without Origin or Sec-Fetch-Site with 403", async () => {
+    const bare = new Request(URL_UNDER_TEST, {
+      method: "POST",
+      headers: { host: "localhost:3000", "content-type": "application/json" },
+      body: JSON.stringify(VALID_BODY),
+    });
+    const response = await POST(bare);
 
     expect(response.status).toBe(403);
     expect(streamProviderReplyMock).not.toHaveBeenCalled();

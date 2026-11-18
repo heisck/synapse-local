@@ -71,6 +71,15 @@ describe("parseConversationRequest", () => {
     expect(parseConversationRequest({ ...validBody, model: "a".repeat(101) })).toBe('model must be a model name like "haiku".');
   });
 
+  it("accepts a model name containing a slash like org/model", () => {
+    expect(parseConversationRequest({ ...validBody, model: "openai/gpt-5" })).toMatchObject({ model: "openai/gpt-5" });
+  });
+
+  it("refuses path traversal in model or sessionId", () => {
+    expect(parseConversationRequest({ ...validBody, model: "foo/../bar" })).toBe('model must be a model name like "haiku".');
+    expect(parseConversationRequest({ ...validBody, sessionId: "a/../b" })).toBe("sessionId is not valid.");
+  });
+
   it("refuses a sessionId that starts with a dash", () => {
     expect(parseConversationRequest({ ...validBody, sessionId: "-x" })).toBe("sessionId is not valid.");
   });

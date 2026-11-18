@@ -61,3 +61,13 @@
 - **Traps:**
   - In Synapse, `compactSpeech.ts` is Opus audio compression; the text/markdown splitting lived in `speechFeed.ts` and `tts.ts`.
   - Raw CLI streams can emit periods and newlines inside an unclosed ```` ``` ```` code fence or incomplete table row mid-stream; holding back unclosed screen markers during `push`/`update` prevents speaking half-written code or tripping the rewrite guard when the closing fence arrives.
+
+## 1.6b Hardening & persistent CLI model cache — done 2026-11-18
+
+- **State:** 244 fast tests (18 files), 2 free live CLI model-list tests, tsc and lint all clean.
+- **Changed:**
+  - `list-provider-models.ts`, `api/providers/route.ts`, `api/providers/models/route.ts`, `api/providers/command/route.ts`: persistent stale-while-revalidate disk cache (`$XDG_CACHE_HOME/synapse-local/provider-models-cache.json`) kept forever as fallback, background-refreshed after 5 min or CLI version change, invalidated on command change; JSON/missing-`visibility` parser fallbacks for future CLI updates.
+  - `run-streaming-provider-cli.ts`: `SIGKILL` escalation after 2s if a CLI ignores `SIGTERM`, plus 120s inactivity timeout reset on stdout/stderr activity.
+  - `find-cross-site-request-problem.ts`: requires `Origin` or `Sec-Fetch-Site` on non-GET/HEAD requests.
+  - `provider-command-settings.ts`: serialized per-path writes with UUID temp files.
+  - `parse-conversation-request.ts` & `split-reply-into-speech-chunks.ts`: allows `/` in model/session IDs (blocking `..`), preserves `snake_case` underscores, and omits `~~~` code fences.

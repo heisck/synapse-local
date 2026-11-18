@@ -1,24 +1,40 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type ExecFileCallback = (error: (Error & { code?: string | number }) | null, stdout: string, stderr: string) => void;
 
 const execFileMock = vi.fn<(command: string, args: string[], options: object, callback: ExecFileCallback) => void>();
 vi.mock("node:child_process", () => ({ execFile: execFileMock }));
 
-const { parseAntigravityModelsOutput, parseCodexModelsOutput, listProviderModels, describeAvailableModels } = await import(
-  "@/lib/providers/list-provider-models"
-);
+const {
+  parseAntigravityModelsOutput,
+  parseCodexModelsOutput,
+  listProviderModels,
+  invalidateProviderModelsCache,
+  describeAvailableModels,
+} = await import("@/lib/providers/list-provider-models");
 
 /** Makes the fake `execFile` answer like a CLI that printed `stdout` (or failed with `error`). */
 function cliAnswers(stdout: string, error: (Error & { code?: string | number }) | null = null) {
   execFileMock.mockImplementation((_command, _args, _options, callback) => callback(error, stdout, ""));
 }
 
-beforeEach(() => {
+let cacheDir: string;
+
+beforeEach(async () => {
+  cacheDir = await mkdtemp(path.join(os.tmpdir(), "synapse-models-cache-"));
+  process.env.XDG_CACHE_HOME = cacheDir;
+  await invalidateProviderModelsCache();
   execFileMock.mockReset();
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(async () => {
+  await rm(cacheDir, { recursive: true, force: true });
 });
 
 describe("parseAntigravityModelsOutput", () => {
@@ -40,6 +56,12 @@ describe("parseAntigravityModelsOutput", () => {
 
     expect(parseAntigravityModelsOutput(output)).toEqual([{ id: "ok-id", label: "OK label" }]);
   });
+
+  it("adapts if a future Antigravity CLI switches to JSON output", () => {
+    const output = JSON.stringify({ models: [{ id: "gemini-4-pro", name: "Gemini 4 Pro" }] });
+
+    expect(parseAntigravityModelsOutput(output)).toEqual([{ id: "gemini-4-pro", label: "Gemini 4 Pro" }]);
+  });
 });
 
 describe("parseCodexModelsOutput", () => {
@@ -50,6 +72,12 @@ describe("parseCodexModelsOutput", () => {
     const output = catalog(model("shown"), model("hidden", { visibility: "hide" }), model("no-visibility", { visibility: undefined }));
 
     expect(parseCodexModelsOutput(output).map((m) => m.id)).toEqual(["shown"]);
+  });
+
+  it("falls back to listing slug entries if a future Codex CLI drops the visibility field", () => {
+    const output = catalog({ slug: "gpt-future", display_name: "GPT Future" });
+
+    expect(parseCodexModelsOutput(output)).toEqual([{ id: "gpt-future", label: "GPT Future" }]);
   });
 
   it("sorts models by priority ascending, and puts models without a priority last", () => {
@@ -163,6 +191,97 @@ describe("listProviderModels", () => {
 
     await expect(listProviderModels("antigravity", "agy")).resolves.toBeNull();
     expect(console.warn).toHaveBeenCalledWith("[ProviderModels] CLI listed no models", { providerId: "antigravity", command: "agy" });
+  });
+
+  it("returns cached models immediately without re-running the CLI", async () => {
+    cliAnswers("m1\tModel One\n");
+    expect(await listProviderModels("antigravity", "agy")).toEqual({ source: "cli", models: [{ id: "m1", label: "Model One" }] });
+    expect(execFileMock).toHaveBeenCalledTimes(1);
+
+    // Second call uses cache and never spawns agy again.
+    const second = await listProviderModels("antigravity", "agy");
+    expect(second).toEqual({ source: "cli", models: [{ id: "m1", label: "Model One" }] });
+    expect(execFileMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("serves stale cache immediately and refreshes in the background (deduplicated)", async () => {
+    const cachePath = path.join(cacheDir, "custom-cache.json");
+    cliAnswers("m1\tOld Model\n");
+    await listProviderModels("antigravity", "agy", { cachePath });
+
+    // Next CLI run returns a new model list; refreshAfterMs: 0 forces stale-while-revalidate.
+    cliAnswers("m2\tNew Model\n");
+    const immediate = await listProviderModels("antigravity", "agy", { cachePath, refreshAfterMs: 0 });
+    const immediate2 = await listProviderModels("antigravity", "agy", { cachePath, refreshAfterMs: 0 });
+
+    expect(immediate).toEqual({ source: "cli", models: [{ id: "m1", label: "Old Model" }] });
+    expect(immediate2).toEqual({ source: "cli", models: [{ id: "m1", label: "Old Model" }] });
+
+    // Wait a tick for the deduplicated background refresh to finish and write to cache.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(execFileMock).toHaveBeenCalledTimes(2);
+    expect(await listProviderModels("antigravity", "agy", { cachePath })).toEqual({
+      source: "cli",
+      models: [{ id: "m2", label: "New Model" }],
+    });
+  });
+
+  it("keeps the last cached models if a background refresh fails (e.g. offline)", async () => {
+    const cachePath = path.join(cacheDir, "offline-cache.json");
+    cliAnswers("m1\tCached Model\n");
+    await listProviderModels("antigravity", "agy", { cachePath });
+
+    cliAnswers("", new Error("offline"));
+    const list = await listProviderModels("antigravity", "agy", { cachePath, refreshAfterMs: 0 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(list).toEqual({ source: "cli", models: [{ id: "m1", label: "Cached Model" }] });
+    expect(await listProviderModels("antigravity", "agy", { cachePath })).toEqual({
+      source: "cli",
+      models: [{ id: "m1", label: "Cached Model" }],
+    });
+  });
+
+  it("refreshes in the background when the CLI version changes, and bypasses cache for a different command", async () => {
+    const cachePath = path.join(cacheDir, "version-cache.json");
+    cliAnswers("m1\tV1\n");
+    await listProviderModels("antigravity", "agy", { cachePath, cliVersion: "1.5.10" });
+
+    cliAnswers("m2\tV2\n");
+    await listProviderModels("antigravity", "agy", { cachePath, cliVersion: "1.6.0" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await listProviderModels("antigravity", "agy", { cachePath, cliVersion: "1.6.0" })).toEqual({
+      source: "cli",
+      models: [{ id: "m2", label: "V2" }],
+    });
+
+    cliAnswers("m3\tAlt Binary\n");
+    expect(await listProviderModels("antigravity", "/opt/agy-beta", { cachePath })).toEqual({
+      source: "cli",
+      models: [{ id: "m3", label: "Alt Binary" }],
+    });
+  });
+
+  it("invalidates only the specified provider's cache entry", async () => {
+    const cachePath = path.join(cacheDir, "invalidate-cache.json");
+    cliAnswers("m1\tAgy\n");
+    await listProviderModels("antigravity", "agy", { cachePath });
+    cliAnswers(JSON.stringify({ models: [{ slug: "gpt-a", visibility: "list" }] }));
+    await listProviderModels("codex", "codex", { cachePath });
+
+    await invalidateProviderModelsCache("antigravity", cachePath);
+    execFileMock.mockClear();
+
+    // Codex stays cached; Antigravity fetches again.
+    await listProviderModels("codex", "codex", { cachePath });
+    expect(execFileMock).not.toHaveBeenCalled();
+
+    cliAnswers("m2\tFresh Agy\n");
+    expect(await listProviderModels("antigravity", "agy", { cachePath })).toEqual({
+      source: "cli",
+      models: [{ id: "m2", label: "Fresh Agy" }],
+    });
+    expect(execFileMock).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -69,6 +69,12 @@ describe("toSpeakableText", () => {
     expect(clean).not.toContain("https://");
   });
 
+  it("keeps snake_case underscores while stripping italic and bold underscores", () => {
+    expect(toSpeakableText("Call _my_helper_ on `snake_case_var` or __fast_mode__.")).toBe(
+      "Call my_helper on snake_case_var or fast_mode."
+    );
+  });
+
   it("reads inline maths as words while leaving prices alone", () => {
     expect(toSpeakableText("Use $x^2 + \\frac{1}{2}$ and \\(\\sqrt{y}\\).")).toBe(
       "Use x squared plus 1 over 2 and the square root of y."
@@ -175,6 +181,12 @@ describe("SpeechFeed", () => {
     expect(feed.done).toBe(true);
     expect(feed.caption.shown).toContain("print(i).");
     expect(feed.caption.spoken).not.toContain("print(i)");
+  });
+
+  it("also omits tilde-fenced code blocks", () => {
+    expect(splitReplyIntoSpeechChunks("Before.\n~~~\ncode.here()\n~~~\nAfter.")).toEqual([
+      "Before. After.",
+    ]);
   });
 
   it("never speaks incomplete markdown table rows mid-stream", () => {
