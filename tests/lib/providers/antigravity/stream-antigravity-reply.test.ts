@@ -252,4 +252,32 @@ describe("streamAntigravityReply", () => {
     const sentLines = persistent.stdinReceived.trim().split("\n").map((l) => JSON.parse(l) as { message: { content: string } });
     expect(sentLines.map((l) => l.message.content)).toEqual(["<system>\n\nFirst", "Second"]);
   });
+
+  it("keeps Model A warm when switching to Model B and returning to Model A", async () => {
+    const makePersistent = (sid: string, label: string) => {
+      const p = new FakeAntigravityProcess();
+      p.stdin.on("data", () => {
+        setImmediate(() => {
+          p.stdout.write(`${JSON.stringify({ event: "init", conversation_id: sid })}\n`);
+          p.stdout.write(`${JSON.stringify({ event: "step_update", step_update: { step_type: "agent_response", text_delta: label } })}\n`);
+          p.stdout.write(`${JSON.stringify({ event: "result", result: { conversation_id: sid, status: "SUCCESS", response: label, duration_seconds: 0.1 } })}\n`);
+        });
+      });
+      return p;
+    };
+
+    const procA = makePersistent("sess-a", "From A");
+    const procB = makePersistent("sess-b", "From B");
+    fakeProcess = procA;
+    await collect(streamAntigravityReply({ prompt: "Hi A", model: "gemini-3.8-flash-low" }));
+
+    fakeProcess = procB;
+    await collect(streamAntigravityReply({ prompt: "Hi B", model: "claude-sonnet-5-5-low" }));
+
+    const backToA = await collect(
+      streamAntigravityReply({ prompt: "Back A", model: "gemini-3.8-flash-low", sessionId: "sess-a" }),
+    );
+    expect(spawnMock).toHaveBeenCalledTimes(2);
+    expect(backToA[0]).toEqual({ type: "text-delta", text: "From A" });
+  });
 });

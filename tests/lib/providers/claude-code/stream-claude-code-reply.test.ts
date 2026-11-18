@@ -58,7 +58,10 @@ let fakeProcess: FakeClaudeProcess;
 const spawnMock = vi.fn<(command: string, args: string[], options: object) => FakeClaudeProcess>(() => fakeProcess);
 vi.mock("node:child_process", () => ({ spawn: spawnMock }));
 
-const { streamClaudeCodeReply, buildClaudeCodeArgs } = await import("@/lib/providers/claude-code/stream-claude-code-reply");
+const { streamClaudeCodeReply, buildClaudeCodeArgs, buildClaudeCodeStdinMessage } = await import(
+  "@/lib/providers/claude-code/stream-claude-code-reply"
+);
+const { disposeWarmProviderClis } = await import("@/lib/providers/warm-provider-cli");
 const { ProviderReplyError } = await import("@/lib/providers/provider-reply-stream-types");
 
 const fixture = (name: string) =>
@@ -72,6 +75,7 @@ async function collect(stream: AsyncGenerator<ProviderReplyEvent>) {
 }
 
 beforeEach(() => {
+  disposeWarmProviderClis();
   fakeProcess = new FakeClaudeProcess();
   spawnMock.mockClear();
   vi.spyOn(console, "info").mockImplementation(() => {});
@@ -80,9 +84,9 @@ beforeEach(() => {
 });
 
 describe("buildClaudeCodeArgs", () => {
-  it("asks for streamed JSON with partial messages, no tools and no user settings", () => {
+  it("asks for streamed JSON in and out with partial messages, no tools and no user settings", () => {
     expect(buildClaudeCodeArgs({ model: "haiku" })).toEqual([
-      "--print", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+      "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
       "--model", "haiku", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
     ]);
   });
@@ -117,7 +121,7 @@ describe("streamClaudeCodeReply", () => {
     const [command, args] = spawnMock.mock.calls[0];
     expect(command).toBe("claude");
     expect(args).not.toContain(prompt);
-    expect(fakeProcess.promptReceived).toBe(prompt);
+    expect(fakeProcess.promptReceived).toBe(buildClaudeCodeStdinMessage(prompt));
   });
 
   it("throws the provider's own message when the model is unknown", async () => {
@@ -211,5 +215,29 @@ describe("streamClaudeCodeReply", () => {
       "Reply cancelled before it started",
     );
     expect(spawnMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps Claude warm across matching follow-up turns without re-spawning", async () => {
+    const persistent = new FakeClaudeProcess();
+    let turn = 0;
+    persistent.stdin.on("data", () => {
+      turn += 1;
+      const text = turn === 1 ? "Hi." : "Bye.";
+      setImmediate(() => {
+        if (turn === 1) {
+          persistent.stdout.write(`${JSON.stringify({ type: "system", subtype: "init", session_id: SESSION_ID })}\n`);
+        }
+        persistent.stdout.write(`${JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text } } })}\n`);
+        persistent.stdout.write(`${JSON.stringify({ type: "result", subtype: "success", is_error: false, session_id: SESSION_ID, result: text, duration_ms: 10 })}\n`);
+      });
+    });
+    fakeProcess = persistent;
+
+    const first = await collect(streamClaudeCodeReply({ prompt: "One", model: "haiku" }));
+    const second = await collect(streamClaudeCodeReply({ prompt: "Two", model: "haiku", sessionId: SESSION_ID }));
+
+    expect(spawnMock).toHaveBeenCalledTimes(1);
+    expect(first[0]).toEqual({ type: "text-delta", text: "Hi." });
+    expect(second[0]).toEqual({ type: "text-delta", text: "Bye." });
   });
 });

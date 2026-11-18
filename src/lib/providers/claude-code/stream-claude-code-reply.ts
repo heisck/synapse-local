@@ -1,10 +1,11 @@
 import type { ProviderReplyEvent, ProviderReplyRequest } from "../provider-reply-stream-types";
-import { runStreamingProviderCli } from "../run-streaming-provider-cli";
+import { runWarmProviderCliTurn } from "../warm-provider-cli";
 import { parseClaudeCodeStreamLine } from "./parse-claude-code-stream-line";
 
 export function buildClaudeCodeArgs(request: Pick<ProviderReplyRequest, "model" | "sessionId" | "systemPrompt">): string[] {
   return [
     "--print",
+    "--input-format", "stream-json",
     "--output-format", "stream-json",
     "--verbose", // required by stream-json in print mode
     "--include-partial-messages",
@@ -17,16 +18,28 @@ export function buildClaudeCodeArgs(request: Pick<ProviderReplyRequest, "model" 
   ];
 }
 
-/** Streams a reply from the signed-in Claude Code CLI. Throws ProviderReplyError on any failure. */
+export function buildClaudeCodeStdinMessage(prompt: string, sessionId?: string | null): string {
+  return `${JSON.stringify({
+    type: "user",
+    ...(sessionId ? { session_id: sessionId } : {}),
+    message: { role: "user", content: prompt },
+  })}\n`;
+}
+
+/** Streams a reply from Claude Code, keeping the stream-json worker warm across matching follow-up turns. */
 export function streamClaudeCodeReply(request: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
-  return runStreamingProviderCli({
+  const command = request.command ?? "claude";
+  return runWarmProviderCliTurn({
+    providerId: "claude-code",
     providerName: "Claude Code",
     logPrefix: "ClaudeCodeReply",
-    command: request.command ?? "claude",
+    command,
     args: buildClaudeCodeArgs(request),
-    stdinText: request.prompt,
+    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}`,
     workingDirectory: request.workingDirectory,
     sessionId: request.sessionId,
+    initialStdin: buildClaudeCodeStdinMessage(request.prompt, request.sessionId),
+    reuseStdin: (worker) => buildClaudeCodeStdinMessage(request.prompt, worker.sessionId ?? request.sessionId),
     signal: request.signal,
     parseLine: parseClaudeCodeStreamLine,
     logContext: { provider: "claude-code", model: request.model, resumed: Boolean(request.sessionId) },

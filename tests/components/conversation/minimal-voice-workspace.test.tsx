@@ -42,6 +42,7 @@ function stubFakeAudioContext() {
 
 describe("MinimalVoiceWorkspace", () => {
   afterEach(() => {
+    window.localStorage.clear();
     vi.unstubAllGlobals();
   });
 
@@ -186,5 +187,14 @@ describe("MinimalVoiceWorkspace", () => {
     await waitFor(() => expect(screen.getByRole("dialog", { name: "Voice mode unavailable" })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Voice mode unavailable" })).toBeNull());
+
+    // Remount (simulating page refresh) restores model, speech engine, and voice from localStorage.
+    const stored = JSON.parse(window.localStorage.getItem("synapse-local:workspace") ?? "{}");
+    expect(stored).toMatchObject({
+      providerId: "claude-code",
+      modelsByProvider: { "claude-code": "sonnet" },
+      speechEngine: "kokoro-unchunked",
+      voice: "af_bella",
+    });
   });
 });

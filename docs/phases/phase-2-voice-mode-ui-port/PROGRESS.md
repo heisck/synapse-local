@@ -32,5 +32,15 @@
 - **Traps:**
   - An accidental `"node": "^27.0.0-alpha.0.1.1"` dependency in `package.json` shadowed system Node inside `npm run` / `npx` scripts and broke Next.js 16.4.6 SSR with `TypeError: rawHeaders.hasOwnProperty is not a function`; removing it via `npm uninstall node` restored `npm run dev` and `npm run start` cleanly.
 
+## 2.5 UX polish, Kokoro A/B modes, and persisted warm workspace — done 2026-11-18
+
+- **State:** `31` test files (`296` tests), `9` model test files (`20` live tests), `tsc`, `eslint`, and `next build` all clean; Playwright Chromium reload check against `next start` verified model/speech/voice persistence across hard refresh (`F5`) with zero console/page errors.
+- **Changed:**
+  - `src/components/conversation/minimal-voice-workspace.tsx` & `src/lib/conversation/workspace-prefs.ts`: replaced native `<select>` dropdowns with `OptionPopover` buttons, added `Default` badges, bare speaker preview buttons, **Speech** engine selector (`Pocket TTS`, `Kokoro 82M (chunked)`, `Kokoro 82M (no chunking)`), and persisted `localStorage` preferences + per-model `sessionIds` (capped at `8`, zero duplicates) across Voice Mode close, model switches, and page refreshes; window focus triggers stale-while-revalidate background model list refresh.
+  - `src/components/voice/voice-mode.tsx`: Hold to talk (`handsFree = false`) default on open; `kokoro-unchunked` defers speech until full reply arrival and omits unit splitting.
+- **Traps:**
+  - Importing `PROVIDER_IDS` at value-level in `"use client"` `workspace-prefs.ts` pulled `node:child_process` into the browser `/page` Turbopack chunk; switched to `import type { ProviderId }` + local `VALID_PROVIDER_IDS`.
+
+
 
 

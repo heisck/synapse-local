@@ -15,7 +15,6 @@ import { VoiceMode } from "@/components/voice/voice-mode";
 import type { DetectedProviderCli, ProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import type { ProviderModelList } from "@/lib/providers/list-provider-models";
 import {
-  DEFAULT_HELPER_VOICE,
   DEFAULT_SPEECH_ENGINE,
   PcmQueue,
   SPEECH_ENGINES,
@@ -27,6 +26,13 @@ import {
   type HelperProbe,
   type SpeechEngineId,
 } from "@/lib/speech/pocket-tts-client";
+import {
+  DEFAULT_WORKSPACE_PREFS,
+  readWorkspacePrefs,
+  sessionKeyFor,
+  subscribeWorkspacePrefs,
+  updateWorkspacePrefs,
+} from "@/lib/conversation/workspace-prefs";
 import { cn } from "@/lib/utils";
 
 const subscribeNoop = () => () => {};
@@ -254,10 +260,18 @@ function OptionPopover({
 }
 
 export function MinimalVoiceWorkspace() {
+  const prefs = useSyncExternalStore(
+    subscribeWorkspacePrefs,
+    readWorkspacePrefs,
+    () => DEFAULT_WORKSPACE_PREFS,
+  );
+  const providerId = prefs.providerId;
+  const model = prefs.modelsByProvider[providerId] ?? "";
+  const speechEngine = prefs.speechEngine;
+  const voice = prefs.voice;
+
   const [providers, setProviders] = useState<DetectedProviderCli[]>([]);
-  const [providerId, setProviderId] = useState<ProviderId>("claude-code");
   const [modelList, setModelList] = useState<ProviderModelList | null>(null);
-  const [model, setModel] = useState("haiku");
   const [commandDrafts, setCommandDrafts] = useState<Partial<Record<ProviderId, string>>>({});
   const [commandNotice, setCommandNotice] = useState<string | null>(null);
   const [savingCommand, setSavingCommand] = useState(false);
@@ -265,11 +279,8 @@ export function MinimalVoiceWorkspace() {
 
   const [helperProbe, setHelperProbe] = useState<HelperProbe>({ status: "unreachable" });
   const [checkingHelper, setCheckingHelper] = useState(true);
-  const [speechEngine, setSpeechEngine] = useState<SpeechEngineId>(DEFAULT_SPEECH_ENGINE);
-  const [voice, setVoice] = useState<string>(DEFAULT_HELPER_VOICE);
   const [previewingVoice, setPreviewingVoice] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
-  const [sessionIds, setSessionIds] = useState<Partial<Record<ProviderId, string>>>({});
   const [voiceModeOpen, setVoiceModeOpen] = useState(false);
 
   const modelsRequestRef = useRef(0);
@@ -332,15 +343,19 @@ export function MinimalVoiceWorkspace() {
     }
   }, []);
 
-  const applyModels = useCallback((nextList: ProviderModelList | null) => {
+  const applyModels = useCallback((targetId: ProviderId, nextList: ProviderModelList | null) => {
     setModelList(nextList);
-    if (nextList?.models.length) {
-      setModel((current) =>
-        nextList.models.some((item) => item.id === current) ? current : nextList.models[0].id,
-      );
-    } else {
-      setModel("");
-    }
+    updateWorkspacePrefs((prev) => {
+      const current = prev.modelsByProvider[targetId] ?? "";
+      const nextModel = nextList?.models.length
+        ? (nextList.models.some((item) => item.id === current) ? current : nextList.models[0].id)
+        : "";
+      if (current === nextModel) return prev;
+      const nextModels = { ...prev.modelsByProvider };
+      if (nextModel) nextModels[targetId] = nextModel;
+      else delete nextModels[targetId];
+      return { ...prev, modelsByProvider: nextModels };
+    });
   }, []);
 
   const loadModels = useCallback(
@@ -352,7 +367,7 @@ export function MinimalVoiceWorkspace() {
       if (!response.ok || requestId !== modelsRequestRef.current) return;
       const data = (await response.json()) as { modelList: ProviderModelList | null };
       if (requestId !== modelsRequestRef.current) return;
-      applyModels(data.modelList);
+      applyModels(targetId, data.modelList);
     },
     [applyModels],
   );
@@ -364,9 +379,10 @@ export function MinimalVoiceWorkspace() {
       .then((data) => {
         if (cancelled || !data) return;
         setProviders(data.providers);
-        setProviderId((current) => {
-          const stillInstalled = data.providers.find((p) => p.id === current && p.installed);
-          return stillInstalled ? current : (data.providers.find((p) => p.installed)?.id ?? current);
+        updateWorkspacePrefs((prev) => {
+          const stillInstalled = data.providers.find((p) => p.id === prev.providerId && p.installed);
+          const nextId = stillInstalled ? prev.providerId : (data.providers.find((p) => p.installed)?.id ?? prev.providerId);
+          return nextId === prev.providerId ? prev : { ...prev, providerId: nextId };
         });
       });
     void probeVoiceHelper().then((probe) => {
@@ -378,6 +394,7 @@ export function MinimalVoiceWorkspace() {
       void probeVoiceHelper().then((probe) => {
         if (!cancelled) setHelperProbe(probe);
       });
+      void loadModels(readWorkspacePrefs().providerId);
     };
     window.addEventListener("focus", onFocus);
     return () => {
@@ -387,7 +404,7 @@ export function MinimalVoiceWorkspace() {
       previewQueueRef.current?.close();
       previewQueueRef.current = null;
     };
-  }, [stopPreview]);
+  }, [loadModels, stopPreview]);
 
   const activeProvider = providers.find((p) => p.id === providerId);
   const commandInput = commandDrafts[providerId] ?? activeProvider?.command ?? "";
@@ -398,7 +415,7 @@ export function MinimalVoiceWorkspace() {
     void fetch(`/api/providers/models?providerId=${encodeURIComponent(providerId)}`)
       .then((res) => (res.ok ? (res.json() as Promise<{ modelList: ProviderModelList | null }>) : null))
       .then((data) => {
-        if (!cancelled && requestId === modelsRequestRef.current && data) applyModels(data.modelList);
+        if (!cancelled && requestId === modelsRequestRef.current && data) applyModels(providerId, data.modelList);
       });
     return () => {
       cancelled = true;
@@ -434,7 +451,8 @@ export function MinimalVoiceWorkspace() {
     }
   }
 
-  const activeSessionId = sessionIds[providerId];
+  const activeSessionKey = sessionKeyFor(providerId, model);
+  const activeSessionId = model.trim() ? prefs.sessionIdsByKey[activeSessionKey] : undefined;
   const providerItems: PickerItem[] = providers.map((p) => ({
     value: p.id,
     label: p.displayName,
@@ -534,7 +552,7 @@ export function MinimalVoiceWorkspace() {
                 selectedValue={providerId}
                 disabled={savingCommand}
                 onSelect={(next) => {
-                  setProviderId(next as ProviderId);
+                  updateWorkspacePrefs((prev) => ({ ...prev, providerId: next as ProviderId }));
                   setCommandNotice(null);
                 }}
               />
@@ -559,13 +577,23 @@ export function MinimalVoiceWorkspace() {
                   triggerText={activeModelLabel}
                   items={modelItems}
                   selectedValue={model}
-                  onSelect={(next) => setModel(next)}
+                  onSelect={(next) =>
+                    updateWorkspacePrefs((prev) => ({
+                      ...prev,
+                      modelsByProvider: { ...prev.modelsByProvider, [providerId]: next },
+                    }))
+                  }
                 />
               ) : (
                 <input
                   id="model-picker"
                   value={model}
-                  onChange={(e) => setModel(e.target.value)}
+                  onChange={(e) =>
+                    updateWorkspacePrefs((prev) => ({
+                      ...prev,
+                      modelsByProvider: { ...prev.modelsByProvider, [providerId]: e.target.value },
+                    }))
+                  }
                   placeholder="Enter model id"
                   className={FIELD_CLASS}
                 />
@@ -586,10 +614,13 @@ export function MinimalVoiceWorkspace() {
                 onSelect={(next) => {
                   const nextEngine = next as SpeechEngineId;
                   stopPreview();
-                  setSpeechEngine(nextEngine);
-                  if (!voicesForEngine(nextEngine).includes(voice)) {
-                    setVoice(defaultVoiceForEngine(nextEngine));
-                  }
+                  updateWorkspacePrefs((prev) => ({
+                    ...prev,
+                    speechEngine: nextEngine,
+                    voice: voicesForEngine(nextEngine).includes(prev.voice)
+                      ? prev.voice
+                      : defaultVoiceForEngine(nextEngine),
+                  }));
                 }}
               />
             </div>
@@ -606,7 +637,7 @@ export function MinimalVoiceWorkspace() {
                   triggerBadge={voice === defaultVoice ? "Default" : undefined}
                   items={voiceItems}
                   selectedValue={voice}
-                  onSelect={(next) => setVoice(next)}
+                  onSelect={(next) => updateWorkspacePrefs((prev) => ({ ...prev, voice: next }))}
                 />
                 <button
                   type="button"
@@ -695,7 +726,11 @@ export function MinimalVoiceWorkspace() {
             <button
               type="button"
               onClick={() =>
-                setSessionIds((prev) => ({ ...prev, [providerId]: undefined }))
+                updateWorkspacePrefs((prev) => {
+                  const nextSessions = { ...prev.sessionIdsByKey };
+                  delete nextSessions[activeSessionKey];
+                  return { ...prev, sessionIdsByKey: nextSessions };
+                })
               }
               className="inline-flex min-h-[3.25rem] items-center gap-2 rounded-full border border-border/80 bg-card/70 px-5 text-sm font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
             >
@@ -728,7 +763,10 @@ export function MinimalVoiceWorkspace() {
           origin={origin}
           helperProbe={helperProbe}
           onSessionIdChange={(nextId) => {
-            setSessionIds((prev) => ({ ...prev, [providerId]: nextId }));
+            updateWorkspacePrefs((prev) => ({
+              ...prev,
+              sessionIdsByKey: { ...prev.sessionIdsByKey, [activeSessionKey]: nextId },
+            }));
           }}
           onClose={() => {
             setVoiceModeOpen(false);

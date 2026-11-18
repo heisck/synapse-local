@@ -8,10 +8,11 @@ const STDERR_KEEP_CHARS = 2_000;
 const DEFAULT_INACTIVITY_TIMEOUT_MS = 120_000;
 const DEFAULT_KILL_GRACE_MS = 2_000;
 const WARM_IDLE_TTL_MS = 10 * 60_000;
+const MAX_WARM_WORKERS = 4;
 
 export interface WarmCliWorker {
   readonly providerId: ProviderId;
-  readonly key: string;
+  readonly slotKey: string;
   readonly child: ChildProcessWithoutNullStreams;
   readonly sendToStdin: (text: string) => void;
   sessionId: string | null;
@@ -44,12 +45,12 @@ export interface WarmCliTurnSpec {
   inactivityTimeoutMs?: number;
 }
 
-const GLOBAL_POOL_KEY = "__synapseLocalWarmCliPool__";
+const GLOBAL_POOL_KEY = "__synapseLocalWarmCliLruPool__";
 const GLOBAL_EXIT_KEY = "__synapseLocalWarmCliExitHook__";
 
-function getWarmPool(): Map<ProviderId, WarmCliWorker> {
+function getWarmPool(): Map<string, WarmCliWorker> {
   const g = globalThis as Record<string, unknown>;
-  let pool = g[GLOBAL_POOL_KEY] as Map<ProviderId, WarmCliWorker> | undefined;
+  let pool = g[GLOBAL_POOL_KEY] as Map<string, WarmCliWorker> | undefined;
   if (!pool) {
     pool = new Map();
     g[GLOBAL_POOL_KEY] = pool;
@@ -73,22 +74,30 @@ function terminateChild(child: ChildProcessWithoutNullStreams, tag: string): voi
   timer.unref?.();
 }
 
+function evictOverflow(pool: Map<string, WarmCliWorker>): void {
+  for (const [slotKey, candidate] of pool.entries()) {
+    if (pool.size <= MAX_WARM_WORKERS) break;
+    if (candidate.busy) continue;
+    pool.delete(slotKey);
+    candidate.destroy();
+  }
+}
+
 /** Terminates and clears warm CLI processes (all providers, or one specific provider). */
 export function disposeWarmProviderClis(providerId?: ProviderId): void {
   const pool = getWarmPool();
-  const entries = providerId
-    ? (() => {
-        const w = pool.get(providerId);
-        return w ? [[providerId, w] as const] : [];
-      })()
-    : [...pool.entries()];
-  for (const [id, worker] of entries) {
-    pool.delete(id);
+  for (const [slotKey, worker] of [...pool.entries()]) {
+    if (providerId && worker.providerId !== providerId) continue;
+    pool.delete(slotKey);
     worker.destroy();
   }
 }
 
-function spawnWarmWorker(spec: WarmCliTurnSpec, pool: Map<ProviderId, WarmCliWorker>): WarmCliWorker {
+function spawnWarmWorker(
+  spec: WarmCliTurnSpec,
+  slotKey: string,
+  pool: Map<string, WarmCliWorker>,
+): WarmCliWorker {
   const tag = `[${spec.logPrefix}]`;
   const child = spawn(spec.command, spec.args, {
     stdio: ["pipe", "pipe", "pipe"],
@@ -115,7 +124,7 @@ function spawnWarmWorker(spec: WarmCliTurnSpec, pool: Map<ProviderId, WarmCliWor
       clearTimeout(worker.idleTimer);
       worker.idleTimer = null;
     }
-    if (pool.get(spec.providerId) === worker) pool.delete(spec.providerId);
+    if (pool.get(slotKey) === worker) pool.delete(slotKey);
     if (!exitedResolved) {
       exitedResolved = true;
       settleExited(result);
@@ -132,7 +141,7 @@ function spawnWarmWorker(spec: WarmCliTurnSpec, pool: Map<ProviderId, WarmCliWor
 
   const worker: WarmCliWorker = {
     providerId: spec.providerId,
-    key: spec.key,
+    slotKey,
     child,
     sendToStdin: (text) => {
       if (!child.stdin.writableEnded && !worker.dead) child.stdin.write(text);
@@ -172,24 +181,25 @@ function spawnWarmWorker(spec: WarmCliTurnSpec, pool: Map<ProviderId, WarmCliWor
 }
 
 /**
- * Streams one conversation turn through a reusable per-provider CLI worker, keeping it open across
- * matching follow-up turns so heavy CLI boot/handshake (`agy`, `codex`) only happens on Turn 1.
+ * Streams one conversation turn through a bounded LRU pool of warm CLI workers (max 4 across
+ * providers/models), deduplicated per provider+command+model+workdir so closing Voice Mode,
+ * switching models and returning, or refreshing the page reuses the warm process.
  */
 export async function* runWarmProviderCliTurn(spec: WarmCliTurnSpec): AsyncGenerator<ProviderReplyEvent> {
   if (spec.signal?.aborted) throw new ProviderReplyError("Reply cancelled before it started");
 
   const pool = getWarmPool();
+  const slotKey = `${spec.providerId}\0${spec.key}`;
   const tag = `[${spec.logPrefix}]`;
   const inactivityTimeoutMs = spec.inactivityTimeoutMs ?? DEFAULT_INACTIVITY_TIMEOUT_MS;
   const startedAt = Date.now();
   const log = { command: spec.command, ...spec.logContext };
 
-  const existing = pool.get(spec.providerId);
+  const existing = pool.get(slotKey);
   const canReuse =
     existing !== undefined &&
     !existing.dead &&
     !existing.busy &&
-    existing.key === spec.key &&
     spec.sessionId !== undefined &&
     existing.sessionId === spec.sessionId;
 
@@ -197,6 +207,9 @@ export async function* runWarmProviderCliTurn(spec: WarmCliTurnSpec): AsyncGener
   let ownsPoolSlot = true;
   if (canReuse) {
     worker = existing;
+    // Refresh LRU order.
+    pool.delete(slotKey);
+    pool.set(slotKey, worker);
     if (worker.idleTimer) {
       clearTimeout(worker.idleTimer);
       worker.idleTimer = null;
@@ -206,14 +219,16 @@ export async function* runWarmProviderCliTurn(spec: WarmCliTurnSpec): AsyncGener
     worker.sendToStdin(spec.reuseStdin(worker));
   } else {
     if (existing && !existing.busy) {
-      pool.delete(spec.providerId);
+      pool.delete(slotKey);
       existing.destroy();
     } else if (existing?.busy) {
-      // Leave an active concurrent worker alone and run this extra turn standalone.
       ownsPoolSlot = false;
     }
-    worker = spawnWarmWorker(spec, pool);
-    if (ownsPoolSlot) pool.set(spec.providerId, worker);
+    worker = spawnWarmWorker(spec, slotKey, pool);
+    if (ownsPoolSlot) {
+      pool.set(slotKey, worker);
+      evictOverflow(pool);
+    }
     console.info(`${tag} started`, { ...log, workingDirectory: spec.workingDirectory, warm: ownsPoolSlot });
     worker.sendToStdin(spec.initialStdin);
   }
@@ -224,7 +239,7 @@ export async function* runWarmProviderCliTurn(spec: WarmCliTurnSpec): AsyncGener
   let inactivityTimer: ReturnType<typeof setTimeout> | null = null;
 
   const killTurnWorker = () => {
-    if (pool.get(spec.providerId) === worker) pool.delete(spec.providerId);
+    if (pool.get(slotKey) === worker) pool.delete(slotKey);
     worker.destroy();
   };
 
@@ -330,8 +345,8 @@ export async function* runWarmProviderCliTurn(spec: WarmCliTurnSpec): AsyncGener
     } else {
       worker.busy = false;
       worker.idleTimer = setTimeout(() => {
-        if (pool.get(spec.providerId) === worker && !worker.busy) {
-          pool.delete(spec.providerId);
+        if (pool.get(slotKey) === worker && !worker.busy) {
+          pool.delete(slotKey);
           worker.destroy();
         }
       }, WARM_IDLE_TTL_MS);

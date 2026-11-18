@@ -112,3 +112,13 @@
   - `src/app/api/conversation/stream/route.ts`: link a local `AbortController` to `request.signal` and abort it in `cancel()` + ignore cancelled `pull()` completion/errors, killing blocked CLI children right away instead of queuing behind `reply.next()`.
   - `src/components/conversation/minimal-voice-workspace.tsx`: sequence model fetches with `modelsRequestRef` and disable the Provider `<select>` + Refresh button during `savingCommand` so stale responses cannot overwrite a newly selected provider's models.
 
+## Post-phase latency, warm CLI pool, and Kokoro TTS updates — done 2026-11-18
+
+- **State:** Verified `npm run test:models` (`9` test files, `20` live tests passed across Claude Code, Codex, Antigravity, Pocket TTS round-trip, and voice-turn benchmark).
+- **Changed:**
+  - `src/lib/providers/codex/stream-codex-reply.ts`: added `-c mcp_servers={}` to `buildCodexArgs()`, dropping `codex app-server` `thread/start` handshake from `5,384 ms` to `160 ms`.
+  - `src/lib/providers/warm-provider-cli.ts`, `stream-claude-code-reply.ts`, `stream-antigravity-reply.ts`, `stream-codex-reply.ts`: bounded LRU warm CLI pool (max `4` workers across provider+command+model+workdir, `10 min` idle TTL, single-entry dedupe per slot, atomic clean kill on error/abort/New session). Preserves warm workers when closing Voice Mode, switching models/providers and returning, or refreshing the browser.
+  - `voice-helper/voice-helper.py` & `src/lib/speech/pocket-tts-client.ts`: made `--origin` optional (defaults to `localhost:3000` & `127.0.0.1:3000`) and added `kokoro-chunked` + `kokoro-unchunked` alongside `pocket-tts` using cached PyTorch `hexgrad/Kokoro-82M`.
+- **Known limits carried forward:** Turn 1 of a fresh session still pays cold `agy` CLI boot (`8.6–26.4 s`) until Turn 2+ reuses the warm worker; Kokoro ONNX was swapped to PyTorch `kokoro>=0.9.4` because GitHub Release downloads timed out on slow connections.
+
+
