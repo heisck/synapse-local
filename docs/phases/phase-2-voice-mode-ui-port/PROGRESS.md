@@ -23,14 +23,14 @@
 
 ## 2.4 VoiceMode screen, review fixes, and browser verification — done 2026-11-18
 
-- **State:** 31 test files (290 tests), `tsc`, `lint`, and `next build` all clean; headless Chromium against `./node_modules/.bin/next start` verified `VoiceMode`, `VoiceMascot`, `/vad/` (`silero_vad_legacy.onnx`, `ort-wasm-simd-threaded.{mjs,wasm}` HTTP 200), Silero VAD `"Listening, just talk"`, and `Hands-free` → `Hold to talk` toggle with zero page errors.
+- **State:** 31 test files (290 tests), `tsc`, `lint`, and `next build` all clean; headless Chromium against `npm run start` + `voice-helper` verified `"Pocket TTS ready"`, `VoiceMode`, `VoiceMascot`, `/vad/` (`silero_vad_legacy.onnx`, `ort-wasm-simd-threaded.{mjs,wasm}` HTTP 200), Silero VAD `"Listening, just talk"`, and `Hands-free` → `Hold to talk` toggle with zero console or page errors.
 - **Changed:** `src/components/voice/voice-mode.tsx`, `src/components/conversation/minimal-voice-workspace.tsx`, `src/lib/voice/local-mic-vad.ts`, `src/hooks/use-push-to-talk.ts`, plus React component tests in `tests/components/voice/voice-mode.test.tsx`, `tests/components/conversation/minimal-voice-workspace.test.tsx`, and expanded coverage in `tests/lib/voice/local-mic-vad.test.ts`, `tests/hooks/use-push-to-talk.test.tsx`, and `tests/components/voice/voice-stage.test.tsx`.
 - **Fixes from end-of-phase review:**
   - `src/components/voice/voice-mode.tsx`: clear `TURN_DEADLINE_MS` right after the SSE stream finishes (before `await speaking`), wire `AbortController` into `transcribeSpeechUtterance` and `startLocalMicVad`, interrupt in `talk.onStart` when `stateRef.current !== "listening"`, and wrap the `!canCapture` fallback inside `VoiceShell` for modal focus trapping.
   - `src/hooks/use-push-to-talk.ts`: add `onBlur: () => finish(false)` so focus loss during an `Enter` key hold cancels cleanly.
   - `src/lib/voice/local-mic-vad.ts`: accept `signal?: AbortSignal` for mid-init cancellation and destroy `vad` via `Promise.resolve(vad.destroy())` if `vad.start()` throws.
 - **Traps:**
-  - Running Next.js 16.4.6 via `npm run start` / `npx next` hit `TypeError: rawHeaders.hasOwnProperty is not a function` in `checkIsOnDemandRevalidate` in this environment, while `./node_modules/.bin/next start` and `next({ dev: false })` both served 200 cleanly.
+  - An accidental `"node": "^27.0.0-alpha.0.1.1"` dependency in `package.json` shadowed system Node inside `npm run` / `npx` scripts and broke Next.js 16.4.6 SSR with `TypeError: rawHeaders.hasOwnProperty is not a function`; removing it via `npm uninstall node` restored `npm run dev` and `npm run start` cleanly.
 
 
 
