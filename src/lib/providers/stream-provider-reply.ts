@@ -2,7 +2,7 @@ import { loadProviderCommands } from "../settings/provider-command-settings";
 import { antigravityWorkspaceDirectory, buildMcpServerConfig, writeEphemeralMcpConfig } from "../tools/provider-tool-adapters";
 import { createServerToolExecutionDeps } from "../tools/server-tool-deps";
 import { getSharedWorkspaceSessionStore } from "../tools/workspace-session-store";
-import { buildWorkspaceSystemPrompt, executeWorkspaceTool } from "../tools/workspace-tools";
+import { buildWorkspaceSystemPrompt, describeToolSignature, executeWorkspaceTool, WORKSPACE_TOOLS } from "../tools/workspace-tools";
 import { getSharedWorkstationStore } from "../workstations/workstation-store";
 import { streamAntigravityReply } from "./antigravity/stream-antigravity-reply";
 import { streamClaudeCodeReply } from "./claude-code/stream-claude-code-reply";
@@ -65,7 +65,10 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
 
     enrichedRequest = {
       ...enrichedRequest,
-      systemPrompt: cli.id === "antigravity" ? systemPrompt + " Use call_mcp_tool on synapse_workspace directly. get_workspace_state takes optional targetId; set_viewport takes mode (fit/fill/cover), scroll (top/bottom), zoom or focusElementId. No schema file reads are needed." : systemPrompt,
+      // Antigravity's models reach MCP tools through a generic call_mcp_tool and do not see the schemas, so list the arguments.
+      systemPrompt: cli.id === "antigravity"
+        ? `${systemPrompt} Use call_mcp_tool on synapse_workspace directly, with exactly these arguments (? means optional): ${WORKSPACE_TOOLS.map(describeToolSignature).join("; ")}.`
+        : systemPrompt,
       ...(cli.id === "codex"
         ? {
             onToolCall: (name, args) =>

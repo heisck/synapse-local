@@ -222,6 +222,18 @@ function computeFocusViewport(element: DocumentElement): {
   };
 }
 
+/** One line per tool, e.g. `show_page(page: integer >=1)`: for providers that hide schemas from the model and for argument errors. */
+export function describeToolSignature(tool: CanonicalToolSpec): string {
+  const args = Object.entries(tool.parameters.properties).map(([name, raw]) => {
+    const schema = raw as { type?: string; enum?: unknown[]; minimum?: number; maximum?: number };
+    const range = schema.minimum !== undefined && schema.maximum !== undefined ? ` ${schema.minimum}-${schema.maximum}`
+      : schema.minimum !== undefined ? ` >=${schema.minimum}` : "";
+    const type = schema.enum ? schema.enum.join("|") : `${schema.type ?? "any"}${range}`;
+    return `${name}${tool.parameters.required?.includes(name) ? "" : "?"}: ${type}`;
+  });
+  return `${tool.name}(${args.join(", ")})`;
+}
+
 function asRecord(raw: unknown): Record<string, unknown> {
   return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
 }
@@ -232,6 +244,13 @@ export async function executeWorkspaceTool(
   deps: ToolExecutionDeps,
 ): Promise<ToolExecutionResult> {
   const args = asRecord(rawArgs);
+  // A misnamed argument used to be ignored silently, so a model asking for page 21 got page 1 again and looped.
+  const spec = WORKSPACE_TOOLS.find((tool) => tool.name === toolName);
+  const unknownArgs = spec ? Object.keys(args).filter((key) => !Object.hasOwn(spec.parameters.properties, key)) : [];
+  if (spec && unknownArgs.length) {
+    console.warn("[WorkspaceTools] refused unknown arguments", { toolName, unknownArgs });
+    return { ok: false, result: { error: `${toolName} has no argument ${unknownArgs.join(", ")}. Call it as ${describeToolSignature(spec)}.` } };
+  }
 
   if (toolName === "get_workspace_state") {
     const scene = await deps.inspectScene?.(typeof args.targetId === "string" ? args.targetId.slice(0, 100) : undefined);

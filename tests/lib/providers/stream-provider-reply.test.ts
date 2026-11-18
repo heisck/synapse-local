@@ -298,5 +298,20 @@ describe("streamProviderReply with the live workspace view", () => {
     await turn("view-b", { ...view, mode: "fit" });
     expect(store.getState("view-b")).toMatchObject({ mode: "fit", panX: 0, panY: 0, focusElementId: null, focusBox: null });
   });
+
+  it("lists every workspace tool's exact arguments for Antigravity, whose models do not see MCP schemas", async () => {
+    listProviderModelsMock.mockResolvedValue({ source: "cli", models: [{ id: ANTIGRAVITY_MODEL, label: "Flash" }] });
+    streamAntigravityReplyMock.mockImplementation(async function* () {});
+    // The MCP folder is remembered per process; an earlier test made it under a HOME that is now deleted.
+    delete (globalThis as Record<string, unknown>).__synapseLocalEphemeralMcpDir__;
+    await collect(streamProviderReply(
+      { providerId: "antigravity", model: ANTIGRAVITY_MODEL, prompt: "Next page", workspaceTools: true, workspaceSessionKey: "view-agy" }, settingsPath));
+    const { systemPrompt } = streamAntigravityReplyMock.mock.calls[0][0] as { systemPrompt: string };
+    expect(systemPrompt).toContain("get_page_index(startPage?: integer >=1)");
+    expect(systemPrompt).toContain("show_page(page: integer >=1)");
+    expect(systemPrompt).toContain("layout?: visual-left|visual-right|visual-top|text-top|visual-only");
+    expect(systemPrompt).toContain("mascotCorner?: top-left|top-right|bottom-left|bottom-right");
+    expect(systemPrompt).toContain("set_screen_sharing(enabled: boolean)");
+  });
 });
 

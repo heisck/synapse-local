@@ -174,6 +174,31 @@ describe("workspace geometry tools", () => {
   });
 });
 
+describe("misnamed tool arguments", () => {
+  it.each([
+    ["get_page_index", { page: 21 }, "get_page_index has no argument page. Call it as get_page_index(startPage?: integer >=1)."],
+    ["perceive_page", { pageNumber: 3 }, "perceive_page has no argument pageNumber. Call it as perceive_page(page?: integer >=1, includeImageFallback?: boolean)."],
+    ["show_page", { pageNumber: 12 }, "show_page has no argument pageNumber. Call it as show_page(page: integer >=1)."],
+  ])("refuses %s %j and names the real arguments instead of silently ignoring them", async (tool, args, error) => {
+    const applyCommand = vi.fn();
+    const result = await executeWorkspaceTool(tool, args, {
+      getActiveWorkstation: async () => WS, setWorkstationPage: vi.fn(), processPage: vi.fn(),
+      readPageIndex: vi.fn(), getUiState: vi.fn(), applyCommand,
+    } as never);
+    expect(result).toEqual({ ok: false, result: { error } });
+    expect(applyCommand).not.toHaveBeenCalled();
+  });
+
+  it("still accepts the real argument names", async () => {
+    const readPageIndex = vi.fn(async () => ({ pages: [] }));
+    const result = await executeWorkspaceTool("get_page_index", { startPage: 21 }, {
+      getActiveWorkstation: async () => WS, setWorkstationPage: vi.fn(), processPage: vi.fn(), readPageIndex, getUiState: vi.fn(), applyCommand: vi.fn(),
+    } as never);
+    expect(result.ok).toBe(true);
+    expect(readPageIndex).toHaveBeenCalledWith(WS, 21);
+  });
+});
+
 describe("set_layout sizing and mascot", () => {
   function layoutDeps(inspectScene?: () => Promise<Record<string, unknown>>) {
     const session = new WorkspaceSessionStore();

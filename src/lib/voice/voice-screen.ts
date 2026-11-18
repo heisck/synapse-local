@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * Voice screen layout preferences, persisted per browser via localStorage and
  * observed through `useSyncExternalStore`. Ported from Synapse (`voiceScreen.ts`).
