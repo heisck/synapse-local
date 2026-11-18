@@ -88,11 +88,11 @@ Each chunk: verify the CLI's real flags first (`--help`, or a haiku lookup), rec
 - **Files:** `model-tests/audio-input-support.test.ts`
 - **Done when:** a table here records, per provider, whether its CLI accepts an audio file, and the fallback chosen.
 
-| Provider | Tested on | Accepts audio file? | Observed result | Fallback chosen |
+| Provider | Tested on | Accepts audio file? | Interactive `/voice` & observed result | Fallback chosen |
 | --- | --- | --- | --- | --- |
-| Claude Code | `claude 2.1.327` | No | No `--audio` flag; `stream-json` `input_audio` block exited with code `1` | Local Parakeet STT (`POST /v1/audio/transcriptions` on `voice-helper`) → plain text on stdin |
-| Antigravity | `agy 1.5.10` | No | No `--audio` flag; `stream-json` rejected `input_audio` (`only "text"` supported, exit `1`) | Local Parakeet STT (`voice-helper`) → plain text on stdin |
-| Codex | `codex-cli 0.169.0-alpha.11.1` | No | Only `-i/--image` exists; passing a WAV reported it cannot access/hear the audio | Local Parakeet STT (`voice-helper`) → plain text on stdin |
+| Claude Code | `claude 2.1.327` | No | Interactive TUI `/voice` is mic-to-text dictation only (`/api/ws/speech_to_text/voice_stream`); `--print` has no audio flag and `stream-json` `input_audio` exited `1` | Local Parakeet STT (`POST /v1/audio/transcriptions` on `voice-helper`) → plain text on stdin |
+| Antigravity | `agy 1.5.10` | No | Interactive TUI `/voice` (`f5`) is dictation + `agy mic-serve` (`127.0.0.1:4713`) forwards a host mic to a remote TUI; `--print=` `stream-json` rejected `input_audio` (`only "text"` supported) | Local Parakeet STT (`voice-helper`) → plain text on stdin |
+| Codex | `codex-cli 0.169.0-alpha.11.1` | No | Interactive TUI has `/voice` (`in_app_voice`); `codex exec` has only `-i/--image`; even `codex app-server` `localAudio` replied `"I can't hear or transcribe the audio here"` (`realtime_conversation` is `removed`) | Local Parakeet STT (`voice-helper`) → plain text on stdin |
 | Gemini CLI | Not installed | Untested | Pending installation | Local Parakeet STT (`voice-helper`) until re-tested |
 
 ### 1.9 Minimal screen and benchmark
