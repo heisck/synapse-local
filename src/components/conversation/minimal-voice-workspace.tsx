@@ -1,7 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ChevronDown, Mic, RotateCcw, RotateCw } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { Check, ChevronDown, Mic, RotateCcw, RotateCw, Volume2 } from "lucide-react";
 import { SynapseLogo } from "@/components/brand/synapse-logo";
 import { SynapseMascot } from "@/components/mascot/synapse-mascot";
 import { VoiceMode } from "@/components/voice/voice-mode";
@@ -10,6 +17,8 @@ import type { ProviderModelList } from "@/lib/providers/list-provider-models";
 import {
   DEFAULT_HELPER_VOICE,
   HELPER_VOICES,
+  PcmQueue,
+  helperSpeechStream,
   helperStartCommand,
   probeVoiceHelper,
   type HelperProbe,
@@ -19,6 +28,8 @@ import { cn } from "@/lib/utils";
 const subscribeNoop = () => () => {};
 const getClientOrigin = () => window.location.origin;
 const getServerOrigin = () => "http://127.0.0.1:3000";
+
+const VOICE_PREVIEW_SAMPLE = "Hi, I am ready whenever you are.";
 
 const FIELD_CLASS =
   "w-full rounded-xl border border-border bg-background/80 px-3 py-2 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-50";
@@ -105,6 +116,139 @@ function VoiceHelperWifi({
   );
 }
 
+interface PickerItem {
+  value: string;
+  label: string;
+  detail?: string;
+  badge?: string;
+  action?: ReactNode;
+}
+
+/** Button-triggered mini popover window replacing native browser <select> dropdowns. */
+function OptionPopover({
+  id,
+  label,
+  triggerText,
+  triggerBadge,
+  items,
+  selectedValue,
+  disabled,
+  onSelect,
+}: {
+  id: string;
+  label: string;
+  triggerText: string;
+  triggerBadge?: string;
+  items: readonly PickerItem[];
+  selectedValue: string;
+  disabled?: boolean;
+  onSelect: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative flex-1 min-w-0">
+      <button
+        id={id}
+        type="button"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen((prev) => !prev)}
+        className={cn(
+          FIELD_CLASS,
+          "flex items-center justify-between gap-2 text-left hover:border-primary/40",
+        )}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate">{triggerText}</span>
+          {triggerBadge && (
+            <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium text-primary">
+              {triggerBadge}
+            </span>
+          )}
+        </span>
+        <ChevronDown
+          className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")}
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={label}
+          className="absolute left-0 right-0 top-[calc(100%+0.375rem)] z-50 max-h-60 overflow-y-auto rounded-xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl"
+        >
+          {items.map((item) => {
+            const selected = item.value === selectedValue;
+            return (
+              <div
+                key={item.value}
+                className={cn(
+                  "flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors hover:bg-accent hover:text-accent-foreground",
+                  selected && "bg-accent/70",
+                )}
+              >
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  onClick={() => {
+                    onSelect(item.value);
+                    setOpen(false);
+                  }}
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                >
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden>
+                    {selected ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
+                  </span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="flex items-center gap-2 truncate font-medium leading-tight">
+                      <span className="truncate">{item.label}</span>
+                      {item.badge && (
+                        <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium text-primary">
+                          {item.badge}
+                        </span>
+                      )}
+                    </span>
+                    {item.detail && (
+                      <span className="truncate text-xs leading-tight text-muted-foreground">
+                        {item.detail}
+                      </span>
+                    )}
+                  </span>
+                </button>
+                {item.action}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function MinimalVoiceWorkspace() {
   const [providers, setProviders] = useState<DetectedProviderCli[]>([]);
   const [providerId, setProviderId] = useState<ProviderId>("claude-code");
@@ -118,11 +262,60 @@ export function MinimalVoiceWorkspace() {
   const [helperProbe, setHelperProbe] = useState<HelperProbe>({ status: "unreachable" });
   const [checkingHelper, setCheckingHelper] = useState(true);
   const [voice, setVoice] = useState<string>(DEFAULT_HELPER_VOICE);
+  const [previewingVoice, setPreviewingVoice] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [sessionIds, setSessionIds] = useState<Partial<Record<ProviderId, string>>>({});
   const [voiceModeOpen, setVoiceModeOpen] = useState(false);
 
   const modelsRequestRef = useRef(0);
+  const previewAbortRef = useRef<AbortController | null>(null);
+  const previewQueueRef = useRef<PcmQueue | null>(null);
   const origin = useSyncExternalStore(subscribeNoop, getClientOrigin, getServerOrigin);
+
+  const stopPreview = useCallback(() => {
+    previewAbortRef.current?.abort();
+    previewAbortRef.current = null;
+    previewQueueRef.current?.stop();
+  }, []);
+
+  const previewVoice = useCallback(
+    async (targetVoice: string) => {
+      stopPreview();
+      setPreviewError(null);
+      setPreviewingVoice(targetVoice);
+      const controller = new AbortController();
+      previewAbortRef.current = controller;
+      const queue = (previewQueueRef.current ??= new PcmQueue());
+      if (!queue.available) {
+        setPreviewingVoice(null);
+        setPreviewError("Audio playback is not available in this browser.");
+        return;
+      }
+
+      try {
+        const stream = await helperSpeechStream(VOICE_PREVIEW_SAMPLE, {
+          voice: targetVoice,
+          origin,
+          signal: controller.signal,
+        });
+        for await (const samples of stream.chunks) {
+          if (controller.signal.aborted) break;
+          queue.enqueue(samples, stream.sampleRate);
+        }
+        await queue.drained(controller.signal);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setPreviewError(
+            error instanceof Error ? error.message : "Could not preview voice.",
+          );
+        }
+      } finally {
+        if (previewAbortRef.current === controller) previewAbortRef.current = null;
+        setPreviewingVoice((current) => (current === targetVoice ? null : current));
+      }
+    },
+    [origin, stopPreview],
+  );
 
   const checkHelper = useCallback(async () => {
     setCheckingHelper(true);
@@ -184,8 +377,11 @@ export function MinimalVoiceWorkspace() {
     return () => {
       cancelled = true;
       window.removeEventListener("focus", onFocus);
+      stopPreview();
+      previewQueueRef.current?.close();
+      previewQueueRef.current = null;
     };
-  }, []);
+  }, [stopPreview]);
 
   const activeProvider = providers.find((p) => p.id === providerId);
   const commandInput = commandDrafts[providerId] ?? activeProvider?.command ?? "";
@@ -233,6 +429,45 @@ export function MinimalVoiceWorkspace() {
   }
 
   const activeSessionId = sessionIds[providerId];
+  const providerItems: PickerItem[] = providers.map((p) => ({
+    value: p.id,
+    label: p.displayName,
+    detail: p.installed ? (p.version ?? "installed") : "not found",
+  }));
+  const activeProviderLabel = activeProvider
+    ? `${activeProvider.displayName} (${activeProvider.installed ? (activeProvider.version ?? "installed") : "not found"})`
+    : providerId;
+
+  const modelItems: PickerItem[] = (modelList?.models ?? []).map((item) => ({
+    value: item.id,
+    label: item.label,
+    detail: item.id,
+  }));
+  const activeModelObj = modelList?.models.find((item) => item.id === model);
+  const activeModelLabel = activeModelObj ? `${activeModelObj.label} (${activeModelObj.id})` : model || "Select model";
+
+  const voiceItems: PickerItem[] = HELPER_VOICES.map((name) => ({
+    value: name,
+    label: name,
+    badge: name === DEFAULT_HELPER_VOICE ? "Default" : undefined,
+    action: (
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation();
+          void previewVoice(name);
+        }}
+        aria-label={`Preview ${name} voice`}
+        title={`Preview ${name}`}
+        className={cn(
+          "shrink-0 p-1 text-muted-foreground transition-colors hover:text-foreground",
+          previewingVoice === name && "text-primary",
+        )}
+      >
+        <Volume2 className="h-4 w-4" />
+      </button>
+    ),
+  }));
 
   return (
     <main className="flex min-h-screen flex-col bg-background text-foreground">
@@ -271,28 +506,27 @@ export function MinimalVoiceWorkspace() {
           className="w-full space-y-4 rounded-2xl border border-border/80 bg-card/80 p-5 shadow-sm"
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Provider</span>
-              <select
-                value={providerId}
-                onChange={(e) => {
-                  setProviderId(e.target.value as ProviderId);
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="provider-picker" className="text-xs font-medium text-muted-foreground">
+                Provider
+              </label>
+              <OptionPopover
+                id="provider-picker"
+                label="Provider"
+                triggerText={activeProviderLabel}
+                items={providerItems}
+                selectedValue={providerId}
+                disabled={savingCommand}
+                onSelect={(next) => {
+                  setProviderId(next as ProviderId);
                   setCommandNotice(null);
                 }}
-                disabled={savingCommand}
-                className={FIELD_CLASS}
-              >
-                {providers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.displayName} {p.installed ? `(${p.version ?? "installed"})` : "(not found)"}
-                  </option>
-                ))}
-              </select>
-            </label>
+              />
+            </div>
 
             <div className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-                <label htmlFor="model-select">Model</label>
+                <label htmlFor="model-picker">Model</label>
                 <button
                   type="button"
                   onClick={() => void loadModels(providerId, true)}
@@ -302,22 +536,18 @@ export function MinimalVoiceWorkspace() {
                   Refresh
                 </button>
               </div>
-              {modelList?.models.length ? (
-                <select
-                  id="model-select"
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  className={FIELD_CLASS}
-                >
-                  {modelList.models.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.label} ({item.id})
-                    </option>
-                  ))}
-                </select>
+              {modelItems.length > 0 ? (
+                <OptionPopover
+                  id="model-picker"
+                  label="Model"
+                  triggerText={activeModelLabel}
+                  items={modelItems}
+                  selectedValue={model}
+                  onSelect={(next) => setModel(next)}
+                />
               ) : (
                 <input
-                  id="model-select"
+                  id="model-picker"
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                   placeholder="Enter model id"
@@ -326,20 +556,37 @@ export function MinimalVoiceWorkspace() {
               )}
             </div>
 
-            <label className="flex flex-col gap-1.5 sm:col-span-2">
-              <span className="text-xs font-medium text-muted-foreground">Voice</span>
-              <select
-                value={voice}
-                onChange={(e) => setVoice(e.target.value)}
-                className={FIELD_CLASS}
-              >
-                {HELPER_VOICES.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <label htmlFor="voice-picker" className="text-xs font-medium text-muted-foreground">
+                Voice
+              </label>
+              <div className="flex items-center gap-2.5">
+                <OptionPopover
+                  id="voice-picker"
+                  label="Voice"
+                  triggerText={voice}
+                  triggerBadge={voice === DEFAULT_HELPER_VOICE ? "Default" : undefined}
+                  items={voiceItems}
+                  selectedValue={voice}
+                  onSelect={(next) => setVoice(next)}
+                />
+                <button
+                  type="button"
+                  onClick={() => void previewVoice(voice)}
+                  aria-label="Preview voice"
+                  title={`Preview ${voice}`}
+                  className={cn(
+                    "shrink-0 p-1.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    previewingVoice === voice && "text-primary",
+                  )}
+                >
+                  <Volume2 className="h-4 w-4" />
+                </button>
+              </div>
+              {previewError && (
+                <p className="text-xs text-amber-300">{previewError}</p>
+              )}
+            </div>
           </div>
 
           <div className="border-t border-border/60 pt-3">
@@ -395,6 +642,7 @@ export function MinimalVoiceWorkspace() {
           <button
             type="button"
             onClick={() => {
+              stopPreview();
               void checkHelper();
               setVoiceModeOpen(true);
             }}

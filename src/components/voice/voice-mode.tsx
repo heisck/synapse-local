@@ -124,7 +124,7 @@ export function VoiceMode({
   const [aiCaption, setAiCaption] = useState("");
   const [shown, setShown] = useState("");
   const [muted, setMuted] = useState(false);
-  const [handsFree, setHandsFree] = useState(true);
+  const [handsFree, setHandsFree] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [speechWarning, setSpeechWarning] = useState<string | null>(null);
@@ -155,7 +155,7 @@ export function VoiceMode({
   const vadLevelRef = useRef(0);
   const stateRef = useRef<OrbState>("connecting");
   const mutedRef = useRef(false);
-  const handsFreeRef = useRef(true);
+  const handsFreeRef = useRef(false);
   const holdingRef = useRef(false);
   const heldAudioRef = useRef<Float32Array[]>([]);
   const tutorStoppedAtRef = useRef(0);

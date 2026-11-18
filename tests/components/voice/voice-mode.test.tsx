@@ -116,6 +116,10 @@ describe("VoiceMode", () => {
 
     await waitFor(() => expect(startVad).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId("voice-mascot").getAttribute("data-compact")).toBe("false");
+    expect(screen.getByRole("button", { name: "Hold to talk" })).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("voice-menu-button"));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
 
     await act(async () => {
       vadOptions!.onUtterance(new Float32Array(3200));
@@ -183,9 +187,7 @@ describe("VoiceMode", () => {
     // Offline helper banner is shown.
     expect(screen.getByText(/Voice helper offline/i)).toBeTruthy();
 
-    // Switch from Hands-free to Hold to talk via the options menu.
-    fireEvent.click(screen.getByTestId("voice-menu-button"));
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
+    // Hold to talk is enabled by default on open.
     const holdBtn = screen.getByRole("button", { name: "Hold to talk" });
 
     // Hold button, feed audio frame, release -> triggers STT + /api/conversation/stream.
@@ -300,6 +302,9 @@ describe("VoiceMode", () => {
     );
 
     await waitFor(() => expect(vadOptions).toBeDefined());
+    fireEvent.click(screen.getByTestId("voice-menu-button"));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
+
     await act(async () => {
       vadOptions!.onUtterance(new Float32Array(3200));
     });
@@ -361,6 +366,8 @@ describe("VoiceMode", () => {
     );
 
     await waitFor(() => expect(vadOptions).toBeDefined());
+    fireEvent.click(screen.getByTestId("voice-menu-button"));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
 
     // 1. Empty / punctuation transcript returns silently to listening.
     await act(async () => {
