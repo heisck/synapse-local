@@ -71,3 +71,11 @@
   - `find-cross-site-request-problem.ts`: requires `Origin` or `Sec-Fetch-Site` on non-GET/HEAD requests.
   - `provider-command-settings.ts`: serialized per-path writes with UUID temp files.
   - `parse-conversation-request.ts` & `split-reply-into-speech-chunks.ts`: allows `/` in model/session IDs (blocking `..`), preserves `snake_case` underscores, and omits `~~~` code fences.
+
+## 1.7 Pocket TTS speaking — done 2026-11-18
+
+- **State:** 264 fast tests (19 files, 20 new Pocket TTS client tests), 2 live Pocket TTS round-trip tests (`pocket-tts-roundtrip.test.ts`), tsc and lint all clean.
+- **Changed:** `voice-helper/voice-helper.py` (ported from Synapse `public/voice-helper.py`), `src/lib/speech/pocket-tts-client.ts` (`probeVoiceHelper`, `prepareForPocket`, `PcmQueue`, `helperSpeechStream`, `helperTranscribe`, `speakChunksWithPocketTts`, `speakSpeechFeedWithPocketTts`), `tests/lib/speech/pocket-tts-client.test.ts`, `model-tests/lib/speech/pocket-tts-roundtrip.test.ts`.
+- **Traps:**
+  - `uv run --offline` failed before the first `uv run` resolved `pocket-tts==3.3.0`; running `uv run voice-helper/voice-helper.py --help` once warmed the uv environment (53 packages in 1.7s, CPU PyTorch + HuggingFace models already cached).
+  - Live round trip synthesized 5.71s of 24 kHz audio in 3.75s (~1.5x incl. HTTP + trim) and transcribed back word-accurately (`"Osmosis moves water across a membrane. Check slide 21."`).

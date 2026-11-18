@@ -1,5 +1,5 @@
 # phase-1-voice-conversation: handoff
 
-**Current chunk:** 1.7 Pocket TTS speaking.
-**Next step:** port `../synapse/public/voice-helper.py` to `voice-helper/` and `../synapse/src/lib/voice/{helper,pcm,wav}.ts` into `src/lib/speech/pocket-tts-client.ts`, wired to `SpeechFeed` / `splitReplyIntoSpeechChunks`.
+**Current chunk:** 1.8 audio input experiment.
+**Next step:** write `model-tests/audio-input-support.test.ts` to check whether Claude Code, Antigravity, and Codex accept an audio file on a turn (or if Parakeet STT via `voice-helper` is the universal fallback), and record the table in `PLAN.md`.
 **Blockers:** none. Gemini CLI adapter waits until it is installed.
