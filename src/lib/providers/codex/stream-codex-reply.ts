@@ -25,6 +25,7 @@ export function buildCodexArgs(): string[] {
     "app-server",
     "--stdio",
     "-c", 'sandbox_mode="read-only"',
+    "-c", "mcp_servers={}",
     ...CODEX_DISABLED_FEATURES.flatMap((feature) => ["--disable", feature]),
   ];
 }

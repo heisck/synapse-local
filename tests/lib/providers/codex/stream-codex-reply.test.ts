@@ -111,7 +111,7 @@ describe("buildCodexArgs", () => {
   it("starts app-server --stdio in read-only sandbox with shell, browser, apps, hooks, and plugins disabled", () => {
     const args = buildCodexArgs();
 
-    expect(args.slice(0, 4)).toEqual(["app-server", "--stdio", "-c", 'sandbox_mode="read-only"']);
+    expect(args.slice(0, 6)).toEqual(["app-server", "--stdio", "-c", 'sandbox_mode="read-only"', "-c", "mcp_servers={}"]);
     for (const disabled of [
       "shell_tool",
       "unified_exec",

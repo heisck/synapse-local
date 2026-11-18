@@ -9,7 +9,8 @@
 #   # and it is what stops generation the moment the page hangs up.
 #   "pocket-tts==3.3.0",
 #   "onnx-asr[cpu,hub]==0.12.0",
-#   "kokoro-onnx>=0.4.9",
+#   "kokoro>=0.9.4",
+#   "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
 #   "numpy>=2",
 # ]
 #
@@ -25,11 +26,10 @@
 
 Run with uv, which fetches Python and every dependency on first use:
 
-    uv run voice-helper/voice-helper.py --origin http://localhost:3000
+    uv run voice-helper/voice-helper.py
 
-Pass `--stt-model none` to load TTS only without downloading Parakeet.
-It listens on 127.0.0.1 only, answers only the origins it is started with, and
-serves three endpoints:
+Pass `--origin` to allow additional origins, or `--stt-model none` for TTS only.
+It listens on 127.0.0.1 only, answers only allowed origins, and serves:
 
     GET  /health                    what is loaded, engines, and helper version
     POST /v1/audio/speech           {"input": text, "voice": name, "engine": ...} ->
@@ -44,13 +44,11 @@ import argparse
 import inspect
 import io
 import json
-import os
 import re
 import resource
 import sys
 import threading
 import time
-import urllib.request
 import wave
 from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -59,6 +57,7 @@ from urllib.parse import urlsplit
 
 VERSION = 1
 DEFAULT_PORT = 18230
+DEFAULT_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000")
 TTS_SAMPLE_RATE = 24_000
 STT_SAMPLE_RATE = 16_000
 
@@ -84,13 +83,7 @@ DEFAULT_KOKORO_VOICE = "af_heart"
 ENGINES = ("pocket-tts", "kokoro-chunked", "kokoro-unchunked")
 DEFAULT_ENGINE = "pocket-tts"
 
-KOKORO_MODEL_URL = (
-    "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx"
-)
-KOKORO_VOICES_URL = (
-    "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin"
-)
-DEFAULT_KOKORO_CACHE = Path.home() / ".cache" / "synapse-voice-helper" / "kokoro"
+KOKORO_REPO_ID = "hexgrad/Kokoro-82M"
 KOKORO_STREAM_SLICE_SAMPLES = TTS_SAMPLE_RATE // 5  # 200 ms slices
 KOKORO_CHUNK_TARGET_CHARS = 180
 
@@ -377,7 +370,7 @@ def build_server(
 ) -> ThreadingHTTPServer:
     allowed = frozenset(o for o in (normalise_origin(v) for v in origins) if o)
     if not allowed:
-        raise ValueError("start the helper with at least one --origin, the address you open Synapse Local on")
+        raise ValueError("start the helper with at least one valid --origin, e.g. http://localhost:3000")
     handler = type("BoundHandler", (Handler,), {
         "origins": allowed,
         "speak": staticmethod(speak),
@@ -435,85 +428,76 @@ def split_kokoro_phrases(text: str, max_chars: int = KOKORO_CHUNK_TARGET_CHARS) 
     return phrases
 
 
-def _download_atomic(url: str, dest: Path) -> None:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_suffix(dest.suffix + ".tmp")
-    log(f"downloading Kokoro asset {dest.name} ...")
-    started = time.perf_counter()
-    try:
-        with urllib.request.urlopen(url, timeout=180) as response, tmp.open("wb") as out:
-            while chunk := response.read(256 * 1024):
-                out.write(chunk)
-        os.replace(tmp, dest)
-    except Exception:
-        tmp.unlink(missing_ok=True)
-        raise
-    log(f"downloaded {dest.name} ({dest.stat().st_size // (1024 * 1024)} MB) in {time.perf_counter() - started:.1f}s")
-
-
 def float32_to_pcm16(audio) -> bytes:
     import numpy as np
 
-    clipped = np.clip(audio, -1.0, 1.0)
+    arr = audio.detach().cpu().numpy() if hasattr(audio, "detach") else np.asarray(audio, dtype=np.float32)
+    clipped = np.clip(arr, -1.0, 1.0)
     return (clipped * 32767.0).astype(np.int16).tobytes()
 
 
-def load_kokoro_speaker(cache_dir: Path, threads: int) -> Callable[[str, str, threading.Event, bool], Iterator[bytes]]:
-    """Lazy loader for Kokoro-82M ONNX; loads cleanly once when a Kokoro engine is requested."""
+def load_kokoro_speaker() -> Callable[[str, str, threading.Event, bool], Iterator[bytes]]:
+    """Lazy loader for PyTorch Kokoro-82M (`hexgrad/Kokoro-82M`), sharing the helper's torch runtime."""
     load_lock = threading.Lock()
     synth_lock = threading.Lock()
-    kokoro_instance = None
+    pipelines: dict[str, object] = {}
 
-    def ensure_loaded():
-        nonlocal kokoro_instance
-        if kokoro_instance is not None:
-            return kokoro_instance
+    def get_pipeline(lang_code: str):
+        cached = pipelines.get(lang_code)
+        if cached is not None:
+            return cached
         with load_lock:
-            if kokoro_instance is not None:
-                return kokoro_instance
-            model_path = cache_dir / "kokoro-v1.0.onnx"
-            voices_path = cache_dir / "voices-v1.0.bin"
-            if not model_path.is_file():
-                _download_atomic(KOKORO_MODEL_URL, model_path)
-            if not voices_path.is_file():
-                _download_atomic(KOKORO_VOICES_URL, voices_path)
-
-            import onnxruntime as ort
-            from kokoro_onnx import Kokoro
+            cached = pipelines.get(lang_code)
+            if cached is not None:
+                return cached
+            from kokoro import KPipeline
 
             started = time.perf_counter()
-            options = ort.SessionOptions()
-            options.intra_op_num_threads = threads
-            session = ort.InferenceSession(str(model_path), sess_options=options, providers=["CPUExecutionProvider"])
-            kokoro_instance = Kokoro.from_session(session, str(voices_path))
+            pipeline = KPipeline(lang_code=lang_code, repo_id=KOKORO_REPO_ID)
+            pipelines[lang_code] = pipeline
             rss_mb, peak_mb = memory_mb()
             log(
-                f"Kokoro-82M loaded in {time.perf_counter() - started:.1f}s, "
-                f"threads={threads} rss={rss_mb}MB peak={peak_mb}MB"
+                f"Kokoro-82M ({lang_code}) loaded in {time.perf_counter() - started:.1f}s "
+                f"rss={rss_mb}MB peak={peak_mb}MB"
             )
-            return kokoro_instance
+            return pipeline
 
     def speak_kokoro(text: str, voice: str, stop: threading.Event, chunked: bool) -> Iterator[bytes]:
-        engine = ensure_loaded()
-        lang = "en-gb" if voice.startswith("b") else "en-us"
+        lang_code = "b" if voice.startswith("b") else "a"
+        pipeline = get_pipeline(lang_code)
         segments = split_kokoro_phrases(text) if chunked else [text]
+        split_pattern = r"[.!?;\n]+\s+" if chunked else r"(?!)"
         with synth_lock:
             for segment in segments:
                 if stop.is_set():
                     return
-                samples, _sr = engine.create(segment, voice=voice, speed=1.0, lang=lang)
-                pcm = float32_to_pcm16(samples)
-                del samples
-                step = KOKORO_STREAM_SLICE_SAMPLES * 2
-                for offset in range(0, len(pcm), step):
-                    if stop.is_set():
-                        return
-                    yield pcm[offset:offset + step]
+                if chunked:
+                    for _gs, _ps, audio in pipeline(segment, voice=voice, speed=1.0, split_pattern=split_pattern):
+                        if stop.is_set():
+                            return
+                        pcm = float32_to_pcm16(audio)
+                        step = KOKORO_STREAM_SLICE_SAMPLES * 2
+                        for offset in range(0, len(pcm), step):
+                            if stop.is_set():
+                                return
+                            yield pcm[offset:offset + step]
+                else:
+                    # Synthesize the full unchunked text first so caller sees real unchunked latency & peak RSS.
+                    parts = [
+                        float32_to_pcm16(audio)
+                        for _gs, _ps, audio in pipeline(segment, voice=voice, speed=1.0, split_pattern=split_pattern)
+                    ]
+                    pcm = b"".join(parts)
+                    step = KOKORO_STREAM_SLICE_SAMPLES * 2
+                    for offset in range(0, len(pcm), step):
+                        if stop.is_set():
+                            return
+                        yield pcm[offset:offset + step]
 
     return speak_kokoro
 
 
-def load_speaker(threads: int, kokoro_cache: Path = DEFAULT_KOKORO_CACHE) -> SpeakFn:
+def load_speaker(threads: int) -> SpeakFn:
     import torch
     from pocket_tts import TTSModel
 
@@ -528,7 +512,7 @@ def load_speaker(threads: int, kokoro_cache: Path = DEFAULT_KOKORO_CACHE) -> Spe
     if not cancel:
         log("this pocket-tts cannot be interrupted mid sentence; a barge-in stops at the next sentence")
 
-    speak_kokoro = load_kokoro_speaker(kokoro_cache, max(threads, 4))
+    speak_kokoro = load_kokoro_speaker()
 
     def speak(text: str, voice: str, stop: threading.Event, engine: str = DEFAULT_ENGINE) -> Iterator[bytes]:
         if engine == "kokoro-chunked":
@@ -575,19 +559,18 @@ def load_transcriber(name: str, threads: int) -> TranscribeFn:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Synapse Local voice helper")
-    parser.add_argument("--origin", action="append", required=True,
-                        help="The address you open Synapse Local on. Repeat for more than one.")
+    parser.add_argument("--origin", action="append", default=None,
+                        help="The address you open Synapse Local on (default: localhost:3000 & 127.0.0.1:3000).")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--tts-threads", type=int, default=2,
                         help="Pocket TTS is fastest on 1 or 2 threads; more is slower.")
     parser.add_argument("--stt-model", default="nemo-parakeet-tdt-0.6b-v2",
                         help="Any onnx-asr model name, or 'none' to run speech only.")
     parser.add_argument("--stt-threads", type=int, default=4)
-    parser.add_argument("--kokoro-cache", type=Path, default=DEFAULT_KOKORO_CACHE,
-                        help="Directory where Kokoro-82M ONNX weights are cached.")
     args = parser.parse_args(argv)
 
-    speak = load_speaker(args.tts_threads, args.kokoro_cache)
+    origins = args.origin or list(DEFAULT_ORIGINS)
+    speak = load_speaker(args.tts_threads)
     transcribe = None if args.stt_model == "none" else load_transcriber(args.stt_model, args.stt_threads)
     health = {
         "status": "ok",
@@ -603,7 +586,7 @@ def main(argv: list[str] | None = None) -> int:
         "stt": None if transcribe is None else {"model": args.stt_model, "sampleRate": STT_SAMPLE_RATE},
     }
     try:
-        server = build_server(args.origin, speak, transcribe, health, args.port)
+        server = build_server(origins, speak, transcribe, health, args.port)
     except ValueError as error:
         log(str(error))
         return 2
