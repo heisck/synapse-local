@@ -1,5 +1,5 @@
 # phase-1-voice-conversation: handoff
 
-**Current chunk:** 1.4 local streaming route (1.3 is waiting, see blocker).
-**Next step:** read `node_modules/next/dist/docs/01-app/` on route handlers and streaming, then build `src/app/api/conversation/stream/route.ts` on `streamClaudeCodeReply`.
-**Blocker for 1.3:** Codex and Gemini CLIs are not installed on this machine, so their stream formats cannot be recorded or tested live. Owner to install and sign in, or 1.3 waits.
+**Current chunk:** 1.5 Antigravity adapter (Codex part waits until Codex is installed).
+**Next step:** record a real `agy --print --output-format stream-json --model gemini-3.8-flash-low` stream (scrub local paths before saving a fixture), then build `src/lib/providers/antigravity/` on the 1.2 pattern and add it to `ADAPTERS` in `stream-provider-reply.ts`.
+**Blockers:** none. Codex is not installed yet.

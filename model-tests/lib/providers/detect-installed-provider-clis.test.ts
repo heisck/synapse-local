@@ -7,7 +7,7 @@ describe("detectInstalledProviderClis on this machine", () => {
     const results = await detectInstalledProviderClis();
     console.table(results.map(({ id, installed, version, problem }) => ({ id, installed, version, problem })));
 
-    expect(results.map((r) => r.id)).toEqual(["claude-code", "codex", "gemini-cli"]);
+    expect(results.map((r) => r.id)).toEqual(["claude-code", "codex", "antigravity"]);
     for (const result of results) {
       if (!result.installed) expect(result.version).toBeNull();
       if (result.version) expect(result.installed).toBe(true);

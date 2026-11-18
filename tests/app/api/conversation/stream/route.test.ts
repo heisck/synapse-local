@@ -1,0 +1,121 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ProviderReplyEvent } from "@/lib/providers/provider-reply-stream-types";
+
+const { streamProviderReplyMock } = vi.hoisted(() => ({ streamProviderReplyMock: vi.fn() }));
+vi.mock("@/lib/providers/stream-provider-reply", () => ({ streamProviderReply: streamProviderReplyMock }));
+
+const { POST } = await import("@/app/api/conversation/stream/route");
+const { ProviderReplyError } = await import("@/lib/providers/provider-reply-stream-types");
+
+const URL_UNDER_TEST = "http://localhost:3000/api/conversation/stream";
+const VALID_BODY = { providerId: "claude-code", model: "haiku", prompt: "Hi" };
+
+function postRequest(body: unknown, headers: Record<string, string> = {}): Request {
+  return new Request(URL_UNDER_TEST, {
+    method: "POST",
+    headers: { host: "localhost:3000", "content-type": "application/json", ...headers },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+/** Makes the mocked provider stream play out these events, or throw. */
+function providerStreams(...steps: Array<ProviderReplyEvent | Error>) {
+  streamProviderReplyMock.mockImplementation(async function* () {
+    for (const step of steps) {
+      if (step instanceof Error) throw step;
+      yield step;
+    }
+  });
+}
+
+beforeEach(() => {
+  streamProviderReplyMock.mockReset();
+  providerStreams({ type: "done", sessionId: null, durationMs: 1 });
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+describe("POST /api/conversation/stream request checks", () => {
+  it("refuses a request sent from another website with 403 and never starts the provider", async () => {
+    const response = await POST(postRequest(VALID_BODY, { origin: "https://evil.com" }));
+
+    expect(response.status).toBe(403);
+    expect(streamProviderReplyMock).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 with an error message when the body is not valid JSON", async () => {
+    const response = await POST(postRequest("{not json"));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "Body must be a JSON object." });
+    expect(streamProviderReplyMock).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 when the model starts with a dash", async () => {
+    const response = await POST(postRequest({ ...VALID_BODY, model: "--dangerously-skip-permissions" }));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: 'model must be a model name like "haiku".' });
+    expect(streamProviderReplyMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/conversation/stream reply stream", () => {
+  it("streams the text and the done event as server-sent events", async () => {
+    providerStreams({ type: "text-delta", text: "Hi" }, { type: "done", sessionId: "s1", durationMs: 5 });
+
+    const response = await POST(postRequest(VALID_BODY));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
+    expect(await response.text()).toBe(
+      'event: text\ndata: {"text":"Hi"}\n\nevent: done\ndata: {"sessionId":"s1","durationMs":5}\n\n',
+    );
+    expect(streamProviderReplyMock).toHaveBeenCalledWith(expect.objectContaining(VALID_BODY));
+  });
+
+  it("sends a ProviderReplyError message to the browser as an error event", async () => {
+    streamProviderReplyMock.mockImplementation(async function* () {
+      throw new ProviderReplyError("Claude Code was not found");
+    });
+
+    const response = await POST(postRequest(VALID_BODY));
+
+    expect(await response.text()).toBe('event: error\ndata: {"message":"Claude Code was not found"}\n\n');
+  });
+
+  it("sends a generic error message for any other failure and logs the real error", async () => {
+    const boom = new Error("disk exploded");
+    streamProviderReplyMock.mockImplementation(async function* () {
+      throw boom;
+    });
+
+    const response = await POST(postRequest(VALID_BODY));
+
+    expect(await response.text()).toBe(
+      'event: error\ndata: {"message":"Something went wrong while getting the reply."}\n\n',
+    );
+    expect(console.error).toHaveBeenCalledWith("[ConversationStreamRoute] unexpected failure", boom);
+  });
+
+  it("stops the provider stream when the browser cancels the response body", async () => {
+    let finallyRan = false;
+    streamProviderReplyMock.mockImplementation(async function* () {
+      try {
+        yield { type: "text-delta", text: "Hi" } satisfies ProviderReplyEvent;
+        yield { type: "done", sessionId: null, durationMs: 1 } satisfies ProviderReplyEvent;
+      } finally {
+        finallyRan = true;
+      }
+    });
+
+    const response = await POST(postRequest(VALID_BODY));
+    const reader = response.body!.getReader();
+    await reader.read();
+    reader.releaseLock();
+    await response.body!.cancel();
+
+    expect(finallyRan).toBe(true);
+  });
+});

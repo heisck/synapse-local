@@ -5,7 +5,7 @@ import { parseClaudeCodeStreamLine } from "./parse-claude-code-stream-line";
 
 const STDERR_KEEP_CHARS = 2_000;
 
-export function buildClaudeCodeArgs(request: Omit<ProviderReplyRequest, "prompt" | "signal">): string[] {
+export function buildClaudeCodeArgs(request: Omit<ProviderReplyRequest, "prompt" | "signal" | "command">): string[] {
   return [
     "--print",
     "--output-format", "stream-json",
@@ -22,13 +22,13 @@ export function buildClaudeCodeArgs(request: Omit<ProviderReplyRequest, "prompt"
 
 /** Streams a reply from the signed-in Claude Code CLI. Throws ProviderReplyError on any failure. */
 export async function* streamClaudeCodeReply(request: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
-  const { prompt, signal } = request;
+  const { prompt, signal, command = "claude" } = request;
   const startedAt = Date.now();
-  const log = { provider: "claude-code", model: request.model, resumed: Boolean(request.sessionId) };
+  const log = { provider: "claude-code", command, model: request.model, resumed: Boolean(request.sessionId) };
   if (signal?.aborted) throw new ProviderReplyError("Reply cancelled before it started");
 
   // No shell, and the prompt goes in on stdin, so its text can never become a command or a flag.
-  const child = spawn("claude", buildClaudeCodeArgs(request), { stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(command, buildClaudeCodeArgs(request), { stdio: ["pipe", "pipe", "pipe"] });
   console.info("[ClaudeCodeReply] started", { ...log, promptChars: prompt.length });
 
   const exited = new Promise<{ code: number | null; spawnError?: NodeJS.ErrnoException }>((resolve) => {
@@ -75,7 +75,7 @@ export async function* streamClaudeCodeReply(request: ProviderReplyRequest): Asy
     const { code, spawnError } = await exited;
     if (spawnError) {
       const message = spawnError.code === "ENOENT"
-        ? "Claude Code is not installed. Install it and sign in, then try again."
+        ? `Claude Code was not found (command \`${command}\`). Install it, or set the command you use to start it.`
         : `Could not start Claude Code: ${spawnError.message}`;
       console.error("[ClaudeCodeReply] could not start CLI", { ...log, error: spawnError.message });
       throw new ProviderReplyError(message, { cause: spawnError });

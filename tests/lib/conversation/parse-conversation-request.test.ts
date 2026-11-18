@@ -1,0 +1,81 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { parseConversationRequest } = await import("@/lib/conversation/parse-conversation-request");
+
+const validBody = { providerId: "claude-code", model: "haiku", prompt: "Hello" };
+
+beforeEach(() => {
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+describe("parseConversationRequest", () => {
+  it("returns the checked fields for a valid body, without sessionId when none was given", () => {
+    expect(parseConversationRequest(validBody)).toEqual(validBody);
+  });
+
+  it("keeps sessionId when the body gives a valid one", () => {
+    expect(parseConversationRequest({ ...validBody, sessionId: "abc-123" })).toEqual({ ...validBody, sessionId: "abc-123" });
+  });
+
+  it.each([
+    ["null", null],
+    ["a string", "hello"],
+    ["a number", 42],
+  ])("refuses a body that is %s", (_label, body) => {
+    expect(parseConversationRequest(body)).toBe("Body must be a JSON object.");
+  });
+
+  it("refuses a body with no providerId", () => {
+    expect(parseConversationRequest({ model: "haiku", prompt: "Hi" })).toBe("providerId is required.");
+  });
+
+  it("refuses a body with an empty providerId", () => {
+    expect(parseConversationRequest({ ...validBody, providerId: "" })).toBe("providerId is required.");
+  });
+
+  it("refuses a missing prompt", () => {
+    expect(parseConversationRequest({ providerId: "claude-code", model: "haiku" })).toBe("prompt is required.");
+  });
+
+  it("refuses an empty prompt", () => {
+    expect(parseConversationRequest({ ...validBody, prompt: "" })).toBe("prompt is required.");
+  });
+
+  it("refuses a whitespace-only prompt", () => {
+    expect(parseConversationRequest({ ...validBody, prompt: "  \n\t " })).toBe("prompt is required.");
+  });
+
+  it("refuses a prompt of 100001 characters", () => {
+    expect(parseConversationRequest({ ...validBody, prompt: "a".repeat(100_001) })).toBe(
+      "prompt is longer than 100000 characters.",
+    );
+  });
+
+  it("accepts a prompt of exactly 100000 characters", () => {
+    expect(parseConversationRequest({ ...validBody, prompt: "a".repeat(100_000) })).toMatchObject({ prompt: "a".repeat(100_000) });
+  });
+
+  it("refuses a model that starts with a dash so it cannot pass as a CLI flag", () => {
+    expect(parseConversationRequest({ ...validBody, model: "--dangerously-skip-permissions" })).toBe(
+      'model must be a model name like "haiku".',
+    );
+  });
+
+  it("refuses a model with a space in it", () => {
+    expect(parseConversationRequest({ ...validBody, model: "a b" })).toBe('model must be a model name like "haiku".');
+  });
+
+  it("refuses a model of 101 characters", () => {
+    expect(parseConversationRequest({ ...validBody, model: "a".repeat(101) })).toBe('model must be a model name like "haiku".');
+  });
+
+  it("refuses a sessionId that starts with a dash", () => {
+    expect(parseConversationRequest({ ...validBody, sessionId: "-x" })).toBe("sessionId is not valid.");
+  });
+
+  it("refuses a sessionId that is a number", () => {
+    expect(parseConversationRequest({ ...validBody, sessionId: 123 })).toBe("sessionId is not valid.");
+  });
+});

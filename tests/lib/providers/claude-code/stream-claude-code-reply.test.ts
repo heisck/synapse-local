@@ -129,12 +129,20 @@ describe("streamClaudeCodeReply", () => {
     await expect(reply).rejects.toThrow(/issue with the selected model \(no-such-model-xyz\)/);
   });
 
-  it("says Claude Code is not installed when the command cannot be found", async () => {
+  it("says Claude Code was not found, naming the command, when it cannot be started", async () => {
     fakeProcess.failToStart("ENOENT");
 
-    await expect(collect(streamClaudeCodeReply({ prompt: "hi", model: "haiku" }))).rejects.toThrow(
-      "Claude Code is not installed. Install it and sign in, then try again.",
+    await expect(collect(streamClaudeCodeReply({ prompt: "hi", model: "haiku", command: "cc-missing" }))).rejects.toThrow(
+      "Claude Code was not found (command `cc-missing`). Install it, or set the command you use to start it.",
     );
+  });
+
+  it("starts the user's own command when one is set", async () => {
+    fakeProcess.printAndExit(fixture("successful-reply.jsonl"));
+
+    await collect(streamClaudeCodeReply({ prompt: "hi", model: "haiku", command: "/opt/tools/claude" }));
+
+    expect(spawnMock.mock.calls[0][0]).toBe("/opt/tools/claude");
   });
 
   it("reports the exit code and stderr when the CLI dies without a result", async () => {

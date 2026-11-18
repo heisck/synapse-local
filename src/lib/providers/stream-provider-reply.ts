@@ -1,0 +1,48 @@
+import { loadProviderCommands } from "../settings/provider-command-settings";
+import { streamClaudeCodeReply } from "./claude-code/stream-claude-code-reply";
+import { findProviderCli, resolveProviderCommand, type ProviderId } from "./detect-installed-provider-clis";
+import { describeAvailableModels, listProviderModels } from "./list-provider-models";
+import { ProviderReplyError, type ProviderReplyEvent, type ProviderReplyRequest } from "./provider-reply-stream-types";
+
+export interface StreamProviderReplyInput extends Omit<ProviderReplyRequest, "command"> {
+  providerId: string;
+}
+
+const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => AsyncGenerator<ProviderReplyEvent>>> = {
+  "claude-code": streamClaudeCodeReply,
+};
+
+/**
+ * Picks the provider's adapter, starts it with the user's saved command, and checks the model:
+ * - a provider that lists its models (Antigravity) rejects an unknown model before starting;
+ * - otherwise, a failure before any text, for a model not in the known list, gets the list appended.
+ */
+export async function* streamProviderReply(input: StreamProviderReplyInput, settingsPath?: string): AsyncGenerator<ProviderReplyEvent> {
+  const { providerId, ...request } = input;
+  const cli = findProviderCli(providerId);
+  if (!cli) throw new ProviderReplyError(`Unknown provider "${providerId}".`);
+  const adapter = ADAPTERS[cli.id];
+  if (!adapter) throw new ProviderReplyError(`${cli.displayName} is not supported yet.`);
+
+  const command = resolveProviderCommand(cli.id, await loadProviderCommands(settingsPath));
+  const modelList = await listProviderModels(cli.id, command);
+  const isKnownModel = modelList?.models.some((model) => model.id === request.model) ?? true;
+
+  if (modelList?.source === "cli" && !isKnownModel) {
+    console.warn("[ProviderReply] rejected unknown model before starting", { providerId, model: request.model });
+    throw new ProviderReplyError(`${cli.displayName} has no model "${request.model}". ${describeAvailableModels(modelList)}`);
+  }
+
+  let sentText = false;
+  try {
+    for await (const event of adapter({ ...request, command })) {
+      if (event.type === "text-delta") sentText = true;
+      yield event;
+    }
+  } catch (error) {
+    if (error instanceof ProviderReplyError && !sentText && modelList && !isKnownModel) {
+      throw new ProviderReplyError(`${error.message} ${describeAvailableModels(modelList)}`, { cause: error });
+    }
+    throw error;
+  }
+}

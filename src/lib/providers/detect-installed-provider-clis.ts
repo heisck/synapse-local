@@ -1,14 +1,20 @@
 import { execFile } from "node:child_process";
 
-export type ProviderId = "claude-code" | "codex" | "gemini-cli";
+export type ProviderId = "claude-code" | "codex" | "antigravity";
 
 export interface ProviderCli {
   id: ProviderId;
   displayName: string;
-  command: string;
+  /** The command name used when the user has not set their own. */
+  defaultCommand: string;
 }
 
+/** The command actually used: the user's own (name or full path) or the default. */
+export type ProviderCommands = Partial<Record<ProviderId, string>>;
+
 export interface DetectedProviderCli extends ProviderCli {
+  command: string;
+  commandSource: "default" | "user";
   installed: boolean;
   /** Semver from `<command> --version`, or null when missing or unreadable. */
   version: string | null;
@@ -18,10 +24,12 @@ export interface DetectedProviderCli extends ProviderCli {
 
 // shortcut: plain command names work on Linux/macOS; Windows needs `.cmd` shims, handle in phase 6 packaging.
 export const PROVIDER_CLIS: readonly ProviderCli[] = [
-  { id: "claude-code", displayName: "Claude Code", command: "claude" },
-  { id: "codex", displayName: "Codex", command: "codex" },
-  { id: "gemini-cli", displayName: "Gemini CLI", command: "gemini" },
+  { id: "claude-code", displayName: "Claude Code", defaultCommand: "claude" },
+  { id: "codex", displayName: "Codex", defaultCommand: "codex" },
+  { id: "antigravity", displayName: "Antigravity", defaultCommand: "agy" },
 ];
+
+export const PROVIDER_IDS = PROVIDER_CLIS.map((cli) => cli.id);
 
 const VERSION_PATTERN = /\d+\.\d+\.\d+(?:-[\w.]+)?/;
 const DEFAULT_TIMEOUT_MS = 5_000;
@@ -30,40 +38,50 @@ export function parseCliVersion(output: string): string | null {
   return output.match(VERSION_PATTERN)?.[0] ?? null;
 }
 
-function detectOne(cli: ProviderCli, timeoutMs: number): Promise<DetectedProviderCli> {
+export function findProviderCli(id: string): ProviderCli | undefined {
+  return PROVIDER_CLIS.find((cli) => cli.id === id);
+}
+
+export function resolveProviderCommand(id: ProviderId, commands: ProviderCommands): string {
+  return commands[id] ?? findProviderCli(id)!.defaultCommand;
+}
+
+/** Runs `<command> --version` for one provider. Never throws. */
+export function detectProviderCli(cli: ProviderCli, command: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<DetectedProviderCli> {
   const startedAt = Date.now();
+  const base = { ...cli, command, commandSource: command === cli.defaultCommand ? "default" : "user" } as const;
   return new Promise((resolve) => {
     // execFile, not exec: no shell, so nothing in the command can be interpreted.
-    execFile(cli.command, ["--version"], { timeout: timeoutMs }, (error, stdout, stderr) => {
+    execFile(command, ["--version"], { timeout: timeoutMs }, (error, stdout, stderr) => {
       const durationMs = Date.now() - startedAt;
-      const log = { provider: cli.id, command: cli.command, durationMs };
+      const log = { provider: cli.id, command, durationMs };
 
       if (error) {
         const code = (error as NodeJS.ErrnoException).code;
         if (code === "ENOENT") {
-          console.info("[ProviderDetection] CLI not installed", log);
-          return resolve({ ...cli, installed: false, version: null, problem: null });
+          console.info("[ProviderDetection] CLI not found", log);
+          return resolve({ ...base, installed: false, version: null, problem: null });
         }
         const problem = error.killed
-          ? `\`${cli.command} --version\` timed out after ${timeoutMs}ms`
-          : `\`${cli.command} --version\` failed: ${error.message}`;
+          ? `\`${command} --version\` timed out after ${timeoutMs}ms`
+          : `\`${command} --version\` failed: ${error.message}`;
         console.warn("[ProviderDetection] CLI found but did not answer --version", { ...log, problem });
-        return resolve({ ...cli, installed: false, version: null, problem });
+        return resolve({ ...base, installed: false, version: null, problem });
       }
 
       const version = parseCliVersion(`${stdout}\n${stderr}`);
       if (!version) {
         const problem = `unrecognised version output: ${JSON.stringify(stdout.trim().slice(0, 80))}`;
         console.warn("[ProviderDetection] CLI installed, version unreadable", { ...log, problem });
-        return resolve({ ...cli, installed: true, version: null, problem });
+        return resolve({ ...base, installed: true, version: null, problem });
       }
       console.info("[ProviderDetection] CLI installed", { ...log, version });
-      resolve({ ...cli, installed: true, version, problem: null });
+      resolve({ ...base, installed: true, version, problem: null });
     });
   });
 }
 
-/** Checks every supported provider CLI in parallel. Never throws. */
-export function detectInstalledProviderClis(timeoutMs = DEFAULT_TIMEOUT_MS): Promise<DetectedProviderCli[]> {
-  return Promise.all(PROVIDER_CLIS.map((cli) => detectOne(cli, timeoutMs)));
+/** Checks every supported provider CLI in parallel, using the user's commands where set. Never throws. */
+export function detectInstalledProviderClis(commands: ProviderCommands = {}, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<DetectedProviderCli[]> {
+  return Promise.all(PROVIDER_CLIS.map((cli) => detectProviderCli(cli, resolveProviderCommand(cli.id, commands), timeoutMs)));
 }

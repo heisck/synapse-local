@@ -3,6 +3,8 @@
 export interface ProviderReplyRequest {
   prompt: string;
   model: string;
+  /** How to start the CLI: the user's own command name or full path. Defaults to the provider's standard name. */
+  command?: string;
   /** Continue an earlier conversation with this provider. */
   sessionId?: string;
   systemPrompt?: string;

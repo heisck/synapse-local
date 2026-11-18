@@ -46,33 +46,44 @@ describe("detectInstalledProviderClis", () => {
   it("reports an installed CLI with its version and a missing CLI as not installed, without a problem", async () => {
     answersByCommand.set("claude", [null, "2.1.325 (Claude Code)\n", ""]);
     answersByCommand.set("codex", [errorWith({ code: "ENOENT" }), "", ""]);
-    answersByCommand.set("gemini", [errorWith({ code: "ENOENT" }), "", ""]);
+    answersByCommand.set("agy", [errorWith({ code: "ENOENT" }), "", ""]);
 
     const results = byId(await detectInstalledProviderClis());
 
     expect(results["claude-code"]).toMatchObject({ installed: true, version: "2.1.325", problem: null });
     expect(results.codex).toMatchObject({ installed: false, version: null, problem: null });
-    expect(results["gemini-cli"]).toMatchObject({ installed: false, version: null, problem: null });
+    expect(results["antigravity"]).toMatchObject({ installed: false, version: null, problem: null });
   });
 
   it("runs each CLI as `<command> --version` without a shell and with the timeout", async () => {
-    for (const command of ["claude", "codex", "gemini"]) answersByCommand.set(command, [null, "1.0.0", ""]);
+    for (const command of ["claude", "codex", "agy"]) answersByCommand.set(command, [null, "1.0.0", ""]);
 
-    await detectInstalledProviderClis(1234);
+    await detectInstalledProviderClis({}, 1234);
 
     expect(execFileMock.mock.calls.map(([command, args, options]) => [command, args, options])).toEqual([
       ["claude", ["--version"], { timeout: 1234 }],
       ["codex", ["--version"], { timeout: 1234 }],
-      ["gemini", ["--version"], { timeout: 1234 }],
+      ["agy", ["--version"], { timeout: 1234 }],
     ]);
+  });
+
+  it("runs the user's own command instead of the default and says so", async () => {
+    answersByCommand.set("/home/me/bin/claude-wrapper", [null, "2.1.325 (Claude Code)", ""]);
+    answersByCommand.set("codex", [errorWith({ code: "ENOENT" }), "", ""]);
+    answersByCommand.set("agy", [null, "1.5.9", ""]);
+
+    const results = byId(await detectInstalledProviderClis({ "claude-code": "/home/me/bin/claude-wrapper" }));
+
+    expect(results["claude-code"]).toMatchObject({ command: "/home/me/bin/claude-wrapper", commandSource: "user", installed: true });
+    expect(results.antigravity).toMatchObject({ command: "agy", commandSource: "default", version: "1.5.9" });
   });
 
   it("marks a CLI that hangs past the timeout as unusable and says it timed out", async () => {
     answersByCommand.set("claude", [errorWith({ killed: true }), "", ""]);
     answersByCommand.set("codex", [errorWith({ code: "ENOENT" }), "", ""]);
-    answersByCommand.set("gemini", [errorWith({ code: "ENOENT" }), "", ""]);
+    answersByCommand.set("agy", [errorWith({ code: "ENOENT" }), "", ""]);
 
-    const results = byId(await detectInstalledProviderClis(50));
+    const results = byId(await detectInstalledProviderClis({}, 50));
 
     expect(results["claude-code"]).toMatchObject({ installed: false, version: null });
     expect(results["claude-code"].problem).toBe("`claude --version` timed out after 50ms");
@@ -85,7 +96,7 @@ describe("detectInstalledProviderClis", () => {
   it("marks a CLI that exits with an error as unusable and keeps the error message", async () => {
     answersByCommand.set("claude", [errorWith({ code: "EACCES", message: "permission denied" }), "", ""]);
     answersByCommand.set("codex", [errorWith({ code: "ENOENT" }), "", ""]);
-    answersByCommand.set("gemini", [errorWith({ code: "ENOENT" }), "", ""]);
+    answersByCommand.set("agy", [errorWith({ code: "ENOENT" }), "", ""]);
 
     const results = byId(await detectInstalledProviderClis());
 
@@ -95,7 +106,7 @@ describe("detectInstalledProviderClis", () => {
   it("keeps a CLI as installed but flags unreadable version output", async () => {
     answersByCommand.set("claude", [null, "Welcome! Please log in.", ""]);
     answersByCommand.set("codex", [null, "", "codex-cli 0.48.0"]);
-    answersByCommand.set("gemini", [errorWith({ code: "ENOENT" }), "", ""]);
+    answersByCommand.set("agy", [errorWith({ code: "ENOENT" }), "", ""]);
 
     const results = byId(await detectInstalledProviderClis());
 
