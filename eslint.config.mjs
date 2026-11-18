@@ -4,7 +4,7 @@ import nextTypescript from "eslint-config-next/typescript";
 const eslintConfig = [
   ...nextCoreWebVitals,
   ...nextTypescript,
-  { ignores: ["node_modules/**", ".next/**", "next-env.d.ts"] },
+  { ignores: ["node_modules/**", ".next/**", "next-env.d.ts", "public/vad/**"] },
 ];
 
 export default eslintConfig;

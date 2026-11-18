@@ -1,0 +1,390 @@
+// @vitest-environment jsdom
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { VoiceMode } from "@/components/voice/voice-mode";
+import { FRAMED_SPEECH_TYPE } from "@/lib/speech/pocket-tts-client";
+import type { StartLocalMicVadOptions, VadHandle } from "@/lib/voice/local-mic-vad";
+
+function frameBytes(kind: number, payload: Uint8Array): Uint8Array {
+  const out = new Uint8Array(5 + payload.length);
+  out[0] = kind;
+  new DataView(out.buffer).setUint32(1, payload.length);
+  out.set(payload, 5);
+  return out;
+}
+
+function makeFakeAudioContext() {
+  return class FakeAudioContext {
+    state = "running";
+    currentTime = 0;
+    destination = {};
+    createBuffer(_ch: number, len: number, sampleRate: number) {
+      const data = new Float32Array(len);
+      return {
+        duration: len / sampleRate,
+        getChannelData: () => data,
+      };
+    }
+    createBufferSource() {
+      const source = {
+        buffer: null as unknown,
+        connect: vi.fn(),
+        start: vi.fn(() => {
+          setTimeout(() => source.onended?.(), 5);
+        }),
+        stop: vi.fn(),
+        onended: null as (() => void) | null,
+      };
+      return source;
+    }
+    resume = vi.fn(async () => {});
+    close = vi.fn(async () => {});
+  };
+}
+
+function sseStream(events: Array<{ event: string; data: unknown }>): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  return new ReadableStream({
+    start(controller) {
+      for (const item of events) {
+        controller.enqueue(encoder.encode(`event: ${item.event}\ndata: ${JSON.stringify(item.data)}\n\n`));
+      }
+      controller.close();
+    },
+  });
+}
+
+function makeFakeStream(): MediaStream {
+  const track = { stop: vi.fn() } as unknown as MediaStreamTrack;
+  return { getTracks: () => [track] } as unknown as MediaStream;
+}
+
+describe("VoiceMode", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  it("runs a hands-free utterance through STT, SSE streaming, shown block compaction, and turn callbacks", async () => {
+    let vadOptions: StartLocalMicVadOptions | undefined;
+    const vadHandle: VadHandle = {
+      start: vi.fn(),
+      pause: vi.fn(),
+      destroy: vi.fn(),
+    };
+    const fakeStream = makeFakeStream();
+    const openMic = vi.fn(async () => fakeStream);
+    const startVad = vi.fn(async (options: StartLocalMicVadOptions) => {
+      vadOptions = options;
+      return vadHandle;
+    });
+
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/v1/audio/transcriptions")) {
+        return new Response(JSON.stringify({ text: "Show me a loop" }), { status: 200 });
+      }
+      if (url === "/api/conversation/stream") {
+        return new Response(
+          sseStream([
+            { event: "text", data: { text: "Here is one.\n\n```ts\nfor (let i = 0; i < 3; i++) {}\n```" } },
+            { event: "done", data: { sessionId: "sess-voice-1" } },
+          ]),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        );
+      }
+      // Speech helper unreachable during test -> graceful speechWarning, text still kept.
+      throw new Error("connect ECONNREFUSED");
+    }) as unknown as typeof fetch;
+
+    const onSessionIdChange = vi.fn();
+    const onTurnComplete = vi.fn();
+
+    const { unmount } = render(
+      <VoiceMode
+        providerId="claude-code"
+        model="haiku"
+        voice="eponine"
+        origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }}
+        onSessionIdChange={onSessionIdChange}
+        onTurnComplete={onTurnComplete}
+        onClose={vi.fn()}
+        openMic={openMic}
+        startVad={startVad}
+        fetchImpl={fetchImpl}
+      />,
+    );
+
+    await waitFor(() => expect(startVad).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("voice-mascot").getAttribute("data-compact")).toBe("false");
+
+    await act(async () => {
+      vadOptions!.onUtterance(new Float32Array(3200));
+    });
+
+    await waitFor(() => expect(onTurnComplete).toHaveBeenCalledTimes(1));
+    expect(onSessionIdChange).toHaveBeenCalledWith("sess-voice-1");
+    expect(onTurnComplete).toHaveBeenCalledWith({
+      userText: "Show me a loop",
+      assistantText: "Here is one.\n\n```ts\nfor (let i = 0; i < 3; i++) {}\n```",
+      shown: "```ts\nfor (let i = 0; i < 3; i++) {}\n```",
+    });
+    expect(screen.getByText("Show me a loop")).toBeTruthy();
+    expect(screen.getByTestId("voice-mascot").getAttribute("data-compact")).toBe("true");
+    expect(screen.getByLabelText("On screen").textContent).toContain("for (let i = 0; i < 3; i++) {}");
+
+    unmount();
+    expect(vadHandle.destroy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(fakeStream.getTracks()[0].stop).toHaveBeenCalledTimes(1));
+  });
+
+  it("aborts in-flight stream on barge-in without showing an error and supports mute + hold-to-talk", async () => {
+    let vadOptions: StartLocalMicVadOptions | undefined;
+    const vadHandle: VadHandle = { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() };
+    let aborted = false;
+
+    const fetchImpl = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/v1/audio/transcriptions")) {
+        return Promise.resolve(new Response(JSON.stringify({ text: "Hold question" }), { status: 200 }));
+      }
+      if (url === "/api/conversation/stream") {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            "abort",
+            () => {
+              aborted = true;
+              reject(new DOMException("Aborted", "AbortError"));
+            },
+            { once: true },
+          );
+        });
+      }
+      return Promise.reject(new Error("unexpected fetch"));
+    }) as unknown as typeof fetch;
+
+    render(
+      <VoiceMode
+        providerId="claude-code"
+        model="haiku"
+        voice="eponine"
+        origin="http://localhost:3000"
+        helperProbe={{ status: "unreachable" }}
+        onClose={vi.fn()}
+        openMic={async () => makeFakeStream()}
+        startVad={async (options) => {
+          vadOptions = options;
+          return vadHandle;
+        }}
+        fetchImpl={fetchImpl}
+      />,
+    );
+
+    await waitFor(() => expect(vadOptions).toBeDefined());
+    // Offline helper banner is shown.
+    expect(screen.getByText(/Voice helper offline/i)).toBeTruthy();
+
+    // Switch from Hands-free to Hold to talk via the options menu.
+    fireEvent.click(screen.getByTestId("voice-menu-button"));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
+    const holdBtn = screen.getByRole("button", { name: "Hold to talk" });
+
+    // Hold button, feed audio frame, release -> triggers STT + /api/conversation/stream.
+    fireEvent.pointerDown(holdBtn, { button: 0, pointerId: 1 });
+    vadOptions!.onHeldAudio(new Float32Array(3200));
+    fireEvent.pointerUp(holdBtn, { pointerId: 1 });
+
+    await waitFor(() => expect(aborted).toBe(false));
+    await waitFor(() =>
+      expect(fetchImpl).toHaveBeenCalledWith(
+        "/api/conversation/stream",
+        expect.objectContaining({ method: "POST" }),
+      ),
+    );
+
+    // Barge-in aborts the in-flight request cleanly without entering error state.
+    act(() => {
+      vadOptions!.onBargeIn();
+    });
+    expect(aborted).toBe(true);
+
+    // Mute and unmute toggle VAD pause/start.
+    fireEvent.click(screen.getByRole("button", { name: "Mute microphone" }));
+    expect(vadHandle.pause).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Unmute microphone" }));
+    expect(vadHandle.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a clear error message when microphone permission is denied", async () => {
+    render(
+      <VoiceMode
+        providerId="claude-code"
+        model="haiku"
+        voice="eponine"
+        origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }}
+        onClose={vi.fn()}
+        openMic={async () => {
+          throw new Error("Permission denied");
+        }}
+        startVad={vi.fn()}
+        fetchImpl={vi.fn() as unknown as typeof fetch}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText("Permission denied")).toBeTruthy());
+  });
+
+  it("plays framed TTS with unit marks for ReadAlongText and handles SSE error events", async () => {
+    vi.stubGlobal("AudioContext", makeFakeAudioContext());
+    let vadOptions: StartLocalMicVadOptions | undefined;
+    let turnNumber = 0;
+
+    const unitZero = new Uint8Array(4);
+    new DataView(unitZero.buffer).setUint32(0, 0);
+    const pcm = new Uint8Array(4800); // 100 ms of 24 kHz s16le
+    const framedBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(frameBytes(0x4d, unitZero));
+        controller.enqueue(frameBytes(0x41, pcm));
+        controller.close();
+      },
+    });
+
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/v1/audio/transcriptions")) {
+        return new Response(JSON.stringify({ text: "Hi" }), { status: 200 });
+      }
+      if (url === "/api/conversation/stream") {
+        turnNumber += 1;
+        if (turnNumber === 1) {
+          return new Response(
+            sseStream([
+              { event: "text", data: { text: "Hello learner." } },
+              { event: "done", data: { sessionId: "s-1" } },
+            ]),
+            { status: 200, headers: { "Content-Type": "text/event-stream" } },
+          );
+        }
+        return new Response(
+          sseStream([{ event: "error", data: { message: "Provider crashed" } }]),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        );
+      }
+      if (url.endsWith("/v1/audio/speech")) {
+        return new Response(framedBody, {
+          status: 200,
+          headers: { "Content-Type": FRAMED_SPEECH_TYPE, "X-Sample-Rate": "24000" },
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const onTurnComplete = vi.fn();
+    render(
+      <VoiceMode
+        providerId="claude-code"
+        model="haiku"
+        voice="eponine"
+        origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }}
+        onTurnComplete={onTurnComplete}
+        onClose={vi.fn()}
+        openMic={async () => makeFakeStream()}
+        startVad={async (opts) => {
+          vadOptions = opts;
+          return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() };
+        }}
+        fetchImpl={fetchImpl}
+      />,
+    );
+
+    await waitFor(() => expect(vadOptions).toBeDefined());
+    await act(async () => {
+      vadOptions!.onUtterance(new Float32Array(3200));
+    });
+
+    await waitFor(() => expect(onTurnComplete).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("reply-words").textContent).toContain("Hello learner.");
+
+    // Second turn emits SSE error and surfaces the message.
+    await act(async () => {
+      vadOptions!.onUtterance(new Float32Array(3200));
+    });
+    await waitFor(() => expect(screen.getByText("Provider crashed")).toBeTruthy());
+  });
+
+  it("ignores empty transcripts, surfaces STT errors, and aborts in-flight STT when starting hold-to-talk", async () => {
+    let vadOptions: StartLocalMicVadOptions | undefined;
+    let sttAborted = false;
+    let sttCall = 0;
+
+    const fetchImpl = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/v1/audio/transcriptions")) {
+        sttCall += 1;
+        if (sttCall === 1) {
+          return Promise.resolve(new Response(JSON.stringify({ text: " ... " }), { status: 200 }));
+        }
+        if (sttCall === 2) {
+          return Promise.resolve(new Response(JSON.stringify({ error: "STT failed" }), { status: 500 }));
+        }
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener(
+            "abort",
+            () => {
+              sttAborted = true;
+              reject(new DOMException("Aborted", "AbortError"));
+            },
+            { once: true },
+          );
+        });
+      }
+      return Promise.reject(new Error("should not call conversation stream"));
+    }) as unknown as typeof fetch;
+
+    render(
+      <VoiceMode
+        providerId="claude-code"
+        model="haiku"
+        voice="eponine"
+        origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }}
+        onClose={vi.fn()}
+        openMic={async () => makeFakeStream()}
+        startVad={async (opts) => {
+          vadOptions = opts;
+          return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() };
+        }}
+        fetchImpl={fetchImpl}
+      />,
+    );
+
+    await waitFor(() => expect(vadOptions).toBeDefined());
+
+    // 1. Empty / punctuation transcript returns silently to listening.
+    await act(async () => {
+      vadOptions!.onUtterance(new Float32Array(3200));
+    });
+    await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("Listening, just talk")).toBeTruthy();
+
+    // 2. STT HTTP failure displays error message.
+    await act(async () => {
+      vadOptions!.onUtterance(new Float32Array(3200));
+    });
+    await waitFor(() => expect(screen.getByText(/STT failed/)).toBeTruthy());
+
+    // 3. Switch to Hold to talk, start transcribing via utterance, then start a new hold -> aborts STT.
+    fireEvent.click(screen.getByTestId("voice-menu-button"));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
+    const holdBtn = screen.getByRole("button", { name: "Hold to talk" });
+
+    act(() => {
+      vadOptions!.onUtterance(new Float32Array(3200));
+    });
+    await waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(3));
+    fireEvent.pointerDown(holdBtn, { button: 0, pointerId: 1 });
+    expect(sttAborted).toBe(true);
+  });
+});

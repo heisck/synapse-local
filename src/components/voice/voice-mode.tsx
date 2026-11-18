@@ -1,0 +1,975 @@
+"use client";
+
+/**
+ * Synapse Voice Mode screen, ported from Synapse (`VoiceMode.tsx`) and wired
+ * to the Phase 1 local CLI + Pocket TTS + Parakeet STT pipeline.
+ */
+
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { AnimatePresence } from "framer-motion";
+import { Check, MoreHorizontal } from "lucide-react";
+import { readServerSentEvents } from "@/lib/conversation/stream-conversation-turn";
+import type { ProviderId } from "@/lib/providers/detect-installed-provider-clis";
+import {
+  PcmQueue,
+  VoiceHelperError,
+  helperSpeechStream,
+  helperStartCommand,
+  type HelperProbe,
+} from "@/lib/speech/pocket-tts-client";
+import { SpeechFeed, splitSpeechUnits } from "@/lib/speech/split-reply-into-speech-chunks";
+import { BARGE_IN } from "@/lib/voice/barge-in";
+import {
+  SILERO_VAD_CONFIG,
+  openNoiseSuppressedMic,
+  startLocalMicVad,
+  transcribeSpeechUtterance,
+  type VadHandle,
+} from "@/lib/voice/local-mic-vad";
+import {
+  DEFAULT_SECONDS_PER_CHAR,
+  DEFAULT_VOICED_SECONDS_PER_CHAR,
+  addVoicedSpans,
+  readAlongOf,
+  spokenWordIndex,
+  voicedSecondsUntil,
+  type ReadAlong,
+  type VoicedSpans,
+} from "@/lib/voice/read-along";
+import {
+  DEFAULT_VOICE_SCREEN,
+  readVoiceScreen,
+  saveVoiceScreen,
+  subscribeVoiceScreen,
+} from "@/lib/voice/voice-screen";
+import { usePushToTalk } from "@/hooks/use-push-to-talk";
+import {
+  ReadAlongText,
+  VoiceControls,
+  VoiceMascot,
+  VoiceShell,
+  VoiceStage,
+  useControlsAwake,
+  type OrbState,
+} from "./voice-stage";
+
+const TURN_DEADLINE_MS = 60_000;
+
+const STATE_LABEL: Record<OrbState, string> = {
+  connecting: "Getting ready…",
+  listening: "Listening, just talk",
+  transcribing: "Heard you…",
+  thinking: "Thinking…",
+  speaking: "Speaking, interrupt any time",
+  error: "Voice mode unavailable",
+};
+
+function latestTranscript(text: string, max = 140): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= max) return trimmed;
+  const tail = trimmed.slice(trimmed.length - max);
+  const space = tail.indexOf(" ");
+  return "…" + (space > 0 ? tail.slice(space + 1) : tail);
+}
+
+interface ReadTiming {
+  pieces: string[];
+  marks: Array<{ start: number; end: number | null; through?: number } | undefined>;
+  voiced: Array<VoicedSpans | undefined>;
+}
+
+const subscribeNoop = () => () => {};
+
+export interface VoiceModeProps {
+  providerId: ProviderId;
+  model: string;
+  voice: string;
+  sessionId?: string;
+  origin: string;
+  helperProbe: HelperProbe;
+  onSessionIdChange?: (sessionId: string) => void;
+  onTurnComplete?: (turn: { userText: string; assistantText: string; shown: string }) => void;
+  onClose: () => void;
+  openMic?: () => Promise<MediaStream>;
+  startVad?: typeof startLocalMicVad;
+  fetchImpl?: typeof fetch;
+}
+
+export function VoiceMode({
+  providerId,
+  model,
+  voice,
+  sessionId,
+  origin,
+  helperProbe,
+  onSessionIdChange,
+  onTurnComplete,
+  onClose,
+  openMic = openNoiseSuppressedMic,
+  startVad = startLocalMicVad,
+  fetchImpl = fetch,
+}: VoiceModeProps) {
+  const [state, setState] = useState<OrbState>("connecting");
+  const [userCaption, setUserCaption] = useState("");
+  const [aiCaption, setAiCaption] = useState("");
+  const [shown, setShown] = useState("");
+  const [muted, setMuted] = useState(false);
+  const [handsFree, setHandsFree] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [speechWarning, setSpeechWarning] = useState<string | null>(null);
+  const [isVoiceActive, setIsVoiceActive] = useState(false);
+  const [along, setAlong] = useState<ReadAlong | null>(null);
+  const [spokenWord, setSpokenWord] = useState(-1);
+
+  const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
+  const screen = useSyncExternalStore(
+    subscribeVoiceScreen,
+    readVoiceScreen,
+    () => DEFAULT_VOICE_SCREEN,
+  );
+  const controlsAwake = useControlsAwake(screen.showControls);
+
+  const canCapture = useSyncExternalStore(
+    subscribeNoop,
+    () => Boolean(openMic !== openNoiseSuppressedMic || navigator.mediaDevices?.getUserMedia),
+    () => true,
+  );
+
+  const menuRef = useRef<HTMLDivElement>(null);
+  const turnRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const queueRef = useRef<PcmQueue | null>(null);
+  const vadRef = useRef<VadHandle | null>(null);
+  const micRef = useRef<Promise<MediaStream> | null>(null);
+  const vadLevelRef = useRef(0);
+  const stateRef = useRef<OrbState>("connecting");
+  const mutedRef = useRef(false);
+  const handsFreeRef = useRef(true);
+  const holdingRef = useRef(false);
+  const heldAudioRef = useRef<Float32Array[]>([]);
+  const tutorStoppedAtRef = useRef(0);
+  const timingRef = useRef<ReadTiming | null>(null);
+  const sessionIdRef = useRef<string | undefined>(sessionId);
+
+  const configRef = useRef({
+    providerId,
+    model,
+    voice,
+    origin,
+    fetchImpl,
+    onSessionIdChange,
+    onTurnComplete,
+  });
+  useLayoutEffect(() => {
+    configRef.current = {
+      providerId,
+      model,
+      voice,
+      origin,
+      fetchImpl,
+      onSessionIdChange,
+      onTurnComplete,
+    };
+  }, [providerId, model, voice, origin, fetchImpl, onSessionIdChange, onTurnComplete]);
+
+  useLayoutEffect(() => {
+    sessionIdRef.current = sessionId;
+  }, [sessionId]);
+
+  useLayoutEffect(() => {
+    handsFreeRef.current = handsFree;
+  }, [handsFree]);
+
+  const setVoiceState = useCallback((next: OrbState) => {
+    if (stateRef.current === "speaking" && next !== "speaking") {
+      tutorStoppedAtRef.current = performance.now();
+    }
+    stateRef.current = next;
+    setState(next);
+  }, []);
+
+  const sharedMic = useCallback((): Promise<MediaStream> => {
+    micRef.current ??= openMic().catch((error: unknown) => {
+      micRef.current = null;
+      throw error;
+    });
+    return micRef.current;
+  }, [openMic]);
+
+  useEffect(() => {
+    return () => {
+      const pending = micRef.current;
+      micRef.current = null;
+      void pending
+        ?.then((stream) => stream.getTracks?.().forEach((track) => track.stop()))
+        .catch(() => undefined);
+    };
+  }, []);
+
+  const interrupt = useCallback(() => {
+    turnRef.current++;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    queueRef.current?.stop();
+  }, []);
+
+  useEffect(() => () => interrupt(), [interrupt]);
+  useEffect(
+    () => () => {
+      queueRef.current?.close();
+      queueRef.current = null;
+    },
+    [],
+  );
+
+  const speakFeed = useCallback(
+    async (
+      feed: SpeechFeed,
+      token: number,
+      controller: AbortController,
+      onFirstAudio: () => void,
+    ): Promise<void> => {
+      const queue = (queueRef.current ??= new PcmQueue());
+      const timing = timingRef.current;
+      let started = false;
+
+      for (;;) {
+        if (token !== turnRef.current || controller.signal.aborted) return;
+        const text = feed.take();
+        if (!text) {
+          if (feed.done) break;
+          await feed.next(controller.signal);
+          continue;
+        }
+        const units = splitSpeechUnits(text);
+        if (!timing || units.length === 0) continue;
+
+        const first = timing.pieces.length;
+        timing.pieces.push(...units);
+        setAlong(readAlongOf(timing.pieces));
+
+        const marked = { next: -1 };
+        let current = first;
+        const { voice: activeVoice, origin: activeOrigin, fetchImpl: activeFetch } = configRef.current;
+        const stream = await helperSpeechStream(text, {
+          voice: activeVoice,
+          origin: activeOrigin,
+          fetchImpl: activeFetch,
+          signal: controller.signal,
+          units,
+          onUnit: (unit) => {
+            if (unit < units.length) marked.next = first + unit;
+          },
+        });
+
+        for await (const chunk of stream.chunks) {
+          if (token !== turnRef.current || controller.signal.aborted) return;
+          queue.enqueue(chunk, stream.sampleRate);
+          const at = queue.scheduledEnd - chunk.length / stream.sampleRate;
+          if (marked.next >= 0) {
+            const previous = timing.marks[current];
+            if (previous && current !== marked.next) previous.end = at;
+            current = marked.next;
+            marked.next = -1;
+            timing.marks[current] = { start: at, end: null };
+          } else if (!timing.marks[current]) {
+            timing.marks[current] = {
+              start: at,
+              end: null,
+              through: first + units.length - 1,
+            };
+          }
+          addVoicedSpans((timing.voiced[current] ??= []), chunk, stream.sampleRate, at);
+          if (!started) {
+            started = true;
+            onFirstAudio();
+          }
+          if (stateRef.current !== "speaking") setVoiceState("speaking");
+        }
+        const mark = timing.marks[current];
+        if (mark) mark.end = queue.scheduledEnd;
+      }
+
+      await queue.drained(controller.signal);
+    },
+    [setVoiceState],
+  );
+
+  const runTurn = useCallback(
+    async (userText: string) => {
+      const {
+        providerId: activeProvider,
+        model: activeModel,
+        fetchImpl: activeFetch,
+        onSessionIdChange: notifySession,
+        onTurnComplete: notifyTurn,
+      } = configRef.current;
+      if (!activeModel.trim()) {
+        setErrorMsg("Select a model before speaking.");
+        setVoiceState("error");
+        return;
+      }
+
+      const token = ++turnRef.current;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      setUserCaption(userText);
+      setAiCaption("");
+      setShown("");
+      setErrorMsg("");
+      setSpeechWarning(null);
+      setAlong(null);
+      setSpokenWord(-1);
+      timingRef.current = null;
+      setVoiceState("thinking");
+
+      let fullText = "";
+      let timedOut = false;
+      let turnFailed = false;
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      const armDeadline = () => {
+        clearTimeout(deadline);
+        deadline = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, TURN_DEADLINE_MS);
+      };
+      armDeadline();
+
+      const feed = new SpeechFeed();
+      let speaking: Promise<void> | undefined;
+      const startSpeaking = () => {
+        speaking ??= (async () => {
+          timingRef.current = { pieces: [], marks: [], voiced: [] };
+          await speakFeed(feed, token, controller, () => {
+            console.info("[voice-mode] first audio", { providerId: activeProvider, model: activeModel });
+          });
+        })().catch((error: unknown) => {
+          if (controller.signal.aborted || token !== turnRef.current) return;
+          const message =
+            error instanceof VoiceHelperError ? error.message : "Could not speak the reply.";
+          console.warn("[voice-mode] speech stopped, keeping text reply", { error: message });
+          setSpeechWarning(message);
+        });
+      };
+
+      try {
+        const response = await activeFetch("/api/conversation/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            providerId: activeProvider,
+            model: activeModel.trim(),
+            prompt: userText,
+            ...(sessionIdRef.current ? { sessionId: sessionIdRef.current } : {}),
+          }),
+          signal: controller.signal,
+        });
+
+        if (!response.ok || !response.body) {
+          const payload = (await response.json().catch(() => ({}))) as { error?: unknown };
+          const message =
+            typeof payload.error === "string"
+              ? payload.error
+              : `Request failed (${response.status}).`;
+          throw new Error(message);
+        }
+
+        let streamError: string | null = null;
+        try {
+          for await (const sse of readServerSentEvents(response.body)) {
+            if (controller.signal.aborted || token !== turnRef.current) break;
+            const payload = JSON.parse(sse.data) as {
+              text?: unknown;
+              sessionId?: unknown;
+              message?: unknown;
+            };
+            if (sse.event === "text" && typeof payload.text === "string") {
+              armDeadline();
+              fullText += payload.text;
+              feed.push(payload.text);
+              setAiCaption(feed.caption.spoken);
+              setShown(feed.caption.shown);
+              startSpeaking();
+            } else if (sse.event === "done" && typeof payload.sessionId === "string") {
+              sessionIdRef.current = payload.sessionId;
+              notifySession?.(payload.sessionId);
+            } else if (sse.event === "error") {
+              streamError = typeof payload.message === "string" ? payload.message : "Provider failed.";
+            }
+          }
+        } finally {
+          clearTimeout(deadline);
+          feed.finish();
+        }
+
+        if (streamError) throw new Error(streamError);
+        if (speaking) await speaking;
+
+        if (token === turnRef.current && !controller.signal.aborted) {
+          setSpokenWord(Number.MAX_SAFE_INTEGER);
+        }
+      } catch (error) {
+        if ((timedOut || !controller.signal.aborted) && token === turnRef.current) {
+          turnFailed = true;
+          queueRef.current?.stop();
+          controller.abort();
+          console.error("[voice-mode] turn failed", error);
+          setErrorMsg(
+            timedOut
+              ? "The assistant did not answer within a minute, so that turn was stopped. Ask again."
+              : error instanceof Error
+                ? error.message
+                : "Voice reply failed. Please try again.",
+          );
+          setVoiceState("error");
+        }
+      } finally {
+        clearTimeout(deadline);
+        await speaking?.catch(() => undefined);
+        if (abortRef.current === controller) abortRef.current = null;
+      }
+
+      if (fullText.trim() && token === turnRef.current && !controller.signal.aborted) {
+        notifyTurn?.({
+          userText,
+          assistantText: fullText.trim(),
+          shown: feed.caption.shown,
+        });
+      }
+      if (token === turnRef.current && !turnFailed && !controller.signal.aborted) {
+        setVoiceState("listening");
+      }
+    },
+    [setVoiceState, speakFeed],
+  );
+
+  const runTurnRef = useRef(runTurn);
+  useLayoutEffect(() => {
+    runTurnRef.current = runTurn;
+  }, [runTurn]);
+
+  const transcribeAndRun = useCallback(
+    async (audio: Float32Array) => {
+      interrupt();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setUserCaption("");
+      setAiCaption("");
+      setErrorMsg("");
+      setVoiceState("transcribing");
+      const activeToken = turnRef.current;
+      try {
+        const text = await transcribeSpeechUtterance(audio, {
+          origin: configRef.current.origin,
+          fetchImpl: configRef.current.fetchImpl,
+          signal: controller.signal,
+        });
+        if (activeToken !== turnRef.current || controller.signal.aborted) return;
+        if (text) void runTurnRef.current(text);
+        else setVoiceState("listening");
+      } catch (error) {
+        if (controller.signal.aborted || activeToken !== turnRef.current) return;
+        setErrorMsg(
+          error instanceof Error ? error.message : "Speech recognition is unavailable.",
+        );
+        setVoiceState("error");
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null;
+      }
+    },
+    [interrupt, setVoiceState],
+  );
+
+  // Local Silero VAD over the shared WebRTC noise-suppressed microphone stream.
+  useEffect(() => {
+    const initController = new AbortController();
+    let disposed = false;
+    if (!canCapture) return;
+
+    void (async () => {
+      try {
+        const stream = await sharedMic();
+        if (disposed) return;
+        const vad = await startVad({
+          stream,
+          signal: initController.signal,
+          isMuted: () => mutedRef.current,
+          isHolding: () => holdingRef.current,
+          isTutorSpeaking: () => handsFreeRef.current && stateRef.current === "speaking",
+          isTutorThinking: () => handsFreeRef.current && stateRef.current === "thinking",
+          tutorStoppedAt: () => tutorStoppedAtRef.current,
+          canAcceptUtterance: () => {
+            if (!handsFreeRef.current) return false;
+            const current = stateRef.current;
+            return current === "listening" || current === "thinking" || current === "error";
+          },
+          onVadLevel: (level) => {
+            if (disposed) return;
+            vadLevelRef.current = level;
+          },
+          onBargeIn: () => {
+            console.info("[voice-mode] barge-in: user talked over the assistant", {
+              holdMs: BARGE_IN.holdMs,
+              redemptionMs: SILERO_VAD_CONFIG.redemptionMs,
+            });
+            interrupt();
+            setVoiceState("listening");
+          },
+          onHeldAudio: (audio) => {
+            heldAudioRef.current.push(audio);
+          },
+          onUtterance: (audio) => {
+            void transcribeAndRun(audio);
+          },
+        });
+        if (disposed) {
+          await vad.destroy();
+          return;
+        }
+        vadRef.current = vad;
+        if (mutedRef.current) await vad.pause();
+        setVoiceState("listening");
+      } catch (error) {
+        if (disposed) return;
+        console.warn("[voice-mode] Silero VAD failed to start:", error);
+        setErrorMsg(
+          error instanceof Error
+            ? error.message
+            : "Microphone or voice detection failed to start. Check mic permissions and try again.",
+        );
+        setVoiceState("error");
+      }
+    })();
+
+    return () => {
+      disposed = true;
+      initController.abort();
+      interrupt();
+      const handle = vadRef.current;
+      vadRef.current = null;
+      void handle?.destroy();
+    };
+  }, [canCapture, interrupt, setVoiceState, sharedMic, startVad, transcribeAndRun]);
+
+  // Real-time microphone level meter driving "Listening to you…".
+  useEffect(() => {
+    let animFrame: number | null = null;
+    let analyserCtx: AudioContext | null = null;
+    let disposed = false;
+
+    if (!canCapture || typeof window === "undefined") return;
+
+    void sharedMic()
+      .then((stream) => {
+        if (disposed) return;
+        const w = window as unknown as {
+          AudioContext?: typeof AudioContext;
+          webkitAudioContext?: typeof AudioContext;
+        };
+        const Ctor = w.AudioContext ?? w.webkitAudioContext;
+        if (!Ctor) return;
+        analyserCtx = new Ctor();
+        if (typeof analyserCtx.createMediaStreamSource !== "function") return;
+        const source = analyserCtx.createMediaStreamSource(stream);
+        const analyser = analyserCtx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.25;
+        source.connect(analyser);
+
+        const bufferLength = analyser.frequencyBinCount;
+        const dataArray = new Uint8Array(bufferLength);
+
+        const sample = () => {
+          if (disposed) return;
+          if (mutedRef.current) {
+            setIsVoiceActive(false);
+            animFrame = requestAnimationFrame(sample);
+            return;
+          }
+          analyser.getByteFrequencyData(dataArray);
+          let sum = 0;
+          const relevantBins = Math.min(bufferLength, 32);
+          for (let i = 2; i < relevantBins; i++) sum += dataArray[i];
+          const avg = sum / Math.max(1, relevantBins - 2);
+          const normalized = Math.max(0, Math.min(1, (avg - 10) / 70));
+          setIsVoiceActive(normalized > 0.08 || vadLevelRef.current > 0.3);
+          animFrame = requestAnimationFrame(sample);
+        };
+        sample();
+      })
+      .catch((error: unknown) => {
+        console.warn("[voice-mode] level meter could not open the microphone:", error);
+      });
+
+    return () => {
+      disposed = true;
+      if (animFrame) cancelAnimationFrame(animFrame);
+      if (analyserCtx) {
+        try {
+          void analyserCtx.close();
+        } catch {
+          /* ignore */
+        }
+      }
+    };
+  }, [canCapture, sharedMic]);
+
+  // Read-along word highlight loop while speaking.
+  const following = screen.followWords && screen.showText && state === "speaking" && along !== null;
+  useEffect(() => {
+    if (!following || !along) return;
+    let frame = 0;
+    const tick = () => {
+      frame = requestAnimationFrame(tick);
+      const timing = timingRef.current;
+      if (!timing) return;
+      const now = queueRef.current?.currentTime ?? 0;
+      const bySpeech = (index: number) => (timing.voiced[index]?.length ?? 0) > 0;
+      const spoken = (index: number, until: number) =>
+        voicedSecondsUntil(timing.voiced[index] ?? [], until);
+      let piece = -1;
+      let seconds = 0;
+      let chars = 0;
+      timing.marks.forEach((mark, index) => {
+        if (!mark) return;
+        if (mark.start <= now) piece = index;
+        if (mark.end !== null) {
+          seconds += bySpeech(index) ? spoken(index, Infinity) : mark.end - mark.start;
+          for (let unit = index; unit <= (mark.through ?? index); unit++) {
+            chars += (timing.pieces[unit]?.length ?? 0) + 1;
+          }
+        }
+      });
+      if (piece < 0) return;
+      const mark = timing.marks[piece]!;
+      const measured = bySpeech(piece);
+      const perChar =
+        chars > 0
+          ? seconds / chars
+          : measured
+            ? DEFAULT_VOICED_SECONDS_PER_CHAR
+            : DEFAULT_SECONDS_PER_CHAR;
+      const elapsed = measured ? spoken(piece, now) : now - mark.start;
+      const duration =
+        mark.end === null ? null : measured ? spoken(piece, Infinity) : mark.end - mark.start;
+      const word = spokenWordIndex(along, piece, elapsed, duration, perChar, mark.through ?? piece);
+      setSpokenWord((previous) => (word > previous ? word : previous));
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [following, along]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [menuOpen]);
+
+  const talk = usePushToTalk({
+    enabled: !handsFree && !muted && canCapture && state !== "connecting",
+    onStart: () => {
+      if (stateRef.current !== "listening") interrupt();
+      heldAudioRef.current = [];
+      holdingRef.current = true;
+      setAiCaption("");
+      setUserCaption("");
+      setErrorMsg("");
+      setVoiceState("listening");
+    },
+    onEnd: () => {
+      holdingRef.current = false;
+      const chunks = heldAudioRef.current;
+      heldAudioRef.current = [];
+      const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+      if (total === 0) {
+        setUserCaption("");
+        setVoiceState("listening");
+        return;
+      }
+      const combined = new Float32Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        combined.set(chunk, offset);
+        offset += chunk.length;
+      }
+      void transcribeAndRun(combined);
+    },
+    onCancel: () => {
+      holdingRef.current = false;
+      heldAudioRef.current = [];
+      setUserCaption("");
+      if (stateRef.current === "transcribing") setVoiceState("listening");
+    },
+  });
+
+  const toggleMute = () => {
+    const next = !mutedRef.current;
+    mutedRef.current = next;
+    setMuted(next);
+    if (next) {
+      void vadRef.current?.pause();
+      setIsVoiceActive(false);
+    } else {
+      void vadRef.current?.start();
+    }
+  };
+
+  const visual = useMemo(
+    () =>
+      shown ? (
+        <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-foreground">
+          {shown}
+        </pre>
+      ) : null,
+    [shown],
+  );
+
+  const portal = (node: ReactNode) =>
+    !mounted || typeof document === "undefined" ? null : createPortal(node, document.body);
+
+  if (!canCapture) {
+    return portal(
+      <VoiceShell
+        label="Voice mode unavailable"
+        closeLabel="Close voice mode"
+        onClose={onClose}
+      >
+        <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+          <div className="max-w-md space-y-4">
+            <p className="text-lg font-semibold">Voice mode isn&apos;t available in this browser.</p>
+            <p className="text-sm text-muted-foreground">
+              This browser cannot capture microphone audio. Chrome, Edge, or Safari on desktop or
+              mobile all work.
+            </p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </VoiceShell>,
+    );
+  }
+
+  return portal(
+    <VoiceShell
+      label="Voice conversation mode"
+      title={`${providerId} · ${model || "no model"}`}
+      closeLabel="Close voice mode"
+      onClose={onClose}
+      leading={
+        <div ref={menuRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-label="Voice options"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            data-testid="voice-menu-button"
+            className="flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+          >
+            <MoreHorizontal className="h-5 w-5" />
+          </button>
+          {menuOpen && (
+            <div
+              role="menu"
+              aria-label="Voice options"
+              className="absolute left-0 top-12 z-50 min-w-56 rounded-xl border border-border/70 bg-popover p-1.5 text-popover-foreground shadow-lg"
+            >
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={handsFree}
+                onClick={() => {
+                  setHandsFree((prev) => !prev);
+                  setMenuOpen(false);
+                }}
+                className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+              >
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden>
+                  {handsFree ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="font-medium leading-tight">Hands-free</span>
+                  <span className="text-xs leading-tight text-muted-foreground">
+                    Automatic turn-taking
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={screen.showText}
+                onClick={() => {
+                  saveVoiceScreen({ showText: !screen.showText });
+                  setMenuOpen(false);
+                }}
+                className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+              >
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden>
+                  {screen.showText ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="font-medium leading-tight">Show reply text</span>
+                  <span className="text-xs leading-tight text-muted-foreground">
+                    Live spoken caption
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={screen.followWords}
+                onClick={() => {
+                  saveVoiceScreen({ followWords: !screen.followWords });
+                  setMenuOpen(false);
+                }}
+                className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+              >
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden>
+                  {screen.followWords ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="font-medium leading-tight">Follow spoken words</span>
+                  <span className="text-xs leading-tight text-muted-foreground">
+                    Highlight as it speaks
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={!screen.showControls}
+                onClick={() => {
+                  saveVoiceScreen({ showControls: !screen.showControls });
+                  setMenuOpen(false);
+                }}
+                className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+              >
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden>
+                  {!screen.showControls ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="font-medium leading-tight">Auto-hide controls</span>
+                  <span className="text-xs leading-tight text-muted-foreground">
+                    Fade buttons when idle
+                  </span>
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
+      }
+    >
+      <VoiceStage
+        prefs={screen}
+        visual={visual}
+        notices={
+          <>
+            {helperProbe.status === "unreachable" && (
+              <div className="max-w-md rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-center text-xs text-amber-300">
+                <p>Voice helper offline. Start it for Parakeet STT and Pocket TTS:</p>
+                <code className="mt-1 block select-all font-mono text-[11px] text-amber-100">
+                  {helperStartCommand(origin)}
+                </code>
+              </div>
+            )}
+            {helperProbe.status === "ready" && !helperProbe.stt && (
+              <p className="max-w-md text-center text-xs text-amber-300">
+                Voice helper started without speech recognition (<code>--stt-model none</code>).
+                Restart without that flag to transcribe voice.
+              </p>
+            )}
+            {speechWarning && (
+              <p className="max-w-sm text-center text-xs text-amber-300">{speechWarning}</p>
+            )}
+            {state === "error" && (
+              <p className="max-w-sm text-center text-xs text-red-500">{errorMsg}</p>
+            )}
+            {(state === "transcribing" || state === "thinking") && (
+              <p
+                className="text-center text-xs text-muted-foreground"
+                aria-live="polite"
+                data-testid="voice-activity"
+              >
+                {STATE_LABEL[state]}
+              </p>
+            )}
+          </>
+        }
+        words={
+          <div className="flex min-h-24 w-full max-w-xl flex-col items-center space-y-3 text-center">
+            {userCaption && (
+              <p className="text-sm text-muted-foreground">{latestTranscript(userCaption)}</p>
+            )}
+            {!userCaption &&
+              state === "listening" &&
+              isVoiceActive &&
+              (handsFree || talk.holding) && (
+                <p className="text-xs font-medium tracking-wide text-sky-400 animate-pulse">
+                  Listening to you…
+                </p>
+              )}
+            {aiCaption && (
+              <ReadAlongText
+                text={aiCaption}
+                words={along?.words ?? []}
+                current={screen.followWords && screen.showText && along ? spokenWord : null}
+              />
+            )}
+          </div>
+        }
+        orb={
+          <>
+            <VoiceMascot state={state} small={Boolean(shown)} />
+            <p className="sr-only" aria-live="polite">
+              {STATE_LABEL[state]}
+            </p>
+          </>
+        }
+        controlsVisible={controlsAwake || muted || talk.holding}
+        controls={
+          <VoiceControls
+            muted={muted}
+            handsFree={handsFree}
+            holding={talk.holding}
+            talkHandlers={talk.handlers}
+            onToggleMute={toggleMute}
+            onEnd={onClose}
+          />
+        }
+      />
+      <AnimatePresence />
+    </VoiceShell>
+  );
+}

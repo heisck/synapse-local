@@ -166,6 +166,19 @@ function groupSpeakableSentences(clean: string, maxChunkChars: number): string[]
 }
 
 /**
+ * Splits a clean speech block into short sentence groups (~160 chars) so Pocket TTS
+ * emits `M` unit marks for word-level read-along without splitting prosody per word.
+ */
+export function splitSpeechUnits(block: string, targetUnitChars = 160): string[] {
+  if (!Number.isFinite(targetUnitChars) || targetUnitChars < 1) {
+    throw new RangeError(`targetUnitChars must be at least 1 (got ${targetUnitChars}).`);
+  }
+  const trimmed = block.trim();
+  if (!trimmed || !/[\p{L}\p{N}]/u.test(trimmed)) return [];
+  return groupSpeakableSentences(trimmed, Math.floor(targetUnitChars));
+}
+
+/**
  * Turns a reply (or reply segment) into ordered, speakable chunks of at most `maxChunkChars`.
  * Code blocks, display maths, and Markdown tables are omitted from speech.
  */

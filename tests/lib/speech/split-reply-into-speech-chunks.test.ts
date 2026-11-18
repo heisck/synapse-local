@@ -5,6 +5,7 @@ import {
   lastSentenceEnd,
   splitForScreen,
   splitReplyIntoSpeechChunks,
+  splitSpeechUnits,
   toSpeakableText,
 } from "@/lib/speech/split-reply-into-speech-chunks";
 
@@ -291,5 +292,17 @@ describe("SpeechFeed", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+});
+
+describe("splitSpeechUnits", () => {
+  it("groups sentences within targetUnitChars and rejects invalid sizes", () => {
+    expect(() => splitSpeechUnits("Hello.", 0)).toThrow(RangeError);
+    expect(splitSpeechUnits("   ")).toEqual([]);
+    expect(splitSpeechUnits("One. Two. Three four five six.", 15)).toEqual([
+      "One. Two.",
+      "Three four five",
+      "six.",
+    ]);
   });
 });

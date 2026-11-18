@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Mic } from "lucide-react";
+import { VoiceMode } from "@/components/voice/voice-mode";
 import {
   runConversationTurn,
   type TurnTimings,
@@ -39,6 +41,7 @@ export function MinimalVoiceWorkspace() {
   const [helperProbe, setHelperProbe] = useState<HelperProbe>({ status: "unreachable" });
   const [voice, setVoice] = useState<string>(DEFAULT_HELPER_VOICE);
   const [speakReplies, setSpeakReplies] = useState(true);
+  const [voiceModeOpen, setVoiceModeOpen] = useState(false);
 
   const [prompt, setPrompt] = useState("");
   const [messages, setMessages] = useState<MessageItem[]>([]);
@@ -215,9 +218,21 @@ export function MinimalVoiceWorkspace() {
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-3">
         <div>
           <h1 className="text-xl font-semibold">Synapse Local</h1>
-          <p className="text-xs text-neutral-400">Phase 1 voice testbench</p>
+          <p className="text-xs text-neutral-400">Voice-driven local workspace</p>
         </div>
         <div className="flex items-center gap-3 text-xs">
+          <button
+            type="button"
+            onClick={() => {
+              void checkHelper();
+              setVoiceModeOpen(true);
+            }}
+            disabled={busy || !model.trim()}
+            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+          >
+            <Mic className="h-3.5 w-3.5" />
+            Voice mode
+          </button>
           <span
             className={`rounded-full px-2.5 py-1 font-medium ${
               helperProbe.status === "ready"
@@ -426,6 +441,32 @@ export function MinimalVoiceWorkspace() {
           New
         </button>
       </form>
+
+      {voiceModeOpen && (
+        <VoiceMode
+          providerId={providerId}
+          model={model.trim()}
+          voice={voice}
+          sessionId={sessionIds[providerId]}
+          origin={origin}
+          helperProbe={helperProbe}
+          onSessionIdChange={(nextId) => {
+            setSessionIds((prev) => ({ ...prev, [providerId]: nextId }));
+          }}
+          onTurnComplete={({ userText, assistantText, shown }) => {
+            const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+            setMessages((prev) => [
+              ...prev,
+              { id: `${stamp}-u`, role: "user", text: userText },
+              { id: `${stamp}-a`, role: "assistant", text: assistantText, ...(shown ? { shown } : {}) },
+            ]);
+          }}
+          onClose={() => {
+            setVoiceModeOpen(false);
+            void checkHelper();
+          }}
+        />
+      )}
     </main>
   );
 }

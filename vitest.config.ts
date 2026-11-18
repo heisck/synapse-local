@@ -8,6 +8,12 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.{ts,tsx}"],
     environment: "node",
+    setupFiles: ["./vitest.setup.ts"],
+    environmentOptions: {
+      jsdom: {
+        url: "http://localhost/",
+      },
+    },
     // Settings and cache go to a temp folder, so no test ever touches the real ~/.config or ~/.cache.
     env: {
       XDG_CONFIG_HOME: path.join(os.tmpdir(), "synapse-local-tests", "config"),
