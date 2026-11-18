@@ -9,6 +9,7 @@ describe("MinimalVoiceWorkspace", () => {
   });
 
   it("renders Synapse model/voice setup without any chat input, saves CLI commands, and toggles Voice mode", async () => {
+    let helperOnline = false;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === "/api/providers") {
@@ -48,6 +49,7 @@ describe("MinimalVoiceWorkspace", () => {
         );
       }
       if (url === "http://127.0.0.1:18230/health") {
+        if (!helperOnline) throw new Error("offline");
         return new Response(JSON.stringify({ name: "synapse-voice-helper", version: 1, stt: true }), { status: 200 });
       }
       return new Response(null, { status: 404 });
@@ -56,7 +58,13 @@ describe("MinimalVoiceWorkspace", () => {
 
     render(<MinimalVoiceWorkspace />);
 
-    await waitFor(() => expect(screen.getByText("Voice helper ready")).toBeTruthy());
+    expect(screen.getByText("Synapse")).toBeTruthy();
+    expect(screen.queryByText("Synapse Local")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("status", { name: "Voice helper offline" })).toBeTruthy());
+
+    helperOnline = true;
+    fireEvent.click(screen.getByRole("button", { name: "Recheck voice helper" }));
+    await waitFor(() => expect(screen.getByRole("status", { name: "Voice helper ready" })).toBeTruthy());
     await waitFor(() => expect(screen.getByRole("option", { name: "Claude Haiku (haiku)" })).toBeTruthy());
 
     // No chat log or text message composer on the opening voice screen.
