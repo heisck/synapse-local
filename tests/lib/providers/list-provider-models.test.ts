@@ -5,7 +5,7 @@ type ExecFileCallback = (error: (Error & { code?: string | number }) | null, std
 const execFileMock = vi.fn<(command: string, args: string[], options: object, callback: ExecFileCallback) => void>();
 vi.mock("node:child_process", () => ({ execFile: execFileMock }));
 
-const { parseAntigravityModelsOutput, listProviderModels, describeAvailableModels } = await import(
+const { parseAntigravityModelsOutput, parseCodexModelsOutput, listProviderModels, describeAvailableModels } = await import(
   "@/lib/providers/list-provider-models"
 );
 
@@ -42,6 +42,59 @@ describe("parseAntigravityModelsOutput", () => {
   });
 });
 
+describe("parseCodexModelsOutput", () => {
+  const model = (slug: string, extra: Record<string, unknown> = {}) => ({ slug, visibility: "list", ...extra });
+  const catalog = (...models: object[]) => JSON.stringify({ models });
+
+  it("keeps only models whose visibility is 'list'", () => {
+    const output = catalog(model("shown"), model("hidden", { visibility: "hide" }), model("no-visibility", { visibility: undefined }));
+
+    expect(parseCodexModelsOutput(output).map((m) => m.id)).toEqual(["shown"]);
+  });
+
+  it("sorts models by priority ascending, and puts models without a priority last", () => {
+    const output = catalog(
+      model("no-priority"),
+      model("second", { priority: 2 }),
+      model("first", { priority: 1 }),
+    );
+
+    expect(parseCodexModelsOutput(output).map((m) => m.id)).toEqual(["first", "second", "no-priority"]);
+  });
+
+  it("uses display_name as the label, and the slug when display_name is missing", () => {
+    const output = catalog(model("gpt-a", { display_name: "GPT A" }), model("gpt-b"));
+
+    expect(parseCodexModelsOutput(output)).toEqual([
+      { id: "gpt-a", label: "GPT A" },
+      { id: "gpt-b", label: "gpt-b" },
+    ]);
+  });
+
+  it("skips entries without a string slug", () => {
+    const output = catalog({ visibility: "list" }, model(42 as unknown as string), model("ok"));
+
+    expect(parseCodexModelsOutput(output).map((m) => m.id)).toEqual(["ok"]);
+  });
+
+  it("throws a clear error when the catalog has no models array (format changed)", () => {
+    expect(() => parseCodexModelsOutput("{}")).toThrow("codex debug models output has no models array");
+    expect(() => parseCodexModelsOutput('{"models":{}}')).toThrow("no models array");
+  });
+
+  it("sorts a model with a very large priority before one with no priority", () => {
+    const output = JSON.stringify({ models: [
+      { slug: "no-priority", visibility: "list" },
+      { slug: "big-priority", visibility: "list", priority: 5000 },
+    ] });
+    expect(parseCodexModelsOutput(output).map((m) => m.id)).toEqual(["big-priority", "no-priority"]);
+  });
+
+  it("throws on output that is not JSON", () => {
+    expect(() => parseCodexModelsOutput("Fetching models...")).toThrow(SyntaxError);
+  });
+});
+
 describe("listProviderModels", () => {
   it("lists the Claude Code aliases without running any command", async () => {
     const list = await listProviderModels("claude-code", "claude");
@@ -51,9 +104,34 @@ describe("listProviderModels", () => {
     expect(execFileMock).not.toHaveBeenCalled();
   });
 
-  it("returns null for Codex, which has no model list yet, without running any command", async () => {
-    expect(await listProviderModels("codex", "codex")).toBeNull();
-    expect(execFileMock).not.toHaveBeenCalled();
+  it("runs `<command> debug models` for Codex and returns its visible models, best first", async () => {
+    cliAnswers(JSON.stringify({ models: [{ slug: "gpt-x", display_name: "GPT X", visibility: "list", priority: 5 }] }));
+
+    const list = await listProviderModels("codex", "/opt/codex");
+
+    expect(execFileMock).toHaveBeenCalledWith(
+      "/opt/codex",
+      ["debug", "models"],
+      expect.objectContaining({ timeout: expect.any(Number) }),
+      expect.any(Function),
+    );
+    expect(list).toEqual({ source: "cli", models: [{ id: "gpt-x", label: "GPT X" }] });
+  });
+
+  it("returns null without throwing when Codex prints output that is not JSON", async () => {
+    cliAnswers("Warning: something unexpected");
+
+    await expect(listProviderModels("codex", "codex")).resolves.toBeNull();
+    expect(console.warn).toHaveBeenCalledWith(
+      "[ProviderModels] could not list models",
+      expect.objectContaining({ providerId: "codex", command: "codex" }),
+    );
+  });
+
+  it("returns null when the Codex command fails", async () => {
+    cliAnswers("", Object.assign(new Error("spawn codex ENOENT"), { code: "ENOENT" }));
+
+    await expect(listProviderModels("codex", "codex")).resolves.toBeNull();
   });
 
   it("runs `<command> models` with the given command and returns the CLI's models", async () => {
@@ -61,7 +139,12 @@ describe("listProviderModels", () => {
 
     const list = await listProviderModels("antigravity", "/opt/agy");
 
-    expect(execFileMock).toHaveBeenCalledWith("/opt/agy", ["models"], { timeout: 30_000 }, expect.any(Function));
+    expect(execFileMock).toHaveBeenCalledWith(
+      "/opt/agy",
+      ["models"],
+      expect.objectContaining({ timeout: expect.any(Number) }),
+      expect.any(Function),
+    );
     expect(list).toEqual({ source: "cli", models: [{ id: "m1", label: "Model One" }] });
   });
 

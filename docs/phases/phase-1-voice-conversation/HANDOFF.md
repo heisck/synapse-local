@@ -1,5 +1,5 @@
 # phase-1-voice-conversation: handoff
 
-**Current chunk:** 1.5 Antigravity adapter (Codex part waits until Codex is installed).
-**Next step:** record a real `agy --print --output-format stream-json --model gemini-3.8-flash-low` stream (scrub local paths before saving a fixture), then build `src/lib/providers/antigravity/` on the 1.2 pattern and add it to `ADAPTERS` in `stream-provider-reply.ts`.
-**Blockers:** none. Codex is not installed yet.
+**Current chunk:** 1.6 split reply text into speech chunks.
+**Next step:** read `../synapse/src/lib/voice/compactSpeech.ts` and `speechFeed.ts`, port the splitting into `src/lib/speech/split-reply-into-speech-chunks.ts`. Codex sends whole messages and Claude/Antigravity send small deltas: the splitter must handle both.
+**Blockers:** none. Gemini CLI adapter waits until it is installed.

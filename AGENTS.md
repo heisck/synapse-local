@@ -63,3 +63,13 @@ Nothing is written twice. A chunk is one idea a reviewer can hold in their head:
 - Ask only for design direction or owner calls; otherwise keep going with short updates.
 - If another agent works in the repo at the same time: edit only my files, commit with explicit paths, pass findings about their code to the owner word for word.
 - Explaining how something works: a plain story in order, one running example, no code talk, and for each AI call say when, how often, which model and roughly how big. Short first.
+
+## 8. Provider CLIs: stay inside their terms
+
+Synapse runs the user's own, unmodified Claude Code / Codex / Antigravity / Gemini CLI, signed in by the user, on the user's machine, for that user only. Anthropic's terms allow this ("an end user … signing in to the unmodified Claude Code binary with their own Claude subscription"). Hermes Agent and OpenClaw were blocked for taking subscription login tokens and calling the provider's API from their own code. These rules keep us on the allowed side; they do not limit how the app drives the CLIs.
+
+- Never read, copy, store or forward a provider's login files or tokens (`~/.claude`, `~/.codex/auth.json`, `~/.gemini`, keychains), and never build our own sign-in. The CLI signs itself in.
+- Never call a provider's API with credentials taken from its CLI, and never patch or wrap the CLI binary.
+- No hosted relay, no shared accounts: one user, one machine, their own account and limits.
+- Never use provider names or logos in our product name or logo. Plain text like "works with your Claude Code" is fine.
+- Terms check and sources: [phase 1 PLAN](docs/phases/phase-1-voice-conversation/PLAN.md#provider-terms-checked-2026-11-18).

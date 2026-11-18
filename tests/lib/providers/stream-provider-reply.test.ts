@@ -4,14 +4,16 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderReplyEvent } from "@/lib/providers/provider-reply-stream-types";
 
-const { streamClaudeCodeReplyMock, streamAntigravityReplyMock, listProviderModelsMock } = vi.hoisted(() => ({
+const { streamClaudeCodeReplyMock, streamAntigravityReplyMock, streamCodexReplyMock, listProviderModelsMock } = vi.hoisted(() => ({
   streamClaudeCodeReplyMock: vi.fn(),
   streamAntigravityReplyMock: vi.fn(),
+  streamCodexReplyMock: vi.fn(),
   listProviderModelsMock: vi.fn(),
 }));
 
 vi.mock("@/lib/providers/claude-code/stream-claude-code-reply", () => ({ streamClaudeCodeReply: streamClaudeCodeReplyMock }));
 vi.mock("@/lib/providers/antigravity/stream-antigravity-reply", () => ({ streamAntigravityReply: streamAntigravityReplyMock }));
+vi.mock("@/lib/providers/codex/stream-codex-reply", () => ({ streamCodexReply: streamCodexReplyMock }));
 vi.mock("@/lib/providers/list-provider-models", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/providers/list-provider-models")>()),
   listProviderModels: listProviderModelsMock,
@@ -59,10 +61,14 @@ beforeEach(async () => {
   settingsPath = path.join(dir, "provider-commands.json");
   streamClaudeCodeReplyMock.mockReset();
   streamAntigravityReplyMock.mockReset();
+  streamCodexReplyMock.mockReset();
   listProviderModelsMock.mockReset();
   listProviderModelsMock.mockResolvedValue(null);
   adapterRuns({ type: "done", sessionId: null, durationMs: 1 });
   streamAntigravityReplyMock.mockImplementation(async function* () {
+    yield { type: "done", sessionId: null, durationMs: 1 };
+  });
+  streamCodexReplyMock.mockImplementation(async function* () {
     yield { type: "done", sessionId: null, durationMs: 1 };
   });
   vi.spyOn(console, "info").mockImplementation(() => {});
@@ -83,10 +89,38 @@ describe("streamProviderReply provider checks", () => {
     expect(streamClaudeCodeReplyMock).not.toHaveBeenCalled();
   });
 
-  it("throws that Codex is not supported yet, because it has no adapter", async () => {
-    const error = await errorFrom(streamProviderReply({ providerId: "codex", model: "haiku", prompt: "hi" }, settingsPath));
+  it("routes codex to its adapter with the default command 'codex' and the working folder", async () => {
+    await collect(streamProviderReply({ providerId: "codex", model: "gpt-6-luna", prompt: "hi" }, settingsPath));
 
-    expect((error as Error).message).toBe("Codex is not supported yet.");
+    expect(listProviderModelsMock).toHaveBeenCalledWith("codex", "codex");
+    expect(streamCodexReplyMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        command: "codex",
+        model: "gpt-6-luna",
+        prompt: "hi",
+        workingDirectory: expect.stringMatching(WORKDIR_PATTERN),
+      }),
+    );
+    expect(streamClaudeCodeReplyMock).not.toHaveBeenCalled();
+    expect(streamAntigravityReplyMock).not.toHaveBeenCalled();
+  });
+
+  it("starts the codex adapter with the user's own command from the settings file", async () => {
+    await writeFile(settingsPath, JSON.stringify({ codex: "/opt/codex" }), "utf8");
+
+    await collect(streamProviderReply({ providerId: "codex", model: "gpt-6-luna", prompt: "hi" }, settingsPath));
+
+    expect(streamCodexReplyMock).toHaveBeenCalledWith(expect.objectContaining({ command: "/opt/codex" }));
+  });
+
+  it("rejects an unknown codex model before starting the adapter, using its CLI model list", async () => {
+    listProviderModelsMock.mockResolvedValue({ source: "cli", models: [{ id: "gpt-6-luna", label: "GPT 6 Luna" }] });
+
+    const error = await errorFrom(streamProviderReply({ providerId: "codex", model: "no-such", prompt: "hi" }, settingsPath));
+
+    expect((error as Error).message).toContain('Codex has no model "no-such".');
+    expect((error as Error).message).toContain("Models you can pick: gpt-6-luna.");
+    expect(streamCodexReplyMock).not.toHaveBeenCalled();
   });
 
   it("throws that Gemini CLI is not supported yet, because it has no adapter", async () => {

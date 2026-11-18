@@ -21,6 +21,19 @@ speaking it before the reply finishes. Measure time-to-first-text and time-to-fi
 - Audio input straight into a CLI is an experiment (chunk 1.7), not an assumption.
 - The screen in this phase is minimal. The real voice mode UI and mascot come in phase 2.
 
+## Provider terms (checked 2026-11-18)
+
+| Provider | Our use | Status | Source |
+| --- | --- | --- | --- |
+| Claude Code | `claude -p` on the user's own login | Allowed: the rules do not "prevent an end user from signing in to the unmodified Claude Code binary with their own Claude subscription"; plan limits "assume ordinary, individual usage" | [code.claude.com legal-and-compliance](https://code.claude.com/docs/en/legal-and-compliance) (read directly) |
+| Codex | `codex exec` on the user's own login | Allowed as far as found: OpenAI recommends API keys for automation; no rule found against a user scripting their own CLI | learn.chatgpt.com/docs/auth (via research agent; OpenAI Terms of Use not yet read: read before a public release) |
+| Gemini CLI | `gemini -p` on the user's own login | Official binary fine; using its OAuth from other software ("for example, using OpenClaw with Gemini CLI OAuth") "is a violation" and can suspend the account | [gemini-cli tos-privacy.md](https://github.com/google-gemini/gemini-cli/blob/main/docs/resources/tos-privacy.md) (read directly) |
+| Antigravity | `agy --print` on the user's own login | Gray: no official terms page found; reported suspensions were for third-party OAuth reuse, not for running `agy` | community reports only |
+
+Hermes Agent / OpenClaw / OpenCode lost access (Anthropic enforcement from about 2026-04-04) because they used subscription OAuth tokens directly against the API from their own code. We never touch tokens; we run the official binary. Rules for every phase: AGENTS.md section 8.
+
+Known edge: Claude Code runs with `--setting-sources ""` (so the user's hooks and settings don't change replies). A user who signs in through a custom `apiKeyHelper` setting would lose that sign-in; revisit if anyone reports it.
+
 ## Code map
 
 | Path | What |
@@ -60,7 +73,8 @@ Each chunk: verify the CLI's real flags first (`--help`, or a haiku lookup), rec
 - **Files:** `src/lib/providers/run-streaming-provider-cli.ts` (start, stream, errors, kill: shared by every adapter), `src/lib/providers/antigravity/{parse-antigravity-stream-line,stream-antigravity-reply}.ts`, `src/lib/providers/get-provider-working-directory.ts`.
 - **CLI call (checked on agy 1.5.10):** `agy --print= --input-format stream-json --output-format stream-json --model <m> --disable-slash-commands --settings <lockdown JSON> [--conversation <id>]`, stdin `{"event":"user","message":{"role":"user","content":"..."}}`. Text arrives in `step_update` events with `step_type: agent_response`; tool attempts are `step_type: tool`; the run ends with `result` (`status`, `response`, `error`, `conversation_id`). `--print` must be attached (`--print=`), or it swallows the next flag as the prompt.
 - **Tests:** fixtures in `tests/fixtures/antigravity-stream/`; live reply, resume and lockdown proof in `model-tests/`.
-- **Codex and Gemini CLI:** same pattern, once installed (their own chunk).
+- **Codex (done 2026-11-18, codex-cli 0.169.0-alpha.11.1):** `codex exec [resume <id>] --json --skip-git-repo-check --ignore-user-config --ignore-rules -c sandbox_mode="read-only" --disable browser_use --disable in_app_browser --model <m> -`, prompt on stdin. Whole messages arrive as `item.completed` / `agent_message` (no word-by-word deltas); `error` events with "Reconnecting..." are transient; the turn ends with `turn.completed` or `turn.failed`. Models from `codex debug models` (`visibility: "list"`, by priority).
+- **Gemini CLI:** same pattern, once installed (its own chunk).
 
 ### 1.6 Split reply text into speech chunks
 - **Files:** `src/lib/speech/split-reply-into-speech-chunks.ts` (ported from Synapse `compactSpeech`/`speechFeed`)

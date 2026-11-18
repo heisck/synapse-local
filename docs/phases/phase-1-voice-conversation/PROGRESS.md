@@ -42,3 +42,14 @@
   - `agy --print` takes the next argument as the prompt. Use `--print=` with `--input-format stream-json` and the prompt on stdin.
   - Antigravity loads the user's global `~/.gemini/GEMINI.md` rules regardless; they shaped a test reply ("Skipped: … Risk: None."). Not fixable by flag.
   - About 11k input tokens per Antigravity turn even for "hi" (its own system prompt plus the global rules).
+
+## 1.5b Codex adapter — done 2026-11-18
+
+- **State:** 199 fast tests, 12 live tests (Codex: reply, resume, lockdown, model list), tsc and lint clean. Claude Code, Antigravity and Codex all stream through the same route.
+- **Changed:** `src/lib/providers/codex/`, Codex model list from `codex debug models`, dispatcher routes `codex`. Provider-terms rules in AGENTS.md section 8 (owner approved).
+- **Traps:**
+  - Codex sends whole messages, not word-by-word text, so speech for Codex starts only when its first message is complete.
+  - Codex prints transient `{"type":"error","message":"Reconnecting..."}` lines; treating them as fatal breaks good replies (mutation-checked).
+  - `codex exec resume` has no `--sandbox` flag; the read-only sandbox is set with `-c sandbox_mode="read-only"` for both forms (mutation-checked).
+  - About 26k input tokens per Codex turn even for "hi" (its own system prompt).
+  - A ChatGPT plan can hit its usage limit; the error arrives as `turn.failed` and is shown to the user as-is.

@@ -1,6 +1,7 @@
 import { loadProviderCommands } from "../settings/provider-command-settings";
 import { streamAntigravityReply } from "./antigravity/stream-antigravity-reply";
 import { streamClaudeCodeReply } from "./claude-code/stream-claude-code-reply";
+import { streamCodexReply } from "./codex/stream-codex-reply";
 import { findProviderCli, resolveProviderCommand, type ProviderId } from "./detect-installed-provider-clis";
 import { getProviderWorkingDirectory } from "./get-provider-working-directory";
 import { describeAvailableModels, listProviderModels } from "./list-provider-models";
@@ -13,6 +14,7 @@ export interface StreamProviderReplyInput extends Omit<ProviderReplyRequest, "co
 const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => AsyncGenerator<ProviderReplyEvent>>> = {
   "claude-code": streamClaudeCodeReply,
   antigravity: streamAntigravityReply,
+  codex: streamCodexReply,
 };
 
 /**

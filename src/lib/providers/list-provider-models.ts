@@ -23,6 +23,17 @@ const CLAUDE_CODE_MODEL_ALIASES: ProviderModel[] = [
 
 const LIST_TIMEOUT_MS = 30_000;
 
+/** Reads `codex debug models` JSON: offers models marked `visibility: "list"`, best first (lowest priority number). */
+export function parseCodexModelsOutput(output: string): ProviderModel[] {
+  const catalog = JSON.parse(output) as { models?: { slug?: unknown; display_name?: unknown; visibility?: unknown; priority?: unknown }[] };
+  if (!Array.isArray(catalog.models)) throw new Error("codex debug models output has no models array");
+  const priorityOf = (model: { priority?: unknown }) => (typeof model.priority === "number" ? model.priority : Infinity);
+  return catalog.models
+    .filter((model) => model.visibility === "list" && typeof model.slug === "string")
+    .sort((a, b) => priorityOf(a) - priorityOf(b))
+    .map((model) => ({ id: model.slug as string, label: typeof model.display_name === "string" ? model.display_name : (model.slug as string) }));
+}
+
 /** Reads `agy models` output: one `id<TAB>label` per line, after a "Fetching..." line. */
 export function parseAntigravityModelsOutput(output: string): ProviderModel[] {
   return output
@@ -32,20 +43,26 @@ export function parseAntigravityModelsOutput(output: string): ProviderModel[] {
     .map(([id, ...label]) => ({ id: id.trim(), label: label.join(" ").trim() || id.trim() }));
 }
 
-function runModelsCommand(command: string): Promise<string> {
+function runModelsCommand(command: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(command, ["models"], { timeout: LIST_TIMEOUT_MS }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
+    execFile(command, args, { timeout: LIST_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => (error ? reject(error) : resolve(stdout)));
   });
 }
 
-/** The models a provider offers, or null when we cannot know (Codex, Gemini CLI, or the CLI failed). Never throws. */
+const MODEL_LISTERS: Partial<Record<ProviderId, { args: string[]; parse: (output: string) => ProviderModel[] }>> = {
+  antigravity: { args: ["models"], parse: parseAntigravityModelsOutput },
+  codex: { args: ["debug", "models"], parse: parseCodexModelsOutput },
+};
+
+/** The models a provider offers, or null when we cannot know (Gemini CLI, or the CLI failed). Never throws. */
 export async function listProviderModels(providerId: ProviderId, command: string): Promise<ProviderModelList | null> {
   if (providerId === "claude-code") return { models: CLAUDE_CODE_MODEL_ALIASES, source: "aliases" };
-  if (providerId !== "antigravity") return null; // Codex, Gemini CLI: decided in their adapter chunks, once installed
+  const lister = MODEL_LISTERS[providerId];
+  if (!lister) return null; // Gemini CLI: decided in its adapter chunk, once installed
 
   const startedAt = Date.now();
   try {
-    const models = parseAntigravityModelsOutput(await runModelsCommand(command));
+    const models = lister.parse(await runModelsCommand(command, lister.args));
     console.info("[ProviderModels] listed", { providerId, command, count: models.length, durationMs: Date.now() - startedAt });
     if (!models.length) {
       console.warn("[ProviderModels] CLI listed no models", { providerId, command });
