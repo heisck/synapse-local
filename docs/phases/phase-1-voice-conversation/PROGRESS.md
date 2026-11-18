@@ -79,3 +79,11 @@
 - **Traps:**
   - `uv run --offline` failed before the first `uv run` resolved `pocket-tts==3.3.0`; running `uv run voice-helper/voice-helper.py --help` once warmed the uv environment (53 packages in 1.7s, CPU PyTorch + HuggingFace models already cached).
   - Live round trip synthesized 5.71s of 24 kHz audio in 3.75s (~1.5x incl. HTTP + trim) and transcribed back word-accurately (`"Osmosis moves water across a membrane. Check slide 21."`).
+
+## 1.8 Audio input experiment & Codex shell lockdown — done 2026-11-18
+
+- **State:** 264 fast tests, 3 live audio-input checks + 3 live Codex reply/lockdown tests, tsc and lint clean. Recorded provider audio-support table in `PLAN.md`.
+- **Changed:** `model-tests/audio-input-support.test.ts`, `PLAN.md` (audio-input table + Codex flags), `src/lib/providers/codex/stream-codex-reply.ts` + `tests/lib/providers/codex/stream-codex-reply.test.ts` (`--disable shell_tool --disable unified_exec`).
+- **Traps:**
+  - None of Claude Code (`2.1.327`), Antigravity (`1.5.10`), or Codex (`0.169.0-alpha.11.1`) accept an audio file on a turn; local Parakeet STT via `voice-helper` → plain text on stdin is the universal path.
+  - Before disabling `shell_tool` / `unified_exec`, Codex's `read-only` sandbox blocked writes but STILL allowed read-only bash commands (it ran `cat ~/.codex/skills/...` and `python` on a `/tmp` WAV path). Adding `--disable shell_tool --disable unified_exec` stops shell execution completely and cut Codex's base input tokens from ~26k down to ~14.5k.

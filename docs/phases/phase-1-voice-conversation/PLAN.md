@@ -73,7 +73,7 @@ Each chunk: verify the CLI's real flags first (`--help`, or a haiku lookup), rec
 - **Files:** `src/lib/providers/run-streaming-provider-cli.ts` (start, stream, errors, kill: shared by every adapter), `src/lib/providers/antigravity/{parse-antigravity-stream-line,stream-antigravity-reply}.ts`, `src/lib/providers/get-provider-working-directory.ts`.
 - **CLI call (checked on agy 1.5.10):** `agy --print= --input-format stream-json --output-format stream-json --model <m> --disable-slash-commands --settings <lockdown JSON> [--conversation <id>]`, stdin `{"event":"user","message":{"role":"user","content":"..."}}`. Text arrives in `step_update` events with `step_type: agent_response`; tool attempts are `step_type: tool`; the run ends with `result` (`status`, `response`, `error`, `conversation_id`). `--print` must be attached (`--print=`), or it swallows the next flag as the prompt.
 - **Tests:** fixtures in `tests/fixtures/antigravity-stream/`; live reply, resume and lockdown proof in `model-tests/`.
-- **Codex (done 2026-11-18, codex-cli 0.169.0-alpha.11.1):** `codex exec [resume <id>] --json --skip-git-repo-check --ignore-user-config --ignore-rules -c sandbox_mode="read-only" --disable browser_use --disable in_app_browser --model <m> -`, prompt on stdin. Whole messages arrive as `item.completed` / `agent_message` (no word-by-word deltas); `error` events with "Reconnecting..." are transient; the turn ends with `turn.completed` or `turn.failed`. Models from `codex debug models` (`visibility: "list"`, by priority).
+- **Codex (done 2026-11-18, codex-cli 0.169.0-alpha.11.1):** `codex exec [resume <id>] --json --skip-git-repo-check --ignore-user-config --ignore-rules -c sandbox_mode="read-only" --disable browser_use --disable in_app_browser --disable shell_tool --disable unified_exec --model <m> -`, prompt on stdin. Whole messages arrive as `item.completed` / `agent_message` (no word-by-word deltas); `error` events with "Reconnecting..." are transient; the turn ends with `turn.completed` or `turn.failed`. Models from `codex debug models` (`visibility: "list"`, by priority).
 - **Gemini CLI:** same pattern, once installed (its own chunk).
 
 ### 1.6 Split reply text into speech chunks
@@ -87,6 +87,13 @@ Each chunk: verify the CLI's real flags first (`--help`, or a haiku lookup), rec
 ### 1.8 Audio input experiment
 - **Files:** `model-tests/audio-input-support.test.ts`
 - **Done when:** a table here records, per provider, whether its CLI accepts an audio file, and the fallback chosen.
+
+| Provider | Tested on | Accepts audio file? | Observed result | Fallback chosen |
+| --- | --- | --- | --- | --- |
+| Claude Code | `claude 2.1.327` | No | No `--audio` flag; `stream-json` `input_audio` block exited with code `1` | Local Parakeet STT (`POST /v1/audio/transcriptions` on `voice-helper`) → plain text on stdin |
+| Antigravity | `agy 1.5.10` | No | No `--audio` flag; `stream-json` rejected `input_audio` (`only "text"` supported, exit `1`) | Local Parakeet STT (`voice-helper`) → plain text on stdin |
+| Codex | `codex-cli 0.169.0-alpha.11.1` | No | Only `-i/--image` exists; passing a WAV reported it cannot access/hear the audio | Local Parakeet STT (`voice-helper`) → plain text on stdin |
+| Gemini CLI | Not installed | Untested | Pending installation | Local Parakeet STT (`voice-helper`) until re-tested |
 
 ### 1.9 Minimal screen and benchmark
 - **Files:** `src/app/page.tsx`, `src/components/conversation/…`

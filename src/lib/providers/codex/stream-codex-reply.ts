@@ -16,6 +16,8 @@ export function buildCodexArgs(request: Pick<ProviderReplyRequest, "model" | "se
     "-c", 'sandbox_mode="read-only"', // `exec resume` has no --sandbox flag; config works for both
     "--disable", "browser_use",
     "--disable", "in_app_browser",
+    "--disable", "shell_tool",
+    "--disable", "unified_exec",
     "--model", request.model,
   ];
   // The trailing "-" makes Codex read the prompt from stdin.

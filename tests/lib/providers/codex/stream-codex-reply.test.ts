@@ -66,6 +66,8 @@ const LOCKED_FLAGS = [
   "-c", 'sandbox_mode="read-only"',
   "--disable", "browser_use",
   "--disable", "in_app_browser",
+  "--disable", "shell_tool",
+  "--disable", "unified_exec",
   "--model", MODEL,
 ];
 
