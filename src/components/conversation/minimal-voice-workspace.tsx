@@ -1,33 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Mic } from "lucide-react";
+import { ChevronDown, Mic, RefreshCw, RotateCcw } from "lucide-react";
+import { SynapseMascot } from "@/components/mascot/synapse-mascot";
 import { VoiceMode } from "@/components/voice/voice-mode";
-import {
-  runConversationTurn,
-  type TurnTimings,
-} from "@/lib/conversation/stream-conversation-turn";
 import type { DetectedProviderCli, ProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import type { ProviderModelList } from "@/lib/providers/list-provider-models";
 import {
   DEFAULT_HELPER_VOICE,
   HELPER_VOICES,
-  PcmQueue,
   helperStartCommand,
   probeVoiceHelper,
   type HelperProbe,
 } from "@/lib/speech/pocket-tts-client";
-
-interface MessageItem {
-  id: string;
-  role: "user" | "assistant";
-  text: string;
-  shown?: string;
-}
+import { cn } from "@/lib/utils";
 
 const subscribeNoop = () => () => {};
 const getClientOrigin = () => window.location.origin;
-const getServerOrigin = () => "http://localhost:3000";
+const getServerOrigin = () => "http://127.0.0.1:3000";
+
+const FIELD_CLASS =
+  "w-full rounded-xl border border-border bg-background/80 px-3 py-2 text-sm text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-50";
 
 export function MinimalVoiceWorkspace() {
   const [providers, setProviders] = useState<DetectedProviderCli[]>([]);
@@ -37,22 +30,13 @@ export function MinimalVoiceWorkspace() {
   const [commandDrafts, setCommandDrafts] = useState<Partial<Record<ProviderId, string>>>({});
   const [commandNotice, setCommandNotice] = useState<string | null>(null);
   const [savingCommand, setSavingCommand] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
 
   const [helperProbe, setHelperProbe] = useState<HelperProbe>({ status: "unreachable" });
   const [voice, setVoice] = useState<string>(DEFAULT_HELPER_VOICE);
-  const [speakReplies, setSpeakReplies] = useState(true);
+  const [sessionIds, setSessionIds] = useState<Partial<Record<ProviderId, string>>>({});
   const [voiceModeOpen, setVoiceModeOpen] = useState(false);
 
-  const [prompt, setPrompt] = useState("");
-  const [messages, setMessages] = useState<MessageItem[]>([]);
-  const [sessionIds, setSessionIds] = useState<Partial<Record<ProviderId, string>>>({});
-  const [busy, setBusy] = useState(false);
-  const [timings, setTimings] = useState<TurnTimings | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [speechWarning, setSpeechWarning] = useState<string | null>(null);
-
-  const abortRef = useRef<AbortController | null>(null);
-  const queueRef = useRef<PcmQueue | null>(null);
   const modelsRequestRef = useRef(0);
   const origin = useSyncExternalStore(subscribeNoop, getClientOrigin, getServerOrigin);
 
@@ -100,10 +84,15 @@ export function MinimalVoiceWorkspace() {
     void probeVoiceHelper().then((probe) => {
       if (!cancelled) setHelperProbe(probe);
     });
+    const onFocus = () => {
+      void probeVoiceHelper().then((probe) => {
+        if (!cancelled) setHelperProbe(probe);
+      });
+    };
+    window.addEventListener("focus", onFocus);
     return () => {
       cancelled = true;
-      abortRef.current?.abort();
-      queueRef.current?.close();
+      window.removeEventListener("focus", onFocus);
     };
   }, []);
 
@@ -152,314 +141,230 @@ export function MinimalVoiceWorkspace() {
     }
   }
 
-  function stopTurn() {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    queueRef.current?.stop();
-  }
-
-  async function handleSend(event: React.FormEvent) {
-    event.preventDefault();
-    const trimmed = prompt.trim();
-    if (!trimmed || busy || !model.trim()) return;
-
-    setError(null);
-    setSpeechWarning(null);
-    setTimings(null);
-    setPrompt("");
-    setBusy(true);
-
-    const queue = (queueRef.current ??= new PcmQueue());
-    // Unlock the browser's AudioContext synchronously inside the submit gesture.
-    if (speakReplies) void queue.available;
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    const userId = `${Date.now()}-u`;
-    const assistantId = `${Date.now()}-a`;
-    setMessages((prev) => [...prev, { id: userId, role: "user", text: trimmed }, { id: assistantId, role: "assistant", text: "" }]);
-
-    try {
-      const result = await runConversationTurn({
-        providerId,
-        model: model.trim(),
-        prompt: trimmed,
-        sessionId: sessionIds[providerId],
-        voice,
-        speak: speakReplies,
-        signal: controller.signal,
-        origin,
-        queue,
-        onText: (text) => {
-          setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, text } : m)));
-        },
-        onShown: (shown) => {
-          setMessages((prev) => prev.map((m) => (m.id === assistantId ? { ...m, shown } : m)));
-        },
-        onTimings: (next) => setTimings(next),
-        onSpeechWarning: (warning) => setSpeechWarning(warning),
-      });
-      if (result.sessionId) {
-        setSessionIds((prev) => ({ ...prev, [providerId]: result.sessionId! }));
-      }
-    } catch (caught) {
-      if (!controller.signal.aborted) {
-        setError(caught instanceof Error ? caught.message : "Something went wrong.");
-      }
-    } finally {
-      if (abortRef.current === controller) abortRef.current = null;
-      setBusy(false);
-    }
-  }
+  const activeSessionId = sessionIds[providerId];
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-4 px-4 py-6">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-3">
+    <main className="flex min-h-screen flex-col bg-background text-foreground">
+      <header className="mx-auto flex w-full max-w-4xl items-center justify-between gap-3 px-5 py-4 sm:px-8">
         <div>
-          <h1 className="text-xl font-semibold">Synapse Local</h1>
-          <p className="text-xs text-neutral-400">Voice-driven local workspace</p>
+          <h1 className="text-sm font-semibold tracking-tight text-foreground">Synapse Local</h1>
+          <p className="text-xs text-muted-foreground">Local voice workspace</p>
         </div>
-        <div className="flex items-center gap-3 text-xs">
+
+        <div className="flex items-center gap-2 text-xs">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-medium",
+              helperProbe.status === "ready"
+                ? "border-primary/40 bg-primary/10 text-primary"
+                : "border-amber-500/40 bg-amber-500/10 text-amber-300",
+            )}
+          >
+            <span
+              className={cn(
+                "h-1.5 w-1.5 rounded-full",
+                helperProbe.status === "ready" ? "bg-primary" : "bg-amber-400",
+              )}
+              aria-hidden
+            />
+            {helperProbe.status === "ready" ? "Voice helper ready" : "Voice helper offline"}
+          </span>
+          <button
+            type="button"
+            onClick={() => void checkHelper()}
+            aria-label="Recheck voice helper"
+            className="inline-flex h-8 items-center gap-1 rounded-full border border-border/70 bg-card/60 px-3 font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+          >
+            <RefreshCw className="h-3 w-3" />
+            Recheck
+          </button>
+        </div>
+      </header>
+
+      <div className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center gap-6 px-5 pb-10 pt-2">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <SynapseMascot pose="idle" size={148} label="Synapse mascot" />
+          <h2 className="text-[1.75rem] font-normal tracking-[-0.02em] text-foreground/95 sm:text-[2.15rem]">
+            Choose your model and talk
+          </h2>
+        </div>
+
+        <section
+          aria-label="Model and voice setup"
+          className="w-full space-y-4 rounded-2xl border border-border/80 bg-card/80 p-5 shadow-sm"
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-muted-foreground">Provider</span>
+              <select
+                value={providerId}
+                onChange={(e) => {
+                  setProviderId(e.target.value as ProviderId);
+                  setCommandNotice(null);
+                }}
+                disabled={savingCommand}
+                className={FIELD_CLASS}
+              >
+                {providers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.displayName} {p.installed ? `(${p.version ?? "installed"})` : "(not found)"}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+                <label htmlFor="model-select">Model</label>
+                <button
+                  type="button"
+                  onClick={() => void loadModels(providerId, true)}
+                  disabled={savingCommand}
+                  className="text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                >
+                  Refresh
+                </button>
+              </div>
+              {modelList?.models.length ? (
+                <select
+                  id="model-select"
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  className={FIELD_CLASS}
+                >
+                  {modelList.models.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label} ({item.id})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id="model-select"
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  placeholder="Enter model id"
+                  className={FIELD_CLASS}
+                />
+              )}
+            </div>
+
+            <label className="flex flex-col gap-1.5 sm:col-span-2">
+              <span className="text-xs font-medium text-muted-foreground">Voice</span>
+              <select
+                value={voice}
+                onChange={(e) => setVoice(e.target.value)}
+                className={FIELD_CLASS}
+              >
+                {HELPER_VOICES.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="border-t border-border/60 pt-3">
+            <button
+              type="button"
+              onClick={() => setCommandOpen((open) => !open)}
+              aria-expanded={commandOpen}
+              className="flex w-full items-center justify-between text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <span>CLI command override</span>
+              <ChevronDown
+                className={cn("h-4 w-4 transition-transform", commandOpen && "rotate-180")}
+              />
+            </button>
+            {commandOpen && (
+              <div className="mt-3 space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    value={commandInput}
+                    onChange={(e) =>
+                      setCommandDrafts((prev) => ({ ...prev, [providerId]: e.target.value }))
+                    }
+                    disabled={savingCommand}
+                    aria-label="CLI command"
+                    className={cn(FIELD_CLASS, "font-mono text-xs")}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void saveCommand(commandInput)}
+                    disabled={savingCommand}
+                    className="rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-medium text-secondary-foreground transition-colors hover:bg-accent disabled:opacity-50"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void saveCommand(null)}
+                    disabled={savingCommand}
+                    className="rounded-xl border border-border/70 px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50"
+                  >
+                    Reset
+                  </button>
+                </div>
+                {commandNotice && (
+                  <p className="text-xs text-muted-foreground">{commandNotice}</p>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+
+        <div className="flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
             onClick={() => {
               void checkHelper();
               setVoiceModeOpen(true);
             }}
-            disabled={busy || !model.trim()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+            disabled={!model.trim()}
+            className="inline-flex min-h-[3.25rem] items-center gap-2.5 rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.985] disabled:opacity-50"
           >
-            <Mic className="h-3.5 w-3.5" />
+            <Mic className="h-4 w-4" />
             Voice mode
           </button>
-          <span
-            className={`rounded-full px-2.5 py-1 font-medium ${
-              helperProbe.status === "ready"
-                ? "bg-emerald-950 text-emerald-300 border border-emerald-800"
-                : "bg-amber-950 text-amber-300 border border-amber-800"
-            }`}
-          >
-            {helperProbe.status === "ready" ? "Pocket TTS ready" : "Voice helper offline"}
-          </span>
-          <button
-            type="button"
-            onClick={() => void checkHelper()}
-            className="rounded border border-neutral-700 px-2 py-1 text-neutral-300 hover:bg-neutral-800"
-          >
-            Recheck
-          </button>
-          <label className="flex items-center gap-1.5 text-neutral-300">
-            <input
-              type="checkbox"
-              checked={speakReplies}
-              onChange={(e) => setSpeakReplies(e.target.checked)}
-            />
-            Speak
-          </label>
-        </div>
-      </header>
 
-      {helperProbe.status === "unreachable" && speakReplies && (
-        <div className="rounded border border-amber-800/70 bg-amber-950/40 p-3 text-xs text-amber-200">
-          <p className="font-medium">Start the local Pocket TTS helper to hear replies:</p>
-          <code className="mt-1 block select-all rounded bg-neutral-900 px-2 py-1 text-amber-100">
-            {helperStartCommand(origin)}
-          </code>
-        </div>
-      )}
-
-      <section className="grid gap-3 rounded border border-neutral-800 bg-neutral-900/50 p-3 text-sm sm:grid-cols-2">
-        <label className="flex flex-col gap-1">
-          <span className="text-xs text-neutral-400">Provider</span>
-          <select
-            value={providerId}
-            onChange={(e) => {
-              setProviderId(e.target.value as ProviderId);
-              setCommandNotice(null);
-            }}
-            disabled={busy || savingCommand}
-            className="rounded border border-neutral-700 bg-neutral-950 px-2.5 py-1.5"
-          >
-            {providers.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.displayName} {p.installed ? `(${p.version ?? "installed"})` : "(not found)"}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center justify-between text-xs text-neutral-400">
-            <span>Model</span>
+          {activeSessionId && (
             <button
               type="button"
-              onClick={() => void loadModels(providerId, true)}
-              disabled={busy || savingCommand}
-              className="text-neutral-400 hover:text-neutral-200"
+              onClick={() =>
+                setSessionIds((prev) => ({ ...prev, [providerId]: undefined }))
+              }
+              className="inline-flex min-h-[3.25rem] items-center gap-2 rounded-full border border-border/80 bg-card/70 px-5 text-sm font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
             >
-              Refresh
+              <RotateCcw className="h-3.5 w-3.5" />
+              New session
             </button>
-          </div>
-          {modelList?.models.length ? (
-            <select
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              disabled={busy}
-              className="rounded border border-neutral-700 bg-neutral-950 px-2.5 py-1.5"
-            >
-              {modelList.models.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label} ({item.id})
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              placeholder="Enter model id"
-              disabled={busy}
-              className="rounded border border-neutral-700 bg-neutral-950 px-2.5 py-1.5"
-            />
           )}
         </div>
 
-        <div className="flex flex-col gap-1 sm:col-span-2">
-          <span className="text-xs text-neutral-400">CLI command (paste path from `type &lt;alias&gt;` if needed)</span>
-          <div className="flex gap-2">
-            <input
-              value={commandInput}
-              onChange={(e) => setCommandDrafts((prev) => ({ ...prev, [providerId]: e.target.value }))}
-              disabled={savingCommand || busy}
-              className="flex-1 rounded border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 font-mono text-xs"
-            />
-            <button
-              type="button"
-              onClick={() => void saveCommand(commandInput)}
-              disabled={savingCommand || busy}
-              className="rounded border border-neutral-700 px-3 py-1 text-xs hover:bg-neutral-800 disabled:opacity-50"
-            >
-              Save
-            </button>
-            <button
-              type="button"
-              onClick={() => void saveCommand(null)}
-              disabled={savingCommand || busy}
-              className="rounded border border-neutral-800 px-3 py-1 text-xs text-neutral-400 hover:bg-neutral-800 disabled:opacity-50"
-            >
-              Reset
-            </button>
+        {helperProbe.status === "unreachable" && (
+          <div className="w-full rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-200">
+            <p className="font-medium text-amber-100">
+              Start the local voice helper inside your <code>synapse-local</code> folder for speech
+              recognition and Pocket TTS:
+            </p>
+            <code className="mt-2 block select-all rounded-xl border border-amber-500/20 bg-background/70 px-3 py-2 font-mono text-[11px] text-amber-100">
+              {helperStartCommand(origin)}
+            </code>
           </div>
-          {commandNotice && <p className="text-xs text-neutral-300">{commandNotice}</p>}
-        </div>
-
-        <label className="flex flex-col gap-1 sm:col-span-2">
-          <span className="text-xs text-neutral-400">Voice</span>
-          <select
-            value={voice}
-            onChange={(e) => setVoice(e.target.value)}
-            disabled={busy}
-            className="rounded border border-neutral-700 bg-neutral-950 px-2.5 py-1.5"
-          >
-            {HELPER_VOICES.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </section>
-
-      <section className="flex flex-1 flex-col gap-3 rounded border border-neutral-800 bg-neutral-900/30 p-3">
-        {messages.length === 0 ? (
-          <p className="text-sm text-neutral-500">Type a question below to stream and hear a reply.</p>
-        ) : (
-          messages.map((item) => (
-            <div
-              key={item.id}
-              className={`rounded p-3 text-sm ${
-                item.role === "user" ? "self-end bg-neutral-800 text-neutral-100" : "bg-neutral-900 text-neutral-200"
-              }`}
-            >
-              <p className="whitespace-pre-wrap">{item.text || (busy ? "…" : "")}</p>
-              {item.shown && (
-                <pre className="mt-2 overflow-x-auto rounded bg-neutral-950 p-2 text-xs text-neutral-300">
-                  {item.shown}
-                </pre>
-              )}
-            </div>
-          ))
         )}
-      </section>
-
-      {timings && (
-        <p className="text-xs text-neutral-400">
-          First text: {timings.timeToFirstTextMs ?? "—"} ms · First audio: {timings.timeToFirstAudioMs ?? "—"} ms · Total:{" "}
-          {timings.totalMs ? `${timings.totalMs} ms` : "streaming…"}
-        </p>
-      )}
-      {speechWarning && <p className="rounded border border-amber-800 bg-amber-950/50 p-2 text-xs text-amber-200">{speechWarning}</p>}
-      {error && <p className="rounded border border-red-800 bg-red-950/50 p-2 text-xs text-red-200">{error}</p>}
-
-      <form onSubmit={(e) => void handleSend(e)} className="flex gap-2">
-        <input
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          placeholder="Ask a question…"
-          disabled={busy}
-          className="flex-1 rounded border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm"
-        />
-        {busy ? (
-          <button
-            type="button"
-            onClick={stopTurn}
-            className="rounded bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-500"
-          >
-            Stop
-          </button>
-        ) : (
-          <button
-            type="submit"
-            disabled={!prompt.trim() || !model.trim()}
-            className="rounded bg-neutral-100 px-4 py-2 text-sm font-medium text-neutral-950 hover:bg-white disabled:opacity-50"
-          >
-            Send
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => {
-            setMessages([]);
-            setSessionIds((prev) => ({ ...prev, [providerId]: undefined }));
-            setTimings(null);
-            setError(null);
-          }}
-          disabled={busy}
-          className="rounded border border-neutral-700 px-3 py-2 text-sm text-neutral-300 hover:bg-neutral-800 disabled:opacity-50"
-        >
-          New
-        </button>
-      </form>
+      </div>
 
       {voiceModeOpen && (
         <VoiceMode
           providerId={providerId}
           model={model.trim()}
           voice={voice}
-          sessionId={sessionIds[providerId]}
+          sessionId={activeSessionId}
           origin={origin}
           helperProbe={helperProbe}
           onSessionIdChange={(nextId) => {
             setSessionIds((prev) => ({ ...prev, [providerId]: nextId }));
-          }}
-          onTurnComplete={({ userText, assistantText, shown }) => {
-            const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-            setMessages((prev) => [
-              ...prev,
-              { id: `${stamp}-u`, role: "user", text: userText },
-              { id: `${stamp}-a`, role: "assistant", text: assistantText, ...(shown ? { shown } : {}) },
-            ]);
           }}
           onClose={() => {
             setVoiceModeOpen(false);
