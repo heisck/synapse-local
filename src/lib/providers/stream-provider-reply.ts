@@ -1,5 +1,5 @@
 import { loadProviderCommands } from "../settings/provider-command-settings";
-import { buildMcpServerConfig, writeEphemeralMcpConfig } from "../tools/provider-tool-adapters";
+import { antigravityWorkspaceDirectory, buildMcpServerConfig, writeEphemeralMcpConfig } from "../tools/provider-tool-adapters";
 import { createServerToolExecutionDeps } from "../tools/server-tool-deps";
 import { getSharedWorkspaceSessionStore } from "../tools/workspace-session-store";
 import { buildWorkspaceSystemPrompt, executeWorkspaceTool } from "../tools/workspace-tools";
@@ -12,9 +12,12 @@ import { getProviderWorkingDirectory } from "./get-provider-working-directory";
 import { describeAvailableModels, listProviderModels } from "./list-provider-models";
 import { ProviderReplyError, type ProviderReplyEvent, type ProviderReplyRequest } from "./provider-reply-stream-types";
 
+import type { WorkspaceUiState } from "../tools/workspace-tools";
+
 export interface StreamProviderReplyInput extends Omit<ProviderReplyRequest, "command" | "workingDirectory"> {
   providerId: string;
   apiBaseUrl?: string;
+  workspaceView?: Pick<WorkspaceUiState, "workstationId" | "page" | "mode" | "zoom" | "viewerVisible">;
 }
 
 const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => AsyncGenerator<ProviderReplyEvent>>> = {
@@ -29,7 +32,7 @@ const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => As
  * - otherwise, a failure before any text, for a model not in the known list, gets the list appended.
  */
 export async function* streamProviderReply(input: StreamProviderReplyInput, settingsPath?: string): AsyncGenerator<ProviderReplyEvent> {
-  const { providerId, apiBaseUrl, ...request } = input;
+  const { providerId, apiBaseUrl, workspaceView, ...request } = input;
   const cli = findProviderCli(providerId);
   if (!cli) throw new ProviderReplyError(`Unknown provider "${providerId}".`);
   const adapter = ADAPTERS[cli.id];
@@ -50,13 +53,19 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
     const sessionStore = getSharedWorkspaceSessionStore();
     const sessionKey = request.workspaceSessionKey || "default";
     const activeWs = await wsStore.getActive();
-    const uiState = sessionStore.getState(sessionKey);
+    if (workspaceView && activeWs?.id !== workspaceView.workstationId) throw new ProviderReplyError("The active workstation changed. Reopen the document to continue.");
+    const before = sessionStore.getState(sessionKey);
+    // The user changed page, sizing or zoom since the last turn, so an old pan or focus no longer applies.
+    const moved = workspaceView && (before.page !== workspaceView.page || before.mode !== workspaceView.mode || before.zoom !== workspaceView.zoom);
+    const uiState = workspaceView
+      ? sessionStore.syncContext(sessionKey, moved ? { ...workspaceView, panX: 0, panY: 0, focusElementId: null, focusBox: null } : workspaceView)
+      : before;
     const systemPrompt = [buildWorkspaceSystemPrompt(activeWs, uiState), request.systemPrompt].filter(Boolean).join("\n\n");
     const baseUrl = apiBaseUrl || "http://127.0.0.1:3000";
 
     enrichedRequest = {
       ...enrichedRequest,
-      systemPrompt,
+      systemPrompt: cli.id === "antigravity" ? systemPrompt + " Use call_mcp_tool on synapse_workspace directly. get_workspace_state takes optional targetId; set_viewport takes mode (fit/fill/cover), scroll (top/bottom), zoom or focusElementId. No schema file reads are needed." : systemPrompt,
       ...(cli.id === "codex"
         ? {
             onToolCall: (name, args) =>
@@ -70,7 +79,9 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
 
   let sentText = false;
   try {
-    const workingDirectory = await getProviderWorkingDirectory();
+    const workingDirectory = cli.id === "antigravity" && enrichedRequest.mcpServers
+      ? await antigravityWorkspaceDirectory(request.workspaceSessionKey || "default", enrichedRequest.mcpServers)
+      : await getProviderWorkingDirectory();
     for await (const event of adapter({ ...enrichedRequest, command, workingDirectory })) {
       if (event.type === "text-delta") sentText = true;
       yield event;

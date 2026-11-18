@@ -73,6 +73,25 @@ export class PageCache {
     }
   }
 
+  async readIndex(fingerprint: string, pageCount: number, startPage: number) {
+    const endPage = Math.min(startPage + 19, pageCount);
+    const pages = await Promise.all(Array.from({ length: endPage - startPage + 1 }, async (_, offset) => {
+      const page = startPage + offset;
+      const analysis = await this.get(fingerprint, page);
+      if (!analysis || !Array.isArray(analysis.elements) || typeof analysis.rawText !== "string") {
+        return { page, processed: false };
+      }
+      const title = analysis.elements.find((element) => element.type === "heading")?.text;
+      return {
+        page, processed: true,
+        title: title?.slice(0, 100),
+        types: [...new Set(analysis.elements.map((element) => element.type))],
+        excerpt: analysis.rawText.replace(/\s+/g, " ").trim().slice(0, 180),
+      };
+    }));
+    return { pageCount, pages, nextPage: endPage < pageCount ? endPage + 1 : null };
+  }
+
   async set(fingerprint: string, page: number, analysis: PageAnalysis, neuralLabel = false): Promise<void> {
     const file = this.pagePath(fingerprint, page);
     await fs.mkdir(path.dirname(file), { recursive: true });

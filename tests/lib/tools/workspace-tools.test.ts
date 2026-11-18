@@ -112,3 +112,64 @@ describe("workspace tools", () => {
     expect(prompt).toContain("Physiology II");
   });
 });
+
+describe("workspace geometry tools", () => {
+  function geometryDeps(overrides: Partial<Parameters<typeof executeWorkspaceTool>[2]> = {}) {
+    const session = new WorkspaceSessionStore();
+    return {
+      getActiveWorkstation: async () => WS,
+      setWorkstationPage: vi.fn(async () => WS),
+      processPage: vi.fn(async () => PAGE_12),
+      renderPageDataUrl: async () => "data:image/png;base64,AAA",
+      getUiState: () => session.getState("s1"),
+      applyCommand: vi.fn((cmd: Parameters<WorkspaceSessionStore["applyCommand"]>[1]) => session.applyCommand("s1", cmd)),
+      ...overrides,
+    };
+  }
+
+  it("returns the browser's measured scene for get_workspace_state and passes the target through", async () => {
+    const inspectScene = vi.fn(async () => ({ status: "measured", clippedEdges: { top: true, bottom: false } }));
+    const result = await executeWorkspaceTool("get_workspace_state", { targetId: "heading_1" }, geometryDeps({ inspectScene }));
+    expect(inspectScene).toHaveBeenCalledWith("heading_1");
+    expect(result).toEqual({ ok: true, result: { status: "measured", clippedEdges: { top: true, bottom: false } } });
+  });
+
+  it("reports a clear error for get_workspace_state when no browser workspace can measure", async () => {
+    const result = await executeWorkspaceTool("get_workspace_state", {}, geometryDeps());
+    expect(result).toEqual({ ok: false, result: { error: "No connected workspace." } });
+  });
+
+  it("reads the page index from the requested page and refuses a page outside the document", async () => {
+    const readPageIndex = vi.fn(async () => ({ pageCount: 25, pages: [], nextPage: null }));
+    const deps = geometryDeps({ readPageIndex });
+    expect(await executeWorkspaceTool("get_page_index", { startPage: 21 }, deps)).toMatchObject({ ok: true });
+    expect(readPageIndex).toHaveBeenCalledWith(WS, 21);
+    expect(await executeWorkspaceTool("get_page_index", { startPage: 26 }, deps)).toEqual({
+      ok: false, result: { error: "startPage must be between 1 and 25." },
+    });
+    expect(await executeWorkspaceTool("get_page_index", { startPage: 1.5 }, deps)).toMatchObject({ ok: false });
+    expect(await executeWorkspaceTool("get_page_index", {}, geometryDeps())).toEqual({
+      ok: false, result: { error: "Page index unavailable." },
+    });
+  });
+
+  it("sends fill plus scroll-to-bottom to the viewer and returns the measured edges, not the requested ones", async () => {
+    const inspectScene = vi.fn(async () => ({
+      status: "measured", mode: "fill", scroll: { y: 742, maxY: 742 }, clippedEdges: { top: true, bottom: false },
+    }));
+    const deps = geometryDeps({ inspectScene });
+    const result = await executeWorkspaceTool("set_viewport", { mode: "fill", scroll: "bottom" }, deps);
+    expect(deps.applyCommand).toHaveBeenCalledWith(expect.objectContaining({ type: "set_viewport", mode: "fill", scroll: "bottom", zoom: 1 }));
+    expect(result.result).toMatchObject({ mode: "fill", status: "measured", actualMode: "fill", scroll: { y: 742, maxY: 742 }, clippedEdges: { top: true, bottom: false } });
+    expect(deps.getUiState().mode).toBe("fill");
+  });
+
+  it("resets to fit and rejects an unknown sizing mode or scroll edge", async () => {
+    const deps = geometryDeps();
+    await executeWorkspaceTool("set_viewport", { mode: "fill" }, deps);
+    await executeWorkspaceTool("set_viewport", { reset: true }, deps);
+    expect(deps.getUiState().mode).toBe("fit");
+    expect(await executeWorkspaceTool("set_viewport", { mode: "stretch" }, deps)).toEqual({ ok: false, result: { error: "Unknown page sizing mode." } });
+    expect(await executeWorkspaceTool("set_viewport", { scroll: "left" }, deps)).toEqual({ ok: false, result: { error: "scroll must be top or bottom." } });
+  });
+});

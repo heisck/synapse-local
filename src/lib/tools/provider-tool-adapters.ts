@@ -1,4 +1,5 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { getProviderWorkingDirectory } from "../providers/get-provider-working-directory";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -90,4 +91,19 @@ export async function writeEphemeralMcpConfig(sessionKey = "default", apiBaseUrl
     mode: 0o600,
   });
   return filePath;
+}
+
+/**
+ * agy discovers MCP config relative to cwd, separately from its --settings schema.
+ * One stable folder per workspace session (inside the provider work folder), so resumed conversations and warm workers survive reloads.
+ */
+export async function antigravityWorkspaceDirectory(sessionKey: string, servers: Record<string, unknown>) {
+  const key = createHash("sha256").update(sessionKey).digest("hex").slice(0, 32);
+  const dir = path.join(await getProviderWorkingDirectory(), `workspace-${key}`);
+  const agents = path.join(dir, ".agents");
+  await fs.mkdir(agents, { recursive: true, mode: 0o700 });
+  const temp = path.join(agents, randomUUID());
+  await fs.writeFile(temp, JSON.stringify({ mcpServers: servers }), { mode: 0o600 });
+  await fs.rename(temp, path.join(agents, "mcp_config.json"));
+  return dir;
 }

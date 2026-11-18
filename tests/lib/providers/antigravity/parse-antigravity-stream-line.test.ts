@@ -89,3 +89,15 @@ describe("parseAntigravityStreamLine", () => {
     expect(message.length).toBeLessThan(300);
   });
 });
+
+describe("parseAntigravityStreamLine refused tools", () => {
+  it("turns a successful result with only refused actions and no response into an error, not silence", () => {
+    const line = JSON.stringify({ event: "result", result: { status: "SUCCESS", response: "", denied_actions: [{ tool: "mcp" }] } });
+    expect(parseAntigravityStreamLine(line)).toMatchObject({ kind: "finished", isError: true, resultText: "Antigravity refused the requested tool." });
+  });
+
+  it("keeps a reply that answered despite a refused action", () => {
+    const line = JSON.stringify({ event: "result", result: { status: "SUCCESS", response: "Done.", denied_actions: [{ tool: "command" }] } });
+    expect(parseAntigravityStreamLine(line)).toMatchObject({ kind: "finished", isError: false, resultText: "Done." });
+  });
+});

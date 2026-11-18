@@ -19,9 +19,8 @@ export function buildAntigravityArgs(
   const settings = request.mcpServers
     ? {
         ...ANTIGRAVITY_LOCKED_DOWN_SETTINGS,
-        mcpServers: request.mcpServers,
         permissions: {
-          allow: ["mcp__synapse_workspace__*"],
+          allow: ["mcp(synapse_workspace/*)"],
           deny: ANTIGRAVITY_LOCKED_DOWN_SETTINGS.permissions.deny,
         },
       }

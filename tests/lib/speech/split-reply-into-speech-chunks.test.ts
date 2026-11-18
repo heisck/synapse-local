@@ -306,3 +306,22 @@ describe("splitSpeechUnits", () => {
     ]);
   });
 });
+
+describe("SpeechFeed first clause", () => {
+  it("starts speaking at the first natural clause while the sentence is still streaming", () => {
+    const feed = new SpeechFeed();
+    feed.push("The first question asks, in plain terms, what");
+    expect(feed.take()).toBe("The first question asks,");
+    feed.push(" diffusion is.");
+    expect(feed.take()).toBe("in plain terms, what diffusion is.");
+  });
+
+  it("does not cut a short opener or a clause holding maths or code", () => {
+    const short = new SpeechFeed();
+    short.push("Sure, let's look at it");
+    expect(short.take()).toBe("");
+    const maths = new SpeechFeed();
+    maths.push("Take the value $x$ squared, then");
+    expect(maths.take()).toBe("");
+  });
+});

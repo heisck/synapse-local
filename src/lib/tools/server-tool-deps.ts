@@ -1,3 +1,4 @@
+import { getSharedPageCache } from "@/lib/documents/page-cache";
 import { getSharedDocHelperClient } from "@/lib/documents/doc-helper-client";
 import { getSharedPageScheduler } from "@/lib/workstations/page-scheduler";
 import { getSharedWorkstationStore } from "@/lib/workstations/workstation-store";
@@ -12,7 +13,13 @@ export function createServerToolExecutionDeps(sessionKey: string, signal?: Abort
   const docHelper = getSharedDocHelperClient();
 
   return {
-    getActiveWorkstation: () => wsStore.getActive(),
+    inspectScene: (targetId) => sessionStore.inspectScene(sessionKey, targetId),
+    readPageIndex: (ws, start) => getSharedPageCache().readIndex(ws.fingerprint, ws.pageCount, start),
+    getActiveWorkstation: async () => {
+      const ws = await wsStore.getActive();
+      const expectedId = sessionStore.getState(sessionKey).workstationId;
+      return !expectedId || ws?.id === expectedId ? ws : null;
+    },
     setWorkstationPage: (id, page) => wsStore.setPage(id, page),
     processPage: (ws, page) => scheduler.requestPage(ws, page, { signal }),
     renderPageDataUrl: async (ws, page) => {

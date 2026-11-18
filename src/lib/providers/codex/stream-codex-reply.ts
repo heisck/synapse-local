@@ -67,6 +67,7 @@ export function buildCodexTurnStartLine(
   threadId: string | undefined,
   model: string,
   prompt: string,
+  workspaceTools = false,
 ): string {
   return `${JSON.stringify({
     jsonrpc: "2.0",
@@ -75,6 +76,7 @@ export function buildCodexTurnStartLine(
     params: {
       threadId,
       model,
+      ...(workspaceTools ? { effort: "low" } : {}),
       input: [{ type: "text", text: prompt }],
     },
   })}\n`;
@@ -159,7 +161,7 @@ export function createCodexAppServerHandler(
 
     if (msg.id === 2) {
       const threadId = typeof msg.result?.thread?.id === "string" ? msg.result.thread.id : request.sessionId;
-      sendToStdin(buildCodexTurnStartLine(3, threadId, request.model, request.prompt));
+      sendToStdin(buildCodexTurnStartLine(3, threadId, request.model, request.prompt, request.workspaceTools));
       return;
     }
 
@@ -184,7 +186,7 @@ export function streamCodexReply(request: ProviderReplyRequest): AsyncGenerator<
     sessionId: request.sessionId,
     initialStdin: buildCodexInitializeLine(Boolean(request.workspaceTools)),
     reuseStdin: (worker) =>
-      buildCodexTurnStartLine(worker.nextRequestId++, worker.sessionId ?? request.sessionId, request.model, request.prompt),
+      buildCodexTurnStartLine(worker.nextRequestId++, worker.sessionId ?? request.sessionId, request.model, request.prompt, request.workspaceTools),
     onRawLine: (line, worker, abortTurn) => handler(line, worker.sendToStdin, abortTurn),
     signal: request.signal,
     parseLine: parseCodexStreamLine,

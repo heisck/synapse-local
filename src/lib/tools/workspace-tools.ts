@@ -16,15 +16,19 @@ export interface WorkspaceUiState {
   panY: number;
   focusElementId: string | null;
   focusBox: { x: number; y: number; width: number; height: number } | null;
+  mode?: "fit" | "fill" | "cover";
   screenSharingEnabled: boolean;
 }
 
 export type WorkspaceUiCommand =
+  | { type: "inspect_scene"; requestId: string; targetId?: string }
   | { type: "show_page"; page: number; workstationId: string | null }
   | { type: "hide_page" }
   | { type: "set_layout"; layout: VoiceLayout; size: VisualSize; showText: boolean }
   | {
       type: "set_viewport";
+      mode?: "fit" | "fill" | "cover";
+      scroll?: "top" | "bottom";
       zoom: number;
       panX: number;
       panY: number;
@@ -45,6 +49,16 @@ export interface CanonicalToolSpec {
 }
 
 export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
+  {
+    name: "get_workspace_state",
+    description: "Measure the current browser viewport, panels, document size, visible region, clipped edges and labeled element coverage after layout or user scrolling. Coverage is the fraction inside the clip; overlaps lists intersecting panels.",
+    parameters: { type: "object", properties: { targetId: { type: "string", maxLength: 100 } }, additionalProperties: false },
+  },
+  {
+    name: "get_page_index",
+    description: "Read up to 20 page summaries from local OCR. Unprocessed pages are explicitly marked. Follow nextPage for more.",
+    parameters: { type: "object", properties: { startPage: { type: "integer", minimum: 1 } }, additionalProperties: false },
+  },
   {
     name: "show_page",
     description:
@@ -100,6 +114,8 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
     parameters: {
       type: "object",
       properties: {
+        scroll: { type: "string", enum: ["top", "bottom"], description: "Scroll the document inside its current viewer to this edge after sizing. Can combine with mode." },
+        mode: { type: "string", enum: ["fit", "fill", "cover"], description: "Fit whole page, fill width with vertical scrolling, or cover viewer." },
         focusElementId: {
           type: "string",
           description: "Optional element ID from perceive_page to zoom and center onto.",
@@ -147,6 +163,8 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
 ] as const;
 
 export interface ToolExecutionDeps {
+  inspectScene?: (targetId?: string) => Promise<Record<string, unknown>>;
+  readPageIndex?: (workstation: WorkstationRecord, startPage: number) => Promise<Record<string, unknown>>;
   getActiveWorkstation: () => Promise<WorkstationRecord | null>;
   setWorkstationPage: (id: string, page: number) => Promise<WorkstationRecord | null>;
   processPage: (workstation: WorkstationRecord, page: number) => Promise<PageAnalysis>;
@@ -192,6 +210,11 @@ export async function executeWorkspaceTool(
   deps: ToolExecutionDeps,
 ): Promise<ToolExecutionResult> {
   const args = asRecord(rawArgs);
+
+  if (toolName === "get_workspace_state") {
+    const scene = await deps.inspectScene?.(typeof args.targetId === "string" ? args.targetId.slice(0, 100) : undefined);
+    return scene ? { ok: true, result: scene } : { ok: false, result: { error: "No connected workspace." } };
+  }
 
   if (toolName === "hide_page") {
     const command: WorkspaceUiCommand = { type: "hide_page" };
@@ -243,6 +266,15 @@ export async function executeWorkspaceTool(
     };
   }
 
+  if (toolName === "get_page_index") {
+    const start = args.startPage === undefined ? 1 : args.startPage;
+    if (typeof start !== "number" || !Number.isInteger(start) || start < 1 || start > active.pageCount) {
+      return { ok: false, result: { error: `startPage must be between 1 and ${active.pageCount}.` } };
+    }
+    if (!deps.readPageIndex) return { ok: false, result: { error: "Page index unavailable." } };
+    return { ok: true, result: await deps.readPageIndex(active, start) };
+  }
+
   if (toolName === "show_page") {
     const page = Number(args.page);
     if (!Number.isInteger(page) || page < 1 || page > active.pageCount) {
@@ -278,6 +310,7 @@ export async function executeWorkspaceTool(
         document: active.name,
         page: analysis.page,
         pageCount: active.pageCount,
+        size: analysis.size,
         mode: analysis.mode,
         elements: analysis.elements.slice(0, 80),
         rawText: analysis.rawText.slice(0, 12_000),
@@ -290,6 +323,7 @@ export async function executeWorkspaceTool(
     if (args.reset === true) {
       const command: WorkspaceUiCommand = {
         type: "set_viewport",
+        mode: "fit",
         zoom: 1,
         panX: 0,
         panY: 0,
@@ -301,7 +335,14 @@ export async function executeWorkspaceTool(
     }
 
     const cur = deps.getUiState();
-    let zoom = typeof args.zoom === "number" && Number.isFinite(args.zoom) ? clamp(args.zoom, 1, 4) : cur.zoom;
+    if (args.scroll !== undefined && args.scroll !== "top" && args.scroll !== "bottom") {
+      return { ok: false, result: { error: "scroll must be top or bottom." } };
+    }
+    const mode = args.mode ?? cur.mode ?? "fit";
+    if (mode !== "fit" && mode !== "fill" && mode !== "cover") {
+      return { ok: false, result: { error: "Unknown page sizing mode." } };
+    }
+    let zoom = typeof args.zoom === "number" && Number.isFinite(args.zoom) ? clamp(args.zoom, 1, 4) : args.mode ? 1 : cur.zoom;
     let panX = typeof args.panX === "number" && Number.isFinite(args.panX) ? clamp(args.panX, -1, 1) : cur.panX;
     let panY = typeof args.panY === "number" && Number.isFinite(args.panY) ? clamp(args.panY, -1, 1) : cur.panY;
     let focusElementId: string | null = null;
@@ -331,6 +372,8 @@ export async function executeWorkspaceTool(
 
     const command: WorkspaceUiCommand = {
       type: "set_viewport",
+      mode,
+      ...(args.scroll ? { scroll: args.scroll } : {}),
       zoom,
       panX,
       panY,
@@ -338,7 +381,11 @@ export async function executeWorkspaceTool(
       focusBox,
     };
     deps.applyCommand(command);
-    return { ok: true, result: { zoom, panX, panY, focusElementId }, command };
+    const measured = await deps.inspectScene?.(focusElementId ?? undefined);
+    const result = { mode, zoom, panX, panY, focusElementId,
+      ...(measured ? { status: measured.status, actualMode: measured.mode, scroll: measured.scroll, clippedEdges: measured.clippedEdges,
+        ...(focusElementId ? { target: measured.elements } : {}) } : {}) };
+    return { ok: true, result, command };
   }
 
   return { ok: false, result: { error: `Unknown workspace tool "${toolName}".` } };
@@ -359,8 +406,6 @@ export function buildWorkspaceSystemPrompt(
     "You are answering through a live streaming voice interface.",
     "Speak in natural, concise conversational sentences. Never read raw JSON, bounding-box coordinates, tool names, or Markdown syntax aloud.",
     docSummary,
-    "You control the screen using workspace tools (show_page, hide_page, set_layout, set_viewport, perceive_page, set_screen_sharing).",
-    "Displaying a page with show_page does not give you its text; call perceive_page when you need to read or inspect a slide's labeled elements.",
-    "Coordinate visual changes smoothly with what you say (for example, call show_page or set_viewport before referring to what is now on screen).",
+    "Use get_page_index for document navigation and perceive_page for details. Use set_viewport for fit, fill and scroll within the viewer. Its measured result shows the edges. Use get_workspace_state for other geometry. Give only the current teaching step unless asked for more.",
   ].join(" ");
 }

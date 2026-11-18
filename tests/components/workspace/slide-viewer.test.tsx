@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SlideViewer } from "@/components/workspace/slide-viewer";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
@@ -90,4 +90,39 @@ describe("SlideViewer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
     expect(onViewportChange).toHaveBeenCalledWith({ reset: true });
   });
+
+  it("keeps the user's scroll position on a resize but obeys a new scroll-to-bottom request", async () => {
+    let resize = () => {};
+    let viewerWidth = 400;
+    vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { resize = cb; } observe() {} disconnect() {} });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get() { return viewerWidth; } });
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get() { return 300; } });
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({
+      analysis: { page: 5, mode: "digital-crop", size: { width: 600, height: 900 }, elements: [] },
+    }))) as unknown as typeof fetch;
+    const view = (scrollRequest?: { edge: "top" | "bottom" }) =>
+      <SlideViewer workstation={WS} page={5} mode="fill" zoom={1} panX={0} panY={0} scrollRequest={scrollRequest} fetchImpl={fetchImpl} />;
+    try {
+      const { rerender } = render(view());
+      const viewer = await waitFor(() => {
+        const el = document.querySelector<HTMLElement>("[data-page-viewport]");
+        if (!el || !(el.firstElementChild as HTMLElement).style.height) throw new Error("not laid out");
+        return el;
+      });
+      Object.defineProperty(viewer, "scrollHeight", { configurable: true, value: 600 });
+      viewer.scrollTop = 123; // the user scrolled to the middle
+      viewerWidth = 380; // the window narrows, so the filled page shrinks
+      act(() => resize());
+      expect((viewer.firstElementChild as HTMLElement).style.width).toBe("380px");
+      expect(viewer.scrollTop).toBe(123);
+
+      rerender(view({ edge: "bottom" }));
+      expect(viewer.scrollTop).toBe(600);
+    } finally {
+      vi.unstubAllGlobals();
+      delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+    }
+  });
 });
+

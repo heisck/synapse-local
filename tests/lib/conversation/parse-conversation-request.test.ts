@@ -88,3 +88,22 @@ describe("parseConversationRequest", () => {
     expect(parseConversationRequest({ ...validBody, sessionId: 123 })).toBe("sessionId is not valid.");
   });
 });
+
+describe("parseConversationRequest workspaceView", () => {
+  const view = { workstationId: "ws-1", page: 3, mode: "fill", zoom: 1.5, viewerVisible: true };
+
+  it("keeps a valid measured view", () => {
+    expect(parseConversationRequest({ ...validBody, workspaceView: view })).toEqual({ ...validBody, workspaceView: view });
+  });
+
+  it.each([
+    ["not an object", "fill"],
+    ["page zero", { ...view, page: 0 }],
+    ["an unknown mode", { ...view, mode: "stretch" }],
+    ["zoom above 4", { ...view, zoom: 9 }],
+    ["a non-boolean viewerVisible", { ...view, viewerVisible: "yes" }],
+    ["an unsafe workstation id", { ...view, workstationId: "--evil" }],
+  ])("refuses a view that has %s", (_label, workspaceView) => {
+    expect(parseConversationRequest({ ...validBody, workspaceView })).toBe("Invalid workspace view.");
+  });
+});

@@ -1,3 +1,4 @@
+import type { WorkspaceUiState } from "../tools/workspace-tools";
 import type { StreamProviderReplyInput } from "../providers/stream-provider-reply";
 
 const MAX_PROMPT_CHARS = 100_000;
@@ -20,7 +21,18 @@ export function parseConversationRequest(body: unknown): StreamProviderReplyInpu
   if (workspaceSessionKey !== undefined && !isSafeArgumentValue(workspaceSessionKey)) {
     return "workspaceSessionKey is not valid.";
   }
+  const view = (body as Record<string, unknown>).workspaceView;
+  let workspaceView: Pick<WorkspaceUiState, "workstationId" | "page" | "mode" | "zoom" | "viewerVisible"> | undefined;
+  if (view !== undefined) {
+    if (!view || typeof view !== "object") return "Invalid workspace view.";
+    const { workstationId, page, mode, zoom, viewerVisible } = view as Record<string, unknown>;
+    if (!isSafeArgumentValue(workstationId) || typeof page !== "number" || !Number.isSafeInteger(page) || page < 1 ||
+        (mode !== "fit" && mode !== "fill" && mode !== "cover") || typeof zoom !== "number" || !Number.isFinite(zoom) ||
+        zoom < 1 || zoom > 4 || typeof viewerVisible !== "boolean") return "Invalid workspace view.";
+    workspaceView = { workstationId, page, mode, zoom, viewerVisible };
+  }
   return {
+    ...(workspaceView ? { workspaceView } : {}),
     providerId,
     model,
     prompt,

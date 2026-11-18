@@ -19,7 +19,11 @@ vi.mock("@/lib/providers/list-provider-models", async (importOriginal) => ({
   listProviderModels: listProviderModelsMock,
 }));
 
+const { getActiveWorkstationMock } = vi.hoisted(() => ({ getActiveWorkstationMock: vi.fn() }));
+vi.mock("@/lib/workstations/workstation-store", () => ({ getSharedWorkstationStore: () => ({ getActive: getActiveWorkstationMock }) }));
+
 const { streamProviderReply } = await import("@/lib/providers/stream-provider-reply");
+const { getSharedWorkspaceSessionStore } = await import("@/lib/tools/workspace-session-store");
 const { ProviderReplyError } = await import("@/lib/providers/provider-reply-stream-types");
 
 const ALIASES = { source: "aliases", models: [{ id: "haiku", label: "Haiku" }, { id: "sonnet", label: "Sonnet" }] };
@@ -263,3 +267,36 @@ describe("streamProviderReply model checks", () => {
     expect(error).toBe(original);
   });
 });
+
+describe("streamProviderReply with the live workspace view", () => {
+  const WS = { id: "ws-1", name: "Worksheet", format: "pdf", pageCount: 3, currentPage: 1, fingerprint: "f".repeat(64) };
+  const view: { workstationId: string; page: number; mode: "fit" | "fill" | "cover"; zoom: number; viewerVisible: boolean } = { workstationId: "ws-1", page: 2, mode: "fill", zoom: 1, viewerVisible: true };
+  const turn = (workspaceSessionKey: string, workspaceView = view) => collect(streamProviderReply(
+    { providerId: "claude-code", model: "haiku", prompt: "Scroll down", workspaceTools: true, workspaceSessionKey, workspaceView }, settingsPath));
+
+  beforeEach(() => {
+    vi.stubEnv("HOME", dir);
+    getActiveWorkstationMock.mockResolvedValue(WS);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("refuses a turn whose view belongs to a workstation that is no longer active", async () => {
+    getActiveWorkstationMock.mockResolvedValue({ ...WS, id: "ws-2" });
+    const error = await errorFrom(streamProviderReply(
+      { providerId: "claude-code", model: "haiku", prompt: "Hi", workspaceTools: true, workspaceSessionKey: "view-a", workspaceView: view }, settingsPath));
+    expect(error).toBeInstanceOf(ProviderReplyError);
+    expect((error as Error).message).toMatch(/active workstation changed/);
+  });
+
+  it("drops an old pan and focus once the user changed page, sizing or zoom, and keeps them otherwise", async () => {
+    const store = getSharedWorkspaceSessionStore();
+    const focus = { panX: 0.4, panY: -0.2, focusElementId: "q2", focusBox: { x: 0, y: 0, width: 1, height: 1 } };
+    store.syncContext("view-b", { ...view, ...focus });
+    await turn("view-b");
+    expect(store.getState("view-b")).toMatchObject(focus);
+
+    await turn("view-b", { ...view, mode: "fit" });
+    expect(store.getState("view-b")).toMatchObject({ mode: "fit", panX: 0, panY: 0, focusElementId: null, focusBox: null });
+  });
+});
+

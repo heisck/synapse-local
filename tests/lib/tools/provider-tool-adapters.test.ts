@@ -3,7 +3,10 @@ import { buildAntigravityArgs } from "@/lib/providers/antigravity/stream-antigra
 import { buildClaudeCodeArgs } from "@/lib/providers/claude-code/stream-claude-code-reply";
 import { createCodexAppServerHandler } from "@/lib/providers/codex/stream-codex-reply";
 import { stripOffVoiceTokens, toSpeakableText } from "@/lib/speech/split-reply-into-speech-chunks";
-import { buildMcpServerConfig, getToolExecToken, toCodexDynamicTools, toMcpToolDefinitions } from "@/lib/tools/provider-tool-adapters";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { antigravityWorkspaceDirectory, buildMcpServerConfig, getToolExecToken, toCodexDynamicTools, toMcpToolDefinitions } from "@/lib/tools/provider-tool-adapters";
 
 describe("provider tool adapters and off-voice filtering", () => {
   it("exposes matching canonical schemas for Codex dynamicTools and MCP", () => {
@@ -11,6 +14,8 @@ describe("provider tool adapters and off-voice filtering", () => {
     const mcp = toMcpToolDefinitions();
     expect(codex.map((t) => t.name)).toEqual(mcp.map((t) => t.name));
     expect(codex.map((t) => t.name)).toEqual([
+      "get_workspace_state",
+      "get_page_index",
       "show_page",
       "hide_page",
       "set_layout",
@@ -31,7 +36,7 @@ describe("provider tool adapters and off-voice filtering", () => {
     // Handshake init -> thread/start must include dynamicTools
     handler(JSON.stringify({ id: 1, result: {} }), (t) => sent.push(t), () => {});
     const threadStart = JSON.parse(sent[0]) as { params: { dynamicTools?: unknown[] } };
-    expect(threadStart.params.dynamicTools).toHaveLength(6);
+    expect(threadStart.params.dynamicTools).toHaveLength(toCodexDynamicTools().length);
 
     // Server calls show_page tool
     handler(
@@ -66,8 +71,19 @@ describe("provider tool adapters and off-voice filtering", () => {
       mcpServers: { synapse_workspace: { env: { SYNAPSE_TOOL_TOKEN_FILE: string } } };
       permissions: { allow: string[]; deny: string[] };
     };
-    expect(settings.mcpServers.synapse_workspace.env.SYNAPSE_TOOL_TOKEN_FILE).toBeTruthy();
-    expect(settings.permissions.allow).toEqual(["mcp__synapse_workspace__*"]);
+    expect(settings.mcpServers).toBeUndefined();
+    const cacheHome = await fs.mkdtemp(path.join(os.tmpdir(), "agy-workdir-"));
+    vi.stubEnv("XDG_CACHE_HOME", cacheHome);
+    const dir = await antigravityWorkspaceDirectory("ws-test", servers);
+    // Same folder for the same session on every turn, so agy can resume and stay warm.
+    expect(await antigravityWorkspaceDirectory("ws-test", servers)).toBe(dir);
+    vi.unstubAllEnvs();
+    expect(dir.startsWith(path.join(cacheHome, "synapse-local", "provider-workdir"))).toBe(true);
+    expect((await fs.stat(path.join(dir, ".agents"))).mode & 0o777).toBe(0o700);
+    const config = JSON.parse(await fs.readFile(path.join(dir, ".agents", "mcp_config.json"), "utf8"));
+    await fs.rm(cacheHome, { recursive: true, force: true });
+    expect(config.mcpServers.synapse_workspace.env.SYNAPSE_TOOL_TOKEN_FILE).toBeTruthy();
+    expect(settings.permissions.allow).toEqual(["mcp(synapse_workspace/*)"]);
     expect(settings.permissions.deny).toContain("command(*)");
   });
 

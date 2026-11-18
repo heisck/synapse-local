@@ -79,7 +79,7 @@ export function helperStartCommand(origin = "http://localhost:3000"): string {
 }
 
 export type HelperProbe =
-  | { status: "ready"; version: number; stt: boolean }
+  | { status: "ready"; version: number; stt: boolean; prepare?: boolean }
   | { status: "unreachable" };
 
 export class VoiceHelperError extends Error {
@@ -125,6 +125,7 @@ export async function probeVoiceHelper(
       name?: unknown;
       version?: unknown;
       stt?: unknown;
+      tts?: { prepare?: boolean };
     };
     if (payload.name !== "synapse-voice-helper") {
       console.warn("[VoiceHelper] something answered on the helper port, but it is not the helper");
@@ -132,7 +133,7 @@ export async function probeVoiceHelper(
     }
     const version = typeof payload.version === "number" ? payload.version : 0;
     console.info(`[VoiceHelper] answering, version=${version} stt=${Boolean(payload.stt)}`);
-    return { status: "ready", version, stt: Boolean(payload.stt) };
+    return { status: "ready", version, stt: Boolean(payload.stt), ...(payload.tts?.prepare ? { prepare: true } : {}) };
   } catch (error) {
     console.warn("[VoiceHelper] did not answer. Not installed, not running, or started for another site:", error);
     return { status: "unreachable" };

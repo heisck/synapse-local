@@ -303,6 +303,11 @@ export class SpeechFeed {
 
   private findCut(rest: string): number {
     if (this.finished) return rest.length;
+    if (this.queued === 0) {
+      // Start on a natural first clause while the provider is still generating the sentence.
+      const clause = /^[^,;:\n]{12,80}[:,;]\s+/.exec(rest);
+      if (clause && !/[\$`\\]/.test(clause[0])) return clause[0].length;
+    }
     const sentenceEnd = lastSentenceEnd(rest);
     if (sentenceEnd > 0) return sentenceEnd;
     if (rest.length <= this.maxChunkChars) return 0;

@@ -18,6 +18,30 @@ const DEFAULT_UI_STATE: WorkspaceUiState = {
 type CommandListener = (command: WorkspaceUiCommand) => void;
 
 export class WorkspaceSessionStore {
+  private measurements = new Map<string, (scene: Record<string, unknown>) => void>();
+
+  inspectScene(sessionKey: string, targetId?: string): Promise<Record<string, unknown>> {
+    const listeners = this.listeners.get(sessionKey);
+    if (!listeners?.size) return Promise.resolve({ status: "workspace_disconnected" });
+    const requestId = crypto.randomUUID();
+    return new Promise((resolve) => {
+      const finish = (scene: Record<string, unknown>) => {
+        clearTimeout(timer);
+        this.measurements.delete(requestId);
+        resolve(scene);
+      };
+      const timer = setTimeout(() => finish({ status: "measurement_timeout" }), 4000);
+      this.measurements.set(requestId, finish);
+      listeners.forEach((fn) => fn({ type: "inspect_scene", requestId, targetId }));
+    });
+  }
+
+  receiveScene(requestId: string, scene: Record<string, unknown>) {
+    const finish = this.measurements.get(requestId);
+    finish?.(scene);
+    return Boolean(finish);
+  }
+
   private states = new Map<string, WorkspaceUiState>();
   private listeners = new Map<string, Set<CommandListener>>();
 
@@ -40,12 +64,14 @@ export class WorkspaceSessionStore {
     const cur = this.getState(sessionKey);
     let next: WorkspaceUiState;
     switch (command.type) {
+      case "inspect_scene": return cur;
       case "show_page":
         next = {
           ...cur,
           workstationId: command.workstationId,
           viewerVisible: true,
           page: command.page,
+          mode: "fit",
           zoom: 1,
           panX: 0,
           panY: 0,
@@ -62,6 +88,7 @@ export class WorkspaceSessionStore {
       case "set_viewport":
         next = {
           ...cur,
+          mode: command.mode ?? cur.mode,
           zoom: command.zoom,
           panX: command.panX,
           panY: command.panY,

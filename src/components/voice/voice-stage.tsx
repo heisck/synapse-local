@@ -85,6 +85,7 @@ export function VoiceStage({
               "min-h-0 min-w-0 overflow-auto rounded-2xl border bg-card/80 p-4 text-left",
               visualOnly ? "min-h-24 w-full max-w-5xl" : visualClasses(prefs.layout, large),
             )}
+            data-scene-panel="slide"
             aria-label="On screen"
           >
             {visual}
@@ -100,7 +101,7 @@ export function VoiceStage({
           )}
         >
           {notices}
-          {prefs.showText ? words : <div className="sr-only">{words}</div>}
+          {prefs.showText ? <div data-scene-panel="response" className="min-h-0 w-full">{words}</div> : <div className="sr-only">{words}</div>}
         </div>
       </div>
       <div className="mt-6 flex w-full shrink-0 items-center justify-center gap-4 pb-4">
@@ -110,6 +111,7 @@ export function VoiceStage({
             "flex items-center justify-center gap-3 transition-opacity duration-300",
             controlsVisible ? "opacity-100" : "pointer-events-none opacity-0",
           )}
+          data-scene-panel={controlsVisible ? "controls" : undefined}
           data-testid="voice-controls"
           data-visible={controlsVisible}
         >
@@ -121,7 +123,7 @@ export function VoiceStage({
 }
 
 const displayWord = (word: string) => word.replace(/[*_#`~]/g, "") || word;
-const WORDS_BOX = "max-h-[3lh] overflow-y-auto overscroll-contain";
+const WORDS_BOX = "whitespace-pre-wrap";
 
 export function ReadAlongText({
   text,
@@ -132,28 +134,16 @@ export function ReadAlongText({
   words: readonly string[];
   current: number | null;
 }) {
-  const boxRef = useRef<HTMLDivElement>(null);
+  // The surrounding ConversationHistory keeps the spoken word in view.
   const following = current !== null;
-
-  useEffect(() => {
-    const box = boxRef.current;
-    if (!box || current === null || current < 0 || current >= words.length) return;
-    const word = box.querySelector<HTMLElement>(`[data-word="${current}"]`);
-    if (!word) return;
-    const top = word.offsetTop - box.clientHeight / 2 + word.offsetHeight / 2;
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    box.scrollTo?.({ top: Math.max(0, top), behavior: reduce ? "auto" : "smooth" });
-  }, [current, words.length]);
 
   if (!text && words.length === 0) return null;
   return (
     <div
-      ref={boxRef}
       className={cn(
         "relative w-full max-w-xl text-[15px] sm:text-base leading-relaxed",
         WORDS_BOX,
-        following &&
-          "py-[1lh] [mask-image:linear-gradient(to_bottom,transparent,#000_0.6lh,#000_calc(100%-0.6lh),transparent)]",
+        following && "py-1",
       )}
       data-testid="reply-words"
       data-following={following}
@@ -335,6 +325,7 @@ export function VoiceMascot({ state, small }: { state: OrbState; small: boolean 
           ? "h-14 w-14 overflow-hidden rounded-full border border-border/70 bg-muted/30"
           : "max-h-full w-[min(52vw,300px)]",
       )}
+      data-scene-panel="mascot"
       data-testid="voice-mascot"
       data-compact={small}
     >

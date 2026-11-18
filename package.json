@@ -18,6 +18,7 @@
     "@ricky0123/vad-web": "^0.0.30",
     "clsx": "^2.1.1",
     "framer-motion": "^12.42.2",
+    "katex": "^0.17.0",
     "lucide-react": "^0.525.0",
     "next": "^16.4.6",
     "onnxruntime-web": "^1.27.0",

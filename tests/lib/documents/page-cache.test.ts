@@ -37,6 +37,13 @@ describe("PageCache", () => {
     expect(await cache.get(fp, 3)).toBeNull();
     await cache.set(fp, 3, SAMPLE);
 
+    const index = await cache.readIndex(fp, 21, 1);
+    expect(index.pages).toHaveLength(20);
+    expect(index.nextPage).toBe(21);
+    expect(index.pages[0]).toEqual({ page: 1, processed: false });
+    expect(index.pages[2]).toMatchObject({ processed: true, title: "Action Potential" });
+    expect((await cache.readIndex(fp, 21, 21)).nextPage).toBeNull();
+
     const hit = await cache.get(fp, 3);
     expect(hit?.rawText).toBe("Action Potential");
     expect(await cache.get(fp, 3, { engineVersion: "older-v0" })).toBeNull();

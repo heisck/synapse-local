@@ -18,14 +18,18 @@ import {
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "framer-motion";
 import { Check, MoreHorizontal } from "lucide-react";
+import { TeachingBlocks } from "@/components/workspace/teaching-blocks";
+import { ConversationHistory, readLocalTurns } from "@/components/workspace/conversation-history";
 import { SlideViewer } from "@/components/workspace/slide-viewer";
 import type { NormalizedBox } from "@/lib/documents/document-types";
+import { measureWorkspaceScene } from "@/lib/tools/measure-workspace-scene";
 import type { WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 import { readServerSentEvents } from "@/lib/conversation/stream-conversation-turn";
 import type { ProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import {
   DEFAULT_SPEECH_ENGINE,
+  VOICE_HELPER_BASE,
   HELPER_MAX_SPEECH_CHARS,
   PcmQueue,
   VoiceHelperError,
@@ -75,6 +79,7 @@ import {
 } from "./voice-stage";
 
 const TURN_DEADLINE_MS = 60_000;
+const MAX_SAVED_TURNS = 50;
 
 const STATE_LABEL: Record<OrbState, string> = {
   connecting: "Getting ready…",
@@ -142,6 +147,10 @@ export function VoiceMode({
   const [userCaption, setUserCaption] = useState("");
   const [aiCaption, setAiCaption] = useState("");
   const [shown, setShown] = useState("");
+  const historyKey = `synapse-local:history:${activeWorkstation?.id ?? "voice"}`;
+  // liveSaved: the latest turn is already in `turns` while its caption is still on screen.
+  const [saved, setSaved] = useState(() => ({ key: historyKey, turns: readLocalTurns(historyKey), liveSaved: false }));
+  if (saved.key !== historyKey) setSaved({ key: historyKey, turns: readLocalTurns(historyKey), liveSaved: false });
   const [muted, setMuted] = useState(false);
   const [handsFree, setHandsFree] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -152,6 +161,8 @@ export function VoiceMode({
   const [spokenWord, setSpokenWord] = useState(-1);
   const [viewerVisible, setViewerVisible] = useState(Boolean(activeWorkstation));
   const [viewerPage, setViewerPage] = useState(activeWorkstation?.currentPage ?? 1);
+  const [scrollRequest, setScrollRequest] = useState<{ edge: "top" | "bottom" }>();
+  const [mode, setMode] = useState<"fit" | "fill" | "cover">("fit");
   const [zoom, setZoom] = useState(1);
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
@@ -166,6 +177,18 @@ export function VoiceMode({
     () => DEFAULT_VOICE_SCREEN,
   );
   const controlsAwake = useControlsAwake(screen.showControls);
+
+  const prepareVoice = helperProbe.status === "ready" && helperProbe.prepare && speechEngine !== "pocket-tts";
+  useEffect(() => {
+    if (!prepareVoice) return;
+    const abort = new AbortController();
+    void fetchImpl(`${VOICE_HELPER_BASE}/v1/audio/prepare`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice }), signal: abort.signal,
+    }).then(res => {
+      if (!res.ok) console.warn("[VoiceHelper] voice preparation failed", { status: res.status });
+    }).catch(error => { if (!abort.signal.aborted) console.warn("[VoiceHelper] voice preparation unavailable", error); });
+    return () => abort.abort();
+  }, [prepareVoice, voice, fetchImpl]);
 
   const canCapture = useSyncExternalStore(
     subscribeNoop,
@@ -385,6 +408,7 @@ export function VoiceMode({
       const controller = new AbortController();
       abortRef.current = controller;
 
+      setSaved((current) => ({ ...current, liveSaved: false }));
       setUserCaption(userText);
       setAiCaption("");
       setShown("");
@@ -428,18 +452,27 @@ export function VoiceMode({
 
       try {
         const activeWs = configRef.current.activeWorkstation;
+        const scene = activeWs ? measureWorkspaceScene("") : null;
+        const geometry = scene?.status === "measured" && scene.documentSize ? {
+          page: scene.page, size: scene.documentSize, mode: scene.mode, zoom: scene.zoom,
+          viewport: scene.viewport, pageBounds: scene.pageBounds, visiblePageBounds: scene.visiblePageBounds,
+          clippedEdges: scene.clippedEdges, scroll: scene.scroll,
+        } : null;
         const response = await activeFetch("/api/conversation/stream", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             providerId: activeProvider,
             model: activeModel.trim(),
-            prompt: userText,
+            prompt: geometry ? `${userText}\n\n[Current browser measurement] ${JSON.stringify(geometry)}` : userText,
             ...(sessionIdRef.current ? { sessionId: sessionIdRef.current } : {}),
             ...(activeWs
               ? {
                   workspaceTools: true,
                   workspaceSessionKey: configRef.current.workspaceSessionKey || activeWs.id,
+                  workspaceView: { workstationId: activeWs.id, page: geometry?.page ?? activeWs.currentPage,
+                    viewerVisible: Boolean(document.querySelector("[data-page-viewport]")),
+                    mode: geometry?.mode ?? "fit", zoom: geometry?.zoom ?? 1 },
                 }
               : {}),
           }),
@@ -468,7 +501,20 @@ export function VoiceMode({
             if (sse.event === "tool" && typeof payload.type === "string") {
               armDeadline();
               const cmd = payload as unknown as WorkspaceUiCommand;
-              if (cmd.type === "show_page") {
+              if (cmd.type === "inspect_scene") {
+                // Wait for the browser to paint the last command; hidden tabs pause frames, so fall back after 100 ms.
+                await new Promise<void>((resolve) => {
+                  const timer = setTimeout(resolve, 100);
+                  requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); resolve(); }));
+                });
+                const result = await activeFetch("/api/workspace/scene", {
+                  method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
+                  body: JSON.stringify({ requestId: cmd.requestId, scene: measureWorkspaceScene(cmd.targetId) }),
+                });
+                if (!result.ok) console.warn("[WorkspaceScene] measurement expired", { status: result.status });
+              } else if (cmd.type === "show_page") {
+                setScrollRequest(undefined);
+                setMode("fit");
                 setViewerVisible(true);
                 setViewerPage(cmd.page);
                 setZoom(1);
@@ -484,6 +530,8 @@ export function VoiceMode({
               } else if (cmd.type === "set_layout") {
                 saveVoiceScreen({ layout: cmd.layout, size: cmd.size, showText: cmd.showText });
               } else if (cmd.type === "set_viewport") {
+                setScrollRequest(cmd.scroll ? { edge: cmd.scroll } : undefined);
+                setMode(cmd.mode ?? "fit");
                 setZoom(cmd.zoom);
                 setPanX(cmd.panX);
                 setPanY(cmd.panY);
@@ -542,6 +590,10 @@ export function VoiceMode({
       }
 
       if (fullText.trim() && token === turnRef.current && !controller.signal.aborted) {
+        const turns = [...readLocalTurns(historyKey), { userText, assistantText: fullText.trim() }].slice(-MAX_SAVED_TURNS);
+        try { localStorage.setItem(historyKey, JSON.stringify(turns)); }
+        catch (error) { console.warn("[ConversationHistory] could not persist turn", error); }
+        setSaved({ key: historyKey, turns, liveSaved: true });
         notifyTurn?.({
           userText,
           assistantText: fullText.trim(),
@@ -552,7 +604,7 @@ export function VoiceMode({
         setVoiceState("listening");
       }
     },
-    [setVoiceState, speakFeed],
+    [setVoiceState, speakFeed, historyKey],
   );
 
   const runTurnRef = useRef(runTurn);
@@ -848,6 +900,8 @@ export function VoiceMode({
           <SlideViewer
             workstation={activeWorkstation}
             page={viewerPage}
+            scrollRequest={scrollRequest}
+            mode={mode}
             zoom={zoom}
             panX={panX}
             panY={panY}
@@ -856,7 +910,9 @@ export function VoiceMode({
             screenSharingEnabled={screenSharingEnabled}
             fetchImpl={fetchImpl}
             onPageChange={(nextPage) => {
+              setScrollRequest(undefined);
               setViewerPage(nextPage);
+              setMode("fit");
               setZoom(1);
               setPanX(0);
               setPanY(0);
@@ -865,7 +921,9 @@ export function VoiceMode({
               onWorkstationPageChange?.(nextPage);
             }}
             onViewportChange={(patch) => {
+              setScrollRequest(undefined);
               if (patch.reset) {
+                setMode(patch.mode ?? "fit");
                 setZoom(1);
                 setPanX(0);
                 setPanY(0);
@@ -880,9 +938,7 @@ export function VoiceMode({
           />
         )}
         {shown && (
-          <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-foreground">
-            {shown}
-          </pre>
+          <TeachingBlocks text={shown} />
         )}
       </div>
     );
@@ -891,6 +947,8 @@ export function VoiceMode({
     activeWorkstation,
     shown,
     viewerPage,
+    scrollRequest,
+    mode,
     zoom,
     panX,
     panY,
@@ -1078,6 +1136,7 @@ export function VoiceMode({
           </>
         }
         words={
+          <ConversationHistory history={saved.liveSaved ? saved.turns.slice(0, -1) : saved.turns} live={`${aiCaption.length}:${spokenWord}`}>
           <div className="flex min-h-24 w-full max-w-xl flex-col items-center space-y-3 text-center">
             {userCaption && (
               <p className="text-sm text-muted-foreground">{latestTranscript(userCaption)}</p>
@@ -1098,6 +1157,7 @@ export function VoiceMode({
               />
             )}
           </div>
+          </ConversationHistory>
         }
         orb={
           <>

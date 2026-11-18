@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Eye, Maximize2, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import type { NormalizedBox, PageAnalysis } from "@/lib/documents/document-types";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
 export interface SlideViewerProps {
   workstation: WorkstationRecord;
   page: number;
+  scrollRequest?: { edge: "top" | "bottom" };
+  mode?: "fit" | "fill" | "cover";
   zoom: number;
   panX: number;
   panY: number;
@@ -16,13 +18,15 @@ export interface SlideViewerProps {
   focusBox?: NormalizedBox | null;
   screenSharingEnabled?: boolean;
   onPageChange?: (nextPage: number) => void;
-  onViewportChange?: (patch: { zoom?: number; panX?: number; panY?: number; reset?: boolean }) => void;
+  onViewportChange?: (patch: { mode?: "fit" | "fill" | "cover"; zoom?: number; panX?: number; panY?: number; reset?: boolean }) => void;
   fetchImpl?: typeof fetch;
 }
 
 export function SlideViewer({
   workstation,
   page,
+  scrollRequest,
+  mode = "fit",
   zoom,
   panX,
   panY,
@@ -67,8 +71,40 @@ export function SlideViewer({
 
   const imageUrl = `/api/workstations/${encodeURIComponent(workstation.id)}/pages/${page}/image`;
   const clampedZoom = Math.max(1, Math.min(4, zoom));
-  const translateX = `${(panX * 45).toFixed(2)}%`;
-  const translateY = `${(panY * 45).toFixed(2)}%`;
+  const viewport = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [loaded, setLoaded] = useState({ key: "", width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight });
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+  const source = analysis?.size ?? (loaded.key === pageKey ? loaded : null);
+  const fitWidth = source && size.width && size.height ? size.width / source.width : 0;
+  const fitHeight = source && size.height ? size.height / source.height : 0;
+  const scale = mode === "fill" ? fitWidth : mode === "cover" ? Math.max(fitWidth, fitHeight) : Math.min(fitWidth, fitHeight);
+  const width = source && scale ? source.width * scale * clampedZoom : undefined;
+  const height = source && scale ? source.height * scale * clampedZoom : undefined;
+
+  // Only a new page, sizing, pan, focus or scroll request moves the scroll; a resize keeps the user's position.
+  const applied = useRef<{ key: string; request?: { edge: "top" | "bottom" } }>({ key: "" });
+  const placementKey = JSON.stringify([pageKey, mode, clampedZoom, panX, panY, focusBox]);
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (!el || !width || !height) return;
+    if (applied.current.key === placementKey && applied.current.request === scrollRequest) return;
+    applied.current = { key: placementKey, request: scrollRequest };
+    // Native scroll bounds keep the page reachable even when a focus box is near an edge.
+    const centerX = focusBox ? focusBox.x + focusBox.width / 2 : (1 - panX) / 2;
+    const centerY = focusBox ? focusBox.y + focusBox.height / 2 : (1 - panY) / 2;
+    el.scrollLeft = width * centerX - el.clientWidth / 2;
+    el.scrollTop = mode === "fill" && !focusBox && panY === 0 ? 0 : height * centerY - el.clientHeight / 2;
+    if (scrollRequest) el.scrollTop = scrollRequest.edge === "bottom" ? el.scrollHeight : 0;
+  }, [width, height, panX, panY, focusBox, mode, pageKey, scrollRequest, placementKey]);
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2" data-testid="slide-viewer" data-page={page}>
@@ -110,6 +146,12 @@ export function SlideViewer({
           >
             <ChevronRight className="h-4 w-4" />
           </button>
+          {(["fit", "fill"] as const).map((sizing) => (
+            <button key={sizing} type="button" aria-pressed={mode === sizing && zoom === 1}
+              className="rounded-lg px-2 py-1 hover:bg-muted" onClick={() => onViewportChange?.({ mode: sizing, reset: true })}>
+              {sizing === "fit" ? "Fit" : "Fill"}
+            </button>
+          ))}
           <button
             type="button"
             aria-label="Zoom out"
@@ -141,21 +183,16 @@ export function SlideViewer({
         </div>
       </div>
 
-      <div className="relative flex min-h-48 flex-1 items-center justify-center overflow-hidden rounded-xl border border-border/60 bg-background/95">
-        <div
-          className="relative max-h-full max-w-full transition-transform duration-300 ease-out"
-          style={{
-            transform: `translate(${translateX}, ${translateY}) scale(${clampedZoom})`,
-            transformOrigin: "center center",
-          }}
-          data-zoom={clampedZoom}
-        >
+      <div ref={viewport} data-page-viewport data-scene-panel="viewer" tabIndex={0} aria-label="Scrollable document"
+        className="relative h-[52dvh] min-h-32 overflow-auto [scrollbar-gutter:stable] rounded-xl border border-border/60 bg-background/95">
+        <div className="relative mx-auto" style={{ width, height, marginTop: height ? Math.max(0, (size.height - height) / 2) : 0 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={imageUrl}
-            alt={`${workstation.name} page ${page}`}
-            className="max-h-[68vh] w-auto select-none object-contain"
-          />
+          <img key={pageKey} src={imageUrl} alt={`${workstation.name} page ${page}`}
+            data-scene-page={page} data-workstation={workstation.id} data-zoom={clampedZoom} data-mode={mode}
+            data-doc-width={analysis?.size?.width} data-doc-height={analysis?.size?.height}
+            data-elements={JSON.stringify(analysis?.elements.map(({ id, box }) => ({ id, box })) ?? [])}
+            onLoad={(event) => setLoaded({ key: pageKey, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
+            className="block w-full max-w-none select-none" />
           {focusBox && (
             <div
               data-testid="focused-element-box"

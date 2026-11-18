@@ -211,6 +211,28 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/v1/audio/speech":
             self._speech()
+        elif self.path == "/v1/audio/prepare":
+            body = self._body(MAX_JSON_BYTES)
+            if body is None:
+                return
+            try:
+                voice = json.loads(body)["voice"]
+            except (ValueError, KeyError, TypeError):
+                voice = None
+            if voice not in KOKORO_VOICES:
+                self._json(400, {"error": "Select a Kokoro voice."})
+                return
+            with self.prepare_lock:
+                if voice not in self.prepared:
+                    try:
+                        for _ in self.speak("Ready.", voice, threading.Event(), "kokoro-chunked"):
+                            pass
+                        self.prepared.add(voice)
+                    except Exception as error:
+                        log(f"voice preparation failed voice={voice} error={error!r}")
+                        self._json(503, {"error": "Voice preparation failed."})
+                        return
+            self._json(200, {"ready": True})
         elif self.path == "/v1/audio/transcriptions":
             self._transcription()
         else:
@@ -376,6 +398,8 @@ def build_server(
         "speak": staticmethod(speak),
         "transcribe": staticmethod(transcribe) if transcribe else None,
         "health": health,
+        "prepared": set(),
+        "prepare_lock": threading.Lock(),
     })
     return ThreadingHTTPServer(("127.0.0.1", port), handler)
 
@@ -425,6 +449,11 @@ def split_kokoro_phrases(text: str, max_chars: int = KOKORO_CHUNK_TARGET_CHARS) 
             rest = rest[cut:].lstrip(" ,")
         if rest:
             phrases.append(rest)
+    # Kokoro emits audio after an entire phrase. Bound its first inference at a word boundary.
+    if phrases and len(phrases[0]) > 36:
+        cut = phrases[0].rfind(" ", 0, 19)
+        if cut > 0:
+            phrases[:1] = [phrases[0][:cut], phrases[0][cut + 1:]]
     return phrases
 
 
@@ -437,57 +466,70 @@ def float32_to_pcm16(audio) -> bytes:
 
 
 def load_kokoro_speaker() -> Callable[[str, str, threading.Event, bool], Iterator[bytes]]:
-    """Lazy loader for PyTorch Kokoro-82M (`hexgrad/Kokoro-82M`), sharing the helper's torch runtime."""
+    """Share one quantized CPU model across voices, retaining native inference offline."""
     load_lock = threading.Lock()
     synth_lock = threading.Lock()
-    pipelines: dict[str, object] = {}
+    pipelines = {}
+    session = None
+    vocab = {}
+    backend_ready = False
 
-    def get_pipeline(lang_code: str):
-        cached = pipelines.get(lang_code)
-        if cached is not None:
-            return cached
+    def get_pipeline(lang_code):
+        nonlocal session, vocab, backend_ready
         with load_lock:
-            cached = pipelines.get(lang_code)
-            if cached is not None:
-                return cached
+            if lang_code in pipelines:
+                return pipelines[lang_code]
+            from huggingface_hub import hf_hub_download
             from kokoro import KPipeline
+            import torch
 
+            if not backend_ready and not torch.cuda.is_available():
+                import onnxruntime as ort
+                try:
+                    weights = hf_hub_download("onnx-community/Kokoro-82M-v1.0-ONNX", "onnx/model_quantized.onnx",
+                                              revision="1939ad2a8e416c0acfeecc08a694d14ef25f2231", token=False)
+                    config = hf_hub_download(KOKORO_REPO_ID, "config.json", token=False)
+                    vocab = json.loads(Path(config).read_text())["vocab"]
+                    options = ort.SessionOptions()
+                    options.intra_op_num_threads = torch.get_num_threads()
+                    options.inter_op_num_threads = 1
+                    session = ort.InferenceSession(weights, options, providers=["CPUExecutionProvider"])
+                except Exception as error:
+                    log(f"Kokoro quantized CPU model unavailable; using native weights: {error!r}")
+            backend_ready = True
+            shared = next(iter(pipelines.values())).model if pipelines else True
             started = time.perf_counter()
-            pipeline = KPipeline(lang_code=lang_code, repo_id=KOKORO_REPO_ID)
+            pipeline = KPipeline(lang_code=lang_code, repo_id=KOKORO_REPO_ID, model=False if session else shared)
             pipelines[lang_code] = pipeline
-            rss_mb, peak_mb = memory_mb()
-            log(
-                f"Kokoro-82M ({lang_code}) loaded in {time.perf_counter() - started:.1f}s "
-                f"rss={rss_mb}MB peak={peak_mb}MB"
-            )
+            log(f"Kokoro lang={lang_code} backend={'onnx-q8' if session else 'native'} loadSeconds={time.perf_counter()-started:.2f}")
             return pipeline
 
+    def synthesize(pipeline, segment, voice):
+        import numpy as np
+        for _, phonemes, audio in pipeline(segment, voice=voice, split_pattern=None):
+            if session is not None:
+                ids = [vocab[ch] for ch in phonemes if ch in vocab]
+                if not ids:
+                    continue
+                pack = pipeline.load_voice(voice)
+                style = pack[len(phonemes)-1].numpy().reshape(1, 256)
+                audio = session.run(None, {
+                    "input_ids": np.array([[0, *ids, 0]], dtype=np.int64),
+                    "style": style, "speed": np.ones(1, dtype=np.float32),
+                })[0]
+            yield float32_to_pcm16(audio)
+
     def speak_kokoro(text: str, voice: str, stop: threading.Event, chunked: bool) -> Iterator[bytes]:
-        lang_code = "b" if voice.startswith("b") else "a"
-        pipeline = get_pipeline(lang_code)
+        pipeline = get_pipeline("b" if voice.startswith("b") else "a")
         segments = split_kokoro_phrases(text) if chunked else [text]
-        split_pattern = r"[.!?;\n]+\s+" if chunked else r"(?!)"
         with synth_lock:
             for segment in segments:
                 if stop.is_set():
                     return
-                if chunked:
-                    for _gs, _ps, audio in pipeline(segment, voice=voice, speed=1.0, split_pattern=split_pattern):
-                        if stop.is_set():
-                            return
-                        pcm = float32_to_pcm16(audio)
-                        step = KOKORO_STREAM_SLICE_SAMPLES * 2
-                        for offset in range(0, len(pcm), step):
-                            if stop.is_set():
-                                return
-                            yield pcm[offset:offset + step]
-                else:
-                    # Synthesize the full unchunked text first so caller sees real unchunked latency & peak RSS.
-                    parts = [
-                        float32_to_pcm16(audio)
-                        for _gs, _ps, audio in pipeline(segment, voice=voice, speed=1.0, split_pattern=split_pattern)
-                    ]
-                    pcm = b"".join(parts)
+                pieces = synthesize(pipeline, segment, voice)
+                if not chunked:
+                    pieces = [b"".join(pieces)]
+                for pcm in pieces:
                     step = KOKORO_STREAM_SLICE_SAMPLES * 2
                     for offset in range(0, len(pcm), step):
                         if stop.is_set():
@@ -582,6 +624,7 @@ def main(argv: list[str] | None = None) -> int:
             "sampleRate": TTS_SAMPLE_RATE,
             "voices": list(VOICES),
             "kokoroVoices": list(KOKORO_VOICES),
+            "prepare": True,
         },
         "stt": None if transcribe is None else {"model": args.stt_model, "sampleRate": STT_SAMPLE_RATE},
     }

@@ -13,7 +13,7 @@ interface RawAntigravityEvent {
   event?: string;
   conversation_id?: unknown;
   step_update?: { step_type?: string; text_delta?: unknown };
-  result?: { conversation_id?: unknown; status?: unknown; response?: unknown; error?: unknown; duration_seconds?: unknown };
+  result?: { conversation_id?: unknown; status?: unknown; response?: unknown; error?: unknown; duration_seconds?: unknown; denied_actions?: unknown };
 }
 
 /** Returns null for events we do not use (user input, tool steps, empty deltas). */
@@ -38,8 +38,9 @@ export function parseAntigravityStreamLine(line: string): ProviderCliStreamLine 
 
   if (event?.event === "result") {
     const result = event.result ?? {};
-    const isError = result.status !== "SUCCESS";
-    const errorText = typeof result.error === "string" ? result.error : "";
+    const denied = Array.isArray(result.denied_actions) && result.denied_actions.length > 0 && !result.response;
+    const isError = result.status !== "SUCCESS" || denied;
+    const errorText = typeof result.error === "string" && result.error ? result.error : denied ? "Antigravity refused the requested tool." : "";
     const responseText = typeof result.response === "string" ? result.response : "";
     return {
       kind: "finished",
