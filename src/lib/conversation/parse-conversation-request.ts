@@ -11,11 +11,21 @@ function isSafeArgumentValue(value: unknown): value is string {
 /** Returns the checked request, or a message saying what is wrong with the body. */
 export function parseConversationRequest(body: unknown): StreamProviderReplyInput | string {
   if (!body || typeof body !== "object") return "Body must be a JSON object.";
-  const { providerId, model, prompt, sessionId } = body as Record<string, unknown>;
+  const { providerId, model, prompt, sessionId, workspaceTools, workspaceSessionKey } = body as Record<string, unknown>;
   if (typeof providerId !== "string" || !providerId) return "providerId is required.";
   if (!isSafeArgumentValue(model)) return "model must be a model name like \"haiku\".";
   if (typeof prompt !== "string" || !prompt.trim()) return "prompt is required.";
   if (prompt.length > MAX_PROMPT_CHARS) return `prompt is longer than ${MAX_PROMPT_CHARS} characters.`;
   if (sessionId !== undefined && !isSafeArgumentValue(sessionId)) return "sessionId is not valid.";
-  return { providerId, model, prompt, ...(sessionId ? { sessionId } : {}) };
+  if (workspaceSessionKey !== undefined && !isSafeArgumentValue(workspaceSessionKey)) {
+    return "workspaceSessionKey is not valid.";
+  }
+  return {
+    providerId,
+    model,
+    prompt,
+    ...(sessionId ? { sessionId } : {}),
+    ...(workspaceTools === true ? { workspaceTools: true } : {}),
+    ...(workspaceSessionKey ? { workspaceSessionKey } : {}),
+  };
 }

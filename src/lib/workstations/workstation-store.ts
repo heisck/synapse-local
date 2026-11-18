@@ -1,0 +1,202 @@
+import { randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import type { DocHelperClient } from "../documents/doc-helper-client";
+import { getSharedDocHelperClient } from "../documents/doc-helper-client";
+import type { DocumentKind } from "../documents/document-types";
+import { validateLocalDocumentPath } from "../documents/validate-local-path";
+
+export interface WorkstationRecord {
+  id: string;
+  name: string;
+  filePath: string;
+  format: DocumentKind;
+  fingerprint: string;
+  pageCount: number;
+  currentPage: number;
+  active: boolean;
+  createdAt: string;
+  lastOpenedAt: string;
+}
+
+interface WorkstationsFile {
+  version: 1;
+  workstations: WorkstationRecord[];
+}
+
+function defaultStorePath(): string {
+  return (
+    process.env.SYNAPSE_WORKSTATIONS_PATH?.trim() ||
+    path.join(os.homedir(), ".config", "synapse-local", "workstations.json")
+  );
+}
+
+/**
+ * Local workstation registry: stores only references (`name` + absolute `filePath`)
+ * without copying or uploading original files, and never triggers OCR on add/list.
+ */
+export class WorkstationStore {
+  readonly storePath: string;
+  private readonly docHelper: Pick<DocHelperClient, "inspectDoc">;
+  private writeLock: Promise<void> = Promise.resolve();
+
+  constructor(
+    storePath: string = defaultStorePath(),
+    docHelper: Pick<DocHelperClient, "inspectDoc"> = getSharedDocHelperClient(),
+  ) {
+    this.storePath = storePath;
+    this.docHelper = docHelper;
+  }
+
+  private async readAll(): Promise<WorkstationRecord[]> {
+    try {
+      const raw = await fs.readFile(this.storePath, "utf-8");
+      const parsed = JSON.parse(raw) as Partial<WorkstationsFile>;
+      return Array.isArray(parsed.workstations) ? parsed.workstations : [];
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") {
+        console.warn("[WorkstationStore] failed to read workstations file; starting empty", {
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+      return [];
+    }
+  }
+
+  private async writeAll(workstations: WorkstationRecord[]): Promise<void> {
+    await fs.mkdir(path.dirname(this.storePath), { recursive: true });
+    const tmp = `${this.storePath}.${process.pid}.tmp`;
+    const payload: WorkstationsFile = { version: 1, workstations };
+    await fs.writeFile(tmp, JSON.stringify(payload, null, 2), "utf-8");
+    await fs.rename(tmp, this.storePath);
+  }
+
+  private withLock<T>(fn: () => Promise<T>): Promise<T> {
+    const next = this.writeLock.then(fn, fn);
+    this.writeLock = next.then(() => undefined, () => undefined);
+    return next;
+  }
+
+  async list(): Promise<WorkstationRecord[]> {
+    return this.readAll();
+  }
+
+  async getActive(): Promise<WorkstationRecord | null> {
+    const all = await this.readAll();
+    return all.find((w) => w.active) ?? null;
+  }
+
+  async getById(id: string): Promise<WorkstationRecord | null> {
+    const all = await this.readAll();
+    return all.find((w) => w.id === id) ?? null;
+  }
+
+  async add(input: { filePath: unknown; name?: string; activate?: boolean }): Promise<WorkstationRecord> {
+    const validated = await validateLocalDocumentPath(input.filePath);
+    const meta = await this.docHelper.inspectDoc(validated.filePath);
+
+    return this.withLock(async () => {
+      const all = await this.readAll();
+      const now = new Date().toISOString();
+      const shouldActivate = input.activate ?? true;
+      const cleanName = input.name?.trim() || path.parse(validated.fileName).name;
+
+      const existingIdx = all.findIndex(
+        (w) => w.filePath === validated.filePath && w.fingerprint === validated.fingerprint,
+      );
+      if (existingIdx >= 0) {
+        const updated = all.map((w, idx) =>
+          idx === existingIdx
+            ? {
+                ...w,
+                name: input.name?.trim() ? cleanName : w.name,
+                pageCount: meta.pageCount,
+                active: shouldActivate ? true : w.active,
+                lastOpenedAt: shouldActivate ? now : w.lastOpenedAt,
+              }
+            : shouldActivate
+              ? { ...w, active: false }
+              : w,
+        );
+        await this.writeAll(updated);
+        return updated[existingIdx];
+      }
+
+      const created: WorkstationRecord = {
+        id: `ws-${randomUUID().slice(0, 8)}`,
+        name: cleanName,
+        filePath: validated.filePath,
+        format: meta.format,
+        fingerprint: validated.fingerprint,
+        pageCount: meta.pageCount,
+        currentPage: 1,
+        active: shouldActivate,
+        createdAt: now,
+        lastOpenedAt: now,
+      };
+
+      const next = shouldActivate
+        ? [...all.map((w) => ({ ...w, active: false })), created]
+        : [...all, created];
+      await this.writeAll(next);
+      return created;
+    });
+  }
+
+  async activate(id: string, page?: number): Promise<WorkstationRecord | null> {
+    return this.withLock(async () => {
+      const all = await this.readAll();
+      const target = all.find((w) => w.id === id);
+      if (!target) return null;
+      const now = new Date().toISOString();
+      const nextPage =
+        typeof page === "number" && Number.isInteger(page)
+          ? Math.max(1, Math.min(target.pageCount, page))
+          : target.currentPage;
+
+      const updated = all.map((w) =>
+        w.id === id
+          ? { ...w, active: true, currentPage: nextPage, lastOpenedAt: now }
+          : { ...w, active: false },
+      );
+      await this.writeAll(updated);
+      return updated.find((w) => w.id === id) ?? null;
+    });
+  }
+
+  async setPage(id: string, page: number): Promise<WorkstationRecord | null> {
+    return this.withLock(async () => {
+      const all = await this.readAll();
+      const target = all.find((w) => w.id === id);
+      if (!target) return null;
+      const clamped = Math.max(1, Math.min(target.pageCount, Math.trunc(page)));
+      const updated = all.map((w) => (w.id === id ? { ...w, currentPage: clamped } : w));
+      await this.writeAll(updated);
+      return updated.find((w) => w.id === id) ?? null;
+    });
+  }
+
+  async remove(id: string): Promise<boolean> {
+    return this.withLock(async () => {
+      const all = await this.readAll();
+      const remaining = all.filter((w) => w.id !== id);
+      if (remaining.length === all.length) return false;
+      // Never auto-activate another workstation when removing? Keep explicit activation, or leave none active.
+      await this.writeAll(remaining);
+      return true;
+    });
+  }
+}
+
+const GLOBAL_WS_STORE_KEY = "__synapseLocalWorkstationStore__";
+
+export function getSharedWorkstationStore(): WorkstationStore {
+  const g = globalThis as Record<string, unknown>;
+  let store = g[GLOBAL_WS_STORE_KEY] as WorkstationStore | undefined;
+  if (!store) {
+    store = new WorkstationStore();
+    g[GLOBAL_WS_STORE_KEY] = store;
+  }
+  return store;
+}

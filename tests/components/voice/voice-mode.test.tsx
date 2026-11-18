@@ -467,4 +467,105 @@ describe("VoiceMode", () => {
       },
     ]);
   });
+
+  it("applies AI workspace tool SSE events (show_page, set_layout, set_viewport) live without speaking tool JSON", async () => {
+    vi.stubGlobal("AudioContext", makeFakeAudioContext());
+    let vadOptions: StartLocalMicVadOptions | undefined;
+    const spokenTexts: string[] = [];
+
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/v1/audio/transcriptions")) {
+        return new Response(JSON.stringify({ text: "Show page 12 on the left and zoom Example 1" }), { status: 200 });
+      }
+      if (url.includes("/api/workstations/") && /\/pages\/\d+$/.test(url)) {
+        return new Response(
+          JSON.stringify({
+            analysis: { page: 12, mode: "digital-crop", elements: [] },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === "/api/conversation/stream") {
+        return new Response(
+          sseStream([
+            { event: "tool", data: { type: "show_page", page: 12, workstationId: "ws-1" } },
+            { event: "tool", data: { type: "set_layout", layout: "visual-left", size: "balanced", showText: true } },
+            {
+              event: "tool",
+              data: {
+                type: "set_viewport",
+                zoom: 2.2,
+                panX: 0.1,
+                panY: -0.2,
+                focusElementId: "example_1",
+                focusBox: { x: 0.12, y: 0.45, width: 0.5, height: 0.25 },
+              },
+            },
+            { event: "text", data: { text: "Here is Example 1 on page 12." } },
+            { event: "done", data: { sessionId: "s-tools" } },
+          ]),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        );
+      }
+      if (url.endsWith("/v1/audio/speech")) {
+        const body = JSON.parse(String(init?.body)) as { input: string };
+        spokenTexts.push(body.input);
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(new Uint8Array(4800));
+              controller.close();
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "audio/pcm", "X-Sample-Rate": "24000" } },
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const onWorkstationPageChange = vi.fn();
+    render(
+      <VoiceMode
+        providerId="codex"
+        model="gpt-5.4-mini"
+        voice="eponine"
+        origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }}
+        activeWorkstation={{
+          id: "ws-1",
+          name: "Physiology II",
+          filePath: "/tmp/phys.pdf",
+          format: "pdf",
+          fingerprint: "a".repeat(64),
+          pageCount: 30,
+          currentPage: 1,
+          active: true,
+          createdAt: "2026-11-18T00:00:00Z",
+          lastOpenedAt: "2026-11-18T00:00:00Z",
+        }}
+        onWorkstationPageChange={onWorkstationPageChange}
+        onClose={vi.fn()}
+        openMic={async () => makeFakeStream()}
+        startVad={async (opts) => {
+          vadOptions = opts;
+          return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() };
+        }}
+        fetchImpl={fetchImpl}
+      />,
+    );
+
+    await waitFor(() => expect(vadOptions).toBeDefined());
+    fireEvent.click(screen.getByTestId("voice-menu-button"));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
+
+    await act(async () => {
+      vadOptions!.onUtterance(new Float32Array(3200));
+    });
+
+    await waitFor(() => expect(onWorkstationPageChange).toHaveBeenCalledWith(12));
+    expect(screen.getByTestId("slide-viewer").getAttribute("data-page")).toBe("12");
+    expect(screen.getByTestId("focused-element-box")).toBeTruthy();
+    expect(spokenTexts).toEqual(["Here is Example one on page twelve."]);
+  });
 });

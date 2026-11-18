@@ -5,6 +5,7 @@
  * and Pocket TTS playback, measuring `timeToFirstTextMs` and `timeToFirstAudioMs`.
  */
 
+import type { WorkspaceUiCommand } from "../tools/workspace-tools";
 import {
   DEFAULT_HELPER_VOICE,
   PcmQueue,
@@ -24,6 +25,8 @@ export interface ConversationTurnOptions {
   model: string;
   prompt: string;
   sessionId?: string;
+  workspaceTools?: boolean;
+  workspaceSessionKey?: string;
   voice?: string;
   speak?: boolean;
   signal?: AbortSignal;
@@ -33,6 +36,7 @@ export interface ConversationTurnOptions {
   queue?: PcmQueue;
   onText?: (text: string) => void;
   onShown?: (shown: string) => void;
+  onToolCommand?: (command: WorkspaceUiCommand) => void;
   onTimings?: (timings: TurnTimings) => void;
   onSpeechWarning?: (message: string) => void;
 }
@@ -109,7 +113,14 @@ export async function runConversationTurn(options: ConversationTurnOptions): Pro
   const response = await fetchImpl("/api/conversation/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ providerId, model, prompt, ...(sessionId ? { sessionId } : {}) }),
+    body: JSON.stringify({
+      providerId,
+      model,
+      prompt,
+      ...(sessionId ? { sessionId } : {}),
+      ...(options.workspaceTools ? { workspaceTools: true } : {}),
+      ...(options.workspaceSessionKey ? { workspaceSessionKey: options.workspaceSessionKey } : {}),
+    }),
     signal,
   });
 
@@ -150,8 +161,10 @@ export async function runConversationTurn(options: ConversationTurnOptions): Pro
   try {
     for await (const sse of readServerSentEvents(response.body)) {
       if (signal?.aborted) break;
-      const payload = JSON.parse(sse.data) as { text?: unknown; sessionId?: unknown; message?: unknown };
-      if (sse.event === "text" && typeof payload.text === "string") {
+      const payload = JSON.parse(sse.data) as { text?: unknown; sessionId?: unknown; message?: unknown; type?: unknown };
+      if (sse.event === "tool" && typeof payload.type === "string") {
+        options.onToolCommand?.(payload as unknown as WorkspaceUiCommand);
+      } else if (sse.event === "text" && typeof payload.text === "string") {
         if (timings.timeToFirstTextMs === null) {
           timings.timeToFirstTextMs = Math.round(performance.now() - startedAt);
           console.info("[VoiceTurn] first text", { providerId, model, timeToFirstTextMs: timings.timeToFirstTextMs });

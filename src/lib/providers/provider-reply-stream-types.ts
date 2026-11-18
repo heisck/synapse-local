@@ -10,6 +10,19 @@ export interface ProviderReplyRequest {
   /** Continue an earlier conversation with this provider. */
   sessionId?: string;
   systemPrompt?: string;
+  /** Enable Synapse workspace tools for this turn. */
+  workspaceTools?: boolean;
+  /** Workspace session key for live UI command routing. */
+  workspaceSessionKey?: string;
+  /** Ephemeral MCP config path for Claude Code when workspaceTools is enabled. */
+  mcpConfigPath?: string;
+  /** Ephemeral MCP servers map for Antigravity when workspaceTools is enabled. */
+  mcpServers?: Record<string, unknown>;
+  /** In-process tool executor (used by Codex dynamicTools). */
+  onToolCall?: (
+    name: string,
+    args: unknown,
+  ) => Promise<{ ok: boolean; result: Record<string, unknown>; imageUrl?: string }>;
   /** Aborting stops the CLI process. */
   signal?: AbortSignal;
 }

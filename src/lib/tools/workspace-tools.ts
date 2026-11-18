@@ -1,0 +1,366 @@
+import type { DocumentElement, PageAnalysis } from "../documents/document-types";
+import type { VoiceLayout, VisualSize } from "../voice/voice-screen";
+import type { WorkstationRecord } from "../workstations/workstation-store";
+
+export type WorkspaceLayoutOption = VoiceLayout | "visual-only";
+
+export interface WorkspaceUiState {
+  workstationId: string | null;
+  viewerVisible: boolean;
+  page: number;
+  layout: VoiceLayout;
+  size: VisualSize;
+  showText: boolean;
+  zoom: number;
+  panX: number;
+  panY: number;
+  focusElementId: string | null;
+  focusBox: { x: number; y: number; width: number; height: number } | null;
+  screenSharingEnabled: boolean;
+}
+
+export type WorkspaceUiCommand =
+  | { type: "show_page"; page: number; workstationId: string | null }
+  | { type: "hide_page" }
+  | { type: "set_layout"; layout: VoiceLayout; size: VisualSize; showText: boolean }
+  | {
+      type: "set_viewport";
+      zoom: number;
+      panX: number;
+      panY: number;
+      focusElementId: string | null;
+      focusBox: { x: number; y: number; width: number; height: number } | null;
+    }
+  | { type: "set_screen_sharing"; enabled: boolean };
+
+export interface CanonicalToolSpec {
+  name: string;
+  description: string;
+  parameters: {
+    type: "object";
+    properties: Record<string, unknown>;
+    required?: string[];
+    additionalProperties?: boolean;
+  };
+}
+
+export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
+  {
+    name: "show_page",
+    description:
+      "Display a page or slide of the active document on screen. Does not return page text; call perceive_page to read its content.",
+    parameters: {
+      type: "object",
+      properties: {
+        page: { type: "integer", minimum: 1, description: "1-based page or slide number to display." },
+      },
+      required: ["page"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "hide_page",
+    description: "Hide the document viewer and return focus to the voice mascot.",
+    parameters: {
+      type: "object",
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "set_layout",
+    description:
+      "Move or resize the slide viewer and mascot/transcript layout on screen (split left/right, stacked top/bottom, or fullscreen visual-only).",
+    parameters: {
+      type: "object",
+      properties: {
+        layout: {
+          type: "string",
+          enum: ["visual-left", "visual-right", "visual-top", "text-top", "visual-only"],
+          description: "Where to place the slide viewer relative to the mascot/text.",
+        },
+        size: {
+          type: "string",
+          enum: ["balanced", "large"],
+          description: "Balanced split (half screen) or large viewer emphasis.",
+        },
+        showText: {
+          type: "boolean",
+          description: "Whether to show spoken captions beside the viewer.",
+        },
+      },
+      required: ["layout"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "set_viewport",
+    description:
+      "Zoom, pan, reset, or focus tightly onto a labeled element ID (such as example_1, diagram_1, heading_1) on the active page.",
+    parameters: {
+      type: "object",
+      properties: {
+        focusElementId: {
+          type: "string",
+          description: "Optional element ID from perceive_page to zoom and center onto.",
+        },
+        zoom: { type: "number", minimum: 1, maximum: 4, description: "Zoom multiplier between 1 and 4." },
+        panX: { type: "number", minimum: -1, maximum: 1, description: "Horizontal pan offset (-1 left to 1 right)." },
+        panY: { type: "number", minimum: -1, maximum: 1, description: "Vertical pan offset (-1 top to 1 bottom)." },
+        reset: { type: "boolean", description: "Set true to reset zoom to 1 and clear focus." },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "perceive_page",
+    description:
+      "Read the structured OCR text and labeled elements (headings, diagrams, examples, tables, boxes) of a page in the active document.",
+    parameters: {
+      type: "object",
+      properties: {
+        page: {
+          type: "integer",
+          minimum: 1,
+          description: "1-based page number to inspect. Defaults to the currently displayed page.",
+        },
+        includeImageFallback: {
+          type: "boolean",
+          description: "Request a page image fallback when inspecting dense diagrams, charts, or photos.",
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "set_screen_sharing",
+    description: "Enable or disable permission to inspect permitted screen viewer content.",
+    parameters: {
+      type: "object",
+      properties: {
+        enabled: { type: "boolean", description: "True to enable screen content permission, false to disable." },
+      },
+      required: ["enabled"],
+      additionalProperties: false,
+    },
+  },
+] as const;
+
+export interface ToolExecutionDeps {
+  getActiveWorkstation: () => Promise<WorkstationRecord | null>;
+  setWorkstationPage: (id: string, page: number) => Promise<WorkstationRecord | null>;
+  processPage: (workstation: WorkstationRecord, page: number) => Promise<PageAnalysis>;
+  renderPageDataUrl?: (workstation: WorkstationRecord, page: number) => Promise<string | null>;
+  getUiState: () => WorkspaceUiState;
+  applyCommand: (command: WorkspaceUiCommand) => WorkspaceUiState;
+}
+
+export interface ToolExecutionResult {
+  ok: boolean;
+  result: Record<string, unknown>;
+  command?: WorkspaceUiCommand;
+  imageUrl?: string;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function computeFocusViewport(element: DocumentElement): {
+  zoom: number;
+  panX: number;
+  panY: number;
+} {
+  const { x, y, width, height } = element.box;
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  const zoom = clamp(Number((0.78 / Math.max(0.18, Math.max(width, height))).toFixed(2)), 1.25, 3.5);
+  return {
+    zoom,
+    panX: Number(clamp((0.5 - cx) * 2, -1, 1).toFixed(3)),
+    panY: Number(clamp((0.5 - cy) * 2, -1, 1).toFixed(3)),
+  };
+}
+
+function asRecord(raw: unknown): Record<string, unknown> {
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+}
+
+export async function executeWorkspaceTool(
+  toolName: string,
+  rawArgs: unknown,
+  deps: ToolExecutionDeps,
+): Promise<ToolExecutionResult> {
+  const args = asRecord(rawArgs);
+
+  if (toolName === "hide_page") {
+    const command: WorkspaceUiCommand = { type: "hide_page" };
+    deps.applyCommand(command);
+    return { ok: true, result: { viewerVisible: false }, command };
+  }
+
+  if (toolName === "set_screen_sharing") {
+    if (typeof args.enabled !== "boolean") {
+      return { ok: false, result: { error: "enabled must be a boolean (true or false)." } };
+    }
+    const command: WorkspaceUiCommand = { type: "set_screen_sharing", enabled: args.enabled };
+    deps.applyCommand(command);
+    return { ok: true, result: { screenSharingEnabled: args.enabled }, command };
+  }
+
+  if (toolName === "set_layout") {
+    const layout = args.layout;
+    const validLayouts = ["visual-left", "visual-right", "visual-top", "text-top", "visual-only"];
+    if (typeof layout !== "string" || !validLayouts.includes(layout)) {
+      return { ok: false, result: { error: `layout must be one of: ${validLayouts.join(", ")}.` } };
+    }
+    const cur = deps.getUiState();
+    const resolvedLayout: VoiceLayout = layout === "visual-only" ? "visual-top" : (layout as VoiceLayout);
+    const resolvedSize: VisualSize =
+      args.size === "balanced" || args.size === "large"
+        ? args.size
+        : layout === "visual-only"
+          ? "large"
+          : cur.size;
+    const resolvedShowText =
+      layout === "visual-only" ? false : typeof args.showText === "boolean" ? args.showText : true;
+
+    const command: WorkspaceUiCommand = {
+      type: "set_layout",
+      layout: resolvedLayout,
+      size: resolvedSize,
+      showText: resolvedShowText,
+    };
+    deps.applyCommand(command);
+    return { ok: true, result: { layout, size: resolvedSize, showText: resolvedShowText }, command };
+  }
+
+  const active = await deps.getActiveWorkstation();
+  if (!active) {
+    return {
+      ok: false,
+      result: { error: "No active document workstation is open. Ask the user to open a local document first." },
+    };
+  }
+
+  if (toolName === "show_page") {
+    const page = Number(args.page);
+    if (!Number.isInteger(page) || page < 1 || page > active.pageCount) {
+      return {
+        ok: false,
+        result: { error: `page must be an integer between 1 and ${active.pageCount}.` },
+      };
+    }
+    await deps.setWorkstationPage(active.id, page);
+    const command: WorkspaceUiCommand = { type: "show_page", page, workstationId: active.id };
+    deps.applyCommand(command);
+    return { ok: true, result: { displayed: true, page, pageCount: active.pageCount, document: active.name }, command };
+  }
+
+  if (toolName === "perceive_page") {
+    const ui = deps.getUiState();
+    const curPage = (ui.workstationId === active.id ? ui.page : 0) || active.currentPage || 1;
+    const targetPage = args.page === undefined ? curPage : Number(args.page);
+    if (!Number.isInteger(targetPage) || targetPage < 1 || targetPage > active.pageCount) {
+      return {
+        ok: false,
+        result: { error: `page must be an integer between 1 and ${active.pageCount}.` },
+      };
+    }
+    const analysis = await deps.processPage(active, targetPage);
+    const includeImage = args.includeImageFallback === true;
+    const imageUrl =
+      includeImage && deps.renderPageDataUrl ? await deps.renderPageDataUrl(active, targetPage) : null;
+
+    return {
+      ok: true,
+      result: {
+        document: active.name,
+        page: analysis.page,
+        pageCount: active.pageCount,
+        mode: analysis.mode,
+        elements: analysis.elements.slice(0, 80),
+        rawText: analysis.rawText.slice(0, 12_000),
+      },
+      ...(imageUrl ? { imageUrl } : {}),
+    };
+  }
+
+  if (toolName === "set_viewport") {
+    if (args.reset === true) {
+      const command: WorkspaceUiCommand = {
+        type: "set_viewport",
+        zoom: 1,
+        panX: 0,
+        panY: 0,
+        focusElementId: null,
+        focusBox: null,
+      };
+      deps.applyCommand(command);
+      return { ok: true, result: { zoom: 1, panX: 0, panY: 0, focusElementId: null }, command };
+    }
+
+    const cur = deps.getUiState();
+    let zoom = typeof args.zoom === "number" && Number.isFinite(args.zoom) ? clamp(args.zoom, 1, 4) : cur.zoom;
+    let panX = typeof args.panX === "number" && Number.isFinite(args.panX) ? clamp(args.panX, -1, 1) : cur.panX;
+    let panY = typeof args.panY === "number" && Number.isFinite(args.panY) ? clamp(args.panY, -1, 1) : cur.panY;
+    let focusElementId: string | null = null;
+    let focusBox: { x: number; y: number; width: number; height: number } | null = null;
+
+    if (typeof args.focusElementId === "string" && args.focusElementId.trim()) {
+      const targetId = args.focusElementId.trim();
+      const targetPage = (cur.workstationId === active.id ? cur.page : 0) || active.currentPage || 1;
+      const analysis = await deps.processPage(active, targetPage);
+      const element = analysis.elements.find((e) => e.id === targetId);
+      if (!element) {
+        const available = analysis.elements.slice(0, 12).map((e) => e.id).join(", ");
+        return {
+          ok: false,
+          result: {
+            error: `Element "${targetId}" was not found on page ${targetPage}. Available IDs: ${available || "none"}.`,
+          },
+        };
+      }
+      const computed = computeFocusViewport(element);
+      zoom = typeof args.zoom === "number" && Number.isFinite(args.zoom) ? clamp(args.zoom, 1, 4) : computed.zoom;
+      panX = computed.panX;
+      panY = computed.panY;
+      focusElementId = element.id;
+      focusBox = element.box;
+    }
+
+    const command: WorkspaceUiCommand = {
+      type: "set_viewport",
+      zoom,
+      panX,
+      panY,
+      focusElementId,
+      focusBox,
+    };
+    deps.applyCommand(command);
+    return { ok: true, result: { zoom, panX, panY, focusElementId }, command };
+  }
+
+  return { ok: false, result: { error: `Unknown workspace tool "${toolName}".` } };
+}
+
+export function buildWorkspaceSystemPrompt(
+  activeWorkstation: WorkstationRecord | null,
+  uiState: WorkspaceUiState,
+): string {
+  const effectivePage = activeWorkstation
+    ? (uiState.workstationId === activeWorkstation.id ? uiState.page : 0) || activeWorkstation.currentPage
+    : 1;
+  const docSummary = activeWorkstation
+    ? `Active document: "${activeWorkstation.name}" (${activeWorkstation.format.toUpperCase()}, ${activeWorkstation.pageCount} pages, currently on page ${effectivePage}, viewer ${uiState.viewerVisible ? "visible" : "hidden"}).`
+    : "No document workstation is currently active.";
+
+  return [
+    "You are answering through a live streaming voice interface.",
+    "Speak in natural, concise conversational sentences. Never read raw JSON, bounding-box coordinates, tool names, or Markdown syntax aloud.",
+    docSummary,
+    "You control the screen using workspace tools (show_page, hide_page, set_layout, set_viewport, perceive_page, set_screen_sharing).",
+    "Displaying a page with show_page does not give you its text; call perceive_page when you need to read or inspect a slide's labeled elements.",
+    "Coordinate visual changes smoothly with what you say (for example, call show_page or set_viewport before referring to what is now on screen).",
+  ].join(" ");
+}

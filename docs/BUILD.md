@@ -12,8 +12,8 @@ Rules: [AGENTS.md](../AGENTS.md). Read that first.
 | [phase-0-project-setup](phases/phase-0-project-setup/) | Stack, Next.js app, test folders, gates | [layer 5](build_layers/layer-5-tech-stack-and-summary.md) | Done |
 | [phase-1-voice-conversation](phases/phase-1-voice-conversation/) | Provider CLIs, streaming reply, Pocket TTS speech | [layer 1](build_layers/layer-1-voice-conversation.md) | Done |
 | [phase-2-voice-mode-ui-port](phases/phase-2-voice-mode-ui-port/) | Synapse voice mode screen and mascot, ported as is | none (port) | Done |
-| [phase-3-workstations-ocr-visual-control](phases/phase-3-workstations-ocr-visual-control/) | Local documents, OCR, AI-controlled layout | [layer 2](build_layers/layer-2-workstations-ocr-visual-control.md) | **Current** |
-| [phase-4-page-intelligence-rendering](phases/phase-4-page-intelligence-rendering/) | Page index, page retrieval, tables/maths/code rendering | [layer 3](build_layers/layer-3-page-intelligence-rendering.md) | Not planned yet |
+| [phase-3-workstations-ocr-visual-control](phases/phase-3-workstations-ocr-visual-control/) | Local documents, OCR, AI-controlled layout | [layer 2](build_layers/layer-2-workstations-ocr-visual-control.md) | Done |
+| [phase-4-page-intelligence-rendering](phases/phase-4-page-intelligence-rendering/) | Page index, page retrieval, tables/maths/code rendering | [layer 3](build_layers/layer-3-page-intelligence-rendering.md) | **Current** |
 | [phase-5-spatial-canvas-quizzes](phases/phase-5-spatial-canvas-quizzes/) | Named screen elements, quizzes, live problem solving | [layer 4](build_layers/layer-4-spatial-canvas-quizzes.md) | Not planned yet |
 | [phase-6-rust-engine-and-packaging](phases/phase-6-rust-engine-and-packaging/) | Rust only where benchmarks prove it pays; installers | [layer 5](build_layers/layer-5-tech-stack-and-summary.md) | Not planned yet |
 

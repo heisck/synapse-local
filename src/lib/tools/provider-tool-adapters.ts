@@ -1,0 +1,93 @@
+import { randomBytes } from "node:crypto";
+import fsSync from "node:fs";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { WORKSPACE_TOOLS } from "./workspace-tools";
+
+const GLOBAL_TOKEN_KEY = "__synapseLocalToolExecToken__";
+const GLOBAL_MCP_DIR_KEY = "__synapseLocalEphemeralMcpDir__";
+
+export function getToolExecToken(): string {
+  const g = globalThis as Record<string, unknown>;
+  let token = g[GLOBAL_TOKEN_KEY] as string | undefined;
+  if (!token) {
+    token = randomBytes(24).toString("hex");
+    g[GLOBAL_TOKEN_KEY] = token;
+  }
+  return token;
+}
+
+async function ensurePrivateRuntimeDir(): Promise<string> {
+  const g = globalThis as Record<string, unknown>;
+  let dir = g[GLOBAL_MCP_DIR_KEY] as string | undefined;
+  if (!dir) {
+    const cacheBase = path.join(os.homedir(), ".cache", "synapse-local");
+    await fs.mkdir(cacheBase, { recursive: true, mode: 0o700 });
+    dir = await fs.mkdtemp(path.join(cacheBase, "mcp-"));
+    g[GLOBAL_MCP_DIR_KEY] = dir;
+    process.once("exit", () => {
+      try {
+        fsSync.rmSync(dir!, { recursive: true, force: true });
+      } catch {
+        // best-effort cleanup on exit
+      }
+    });
+  }
+  return dir;
+}
+
+async function ensureTokenFile(): Promise<string> {
+  const dir = await ensurePrivateRuntimeDir();
+  const tokenPath = path.join(dir, "tool-token");
+  await fs.writeFile(tokenPath, getToolExecToken(), { encoding: "utf-8", mode: 0o600 });
+  return tokenPath;
+}
+
+/** Codex app-server `thread/start` `dynamicTools` schema adapter. */
+export function toCodexDynamicTools() {
+  return WORKSPACE_TOOLS.map((tool) => ({
+    type: "function",
+    name: tool.name,
+    description: tool.description,
+    inputSchema: tool.parameters,
+  }));
+}
+
+/** Standard MCP `tools/list` schema adapter (shared by Claude Code & Antigravity). */
+export function toMcpToolDefinitions() {
+  return WORKSPACE_TOOLS.map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    inputSchema: tool.parameters,
+  }));
+}
+
+export async function buildMcpServerConfig(sessionKey = "default", apiBaseUrl = "http://127.0.0.1:3000") {
+  const serverScript = path.join(process.cwd(), "src", "lib", "tools", "mcp-workspace-server.mjs");
+  const tokenFile = await ensureTokenFile();
+  return {
+    synapse_workspace: {
+      command: process.execPath,
+      args: [serverScript],
+      env: {
+        SYNAPSE_TOOL_API_URL: apiBaseUrl,
+        SYNAPSE_TOOL_TOKEN_FILE: tokenFile,
+        SYNAPSE_WORKSPACE_SESSION: sessionKey,
+        SYNAPSE_MCP_TOOLS_JSON: JSON.stringify(toMcpToolDefinitions()),
+      },
+    },
+  };
+}
+
+/** Writes an ephemeral session-only MCP config JSON inside a private user-cache dir for Claude Code. */
+export async function writeEphemeralMcpConfig(sessionKey = "default", apiBaseUrl = "http://127.0.0.1:3000"): Promise<string> {
+  const dir = await ensurePrivateRuntimeDir();
+  const filePath = path.join(dir, `mcp-${sessionKey.replace(/[^a-zA-Z0-9_-]/g, "_")}.json`);
+  const servers = await buildMcpServerConfig(sessionKey, apiBaseUrl);
+  await fs.writeFile(filePath, JSON.stringify({ mcpServers: servers }), {
+    encoding: "utf-8",
+    mode: 0o600,
+  });
+  return filePath;
+}

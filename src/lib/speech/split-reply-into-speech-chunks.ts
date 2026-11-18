@@ -83,9 +83,17 @@ function spokenMaths(tex: string): string {
     .trim();
 }
 
+/** Strips off-voice source citations (`[1]`, `(source: ...)`) and leaked tool-call markup from spoken text. */
+export function stripOffVoiceTokens(text: string): string {
+  return text
+    .replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, " ")
+    .replace(/\s*\[(?:\d+(?:\s*,\s*\d+)*|source:[^\]]+)\]/gi, "")
+    .replace(/\s*\((?:source|citation|ref):[^)]+\)/gi, "");
+}
+
 /** Strips Markdown syntax and normalizes inline maths, lists, headings, and URLs for natural speech. */
 export function toSpeakableText(text: string): string {
-  return text
+  return stripOffVoiceTokens(text)
     .replace(/\\\(([\s\S]*?)\\\)|\$(?!\s)([^$\n]+?)(?<!\s)\$/g, (whole, paren: string | undefined, dollar: string | undefined, at: number, full: string) => {
       // Leave prices like "$5-$10" or "US$5" intact so the voice says dollars.
       if (dollar !== undefined && (/[A-Za-z]$/.test(full.slice(0, at)) || /^[\d.,\s]*[-–]?\s*$/.test(dollar))) {

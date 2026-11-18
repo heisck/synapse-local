@@ -12,8 +12,10 @@ import { Check, ChevronDown, Mic, RotateCcw, RotateCw, Volume2 } from "lucide-re
 import { SynapseLogo } from "@/components/brand/synapse-logo";
 import { SynapseMascot } from "@/components/mascot/synapse-mascot";
 import { VoiceMode } from "@/components/voice/voice-mode";
+import { WorkstationBar } from "@/components/workspace/workstation-bar";
 import type { DetectedProviderCli, ProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import type { ProviderModelList } from "@/lib/providers/list-provider-models";
+import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 import {
   DEFAULT_SPEECH_ENGINE,
   PcmQueue,
@@ -282,6 +284,8 @@ export function MinimalVoiceWorkspace() {
   const [previewingVoice, setPreviewingVoice] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [voiceModeOpen, setVoiceModeOpen] = useState(false);
+  const [workstations, setWorkstations] = useState<WorkstationRecord[]>([]);
+  const [activeWorkstationId, setActiveWorkstationId] = useState<string | null>(null);
 
   const modelsRequestRef = useRef(0);
   const previewAbortRef = useRef<AbortController | null>(null);
@@ -390,6 +394,14 @@ export function MinimalVoiceWorkspace() {
       setHelperProbe(probe);
       setCheckingHelper(false);
     });
+    void fetch("/api/workstations")
+      .then((res) => (res?.ok ? (res.json() as Promise<{ workstations: WorkstationRecord[]; activeId: string | null }>) : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        setWorkstations(data.workstations ?? []);
+        setActiveWorkstationId(data.activeId ?? null);
+      })
+      .catch(() => undefined);
     const onFocus = () => {
       void probeVoiceHelper().then((probe) => {
         if (!cancelled) setHelperProbe(probe);
@@ -405,6 +417,37 @@ export function MinimalVoiceWorkspace() {
       previewQueueRef.current = null;
     };
   }, [loadModels, stopPreview]);
+
+  const activeWorkstation = workstations.find((w) => w.id === activeWorkstationId) ?? null;
+
+  async function refreshWorkstations() {
+    const res = await fetch("/api/workstations").catch(() => null);
+    if (!res?.ok) return;
+    const data = (await res.json()) as { workstations: WorkstationRecord[]; activeId: string | null };
+    setWorkstations(data.workstations ?? []);
+    setActiveWorkstationId(data.activeId ?? null);
+  }
+
+  async function addWorkstation(filePath: string) {
+    const res = await fetch("/api/workstations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ filePath, activate: true }),
+    });
+    const data = (await res.json().catch(() => ({}))) as { workstation?: WorkstationRecord; error?: string };
+    if (!res.ok) throw new Error(data.error ?? "Failed to open local file.");
+    await refreshWorkstations();
+  }
+
+  async function activateWorkstation(id: string) {
+    const res = await fetch(`/api/workstations/${encodeURIComponent(id)}/activate`, { method: "POST" });
+    if (res.ok) await refreshWorkstations();
+  }
+
+  async function removeWorkstation(id: string) {
+    const res = await fetch(`/api/workstations/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (res.ok) await refreshWorkstations();
+  }
 
   const activeProvider = providers.find((p) => p.id === providerId);
   const commandInput = commandDrafts[providerId] ?? activeProvider?.command ?? "";
@@ -451,7 +494,7 @@ export function MinimalVoiceWorkspace() {
     }
   }
 
-  const activeSessionKey = sessionKeyFor(providerId, model);
+  const activeSessionKey = `${sessionKeyFor(providerId, model)}${activeWorkstation ? `:${activeWorkstation.id}` : ""}`;
   const activeSessionId = model.trim() ? prefs.sessionIdsByKey[activeSessionKey] : undefined;
   const providerItems: PickerItem[] = providers.map((p) => ({
     value: p.id,
@@ -707,6 +750,14 @@ export function MinimalVoiceWorkspace() {
           </div>
         </section>
 
+        <WorkstationBar
+          workstations={workstations}
+          activeId={activeWorkstationId}
+          onAdd={addWorkstation}
+          onActivate={activateWorkstation}
+          onRemove={removeWorkstation}
+        />
+
         <div className="flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
@@ -760,6 +811,19 @@ export function MinimalVoiceWorkspace() {
           voice={voice}
           speechEngine={speechEngine}
           sessionId={activeSessionId}
+          workspaceSessionKey={activeWorkstation?.id ?? activeSessionKey}
+          activeWorkstation={activeWorkstation}
+          onWorkstationPageChange={(nextPage) => {
+            if (!activeWorkstation) return;
+            setWorkstations((prev) =>
+              prev.map((w) => (w.id === activeWorkstation.id ? { ...w, currentPage: nextPage } : w)),
+            );
+            void fetch(`/api/workstations/${encodeURIComponent(activeWorkstation.id)}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ page: nextPage }),
+            }).catch(() => undefined);
+          }}
           origin={origin}
           helperProbe={helperProbe}
           onSessionIdChange={(nextId) => {

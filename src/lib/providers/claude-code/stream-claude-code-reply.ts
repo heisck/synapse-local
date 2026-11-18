@@ -2,7 +2,9 @@ import type { ProviderReplyEvent, ProviderReplyRequest } from "../provider-reply
 import { runWarmProviderCliTurn } from "../warm-provider-cli";
 import { parseClaudeCodeStreamLine } from "./parse-claude-code-stream-line";
 
-export function buildClaudeCodeArgs(request: Pick<ProviderReplyRequest, "model" | "sessionId" | "systemPrompt">): string[] {
+export function buildClaudeCodeArgs(
+  request: Pick<ProviderReplyRequest, "model" | "sessionId" | "systemPrompt" | "mcpConfigPath">,
+): string[] {
   return [
     "--print",
     "--input-format", "stream-json",
@@ -10,7 +12,10 @@ export function buildClaudeCodeArgs(request: Pick<ProviderReplyRequest, "model" 
     "--verbose", // required by stream-json in print mode
     "--include-partial-messages",
     "--model", request.model,
-    "--tools", "", // phase 1: talk only; the workspace tools arrive in phase 3
+    "--tools", "", // built-in host tools stay disabled; workspace tools arrive only via our ephemeral MCP bridge
+    ...(request.mcpConfigPath
+      ? ["--mcp-config", request.mcpConfigPath, "--allowedTools", "mcp__synapse_workspace__*"]
+      : []),
     "--strict-mcp-config",
     "--setting-sources", "", // ignore the user's own hooks, CLAUDE.md and settings
     ...(request.sessionId ? ["--resume", request.sessionId] : []),
@@ -35,7 +40,7 @@ export function streamClaudeCodeReply(request: ProviderReplyRequest): AsyncGener
     logPrefix: "ClaudeCodeReply",
     command,
     args: buildClaudeCodeArgs(request),
-    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}`,
+    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}\0${request.mcpConfigPath ?? ""}`,
     workingDirectory: request.workingDirectory,
     sessionId: request.sessionId,
     initialStdin: buildClaudeCodeStdinMessage(request.prompt, request.sessionId),

@@ -18,6 +18,10 @@ import {
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "framer-motion";
 import { Check, MoreHorizontal } from "lucide-react";
+import { SlideViewer } from "@/components/workspace/slide-viewer";
+import type { NormalizedBox } from "@/lib/documents/document-types";
+import type { WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
+import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 import { readServerSentEvents } from "@/lib/conversation/stream-conversation-turn";
 import type { ProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import {
@@ -103,6 +107,9 @@ export interface VoiceModeProps {
   voice: string;
   speechEngine?: SpeechEngineId;
   sessionId?: string;
+  workspaceSessionKey?: string;
+  activeWorkstation?: WorkstationRecord | null;
+  onWorkstationPageChange?: (page: number) => void;
   origin: string;
   helperProbe: HelperProbe;
   onSessionIdChange?: (sessionId: string) => void;
@@ -119,6 +126,9 @@ export function VoiceMode({
   voice,
   speechEngine = DEFAULT_SPEECH_ENGINE,
   sessionId,
+  workspaceSessionKey,
+  activeWorkstation = null,
+  onWorkstationPageChange,
   origin,
   helperProbe,
   onSessionIdChange,
@@ -140,6 +150,14 @@ export function VoiceMode({
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [along, setAlong] = useState<ReadAlong | null>(null);
   const [spokenWord, setSpokenWord] = useState(-1);
+  const [viewerVisible, setViewerVisible] = useState(Boolean(activeWorkstation));
+  const [viewerPage, setViewerPage] = useState(activeWorkstation?.currentPage ?? 1);
+  const [zoom, setZoom] = useState(1);
+  const [panX, setPanX] = useState(0);
+  const [panY, setPanY] = useState(0);
+  const [focusElementId, setFocusElementId] = useState<string | null>(null);
+  const [focusBox, setFocusBox] = useState<NormalizedBox | null>(null);
+  const [screenSharingEnabled, setScreenSharingEnabled] = useState(false);
 
   const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
   const screen = useSyncExternalStore(
@@ -176,6 +194,9 @@ export function VoiceMode({
     model,
     voice,
     speechEngine,
+    workspaceSessionKey,
+    activeWorkstation,
+    onWorkstationPageChange,
     origin,
     fetchImpl,
     onSessionIdChange,
@@ -187,12 +208,27 @@ export function VoiceMode({
       model,
       voice,
       speechEngine,
+      workspaceSessionKey,
+      activeWorkstation,
+      onWorkstationPageChange,
       origin,
       fetchImpl,
       onSessionIdChange,
       onTurnComplete,
     };
-  }, [providerId, model, voice, speechEngine, origin, fetchImpl, onSessionIdChange, onTurnComplete]);
+  }, [
+    providerId,
+    model,
+    voice,
+    speechEngine,
+    workspaceSessionKey,
+    activeWorkstation,
+    onWorkstationPageChange,
+    origin,
+    fetchImpl,
+    onSessionIdChange,
+    onTurnComplete,
+  ]);
 
   useLayoutEffect(() => {
     sessionIdRef.current = sessionId;
@@ -391,6 +427,7 @@ export function VoiceMode({
       };
 
       try {
+        const activeWs = configRef.current.activeWorkstation;
         const response = await activeFetch("/api/conversation/stream", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -399,6 +436,12 @@ export function VoiceMode({
             model: activeModel.trim(),
             prompt: userText,
             ...(sessionIdRef.current ? { sessionId: sessionIdRef.current } : {}),
+            ...(activeWs
+              ? {
+                  workspaceTools: true,
+                  workspaceSessionKey: configRef.current.workspaceSessionKey || activeWs.id,
+                }
+              : {}),
           }),
           signal: controller.signal,
         });
@@ -420,8 +463,36 @@ export function VoiceMode({
               text?: unknown;
               sessionId?: unknown;
               message?: unknown;
+              type?: unknown;
             };
-            if (sse.event === "text" && typeof payload.text === "string") {
+            if (sse.event === "tool" && typeof payload.type === "string") {
+              armDeadline();
+              const cmd = payload as unknown as WorkspaceUiCommand;
+              if (cmd.type === "show_page") {
+                setViewerVisible(true);
+                setViewerPage(cmd.page);
+                setZoom(1);
+                setPanX(0);
+                setPanY(0);
+                setFocusElementId(null);
+                setFocusBox(null);
+                configRef.current.onWorkstationPageChange?.(cmd.page);
+              } else if (cmd.type === "hide_page") {
+                setViewerVisible(false);
+                setFocusElementId(null);
+                setFocusBox(null);
+              } else if (cmd.type === "set_layout") {
+                saveVoiceScreen({ layout: cmd.layout, size: cmd.size, showText: cmd.showText });
+              } else if (cmd.type === "set_viewport") {
+                setZoom(cmd.zoom);
+                setPanX(cmd.panX);
+                setPanY(cmd.panY);
+                setFocusElementId(cmd.focusElementId);
+                setFocusBox(cmd.focusBox);
+              } else if (cmd.type === "set_screen_sharing") {
+                setScreenSharingEnabled(cmd.enabled);
+              }
+            } else if (sse.event === "text" && typeof payload.text === "string") {
               armDeadline();
               fullText += payload.text;
               feed.push(payload.text);
@@ -768,15 +839,67 @@ export function VoiceMode({
     }
   };
 
-  const visual = useMemo(
-    () =>
-      shown ? (
-        <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-foreground">
-          {shown}
-        </pre>
-      ) : null,
-    [shown],
-  );
+  const visual = useMemo(() => {
+    const showSlide = viewerVisible && activeWorkstation;
+    if (!showSlide && !shown) return null;
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-3">
+        {showSlide && (
+          <SlideViewer
+            workstation={activeWorkstation}
+            page={viewerPage}
+            zoom={zoom}
+            panX={panX}
+            panY={panY}
+            focusElementId={focusElementId}
+            focusBox={focusBox}
+            screenSharingEnabled={screenSharingEnabled}
+            fetchImpl={fetchImpl}
+            onPageChange={(nextPage) => {
+              setViewerPage(nextPage);
+              setZoom(1);
+              setPanX(0);
+              setPanY(0);
+              setFocusElementId(null);
+              setFocusBox(null);
+              onWorkstationPageChange?.(nextPage);
+            }}
+            onViewportChange={(patch) => {
+              if (patch.reset) {
+                setZoom(1);
+                setPanX(0);
+                setPanY(0);
+                setFocusElementId(null);
+                setFocusBox(null);
+                return;
+              }
+              if (patch.zoom !== undefined) setZoom(patch.zoom);
+              if (patch.panX !== undefined) setPanX(patch.panX);
+              if (patch.panY !== undefined) setPanY(patch.panY);
+            }}
+          />
+        )}
+        {shown && (
+          <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-foreground">
+            {shown}
+          </pre>
+        )}
+      </div>
+    );
+  }, [
+    viewerVisible,
+    activeWorkstation,
+    shown,
+    viewerPage,
+    zoom,
+    panX,
+    panY,
+    focusElementId,
+    focusBox,
+    screenSharingEnabled,
+    fetchImpl,
+    onWorkstationPageChange,
+  ]);
 
   const portal = (node: ReactNode) =>
     !mounted || typeof document === "undefined" ? null : createPortal(node, document.body);
@@ -978,7 +1101,7 @@ export function VoiceMode({
         }
         orb={
           <>
-            <VoiceMascot state={state} small={Boolean(shown)} />
+            <VoiceMascot state={state} small={Boolean(shown || (viewerVisible && activeWorkstation))} />
             <p className="sr-only" aria-live="polite">
               {STATE_LABEL[state]}
             </p>

@@ -1,3 +1,4 @@
+import { toCodexDynamicTools } from "../../tools/provider-tool-adapters";
 import type { ProviderReplyEvent, ProviderReplyRequest } from "../provider-reply-stream-types";
 import { runWarmProviderCliTurn } from "../warm-provider-cli";
 import { parseCodexStreamLine } from "./parse-codex-stream-line";
@@ -49,12 +50,15 @@ function declineServerRequest(id: number | string, method: string): string {
   return `${JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32601, message: "Refused in read-only mode" } })}\n`;
 }
 
-export function buildCodexInitializeLine(): string {
+export function buildCodexInitializeLine(experimentalApi = false): string {
   return `${JSON.stringify({
     jsonrpc: "2.0",
     id: 1,
     method: "initialize",
-    params: { clientInfo: { name: "synapse-local", version: "0.1.0" } },
+    params: {
+      clientInfo: { name: "synapse-local", version: "0.1.0" },
+      ...(experimentalApi ? { capabilities: { experimentalApi: true } } : {}),
+    },
   })}\n`;
 }
 
@@ -77,7 +81,10 @@ export function buildCodexTurnStartLine(
 }
 
 export function createCodexAppServerHandler(
-  request: Pick<ProviderReplyRequest, "model" | "prompt" | "sessionId" | "systemPrompt" | "workingDirectory">,
+  request: Pick<
+    ProviderReplyRequest,
+    "model" | "prompt" | "sessionId" | "systemPrompt" | "workingDirectory" | "workspaceTools" | "onToolCall"
+  >,
   keepWarm = false,
 ): (line: string, sendToStdin: (text: string) => void, closeStdin: () => void) => void {
   return (line, sendToStdin, closeStdin) => {
@@ -87,7 +94,7 @@ export function createCodexAppServerHandler(
       method?: unknown;
       error?: unknown;
       result?: { thread?: { id?: unknown } };
-      params?: { willRetry?: unknown };
+      params?: { willRetry?: unknown; tool?: unknown; arguments?: unknown };
     };
 
     if (typeof msg.id === "number" && msg.error) {
@@ -95,7 +102,40 @@ export function createCodexAppServerHandler(
       return;
     }
 
-    // Refuse any server-initiated approval, permission, elicitation, or tool request.
+    if ((typeof msg.id === "number" || typeof msg.id === "string") && msg.method === "item/tool/call") {
+      const toolName = typeof msg.params?.tool === "string" ? msg.params.tool : "";
+      const onToolCall = request.onToolCall;
+      if (request.workspaceTools && onToolCall && toolName) {
+        const callId = msg.id;
+        void onToolCall(toolName, msg.params?.arguments)
+          .then((out) => {
+            const contentItems: Array<Record<string, unknown>> = [
+              { type: "inputText", text: JSON.stringify(out.result) },
+            ];
+            if (out.imageUrl) {
+              contentItems.push({ type: "inputImage", imageUrl: out.imageUrl });
+            }
+            sendToStdin(`${JSON.stringify({ jsonrpc: "2.0", id: callId, result: { success: out.ok, contentItems } })}\n`);
+          })
+          .catch((err) => {
+            sendToStdin(
+              `${JSON.stringify({
+                jsonrpc: "2.0",
+                id: callId,
+                result: {
+                  success: false,
+                  contentItems: [{ type: "inputText", text: JSON.stringify({ error: err instanceof Error ? err.message : String(err) }) }],
+                },
+              })}\n`,
+            );
+          });
+        return;
+      }
+      sendToStdin(declineServerRequest(msg.id, msg.method));
+      return;
+    }
+
+    // Refuse any other server-initiated approval, permission, or elicitation request.
     if ((typeof msg.id === "number" || typeof msg.id === "string") && typeof msg.method === "string") {
       sendToStdin(declineServerRequest(msg.id, msg.method));
       return;
@@ -103,13 +143,15 @@ export function createCodexAppServerHandler(
 
     if (msg.id === 1) {
       const threadMethod = request.sessionId ? "thread/resume" : "thread/start";
+      const includeInstructions = Boolean(request.systemPrompt && (!request.sessionId || request.workspaceTools));
       const threadParams = {
         ...(request.sessionId ? { threadId: request.sessionId } : {}),
         ...(request.workingDirectory ? { cwd: request.workingDirectory } : {}),
         model: request.model,
         sandbox: "read-only",
         approvalPolicy: "untrusted",
-        ...(request.systemPrompt && !request.sessionId ? { developerInstructions: request.systemPrompt } : {}),
+        ...(includeInstructions ? { developerInstructions: request.systemPrompt } : {}),
+        ...(request.workspaceTools && !request.sessionId ? { dynamicTools: toCodexDynamicTools() } : {}),
       };
       sendToStdin(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: threadMethod, params: threadParams })}\n`);
       return;
@@ -137,10 +179,10 @@ export function streamCodexReply(request: ProviderReplyRequest): AsyncGenerator<
     logPrefix: "CodexReply",
     command,
     args: buildCodexArgs(),
-    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}`,
+    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}\0${request.workspaceTools ? "tools" : ""}`,
     workingDirectory: request.workingDirectory,
     sessionId: request.sessionId,
-    initialStdin: buildCodexInitializeLine(),
+    initialStdin: buildCodexInitializeLine(Boolean(request.workspaceTools)),
     reuseStdin: (worker) =>
       buildCodexTurnStartLine(worker.nextRequestId++, worker.sessionId ?? request.sessionId, request.model, request.prompt),
     onRawLine: (line, worker, abortTurn) => handler(line, worker.sendToStdin, abortTurn),

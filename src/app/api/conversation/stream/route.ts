@@ -2,12 +2,13 @@ import { refuseCrossSiteRequest } from "@/lib/http/find-cross-site-request-probl
 import { ProviderReplyError } from "@/lib/providers/provider-reply-stream-types";
 import { streamProviderReply } from "@/lib/providers/stream-provider-reply";
 import { parseConversationRequest } from "@/lib/conversation/parse-conversation-request";
+import { getSharedWorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
 
-function serverSentEvent(event: "text" | "done" | "error", data: object): Uint8Array {
+function serverSentEvent(event: "text" | "tool" | "done" | "error", data: object): Uint8Array {
   return new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
-/** Streams the reply as server-sent events: `text` (each delta), then `done` or `error`. */
+/** Streams the reply as server-sent events: `text` / `tool` (silent UI commands), then `done` or `error`. */
 export async function POST(request: Request) {
   const refused = refuseCrossSiteRequest(request, "ConversationStreamRoute");
   if (refused) return refused;
@@ -21,14 +22,27 @@ export async function POST(request: Request) {
   if (request.signal.aborted) abortController.abort();
   else request.signal.addEventListener("abort", onRequestAbort, { once: true });
 
-  const reply = streamProviderReply({ ...input, signal: abortController.signal });
+  const originUrl = new URL(request.url);
+  const apiBaseUrl = `${originUrl.protocol}//${originUrl.host}`;
+  const sessionKey = input.workspaceSessionKey || "default";
+  const reply = streamProviderReply({ ...input, apiBaseUrl, signal: abortController.signal });
   let cancelled = false;
+  let unsubscribeTools: (() => void) | null = null;
 
   const cleanup = () => {
     request.signal.removeEventListener("abort", onRequestAbort);
+    unsubscribeTools?.();
+    unsubscribeTools = null;
   };
 
   const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      if (input.workspaceTools) {
+        unsubscribeTools = getSharedWorkspaceSessionStore().subscribe(sessionKey, (command) => {
+          if (!cancelled) controller.enqueue(serverSentEvent("tool", command));
+        });
+      }
+    },
     async pull(controller) {
       try {
         const next = await reply.next();

@@ -13,14 +13,27 @@ export const ANTIGRAVITY_LOCKED_DOWN_SETTINGS = {
   permissions: { allow: [], deny: ["command(*)", "read_file(*)", "write_file(*)", "read_url(*)"] },
 };
 
-export function buildAntigravityArgs(request: Pick<ProviderReplyRequest, "model" | "sessionId">): string[] {
+export function buildAntigravityArgs(
+  request: Pick<ProviderReplyRequest, "model" | "sessionId" | "mcpServers">,
+): string[] {
+  const settings = request.mcpServers
+    ? {
+        ...ANTIGRAVITY_LOCKED_DOWN_SETTINGS,
+        mcpServers: request.mcpServers,
+        permissions: {
+          allow: ["mcp__synapse_workspace__*"],
+          deny: ANTIGRAVITY_LOCKED_DOWN_SETTINGS.permissions.deny,
+        },
+      }
+    : ANTIGRAVITY_LOCKED_DOWN_SETTINGS;
+
   return [
     "--print=", // the prompt comes on stdin (stream-json), not as an argument
     "--input-format", "stream-json",
     "--output-format", "stream-json",
     "--model", request.model,
     "--disable-slash-commands",
-    "--settings", JSON.stringify(ANTIGRAVITY_LOCKED_DOWN_SETTINGS),
+    "--settings", JSON.stringify(settings),
     ...(request.sessionId ? ["--conversation", request.sessionId] : []),
   ];
 }
@@ -35,13 +48,14 @@ export function buildAntigravityStdinMessage(request: Pick<ProviderReplyRequest,
 /** Streams a reply from the signed-in Antigravity CLI, keeping the worker warm across matching turns. */
 export function streamAntigravityReply(request: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
   const command = request.command ?? "agy";
+  const toolsKey = request.mcpServers ? `tools:${request.workspaceSessionKey ?? "default"}` : "";
   return runWarmProviderCliTurn({
     providerId: "antigravity",
     providerName: "Antigravity",
     logPrefix: "AntigravityReply",
     command,
     args: buildAntigravityArgs(request),
-    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}`,
+    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}\0${toolsKey}`,
     workingDirectory: request.workingDirectory,
     sessionId: request.sessionId,
     initialStdin: buildAntigravityStdinMessage(request),

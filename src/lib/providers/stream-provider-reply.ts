@@ -1,4 +1,9 @@
 import { loadProviderCommands } from "../settings/provider-command-settings";
+import { buildMcpServerConfig, writeEphemeralMcpConfig } from "../tools/provider-tool-adapters";
+import { createServerToolExecutionDeps } from "../tools/server-tool-deps";
+import { getSharedWorkspaceSessionStore } from "../tools/workspace-session-store";
+import { buildWorkspaceSystemPrompt, executeWorkspaceTool } from "../tools/workspace-tools";
+import { getSharedWorkstationStore } from "../workstations/workstation-store";
 import { streamAntigravityReply } from "./antigravity/stream-antigravity-reply";
 import { streamClaudeCodeReply } from "./claude-code/stream-claude-code-reply";
 import { streamCodexReply } from "./codex/stream-codex-reply";
@@ -9,6 +14,7 @@ import { ProviderReplyError, type ProviderReplyEvent, type ProviderReplyRequest 
 
 export interface StreamProviderReplyInput extends Omit<ProviderReplyRequest, "command" | "workingDirectory"> {
   providerId: string;
+  apiBaseUrl?: string;
 }
 
 const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => AsyncGenerator<ProviderReplyEvent>>> = {
@@ -23,7 +29,7 @@ const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => As
  * - otherwise, a failure before any text, for a model not in the known list, gets the list appended.
  */
 export async function* streamProviderReply(input: StreamProviderReplyInput, settingsPath?: string): AsyncGenerator<ProviderReplyEvent> {
-  const { providerId, ...request } = input;
+  const { providerId, apiBaseUrl, ...request } = input;
   const cli = findProviderCli(providerId);
   if (!cli) throw new ProviderReplyError(`Unknown provider "${providerId}".`);
   const adapter = ADAPTERS[cli.id];
@@ -38,10 +44,34 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
     throw new ProviderReplyError(`${cli.displayName} has no model "${request.model}". ${describeAvailableModels(modelList)}`);
   }
 
+  let enrichedRequest: ProviderReplyRequest = { ...request };
+  if (request.workspaceTools) {
+    const wsStore = getSharedWorkstationStore();
+    const sessionStore = getSharedWorkspaceSessionStore();
+    const sessionKey = request.workspaceSessionKey || "default";
+    const activeWs = await wsStore.getActive();
+    const uiState = sessionStore.getState(sessionKey);
+    const systemPrompt = [buildWorkspaceSystemPrompt(activeWs, uiState), request.systemPrompt].filter(Boolean).join("\n\n");
+    const baseUrl = apiBaseUrl || "http://127.0.0.1:3000";
+
+    enrichedRequest = {
+      ...enrichedRequest,
+      systemPrompt,
+      ...(cli.id === "codex"
+        ? {
+            onToolCall: (name, args) =>
+              executeWorkspaceTool(name, args, createServerToolExecutionDeps(sessionKey, request.signal)),
+          }
+        : {}),
+      ...(cli.id === "claude-code" ? { mcpConfigPath: await writeEphemeralMcpConfig(sessionKey, baseUrl) } : {}),
+      ...(cli.id === "antigravity" ? { mcpServers: await buildMcpServerConfig(sessionKey, baseUrl) } : {}),
+    };
+  }
+
   let sentText = false;
   try {
     const workingDirectory = await getProviderWorkingDirectory();
-    for await (const event of adapter({ ...request, command, workingDirectory })) {
+    for await (const event of adapter({ ...enrichedRequest, command, workingDirectory })) {
       if (event.type === "text-delta") sentText = true;
       yield event;
     }
