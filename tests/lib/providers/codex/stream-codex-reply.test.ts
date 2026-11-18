@@ -5,14 +5,17 @@ import { PassThrough } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderReplyEvent } from "@/lib/providers/provider-reply-stream-types";
 
-/** Stands in for the `codex` child process: we script what it prints and how it exits. */
-class FakeCodexProcess extends EventEmitter {
+/** Stands in for `codex app-server --stdio`: answers JSON-RPC handshake requests with the scripted fixture lines. */
+class FakeCodexAppServer extends EventEmitter {
   stdin = new PassThrough();
   stdout = new PassThrough();
   stderr = new PassThrough();
   exitCode: number | null = null;
   signalCode: NodeJS.Signals | null = null;
-  stdinReceived = "";
+  sentRequests: Array<Record<string, unknown>> = [];
+  private scripted: string[] = [];
+  private index = 0;
+
   kill = vi.fn((signal: NodeJS.Signals = "SIGTERM") => {
     if (this.exitCode !== null || this.signalCode !== null) return false;
     this.signalCode = signal;
@@ -24,18 +27,47 @@ class FakeCodexProcess extends EventEmitter {
 
   constructor() {
     super();
-    this.stdin.on("data", (chunk) => (this.stdinReceived += chunk));
+    let buf = "";
+    this.stdin.on("data", (chunk) => {
+      buf += chunk.toString();
+      const lines = buf.split("\n");
+      buf = lines.pop() ?? "";
+      for (const line of lines.filter(Boolean)) {
+        const parsed = JSON.parse(line) as Record<string, unknown>;
+        this.sentRequests.push(parsed);
+        this.respondTo(parsed);
+      }
+    });
+    this.stdin.on("finish", () => {
+      if (this.exitCode === null && this.signalCode === null) {
+        this.stdout.end();
+        this.stderr.end();
+        this.exitCode = this.exitCodeOnFinish;
+        setImmediate(() => this.emit("close", this.exitCodeOnFinish, null));
+      }
+    });
   }
 
-  printAndExit(lines: string[], exitCode = 0, stderr = "") {
-    setImmediate(() => {
-      for (const line of lines) this.stdout.write(`${line}\n`);
-      if (stderr) this.stderr.write(stderr);
-      this.stdout.end();
-      this.stderr.end();
-      this.exitCode = exitCode;
-      setImmediate(() => this.emit("close", exitCode, null));
-    });
+  private exitCodeOnFinish = 0;
+
+  play(lines: string[], exitCode = 0) {
+    this.scripted = lines;
+    this.exitCodeOnFinish = exitCode;
+  }
+
+  private respondTo(req: Record<string, unknown>) {
+    if (req.id === 1 && this.scripted[0]) {
+      setImmediate(() => this.stdout.write(`${this.scripted[0]}\n`));
+    } else if (req.id === 2 && this.scripted[1]) {
+      setImmediate(() => this.stdout.write(`${this.scripted[1]}\n`));
+    } else if (req.id === 3) {
+      setImmediate(() => {
+        for (let i = 2; i < this.scripted.length; i++) {
+          this.stdout.write(`${this.scripted[i]}\n`);
+        }
+      });
+    }
+    this.index += 1;
   }
 
   failToStart(code: string) {
@@ -47,29 +79,19 @@ class FakeCodexProcess extends EventEmitter {
   }
 }
 
-let fakeProcess: FakeCodexProcess;
-const spawnMock = vi.fn<(command: string, args: string[], options: object) => FakeCodexProcess>(() => fakeProcess);
+let fakeProcess: FakeCodexAppServer;
+const spawnMock = vi.fn<(command: string, args: string[], options: object) => FakeCodexAppServer>(() => fakeProcess);
 vi.mock("node:child_process", () => ({ spawn: spawnMock }));
 
-const { buildCodexArgs, buildCodexStdinText, streamCodexReply } = await import("@/lib/providers/codex/stream-codex-reply");
+const { buildCodexArgs, createCodexAppServerHandler, streamCodexReply } = await import(
+  "@/lib/providers/codex/stream-codex-reply"
+);
 const { ProviderReplyError } = await import("@/lib/providers/provider-reply-stream-types");
 
 const fixture = (name: string) =>
   readFileSync(path.join(__dirname, "../../../fixtures/codex-stream", name), "utf8").trim().split("\n");
 const SESSION_ID = "00000000-0000-4000-8000-0000000000c1";
 const MODEL = "gpt-6-luna";
-const LOCKED_FLAGS = [
-  "--json",
-  "--skip-git-repo-check",
-  "--ignore-user-config",
-  "--ignore-rules",
-  "-c", 'sandbox_mode="read-only"',
-  "--disable", "browser_use",
-  "--disable", "in_app_browser",
-  "--disable", "shell_tool",
-  "--disable", "unified_exec",
-  "--model", MODEL,
-];
 
 async function collect(stream: AsyncGenerator<ProviderReplyEvent>) {
   const events: ProviderReplyEvent[] = [];
@@ -78,7 +100,7 @@ async function collect(stream: AsyncGenerator<ProviderReplyEvent>) {
 }
 
 beforeEach(() => {
-  fakeProcess = new FakeCodexProcess();
+  fakeProcess = new FakeCodexAppServer();
   spawnMock.mockClear();
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -86,109 +108,127 @@ beforeEach(() => {
 });
 
 describe("buildCodexArgs", () => {
-  it("starts a new conversation in a read-only sandbox, reading the prompt from stdin", () => {
-    expect(buildCodexArgs({ model: MODEL })).toEqual(["exec", ...LOCKED_FLAGS, "-"]);
-  });
+  it("starts app-server --stdio in read-only sandbox with shell, browser, apps, hooks, and plugins disabled", () => {
+    const args = buildCodexArgs();
 
-  it("resumes a conversation by id with the same locked-down flags", () => {
-    expect(buildCodexArgs({ model: MODEL, sessionId: SESSION_ID })).toEqual(["exec", "resume", ...LOCKED_FLAGS, SESSION_ID, "-"]);
-  });
-
-  it("never asks for a sandbox that can write files or bypass approvals", () => {
-    for (const args of [buildCodexArgs({ model: MODEL }), buildCodexArgs({ model: MODEL, sessionId: SESSION_ID })]) {
-      const joined = args.join(" ");
-      expect(joined).not.toContain("--dangerously-bypass-approvals-and-sandbox");
-      expect(joined).not.toContain("danger-full-access");
-      expect(joined).not.toContain("workspace-write");
+    expect(args.slice(0, 4)).toEqual(["app-server", "--stdio", "-c", 'sandbox_mode="read-only"']);
+    for (const disabled of [
+      "shell_tool",
+      "unified_exec",
+      "browser_use",
+      "in_app_browser",
+      "apps",
+      "hooks",
+      "plugins",
+      "remote_plugin",
+      "skill_search",
+      "computer_use",
+      "view_image",
+    ]) {
+      const idx = args.indexOf(disabled);
+      expect(idx).toBeGreaterThan(0);
+      expect(args[idx - 1]).toBe("--disable");
     }
+    const joined = args.join(" ");
+    expect(joined).not.toContain("danger-full-access");
+    expect(joined).not.toContain("workspace-write");
   });
 });
 
-describe("buildCodexStdinText", () => {
-  it("prepends the system prompt to the first message only, when there is no session yet", () => {
-    expect(buildCodexStdinText({ prompt: "Hi", systemPrompt: "<system>" })).toBe("<system>\n\nHi");
-  });
+describe("createCodexAppServerHandler", () => {
+  it("declines any server-initiated approval or tool call request", () => {
+    const handler = createCodexAppServerHandler({ model: MODEL, prompt: "Hi" });
+    const sent: string[] = [];
+    const close = vi.fn();
 
-  it("does not repeat the system prompt when resuming a conversation", () => {
-    expect(buildCodexStdinText({ prompt: "Hi again", systemPrompt: "<system>", sessionId: SESSION_ID })).toBe("Hi again");
+    handler('{"id":99,"method":"item/commandExecution/requestApproval","params":{}}', (t) => sent.push(t), close);
+    handler('{"id":100,"method":"item/tool/call","params":{}}', (t) => sent.push(t), close);
+    handler('{"id":101,"method":"unknown/request","params":{}}', (t) => sent.push(t), close);
+
+    expect(JSON.parse(sent[0])).toEqual({ jsonrpc: "2.0", id: 99, result: { decision: "decline" } });
+    expect(JSON.parse(sent[1])).toEqual({ jsonrpc: "2.0", id: 100, result: { success: false, contentItems: [] } });
+    expect(JSON.parse(sent[2])).toMatchObject({ jsonrpc: "2.0", id: 101, error: { code: -32601 } });
+    expect(close).not.toHaveBeenCalled();
   });
 });
 
 describe("streamCodexReply", () => {
-  it("streams the recorded reply's text, then done with the session id from thread.started", async () => {
-    fakeProcess.printAndExit(fixture("successful-reply.jsonl"));
+  it("streams word-by-word text deltas in order, then done with the thread id", async () => {
+    fakeProcess.play(fixture("successful-reply.jsonl"));
 
     const events = await collect(streamCodexReply({ prompt: "What is the heart?", model: MODEL }));
 
     expect(events).toEqual([
-      { type: "text-delta", text: "Hello there. The heart pumps blood throughout the body.\n\n" },
+      { type: "text-delta", text: "Hello there. " },
+      { type: "text-delta", text: "The heart pumps blood throughout the body." },
+      { type: "text-delta", text: "\n\n" },
       { type: "done", sessionId: SESSION_ID, durationMs: expect.any(Number) },
     ]);
   });
 
-  it("speaks both messages in order after a refused write, ignoring the reconnect notice", async () => {
-    fakeProcess.printAndExit(fixture("two-messages-after-refused-write.jsonl"));
+  it("ignores transient reconnect notices and separates multiple messages", async () => {
+    fakeProcess.play(fixture("two-messages-after-refused-write.jsonl"));
 
     const events = await collect(streamCodexReply({ prompt: "Write proof.txt", model: MODEL }));
 
-    expect(events.map((event) => event.type)).toEqual(["text-delta", "text-delta", "done"]);
+    expect(events.map((event) => event.type)).toEqual(["text-delta", "text-delta", "text-delta", "text-delta", "done"]);
     expect(events.at(-1)).toMatchObject({ sessionId: SESSION_ID });
   });
 
-  it("never passes the prompt as an argument, so it cannot act as a flag", async () => {
-    fakeProcess.printAndExit(fixture("successful-reply.jsonl"));
+  it("never passes the prompt as an argument, sending it inside JSON-RPC turn/start", async () => {
+    fakeProcess.play(fixture("successful-reply.jsonl"));
     const prompt = "--dangerously-bypass-approvals-and-sandbox";
 
     await collect(streamCodexReply({ prompt, model: MODEL }));
 
     const [, args] = spawnMock.mock.calls[0];
-    expect(args).not.toContain(prompt);
     expect(args.join(" ")).not.toContain(prompt);
+    const turnStart = fakeProcess.sentRequests.find((r) => r.method === "turn/start");
+    expect(turnStart?.params).toMatchObject({ input: [{ type: "text", text: prompt }], model: MODEL });
   });
 
-  it("sends exactly the prompt on stdin when there is no system prompt", async () => {
-    fakeProcess.printAndExit(fixture("successful-reply.jsonl"));
-    const prompt = "Count from one to five.";
+  it("uses thread/start with read-only sandbox and untrusted approvalPolicy, and thread/resume when sessionId is set", async () => {
+    fakeProcess.play(fixture("successful-reply.jsonl"));
+    await collect(
+      streamCodexReply({
+        prompt: "Hi",
+        model: MODEL,
+        workingDirectory: "/cache/synapse-local/provider-workdir",
+        systemPrompt: "<system>",
+      }),
+    );
 
-    await collect(streamCodexReply({ prompt, model: MODEL }));
+    const startReq = fakeProcess.sentRequests.find((r) => r.method === "thread/start");
+    expect(startReq?.params).toMatchObject({
+      cwd: "/cache/synapse-local/provider-workdir",
+      model: MODEL,
+      sandbox: "read-only",
+      approvalPolicy: "untrusted",
+      developerInstructions: "<system>",
+    });
 
-    expect(fakeProcess.stdinReceived).toBe(prompt);
+    fakeProcess = new FakeCodexAppServer();
+    fakeProcess.play(fixture("successful-reply.jsonl"));
+    await collect(streamCodexReply({ prompt: "Again", model: MODEL, sessionId: SESSION_ID, systemPrompt: "<system>" }));
+
+    const resumeReq = fakeProcess.sentRequests.find((r) => r.method === "thread/resume");
+    expect(resumeReq?.params).toMatchObject({ threadId: SESSION_ID, model: MODEL, sandbox: "read-only" });
+    expect((resumeReq?.params as Record<string, unknown>).developerInstructions).toBeUndefined();
   });
 
-  it("sends the system prompt followed by the prompt on stdin for a new conversation", async () => {
-    fakeProcess.printAndExit(fixture("successful-reply.jsonl"));
-
-    await collect(streamCodexReply({ prompt: "Hi", model: MODEL, systemPrompt: "<system>" }));
-
-    expect(fakeProcess.stdinReceived).toBe("<system>\n\nHi");
-  });
-
-  it("starts the default command 'codex' when the user has set none", async () => {
-    fakeProcess.printAndExit(fixture("successful-reply.jsonl"));
-
+  it("starts the default command 'codex' or the user's command", async () => {
+    fakeProcess.play(fixture("successful-reply.jsonl"));
     await collect(streamCodexReply({ prompt: "hi", model: MODEL }));
-
     expect(spawnMock.mock.calls[0][0]).toBe("codex");
-  });
 
-  it("starts the user's own command when one is set", async () => {
-    fakeProcess.printAndExit(fixture("successful-reply.jsonl"));
-
+    fakeProcess = new FakeCodexAppServer();
+    fakeProcess.play(fixture("successful-reply.jsonl"));
     await collect(streamCodexReply({ prompt: "hi", model: MODEL, command: "/opt/tools/codex" }));
-
-    expect(spawnMock.mock.calls[0][0]).toBe("/opt/tools/codex");
+    expect(spawnMock.mock.calls[1][0]).toBe("/opt/tools/codex");
   });
 
-  it("runs the CLI in the working directory it is given", async () => {
-    fakeProcess.printAndExit(fixture("successful-reply.jsonl"));
-
-    await collect(streamCodexReply({ prompt: "hi", model: MODEL, workingDirectory: "/cache/synapse-local/provider-workdir" }));
-
-    expect(spawnMock.mock.calls[0][2]).toMatchObject({ cwd: "/cache/synapse-local/provider-workdir" });
-  });
-
-  it("rejects with the provider's usage-limit message when the turn fails, even on exit code 1", async () => {
-    fakeProcess.printAndExit(fixture("usage-limit-error.jsonl"), 1);
+  it("rejects with the provider's usage-limit message when the turn fails", async () => {
+    fakeProcess.play(fixture("usage-limit-error.jsonl"), 0);
 
     const reply = collect(streamCodexReply({ prompt: "hi", model: MODEL }));
 

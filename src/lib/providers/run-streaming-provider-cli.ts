@@ -27,6 +27,8 @@ export interface StreamingProviderCliRun {
   inactivityTimeoutMs?: number;
   /** Wait this long after SIGTERM before sending SIGKILL (default 2s). */
   killGraceMs?: number;
+  /** Optional interactive hook: keeps stdin open after `stdinText` and runs for every stdout line. */
+  onRawLine?: (line: string, sendToStdin: (text: string) => void, closeStdin: () => void) => void;
 }
 
 const STDERR_KEEP_CHARS = 2_000;
@@ -103,7 +105,14 @@ export async function* runStreamingProviderCli(run: StreamingProviderCliRun): As
     stderr = (stderr + chunk).slice(-STDERR_KEEP_CHARS);
   });
   child.stdin.on("error", (error) => console.warn(`${tag} could not write prompt to CLI`, { ...log, error: error.message }));
-  child.stdin.end(run.stdinText);
+  const sendToStdin = (text: string) => {
+    if (!child.stdin.writableEnded) child.stdin.write(text);
+  };
+  const closeStdin = () => {
+    if (!child.stdin.writableEnded) child.stdin.end();
+  };
+  if (run.onRawLine) child.stdin.write(run.stdinText);
+  else child.stdin.end(run.stdinText);
 
   signal?.addEventListener("abort", stopChild, { once: true });
 
@@ -114,6 +123,14 @@ export async function* runStreamingProviderCli(run: StreamingProviderCliRun): As
 
   try {
     for await (const line of createInterface({ input: child.stdout, crlfDelay: Infinity })) {
+      if (run.onRawLine) {
+        try {
+          run.onRawLine(line, sendToStdin, closeStdin);
+        } catch (error) {
+          console.warn(`${tag} skipped unreadable stream line`, { ...log, error: (error as Error).message });
+          continue;
+        }
+      }
       let parsed;
       try {
         parsed = run.parseLine(line);

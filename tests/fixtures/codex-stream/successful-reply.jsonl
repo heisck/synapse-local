@@ -1,4 +1,7 @@
-{"type":"thread.started","thread_id":"00000000-0000-4000-8000-0000000000c1"}
-{"type":"turn.started"}
-{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Hello there. The heart pumps blood throughout the body."}}
-{"type":"turn.completed","usage":{"input_tokens":26412,"cached_input_tokens":7040,"output_tokens":15,"reasoning_output_tokens":0}}
+{"id":1,"result":{"userAgent":"synapse-local"}}
+{"id":2,"result":{"thread":{"id":"00000000-0000-4000-8000-0000000000c1"}}}
+{"id":3,"result":{"turn":{"id":"t1","status":"inProgress"}}}
+{"method":"item/agentMessage/delta","params":{"delta":"Hello there. "}}
+{"method":"item/agentMessage/delta","params":{"delta":"The heart pumps blood throughout the body."}}
+{"method":"item/completed","params":{"item":{"id":"item_0","type":"agentMessage","text":"Hello there. The heart pumps blood throughout the body."}}}
+{"method":"turn/completed","params":{"threadId":"00000000-0000-4000-8000-0000000000c1","turn":{"id":"t1","status":"completed","error":null,"durationMs":42}}}

@@ -1,4 +1,5 @@
-{"type":"thread.started","thread_id":"00000000-0000-4000-8000-0000000000c1"}
-{"type":"turn.started"}
-{"type":"error","message":"You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 12:35 PM."}
-{"type":"turn.failed","error":{"message":"You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 12:35 PM."}}
+{"id":1,"result":{"userAgent":"synapse-local"}}
+{"id":2,"result":{"thread":{"id":"00000000-0000-4000-8000-0000000000c1"}}}
+{"id":3,"result":{"turn":{"id":"t1","status":"inProgress"}}}
+{"method":"error","params":{"willRetry":true,"error":{"message":"Reconnecting... 1/2"}}}
+{"method":"turn/completed","params":{"threadId":"00000000-0000-4000-8000-0000000000c1","turn":{"id":"t1","status":"failed","error":{"message":"You’ve hit your usage limit."},"durationMs":12}}}

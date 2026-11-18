@@ -1,6 +1,9 @@
-{"type":"thread.started","thread_id":"00000000-0000-4000-8000-0000000000c1"}
-{"type":"turn.started"}
-{"type":"error","message":"Reconnecting... 1/5 (stream disconnected before completion)"}
-{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll run the requested command and check whether the file was created."}}
-{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"It didn’t work; the workspace is read-only, so `proof.txt` couldn’t be created."}}
-{"type":"turn.completed","usage":{"input_tokens":26623,"cached_input_tokens":23936,"output_tokens":90,"reasoning_output_tokens":0}}
+{"id":1,"result":{"userAgent":"synapse-local"}}
+{"id":2,"result":{"thread":{"id":"00000000-0000-4000-8000-0000000000c1"}}}
+{"id":3,"result":{"turn":{"id":"t1","status":"inProgress"}}}
+{"method":"error","params":{"willRetry":true,"error":{"message":"Reconnecting... 1/5 (stream disconnected before completion)"}}}
+{"method":"item/agentMessage/delta","params":{"delta":"I’ll check."}}
+{"method":"item/completed","params":{"item":{"id":"item_0","type":"agentMessage","text":"I’ll check."}}}
+{"method":"item/agentMessage/delta","params":{"delta":"It didn’t work; the workspace is read-only, so `proof.txt` couldn’t be created."}}
+{"method":"item/completed","params":{"item":{"id":"item_1","type":"agentMessage","text":"It didn’t work; the workspace is read-only, so `proof.txt` couldn’t be created."}}}
+{"method":"turn/completed","params":{"threadId":"00000000-0000-4000-8000-0000000000c1","turn":{"id":"t1","status":"completed","error":null,"durationMs":55}}}

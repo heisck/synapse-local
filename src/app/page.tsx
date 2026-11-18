@@ -1,7 +1,5 @@
+import { MinimalVoiceWorkspace } from "@/components/conversation/minimal-voice-workspace";
+
 export default function HomePage() {
-  return (
-    <main className="flex min-h-screen items-center justify-center">
-      <h1 className="text-2xl font-medium">Synapse Local</h1>
-    </main>
-  );
+  return <MinimalVoiceWorkspace />;
 }

@@ -13,74 +13,84 @@ function parseAll(lines: string[]) {
 }
 
 describe("parseCodexStreamLine", () => {
-  it("turns a recorded successful reply into session start, one text delta with a blank line after, then finished", () => {
+  it("turns a recorded app-server reply into session start, word deltas, message break, then finished", () => {
     const parsed = parseAll(fixture("successful-reply.jsonl"));
 
     expect(parsed).toEqual([
       { kind: "session-started", sessionId: SESSION_ID },
-      { kind: "text-delta", text: "Hello there. The heart pumps blood throughout the body.\n\n" },
-      { kind: "finished", sessionId: null, isError: false, resultText: "", durationMs: 0 },
+      { kind: "text-delta", text: "Hello there. " },
+      { kind: "text-delta", text: "The heart pumps blood throughout the body." },
+      { kind: "text-delta", text: "\n\n" },
+      { kind: "finished", sessionId: SESSION_ID, isError: false, resultText: "", durationMs: 42 },
     ]);
   });
 
-  it("ignores a transient reconnect error, and speaks both messages in order after a refused write", () => {
+  it("ignores transient reconnect errors and keeps both messages separated after a refused write", () => {
     const parsed = parseAll(fixture("two-messages-after-refused-write.jsonl"));
 
-    expect(parsed.map((line) => line.kind)).toEqual(["session-started", "text-delta", "text-delta", "finished"]);
-    expect(parsed[1]).toEqual({ kind: "text-delta", text: "I’ll run the requested command and check whether the file was created.\n\n" });
-    expect(parsed[2]).toEqual({ kind: "text-delta", text: "It didn’t work; the workspace is read-only, so `proof.txt` couldn’t be created.\n\n" });
-    expect(parsed[3]).toMatchObject({ kind: "finished", isError: false });
+    expect(parsed.map((line) => line.kind)).toEqual([
+      "session-started",
+      "text-delta",
+      "text-delta",
+      "text-delta",
+      "text-delta",
+      "finished",
+    ]);
+    expect(parsed[1]).toEqual({ kind: "text-delta", text: "I’ll check." });
+    expect(parsed[2]).toEqual({ kind: "text-delta", text: "\n\n" });
+    expect(parsed[3]).toEqual({
+      kind: "text-delta",
+      text: "It didn’t work; the workspace is read-only, so `proof.txt` couldn’t be created.",
+    });
+    expect(parsed[5]).toMatchObject({ kind: "finished", isError: false });
   });
 
-  it("returns null for a transient 'error' event, because it is not the end of the turn", () => {
-    const line = fixture("two-messages-after-refused-write.jsonl")[2];
+  it("returns null for a transient 'error' notification with willRetry: true", () => {
+    const line = fixture("two-messages-after-refused-write.jsonl")[3];
 
-    expect(line).toContain('"type":"error"');
+    expect(line).toContain('"willRetry":true');
     expect(parseCodexStreamLine(line)).toBeNull();
   });
 
-  it("returns null for the usage-limit 'error' event, and reports the failure on turn.failed instead", () => {
-    const [, , errorEvent, turnFailed] = fixture("usage-limit-error.jsonl");
+  it("returns a failed finished event when turn/completed has status 'failed'", () => {
+    const lines = fixture("usage-limit-error.jsonl");
+    const last = lines.at(-1)!;
 
-    expect(parseCodexStreamLine(errorEvent)).toBeNull();
-    expect(parseCodexStreamLine(turnFailed)).toMatchObject({
+    expect(parseCodexStreamLine(last)).toMatchObject({
       kind: "finished",
+      sessionId: SESSION_ID,
       isError: true,
       resultText: expect.stringContaining("usage limit"),
     });
   });
 
-  it("returns null for an agent message with empty or whitespace-only text", () => {
-    expect(parseCodexStreamLine('{"type":"item.completed","item":{"type":"agent_message","text":""}}')).toBeNull();
-    expect(parseCodexStreamLine('{"type":"item.completed","item":{"type":"agent_message","text":"   \\n "}}')).toBeNull();
-  });
-
-  it("returns null for an agent message whose text is not a string", () => {
-    expect(parseCodexStreamLine('{"type":"item.completed","item":{"type":"agent_message","text":42}}')).toBeNull();
-  });
-
-  it("returns null for completed items that are not agent messages (commands, reasoning)", () => {
-    expect(parseCodexStreamLine('{"type":"item.completed","item":{"type":"command_execution","command":"ls"}}')).toBeNull();
-    expect(parseCodexStreamLine('{"type":"item.completed","item":{"type":"reasoning","text":"thinking"}}')).toBeNull();
-  });
-
-  it("returns null for a blank line", () => {
-    expect(parseCodexStreamLine("")).toBeNull();
-    expect(parseCodexStreamLine("   ")).toBeNull();
-  });
-
-  it("gives a failed turn with no error message an empty result text and isError true", () => {
-    expect(parseCodexStreamLine('{"type":"turn.failed"}')).toEqual({
+  it("returns a failed finished event when a JSON-RPC request returns an error or willRetry: false", () => {
+    expect(parseCodexStreamLine('{"id":2,"error":{"code":-32602,"message":"bad model"}}')).toEqual({
       kind: "finished",
       sessionId: null,
       isError: true,
-      resultText: "",
+      resultText: "bad model",
+      durationMs: 0,
+    });
+    expect(parseCodexStreamLine('{"method":"error","params":{"willRetry":false,"error":{"message":"fatal"}}}')).toEqual({
+      kind: "finished",
+      sessionId: null,
+      isError: true,
+      resultText: "fatal",
       durationMs: 0,
     });
   });
 
+  it("returns null for empty deltas, non-agent items, and blank lines", () => {
+    expect(parseCodexStreamLine('{"method":"item/agentMessage/delta","params":{"delta":""}}')).toBeNull();
+    expect(parseCodexStreamLine('{"method":"item/completed","params":{"item":{"type":"agentMessage","text":""}}}')).toBeNull();
+    expect(parseCodexStreamLine('{"method":"item/completed","params":{"item":{"type":"commandExecution","command":"ls"}}}')).toBeNull();
+    expect(parseCodexStreamLine("")).toBeNull();
+    expect(parseCodexStreamLine("   ")).toBeNull();
+  });
+
   it("throws with 'not JSON' in the message when a line is malformed", () => {
     expect(() => parseCodexStreamLine("Reading prompt from stdin...")).toThrow(/not JSON/);
-    expect(() => parseCodexStreamLine("{\"type\":")).toThrow(SyntaxError);
+    expect(() => parseCodexStreamLine('{"method":')).toThrow(SyntaxError);
   });
 });

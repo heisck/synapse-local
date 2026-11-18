@@ -87,3 +87,18 @@
 - **Traps:**
   - None of Claude Code (`2.1.327`), Antigravity (`1.5.10`), or Codex (`0.169.0-alpha.11.1`) accept an audio file on a turn; local Parakeet STT via `voice-helper` → plain text on stdin is the universal path.
   - Before disabling `shell_tool` / `unified_exec`, Codex's `read-only` sandbox blocked writes but STILL allowed read-only bash commands (it ran `cat ~/.codex/skills/...` and `python` on a `/tmp` WAV path). Adding `--disable shell_tool --disable unified_exec` stops shell execution completely and cut Codex's base input tokens from ~26k down to ~14.5k.
+
+## 1.9 Minimal screen, Codex word-by-word streaming, and benchmark — done 2026-11-18
+
+- **State:** 260 fast tests (20 files), 6 live tests (Codex `app-server` streaming/resume/lockdown + 3-provider voice-turn benchmark), tsc and lint clean.
+- **Changed:**
+  - `src/lib/providers/run-streaming-provider-cli.ts` (`onRawLine` interactive stdin hook), `src/lib/providers/codex/{parse-codex-stream-line,stream-codex-reply}.ts`, fixtures & tests: switched Codex from `codex exec` to `codex app-server --stdio` so all 3 providers now stream word-by-word deltas.
+  - `src/lib/conversation/stream-conversation-turn.ts`, `src/components/conversation/minimal-voice-workspace.tsx`, `src/app/page.tsx`, `tests/lib/conversation/stream-conversation-turn.test.ts`, `model-tests/lib/conversation/voice-turn-benchmark.test.ts`.
+- **Benchmark (`"Explain osmosis in one short sentence."` → Pocket TTS `eponine`):**
+  - Claude Code (`haiku`): first text **1547 ms**, first audio **2501 ms**, total **8803 ms** (187 chars)
+  - Codex (`gpt-6-luna` via `app-server`): first text **5036 ms**, first audio **5823 ms**, total **8782 ms** (115 chars; 11 word deltas on `"Count from one to five"`)
+  - Antigravity (`gemini-3.8-flash-low`): first text **5843 ms** (cold `agy models` took 3121 ms; cached turns skip this), first audio **6658 ms**, total **15090 ms** (266 chars)
+- **Traps:**
+  - `codex app-server` has no `--model` CLI flag (model is passed in `thread/start`/`turn/start`) and no `--ignore-user-config`, so it still starts user MCP servers from `~/.codex/config.toml` even when `hooks`/`plugins`/`apps`/`shell_tool` are disabled; client sets `approvalPolicy: "untrusted"` and refuses any server-initiated request.
+  - React 19 `react-hooks/set-state-in-effect` flagged helper functions calling `setState` inside `useEffect` and `setOrigin(window.location.origin)` on mount; solved with `useSyncExternalStore` for `origin`, derived `commandDrafts`, and `fetch(...).then(...)` with cancellation flags.
+  - `npm run build` compiled all routes cleanly then stopped at Next.js 16.4.4's `SecurityFatalError` upgrade check.

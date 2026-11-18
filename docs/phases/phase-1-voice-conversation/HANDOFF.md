@@ -1,5 +1,5 @@
 # phase-1-voice-conversation: handoff
 
-**Current chunk:** 1.9 minimal screen and benchmark.
-**Next step:** build `src/app/page.tsx` and `src/components/conversation/` (set/save CLI command via `PUT /api/providers/command`, pick provider & model, type → stream reply + speak via `SpeechFeed` + `speakSpeechFeedWithPocketTts`, stop mid-reply, log `timeToFirstTextMs` and `timeToFirstAudioMs` in `PROGRESS.md`), then run the Phase 1 end-of-phase code & security review.
+**Current chunk:** Phase 1 complete (1.1–1.9 built); end-of-phase code & security review next.
+**Next step:** run the fresh Phase 1 code + security review (`AGENTS.md` §4), fix any real findings with regression tests, and decide on Next.js 16.4.4 security upgrade + Phase 2 voice UI + VAD/noise gate for Parakeet STT.
 **Blockers:** none. Gemini CLI adapter waits until it is installed.
