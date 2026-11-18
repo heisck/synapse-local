@@ -50,6 +50,7 @@ export function MinimalVoiceWorkspace() {
 
   const abortRef = useRef<AbortController | null>(null);
   const queueRef = useRef<PcmQueue | null>(null);
+  const modelsRequestRef = useRef(0);
   const origin = useSyncExternalStore(subscribeNoop, getClientOrigin, getServerOrigin);
 
   const checkHelper = useCallback(async () => {
@@ -69,11 +70,13 @@ export function MinimalVoiceWorkspace() {
 
   const loadModels = useCallback(
     async (targetId: ProviderId, refresh = false) => {
+      const requestId = ++modelsRequestRef.current;
       const response = await fetch(
         `/api/providers/models?providerId=${encodeURIComponent(targetId)}${refresh ? "&refresh=1" : ""}`,
       );
-      if (!response.ok) return;
+      if (!response.ok || requestId !== modelsRequestRef.current) return;
       const data = (await response.json()) as { modelList: ProviderModelList | null };
+      if (requestId !== modelsRequestRef.current) return;
       applyModels(data.modelList);
     },
     [applyModels],
@@ -106,10 +109,11 @@ export function MinimalVoiceWorkspace() {
 
   useEffect(() => {
     let cancelled = false;
+    const requestId = ++modelsRequestRef.current;
     void fetch(`/api/providers/models?providerId=${encodeURIComponent(providerId)}`)
       .then((res) => (res.ok ? (res.json() as Promise<{ modelList: ProviderModelList | null }>) : null))
       .then((data) => {
-        if (!cancelled && data) applyModels(data.modelList);
+        if (!cancelled && requestId === modelsRequestRef.current && data) applyModels(data.modelList);
       });
     return () => {
       cancelled = true;
@@ -259,7 +263,7 @@ export function MinimalVoiceWorkspace() {
               setProviderId(e.target.value as ProviderId);
               setCommandNotice(null);
             }}
-            disabled={busy}
+            disabled={busy || savingCommand}
             className="rounded border border-neutral-700 bg-neutral-950 px-2.5 py-1.5"
           >
             {providers.map((p) => (
@@ -276,7 +280,7 @@ export function MinimalVoiceWorkspace() {
             <button
               type="button"
               onClick={() => void loadModels(providerId, true)}
-              disabled={busy}
+              disabled={busy || savingCommand}
               className="text-neutral-400 hover:text-neutral-200"
             >
               Refresh

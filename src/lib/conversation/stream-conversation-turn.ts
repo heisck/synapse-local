@@ -146,6 +146,7 @@ export async function runConversationTurn(options: ConversationTurnOptions): Pro
       })
     : Promise.resolve({ chunksSpoken: 0, stopped: false });
 
+  let readError: unknown = null;
   try {
     for await (const sse of readServerSentEvents(response.body)) {
       if (signal?.aborted) break;
@@ -166,11 +167,14 @@ export async function runConversationTurn(options: ConversationTurnOptions): Pro
         streamError = typeof payload.message === "string" ? payload.message : "Provider failed.";
       }
     }
+  } catch (caught) {
+    if (!signal?.aborted) readError = caught;
   } finally {
     feed.finish();
   }
 
   await speechPromise;
+  if (readError) throw readError;
   timings.totalMs = Math.round(performance.now() - startedAt);
   options.onTimings?.({ ...timings });
   console.info("[VoiceTurn] done", { providerId, model, ...timings, replyChars: fullText.length });

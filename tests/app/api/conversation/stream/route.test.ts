@@ -130,4 +130,31 @@ describe("POST /api/conversation/stream reply stream", () => {
 
     expect(finallyRan).toBe(true);
   });
+
+  it("aborts the signal passed to streamProviderReply immediately when cancelled mid-wait", async () => {
+    let generatorAborted = false;
+    streamProviderReplyMock.mockImplementation(async function* (opts) {
+      yield { type: "text-delta", text: "Hi" } satisfies ProviderReplyEvent;
+      await new Promise<void>((resolve) => {
+        opts.signal?.addEventListener(
+          "abort",
+          () => {
+            generatorAborted = true;
+            resolve();
+          },
+          { once: true },
+        );
+      });
+    });
+
+    const response = await POST(postRequest(VALID_BODY));
+    const reader = response.body!.getReader();
+    await reader.read();
+    const pendingSecondRead = reader.read();
+    await new Promise((r) => setTimeout(r, 10));
+    await reader.cancel();
+    await pendingSecondRead;
+
+    expect(generatorAborted).toBe(true);
+  });
 });

@@ -102,3 +102,13 @@
   - `codex app-server` has no `--model` CLI flag (model is passed in `thread/start`/`turn/start`) and no `--ignore-user-config`, so it still starts user MCP servers from `~/.codex/config.toml` even when `hooks`/`plugins`/`apps`/`shell_tool` are disabled; client sets `approvalPolicy: "untrusted"` and refuses any server-initiated request.
   - React 19 `react-hooks/set-state-in-effect` flagged helper functions calling `setState` inside `useEffect` and `setOrigin(window.location.origin)` on mount; solved with `useSyncExternalStore` for `origin`, derived `commandDrafts`, and `fetch(...).then(...)` with cancellation flags.
   - `npm run build` compiled all routes cleanly then stopped at Next.js 16.4.4's `SecurityFatalError` upgrade check.
+
+## End-of-phase review, Next.js 16.4.6 upgrade, & browser E2E — done 2026-11-18
+
+- **State:** Phase 1 complete. Upgraded `next` + `eslint-config-next` to `16.4.6` (`npm run build` clean), passed live Playwright/Chrome browser E2E against `next start` + `voice-helper`, passed end-of-phase Opus (`pro`) code + security review, and fixed all 4 confirmed findings with 4 new regression tests.
+- **Fixes from review:**
+  - `src/lib/conversation/stream-conversation-turn.ts`: catch `AbortError` from `readServerSentEvents` when `signal.aborted` and always `await speechPromise` before returning or throwing, preventing orphaned audio cleanup.
+  - `src/lib/speech/split-reply-into-speech-chunks.ts`: preserve trailing whitespace during streaming in `extractScreenBlocks` and handle EOF whitespace trimming in `SpeechFeed.set`, so split markers (`$`, `` ` ``) after consumed whitespace never trigger `this.stuck`.
+  - `src/app/api/conversation/stream/route.ts`: link a local `AbortController` to `request.signal` and abort it in `cancel()` + ignore cancelled `pull()` completion/errors, killing blocked CLI children right away instead of queuing behind `reply.next()`.
+  - `src/components/conversation/minimal-voice-workspace.tsx`: sequence model fetches with `modelsRequestRef` and disable the Provider `<select>` + Refresh button during `savingCommand` so stale responses cannot overwrite a newly selected provider's models.
+

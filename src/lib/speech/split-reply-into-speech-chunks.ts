@@ -47,8 +47,9 @@ function extractScreenBlocks(text: string, streaming: boolean): { spoken: string
     });
   }
 
+  const normalized = spoken.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n");
   return {
-    spoken: spoken.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim(),
+    spoken: streaming ? normalized.trimStart() : normalized.trim(),
     shown: shown.join("\n\n"),
   };
 }
@@ -292,13 +293,18 @@ export class SpeechFeed {
   private set(reply: string, isFinal: boolean): void {
     const { spoken, shown } = extractScreenBlocks(reply, !isFinal);
     this.shown = shown;
-    if (!this.stuck && !spoken.startsWith(this.spoken.slice(0, this.queued))) {
+    const taken = this.spoken.slice(0, this.queued);
+    const trimmedFinal = isFinal && taken.trimEnd() === spoken;
+    if (!this.stuck && !trimmedFinal && !spoken.startsWith(taken)) {
       this.stuck = true;
       console.warn("[SpeechFeed] the reply changed text already spoken; saying no more of it", {
         spokenChars: this.queued,
       });
     }
-    if (!this.stuck) this.spoken = spoken;
+    if (!this.stuck) {
+      this.spoken = spoken;
+      if (trimmedFinal) this.queued = spoken.length;
+    }
     this.wake();
   }
 

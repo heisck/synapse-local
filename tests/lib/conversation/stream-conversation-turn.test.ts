@@ -204,4 +204,60 @@ describe("runConversationTurn", () => {
     expect(result.stopped).toBe(true);
     expect(FakeContext.last!.started.every((s) => s.stopped)).toBe(true);
   });
+
+  it("awaits in-flight speech cleanup and resolves stopped=true when AbortError rejects stream read", async () => {
+    const controller = new AbortController();
+    let resolveSpeechFetch!: (res: Response) => void;
+    let speechSettled = false;
+
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/conversation/stream") {
+        const encoder = new TextEncoder();
+        const stream = new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(encoder.encode('event: text\ndata: {"text":"First sentence. "}\n\n'));
+            init?.signal?.addEventListener(
+              "abort",
+              () => c.error(new DOMException("The operation was aborted.", "AbortError")),
+              { once: true },
+            );
+          },
+        });
+        return new Response(stream, { headers: { "Content-Type": "text/event-stream" } });
+      }
+      return new Promise<Response>((resolve) => {
+        resolveSpeechFetch = resolve;
+      });
+    });
+
+    const pending = runConversationTurn({
+      providerId: "claude-code",
+      model: "haiku",
+      prompt: "Talk",
+      signal: controller.signal,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      queue: new PcmQueue(),
+      onText: () => {
+        // Give speak loop one tick to issue TTS fetch, then abort before TTS fetch resolves.
+        setTimeout(() => controller.abort(), 5);
+      },
+    });
+
+    await new Promise((r) => setTimeout(r, 25));
+    expect(resolveSpeechFetch).toBeTypeOf("function");
+
+    const raced = await Promise.race([
+      pending.then(() => {
+        speechSettled = true;
+        return "settled";
+      }),
+      new Promise<"pending">((r) => setTimeout(() => r("pending"), 20)),
+    ]);
+    expect(raced).toBe("pending");
+    expect(speechSettled).toBe(false);
+
+    resolveSpeechFetch(new Response(new Uint8Array(4800), { headers: { "X-Sample-Rate": "24000" } }));
+    const result = await pending;
+    expect(result.stopped).toBe(true);
+  });
 });

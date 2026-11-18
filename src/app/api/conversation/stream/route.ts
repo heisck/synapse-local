@@ -16,25 +16,48 @@ export async function POST(request: Request) {
   const input = parseConversationRequest(body);
   if (typeof input === "string") return Response.json({ error: input }, { status: 400 });
 
-  const reply = streamProviderReply({ ...input, signal: request.signal });
+  const abortController = new AbortController();
+  const onRequestAbort = () => abortController.abort();
+  if (request.signal.aborted) abortController.abort();
+  else request.signal.addEventListener("abort", onRequestAbort, { once: true });
+
+  const reply = streamProviderReply({ ...input, signal: abortController.signal });
+  let cancelled = false;
+
+  const cleanup = () => {
+    request.signal.removeEventListener("abort", onRequestAbort);
+  };
+
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
         const next = await reply.next();
-        if (next.done) return controller.close();
+        if (cancelled) return;
+        if (next.done) {
+          cleanup();
+          return controller.close();
+        }
         const event = next.value;
         controller.enqueue(event.type === "text-delta"
           ? serverSentEvent("text", { text: event.text })
           : serverSentEvent("done", { sessionId: event.sessionId, durationMs: event.durationMs }));
       } catch (error) {
+        cleanup();
+        if (cancelled || abortController.signal.aborted) {
+          if (!cancelled) controller.close();
+          return;
+        }
         const message = error instanceof ProviderReplyError ? error.message : "Something went wrong while getting the reply.";
         if (!(error instanceof ProviderReplyError)) console.error("[ConversationStreamRoute] unexpected failure", error);
         controller.enqueue(serverSentEvent("error", { message }));
         controller.close();
       }
     },
-    // The browser went away: stop the generator, which kills the CLI.
+    // The browser went away: abort the CLI signal immediately so blocked generators exit.
     async cancel() {
+      cancelled = true;
+      abortController.abort();
+      cleanup();
       console.info("[ConversationStreamRoute] client disconnected, stopping reply", { providerId: input.providerId });
       await reply.return(undefined);
     },

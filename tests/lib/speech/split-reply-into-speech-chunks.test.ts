@@ -250,4 +250,46 @@ describe("SpeechFeed", () => {
     expect(feed.take()).toBe("");
     expect(feed.done).toBe(true);
   });
+
+  it("keeps speaking when a split screen marker arrives right after consumed whitespace", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const feed = new SpeechFeed();
+      feed.push("Here is the formula. ");
+      expect(feed.take()).toBe("Here is the formula.");
+
+      // First token of `$$` arrives alone, then closes in later tokens.
+      feed.push("$");
+      expect(feed.take()).toBe("");
+      feed.push("$E = mc^2$$");
+      expect(feed.take()).toBe("");
+      feed.push(" And after.");
+      expect(feed.take()).toBe("And after.");
+      feed.finish();
+
+      expect(feed.done).toBe(true);
+      expect(feed.caption.shown).toBe("$$E = mc^2$$");
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("finishes cleanly when trailing whitespace was already consumed before an EOF screen block", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const feed = new SpeechFeed();
+      feed.push("Look.\n");
+      expect(feed.take()).toBe("Look.");
+      feed.push("`");
+      feed.push("``ts\nconst a = 1;\n```");
+      feed.finish();
+
+      expect(feed.take()).toBe("");
+      expect(feed.done).toBe(true);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
