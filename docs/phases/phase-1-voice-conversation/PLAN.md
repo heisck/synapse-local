@@ -18,7 +18,7 @@ speaking it before the reply finishes. Measure time-to-first-text and time-to-fi
 - CLIs are started with `spawn` and an argument array, never through a shell, so user text cannot become a command.
 - One shared interface for every provider: `streamProviderReply({ prompt, model, sessionId }) → async iterable of text deltas`. Each provider is an adapter behind it.
 - Speech: reuse the Synapse Pocket TTS helper and its client code, not a rewrite.
-- Audio input straight into a CLI is an experiment (chunk 1.7), not an assumption.
+- Audio input straight into a CLI is an experiment (chunk 1.8), not an assumption. Result: none of the CLIs accept headless audio input, so Phase 2 microphone capture pairs **Parakeet TDT 0.6B v2 int8** (`voice-helper` `/v1/audio/transcriptions`) with **Silero VAD** (`@ricky0123/vad-web`) and browser WebRTC `noiseSuppression`, `echoCancellation`, and `autoGainControl` (ported from Synapse `audioLive.ts`) so background noise never triggers transcription.
 - The screen in this phase is minimal. The real voice mode UI and mascot come in phase 2.
 
 ## Provider terms (checked 2026-11-18)

@@ -34,6 +34,6 @@ A phase's chunks are written when it starts, using what the previous phase learn
 
 | What | Where in Synapse | Used in |
 | --- | --- | --- |
-| Pocket TTS local helper (Python) | `public/voice-helper.py` | Phase 1 |
+| Pocket TTS + Parakeet STT local helper (Python) | `public/voice-helper.py` | Phase 1 |
 | Voice client code (helper, PCM, WAV, speech splitting) | `src/lib/voice/` | Phase 1 |
-| Voice mode screen and mascot | `src/components/tutor/VoiceMode.tsx` | Phase 2 |
+| Voice mode screen, mascot, Silero VAD + WebRTC noise gate (`audioLive.ts`) | `src/components/tutor/VoiceMode.tsx`, `src/lib/voice/audioLive.ts` | Phase 2 |
