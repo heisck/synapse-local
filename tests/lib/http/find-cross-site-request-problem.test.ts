@@ -14,13 +14,13 @@ beforeEach(() => {
 
 describe("findCrossSiteRequestProblem", () => {
   it.each([
-    ["a request from localhost:3000 with no Origin header", { host: "localhost:3000" }],
+    ["a same-origin page request from localhost:3000 with no Origin header", { host: "localhost:3000", "sec-fetch-site": "same-origin" }],
     ["a same-origin request from 127.0.0.1 that sends its Origin and Sec-Fetch-Site", {
       host: "127.0.0.1:3000",
       origin: "http://127.0.0.1:3000",
       "sec-fetch-site": "same-origin",
     }],
-    ["a request from the IPv6 loopback [::1]", { host: "[::1]:3000" }],
+    ["a request from the IPv6 loopback [::1]", { host: "[::1]:3000", "sec-fetch-site": "same-origin" }],
     ["a request typed into the address bar (Sec-Fetch-Site none)", { host: "localhost:3000", "sec-fetch-site": "none" }],
   ])("allows %s", (_label, headers) => {
     expect(findCrossSiteRequestProblem(requestWith(headers))).toBeNull();
@@ -68,6 +68,15 @@ describe("findCrossSiteRequestProblem", () => {
     expect(findCrossSiteRequestProblem(put)).toBe("missing Origin or Sec-Fetch-Site header");
   });
 
+  it("refuses a bare GET from a local program (a model's web-fetch tool) but allows the page's own GET", () => {
+    const bare = new Request("http://127.0.0.1:3000/api/workstations", { headers: { host: "127.0.0.1:3000" } });
+    expect(findCrossSiteRequestProblem(bare)).toBe("missing Origin or Sec-Fetch-Site header");
+    const page = new Request("http://127.0.0.1:3000/api/workstations", { headers: { host: "127.0.0.1:3000", "sec-fetch-site": "same-origin" } });
+    expect(findCrossSiteRequestProblem(page)).toBeNull();
+    const typed = new Request("http://127.0.0.1:3000/", { headers: { host: "127.0.0.1:3000", "sec-fetch-site": "none" } });
+    expect(findCrossSiteRequestProblem(typed)).toBeNull();
+  });
+
   it("allows a POST request from this app's page with matching Origin", () => {
     const post = new Request("http://localhost:3000/api/x", {
       method: "POST",
@@ -79,7 +88,7 @@ describe("findCrossSiteRequestProblem", () => {
 
 describe("refuseCrossSiteRequest", () => {
   it("returns null so the route continues when the request is from this app", () => {
-    expect(refuseCrossSiteRequest(requestWith({ host: "localhost:3000" }), "TestRoute")).toBeNull();
+    expect(refuseCrossSiteRequest(requestWith({ host: "localhost:3000", "sec-fetch-site": "same-origin" }), "TestRoute")).toBeNull();
   });
 
   it("returns a 403 JSON error and logs a warning when the request is refused", async () => {

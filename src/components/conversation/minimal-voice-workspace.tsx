@@ -292,6 +292,8 @@ export function MinimalVoiceWorkspace() {
   // The workstation picked in the menu during this visit; until then, the one last active.
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [railOpen, setRailOpen] = useState(false);
+  // While voice mode is open, the rail hosts its model label and options (portalled into this element).
+  const [voiceNavigationSlot, setVoiceNavigationSlot] = useState<HTMLElement | null>(null);
   const [workstationNotice, setWorkstationNotice] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const panel = useSidePanel();
@@ -676,6 +678,7 @@ export function MinimalVoiceWorkspace() {
           setCreateError(null);
         }}
         footer={(expanded) => <ThemeSwitch vertical={!expanded} />}
+        extra={voiceModeOpen ? <div ref={setVoiceNavigationSlot} /> : undefined}
         onTogglePin={(w) => void updateWorkstation(w.id, { pinned: !w.pinned })}
         onClearHistory={(w) => {
           const cleared = clearLocalTurns(historyKeyFor(w.id));
@@ -1013,6 +1016,8 @@ export function MinimalVoiceWorkspace() {
         <VoiceMode
           key={activeWorkstation?.id ?? "no-document"}
           onOpenNavigation={() => setRailOpen(true)}
+          controlsInNavigation
+          navigationSlot={voiceNavigationSlot}
           providerId={providerId}
           model={model.trim()}
           voice={voice}

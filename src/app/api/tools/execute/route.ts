@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { getToolExecToken } from "@/lib/tools/provider-tool-adapters";
 import { createServerToolExecutionDeps } from "@/lib/tools/server-tool-deps";
 import { executeWorkspaceTool } from "@/lib/tools/workspace-tools";
+import { getSharedWorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
 
 function safeTokenMatch(supplied: string | null, expected: string): boolean {
   if (!supplied) return false;
@@ -31,6 +32,7 @@ export async function POST(request: Request) {
   }
 
   const sessionKey = typeof body.sessionKey === "string" && body.sessionKey ? body.sessionKey : "default";
+  await getSharedWorkspaceSessionStore().ensureCanvasLoaded(sessionKey);
   const out = await executeWorkspaceTool(
     body.name,
     body.arguments,

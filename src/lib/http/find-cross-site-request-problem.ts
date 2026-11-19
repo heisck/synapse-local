@@ -17,10 +17,9 @@ export function findCrossSiteRequestProblem(request: Request): string | null {
   const fetchSite = request.headers.get("sec-fetch-site");
   if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") return `Sec-Fetch-Site "${fetchSite}"`;
 
-  // Browsers always send Origin (and modern ones Sec-Fetch-Site) on POST/PUT; bare local scripts do not.
-  if (request.method !== "GET" && request.method !== "HEAD" && !origin && !fetchSite) {
-    return "missing Origin or Sec-Fetch-Site header";
-  }
+  // Browsers send Sec-Fetch-Site on every request (and Origin on POST/PUT); bare local programs send neither. That
+  // includes GET: a model's own web-fetch tool on this machine must not read the user's documents from localhost.
+  if (!origin && !fetchSite) return "missing Origin or Sec-Fetch-Site header";
 
   return null;
 }

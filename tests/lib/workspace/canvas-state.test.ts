@@ -1,0 +1,216 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  CANVAS_LIMITS,
+  EMPTY_CANVAS,
+  arrangeCanvas,
+  describeCanvas,
+  isCanvasActive,
+  putCanvasElements,
+  readSavedCanvas,
+  removeCanvasElements,
+  syncSlideElement,
+  type CanvasChange,
+  type CanvasState,
+} from "@/lib/workspace/canvas-state";
+
+function ok(change: CanvasChange): CanvasState {
+  if (!change.ok) throw new Error(change.error);
+  return change.canvas;
+}
+const cellOf = (canvas: CanvasState, id: string) => canvas.elements.find((e) => e.id === id)?.cell;
+
+const QUADRATIC = [
+  { id: "formula", kind: "equation", title: "Formula", content: "x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}", column: 1, row: 1 },
+  { id: "example", kind: "equation", title: "Example", content: "x^2-5x+6=0", column: 2, row: 1 },
+  { id: "step_1", title: "Step 1", content: "$$a=1$$ $$b=-5$$ $$c=6$$", column: 3, row: 1 },
+  { id: "discriminant", kind: "equation", content: "b^2-4ac=1", column: 1, row: 2 },
+  { id: "roots", kind: "equation", content: "x=2,\\ 3", column: 2, row: 2 },
+  { id: "check", kind: "equation", content: "(x-2)(x-3)=0", column: 3, row: 2 },
+];
+
+describe("putCanvasElements", () => {
+  it("builds the 3x2 quadratic grid in one call", () => {
+    const canvas = ok(putCanvasElements(EMPTY_CANVAS, QUADRATIC, 3, 2));
+    expect(canvas.grid).toEqual({ columns: 3, rows: 2 });
+    expect(cellOf(canvas, "check")).toEqual({ column: 3, row: 2, columnSpan: 1, rowSpan: 1 });
+    expect(canvas.elements.find((e) => e.id === "step_1")?.kind).toBe("text");
+    expect(isCanvasActive(canvas)).toBe(true);
+  });
+
+  it("updates only the given fields of an existing element", () => {
+    const first = ok(putCanvasElements(EMPTY_CANVAS, QUADRATIC, 3, 2));
+    const next = ok(putCanvasElements(first, [{ id: "roots", content: "x=2 \\text{ or } x=3" }]));
+    const roots = next.elements.find((e) => e.id === "roots")!;
+    expect(roots.content).toBe("x=2 \\text{ or } x=3");
+    expect(roots.kind).toBe("equation");
+    expect(roots.cell).toEqual(cellOf(first, "roots"));
+  });
+
+  it("moves an element into an occupied cell and pushes the occupant to the next free cell", () => {
+    const first = ok(putCanvasElements(EMPTY_CANVAS, [{ id: "a", column: 1, row: 1 }, { id: "b", column: 2, row: 1 }], 2, 2));
+    const next = ok(putCanvasElements(first, [{ id: "b", column: 1, row: 1 }]));
+    expect(cellOf(next, "b")).toMatchObject({ column: 1, row: 1 });
+    expect(cellOf(next, "a")).toMatchObject({ column: 2, row: 1 });
+  });
+
+  it("enlarges an element across two columns without overlapping its neighbours", () => {
+    const first = ok(putCanvasElements(EMPTY_CANVAS, QUADRATIC, 3, 2));
+    const next = ok(putCanvasElements(first, [{ id: "formula", columnSpan: 2 }]));
+    expect(cellOf(next, "formula")).toEqual({ column: 1, row: 1, columnSpan: 2, rowSpan: 1 });
+    const taken = new Set<string>();
+    for (const { cell } of next.elements) {
+      for (let c = cell.column; c < cell.column + cell.columnSpan; c++) {
+        expect(taken.has(`${c},${cell.row}`)).toBe(false);
+        taken.add(`${c},${cell.row}`);
+      }
+    }
+  });
+
+  it("hides an element without moving the others, and shows it again", () => {
+    const first = ok(putCanvasElements(EMPTY_CANVAS, QUADRATIC, 3, 2));
+    const hidden = ok(putCanvasElements(first, [{ id: "example", hidden: true }]));
+    expect(hidden.elements.find((e) => e.id === "example")?.hidden).toBe(true);
+    expect(cellOf(hidden, "roots")).toEqual(cellOf(first, "roots"));
+    const shown = ok(putCanvasElements(hidden, [{ id: "example", hidden: false }]));
+    expect(shown.elements.find((e) => e.id === "example")?.hidden).toBeUndefined();
+    expect(cellOf(shown, "example")).toEqual(cellOf(first, "example"));
+  });
+
+  it.each([
+    [[], "non-empty list"],
+    [[{ id: "has space" }], "needs an id"],
+    [[{ id: "a", kind: "video" }], "kind must be one of"],
+    [[{ id: "a", column: 0 }], "column of a must be a whole number"],
+    [[{ id: "a", row: 1.5 }], "row of a must be a whole number"],
+    [[{ id: "a", content: 42 }], "content of a must be text"],
+    [[{ id: "a", hidden: "yes" }], "hidden of a must be true or false"],
+    [[{ id: "a", content: "x".repeat(CANVAS_LIMITS.contentChars + 1) }], "split it into more elements"],
+    ["not a list", "non-empty list"],
+  ])("refuses malformed input %#", (items, message) => {
+    const change = putCanvasElements(EMPTY_CANVAS, items);
+    expect(change.ok).toBe(false);
+    if (!change.ok) expect(change.error).toContain(message);
+  });
+
+  it("refuses a grid larger than the limits and more elements than the canvas holds", () => {
+    expect(putCanvasElements(EMPTY_CANVAS, [{ id: "a" }], 7).ok).toBe(false);
+    expect(putCanvasElements(EMPTY_CANVAS, [{ id: "a" }], 2, 13).ok).toBe(false);
+    const many = Array.from({ length: CANVAS_LIMITS.elements + 1 }, (_, i) => ({ id: `e${i}` }));
+    const change = putCanvasElements(EMPTY_CANVAS, many);
+    expect(change.ok).toBe(false);
+  });
+
+  it("allows only one slide element", () => {
+    const first = ok(putCanvasElements(EMPTY_CANVAS, [{ id: "slide", kind: "slide" }]));
+    const change = putCanvasElements(first, [{ id: "page_two", kind: "slide" }]);
+    expect(change.ok).toBe(false);
+  });
+});
+
+describe("arrangeCanvas and removeCanvasElements", () => {
+  const grid = ok(putCanvasElements(EMPTY_CANVAS, QUADRATIC, 3, 2));
+
+  it("swaps two elements and keeps their content", () => {
+    const swapped = ok(arrangeCanvas(grid, { swap: ["example", "roots"] }));
+    expect(cellOf(swapped, "example")).toEqual(cellOf(grid, "roots"));
+    expect(cellOf(swapped, "roots")).toEqual(cellOf(grid, "example"));
+    expect(swapped.elements.find((e) => e.id === "roots")?.content).toBe("x=2,\\ 3");
+  });
+
+  it("refuses a swap with a missing or repeated id and names the real ids", () => {
+    const missing = arrangeCanvas(grid, { swap: ["example", "nope"] });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error).toContain("formula, example");
+    expect(arrangeCanvas(grid, { swap: ["roots", "roots"] }).ok).toBe(false);
+    expect(arrangeCanvas(grid, { swap: "roots" }).ok).toBe(false);
+  });
+
+  it("reflows into fewer columns without overlap, growing rows", () => {
+    const narrow = ok(arrangeCanvas(grid, { columns: 2 }));
+    expect(narrow.grid.columns).toBe(2);
+    expect(Math.max(...narrow.elements.map((e) => e.cell.column))).toBeLessThanOrEqual(2);
+    expect(new Set(narrow.elements.map((e) => `${e.cell.column},${e.cell.row}`)).size).toBe(6);
+  });
+
+  it("removes elements without moving the rest, and refuses unknown ids", () => {
+    const removed = ok(removeCanvasElements(grid, ["formula"]));
+    expect(removed.elements.map((e) => e.id)).not.toContain("formula");
+    expect(cellOf(removed, "example")).toEqual(cellOf(grid, "example"));
+    expect(removeCanvasElements(grid, ["ghost"]).ok).toBe(false);
+    expect(removeCanvasElements(grid, []).ok).toBe(false);
+  });
+});
+
+describe("syncSlideElement", () => {
+  const grid = ok(putCanvasElements(EMPTY_CANVAS, [{ id: "notes", column: 1, row: 1 }], 2, 1));
+
+  it("adds the slide in a free cell when a page is shown, hides it on hide, and brings it back", () => {
+    const shown = syncSlideElement(grid, true);
+    expect(shown.elements.find((e) => e.kind === "slide")?.cell).toMatchObject({ column: 2, row: 1 });
+    const hidden = syncSlideElement(shown, false);
+    expect(hidden.elements.find((e) => e.kind === "slide")?.hidden).toBe(true);
+    const back = syncSlideElement(hidden, true);
+    expect(back.elements.find((e) => e.kind === "slide")?.hidden).toBeUndefined();
+    expect(syncSlideElement(back, true)).toBe(back);
+  });
+});
+
+describe("describeCanvas and readSavedCanvas", () => {
+  it("lists ids, kinds, titles and cells in one line, with no content", () => {
+    const canvas = ok(putCanvasElements(EMPTY_CANVAS, [{ id: "formula", kind: "equation", title: "Formula", content: "SECRET", columnSpan: 2 }], 3, 2));
+    const line = describeCanvas(canvas);
+    expect(line).toBe('Canvas 3 columns x 2 rows: formula [equation] "Formula" column 1, row 1 spanning 2x1.');
+    expect(line).not.toContain("SECRET");
+    expect(describeCanvas(EMPTY_CANVAS)).toBe("Canvas: empty.");
+  });
+
+  it("round-trips a saved canvas, including hidden elements never placed", () => {
+    const canvas = ok(putCanvasElements(EMPTY_CANVAS, [...QUADRATIC, { id: "later", hidden: true }], 3, 2));
+    expect(readSavedCanvas(JSON.parse(JSON.stringify(canvas)))).toEqual(canvas);
+  });
+
+  it.each([null, "junk", { grid: { columns: 99 }, elements: [] }, { grid: { columns: 2, rows: 2 }, elements: [{ id: "bad id" }] }])(
+    "falls back to an empty canvas for a corrupt file %#",
+    (raw) => {
+      expect(readSavedCanvas(raw).elements).toEqual([]);
+    },
+  );
+});
+
+describe("review regressions", () => {
+  it("restores a saved canvas whose box was pushed past the cell limit, re-placing only that box", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const saved = {
+      grid: { columns: 1, rows: 1 },
+      elements: [
+        { id: "a", kind: "text", title: "", content: "A", cell: { column: 1, row: 50, columnSpan: 1, rowSpan: 1 } },
+        { id: "b", kind: "text", title: "", content: "B", cell: { column: 1, row: 51, columnSpan: 1, rowSpan: 1 } },
+      ],
+    };
+    const restored = readSavedCanvas(saved);
+    expect(restored.elements.map((e) => e.id)).toEqual(["a", "b"]);
+    expect(restored.elements.find((e) => e.id === "a")?.cell.row).toBe(50);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("drops only the malformed box from a saved canvas, and says so", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const restored = readSavedCanvas({ grid: { columns: 2, rows: 1 }, elements: [{ id: "good", content: "ok" }, { id: "bad id", content: "x" }] });
+    expect(restored.elements.map((e) => e.id)).toEqual(["good"]);
+    expect(warn).toHaveBeenCalledWith("[CanvasStore] dropped malformed boxes from a saved canvas", { dropped: 1 });
+    warn.mockRestore();
+  });
+
+  it("gives the auto slide box an unused id when slide and slide_page are taken", () => {
+    const canvas = ok(putCanvasElements(EMPTY_CANVAS, [{ id: "slide", content: "notes" }, { id: "slide_page", content: "more" }], 3, 1));
+    const withSlide = syncSlideElement(canvas, true);
+    const ids = withSlide.elements.map((e) => e.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(withSlide.elements.find((e) => e.kind === "slide")?.id).toBe("slide_page_2");
+  });
+
+  it("refuses a cell index past the limit", () => {
+    expect(putCanvasElements(EMPTY_CANVAS, [{ id: "a", row: CANVAS_LIMITS.cellIndex + 1 }]).ok).toBe(false);
+  });
+});

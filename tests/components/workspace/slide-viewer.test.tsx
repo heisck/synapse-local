@@ -60,8 +60,11 @@ describe("SlideViewer", () => {
       />,
     );
 
-    expect(screen.getByText("5 / 20")).toBeTruthy();
-    expect(screen.getByText("Reading slide…")).toBeTruthy();
+    expect(screen.getByText("5/20")).toBeTruthy();
+    expect(screen.getByTestId("slide-viewer").dataset.status).toBe("loading");
+    // Only the controls: no document name, crop counter or status labels.
+    expect(screen.queryByText("Physiology II")).toBeNull();
+    expect(screen.queryByText("Reading slide…")).toBeNull();
 
     rerender(
       <SlideViewer
@@ -80,9 +83,11 @@ describe("SlideViewer", () => {
     );
 
     expect(abortedFirst).toBe(true);
-    await waitFor(() => expect(screen.getByText(/digital-crop · 1 parts/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("slide-viewer").dataset.status).toBe("ready"));
+    expect(screen.getByTestId("slide-viewer").dataset.parts).toBe("1");
+    expect(screen.queryByText(/digital-crop/)).toBeNull();
     expect(screen.getByTestId("focused-element-box")).toBeTruthy();
-    expect(screen.getByText("Screen shared")).toBeTruthy();
+    expect(screen.getByTestId("slide-viewer").dataset.screenShared).toBe("true");
 
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     expect(onPageChange).toHaveBeenCalledWith(13);

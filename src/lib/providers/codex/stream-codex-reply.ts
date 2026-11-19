@@ -3,22 +3,26 @@ import type { ProviderReplyEvent, ProviderReplyRequest } from "../provider-reply
 import { runWarmProviderCliTurn } from "../warm-provider-cli";
 import { parseCodexStreamLine } from "./parse-codex-stream-line";
 
+// The model keeps its built-in web search, image viewing and image generation. Off, because each can read any local
+// file, including ~/.codex/auth.json (AGENTS.md §8), whatever the read-only sandbox says: the shell (`cat`), the
+// browsers (`file://`) and computer use (drives the desktop). The rest load the user's own hooks, plugins, apps and
+// skills, which a Synapse session ignores.
 const CODEX_DISABLED_FEATURES = [
   "shell_tool",
   "unified_exec",
   "browser_use",
   "in_app_browser",
+  "computer_use",
   "apps",
   "hooks",
   "plugins",
   "remote_plugin",
   "skill_search",
-  "computer_use",
-  "view_image",
 ] as const;
 
 /**
- * Starts `codex app-server --stdio` in read-only mode with shell, browser, hooks, plugins, and apps disabled.
+ * Starts `codex app-server --stdio` in read-only mode with the shell, browsers, computer use and the user's hooks,
+ * plugins and apps disabled.
  * Unlike `codex exec`, `app-server` streams word-by-word (`item/agentMessage/delta`).
  */
 export function buildCodexArgs(): string[] {
@@ -171,10 +175,33 @@ export function createCodexAppServerHandler(
   };
 }
 
+/**
+ * Logs when Codex accepts the prompt and when the model first answers (AGENTS.md §5). A turn that goes silent then
+ * shows whether Codex itself hung (no "prompt accepted", e.g. its model refresh timing out) or the model did.
+ */
+export function createCodexProgressLogger(context: Record<string, unknown>, now = Date.now): (line: string) => void {
+  const startedAt = now();
+  let accepted = false;
+  let answered = false;
+  return (line) => {
+    if (answered) return;
+    const isItem = line.includes('"method":"item/started"');
+    if (!isItem && !line.includes('"method":"turn/moderationMetadata"')) return;
+    if (isItem && line.includes('"type":"userMessage"')) {
+      if (!accepted) console.info("[CodexReply] prompt accepted", { ...context, afterMs: now() - startedAt });
+      accepted = true;
+      return;
+    }
+    answered = true;
+    console.info("[CodexReply] model started answering", { ...context, afterMs: now() - startedAt });
+  };
+}
+
 /** Streams word-by-word replies from Codex via `app-server --stdio`, keeping the worker warm across turns. */
 export function streamCodexReply(request: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
   const command = request.command ?? "codex";
   const handler = createCodexAppServerHandler(request, true);
+  const logProgress = createCodexProgressLogger({ provider: "codex", model: request.model });
   return runWarmProviderCliTurn({
     providerId: "codex",
     providerName: "Codex",
@@ -187,7 +214,10 @@ export function streamCodexReply(request: ProviderReplyRequest): AsyncGenerator<
     initialStdin: buildCodexInitializeLine(Boolean(request.workspaceTools)),
     reuseStdin: (worker) =>
       buildCodexTurnStartLine(worker.nextRequestId++, worker.sessionId ?? request.sessionId, request.model, request.prompt, request.workspaceTools),
-    onRawLine: (line, worker, abortTurn) => handler(line, worker.sendToStdin, abortTurn),
+    onRawLine: (line, worker, abortTurn) => {
+      logProgress(line);
+      handler(line, worker.sendToStdin, abortTurn);
+    },
     signal: request.signal,
     parseLine: parseCodexStreamLine,
     logContext: { provider: "codex", model: request.model, resumed: Boolean(request.sessionId) },

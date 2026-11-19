@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
+import { MEASUREMENT_TIMEOUT_MS, WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
 import type { WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
 
 describe("WorkspaceSessionStore", () => {
@@ -44,7 +44,7 @@ describe("WorkspaceSessionStore scene measurement", () => {
     store.subscribe("tab-1", () => {});
     expect(store.receiveScene("made-up", { status: "measured" })).toBe(false);
     const pending = store.inspectScene("tab-1");
-    await vi.advanceTimersByTimeAsync(4000);
+    await vi.advanceTimersByTimeAsync(MEASUREMENT_TIMEOUT_MS);
     expect(await pending).toEqual({ status: "measurement_timeout" });
   });
 });

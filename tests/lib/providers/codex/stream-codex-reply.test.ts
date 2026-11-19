@@ -83,7 +83,7 @@ let fakeProcess: FakeCodexAppServer;
 const spawnMock = vi.fn<(command: string, args: string[], options: object) => FakeCodexAppServer>(() => fakeProcess);
 vi.mock("node:child_process", () => ({ spawn: spawnMock }));
 
-const { buildCodexArgs, createCodexAppServerHandler, streamCodexReply } = await import(
+const { buildCodexArgs, createCodexAppServerHandler, createCodexProgressLogger, streamCodexReply } = await import(
   "@/lib/providers/codex/stream-codex-reply"
 );
 const { disposeWarmProviderClis } = await import("@/lib/providers/warm-provider-cli");
@@ -110,23 +110,12 @@ beforeEach(() => {
 });
 
 describe("buildCodexArgs", () => {
-  it("starts app-server --stdio in read-only sandbox with shell, browser, apps, hooks, and plugins disabled", () => {
+  it("starts app-server --stdio read-only with web search and images on, and the shell, browsers, computer use and the user's apps, hooks and plugins off", () => {
     const args = buildCodexArgs();
 
     expect(args.slice(0, 6)).toEqual(["app-server", "--stdio", "-c", 'sandbox_mode="read-only"', "-c", "mcp_servers={}"]);
-    for (const disabled of [
-      "shell_tool",
-      "unified_exec",
-      "browser_use",
-      "in_app_browser",
-      "apps",
-      "hooks",
-      "plugins",
-      "remote_plugin",
-      "skill_search",
-      "computer_use",
-      "view_image",
-    ]) {
+    for (const builtIn of ["view_image", "image_generation"]) expect(args).not.toContain(builtIn);
+    for (const disabled of ["shell_tool", "unified_exec", "browser_use", "in_app_browser", "computer_use", "apps", "hooks", "plugins", "remote_plugin", "skill_search"]) {
       const idx = args.indexOf(disabled);
       expect(idx).toBeGreaterThan(0);
       expect(args[idx - 1]).toBe("--disable");
@@ -278,5 +267,37 @@ describe("streamCodexReply", () => {
     await expect(collect(streamCodexReply({ prompt: "hi", model: MODEL }))).rejects.toThrow(
       "Codex was not found (command `codex`). Install it, or set the command you use to start it.",
     );
+  });
+});
+
+describe("createCodexProgressLogger", () => {
+  it("logs once when Codex accepts the prompt and once when the model starts answering, with the time from the start", () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    info.mockClear();
+    let clock = 1_000;
+    const log = createCodexProgressLogger({ model: "gpt-6-luna" }, () => clock);
+    const item = (type: string) => JSON.stringify({ method: "item/started", params: { item: { type } } });
+
+    clock = 9_500;
+    log(JSON.stringify({ method: "turn/started", params: {} }));
+    log(item("userMessage"));
+    log(item("userMessage"));
+    clock = 13_000;
+    log(JSON.stringify({ method: "turn/moderationMetadata", params: {} }));
+    log(item("agentMessage"));
+
+    expect(info.mock.calls).toEqual([
+      ["[CodexReply] prompt accepted", { model: "gpt-6-luna", afterMs: 8_500 }],
+      ["[CodexReply] model started answering", { model: "gpt-6-luna", afterMs: 12_000 }],
+    ]);
+  });
+
+  it("ignores lines that are not JSON-RPC items, without throwing", () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    info.mockClear();
+    const log = createCodexProgressLogger({});
+    log("not json at all");
+    log("");
+    expect(info).not.toHaveBeenCalled();
   });
 });

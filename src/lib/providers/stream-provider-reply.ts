@@ -54,6 +54,7 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
     const sessionKey = request.workspaceSessionKey || "default";
     const activeWs = await wsStore.getActive();
     if (workspaceView && activeWs?.id !== workspaceView.workstationId) throw new ProviderReplyError("The active workstation changed. Reopen the document to continue.");
+    await sessionStore.ensureCanvasLoaded(sessionKey);
     const before = sessionStore.getState(sessionKey);
     // The user changed page, sizing or zoom since the last turn, so an old pan or focus no longer applies.
     const moved = workspaceView && (before.page !== workspaceView.page || before.mode !== workspaceView.mode || before.zoom !== workspaceView.zoom);

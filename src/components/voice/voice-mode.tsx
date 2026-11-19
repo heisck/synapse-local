@@ -22,6 +22,8 @@ import { SynapseLogo } from "@/components/brand/synapse-logo";
 import { TeachingBlocks } from "@/components/workspace/teaching-blocks";
 import { ConversationHistory, HISTORY_CLEARED_EVENT, historyKeyFor, readLocalTurns } from "@/components/workspace/conversation-history";
 import { SlideViewer } from "@/components/workspace/slide-viewer";
+import { CanvasBoard } from "@/components/workspace/canvas-board";
+import { EMPTY_CANVAS, isCanvasActive, type CanvasState } from "@/lib/workspace/canvas-state";
 import type { NormalizedBox } from "@/lib/documents/document-types";
 import { measureWorkspaceScene } from "@/lib/tools/measure-workspace-scene";
 import type { WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
@@ -79,7 +81,8 @@ import {
   type OrbState,
 } from "./voice-stage";
 
-const TURN_DEADLINE_MS = 60_000;
+// Silence allowed between stream events. Tool turns (a web search, a big table) can think for over a minute.
+const TURN_DEADLINE_MS = 120_000;
 const MAX_SAVED_TURNS = 50;
 
 const STATE_LABEL: Record<OrbState, string> = {
@@ -121,8 +124,14 @@ export interface VoiceModeProps {
   onSessionIdChange?: (sessionId: string) => void;
   onTurnComplete?: (turn: { userText: string; assistantText: string; shown: string }) => void;
   onClose: () => void;
-  /** Opens the workstation navigation, which stays hidden during voice until asked for. */
+  /** Opens the workstation navigation, which stays hidden during voice until asked for. Clicking the mascot calls it. */
   onOpenNavigation?: () => void;
+  /**
+   * Set when the workstation rail hosts the voice options and model label (the app). The voice screen then has no
+   * header; the options render into `navigationSlot` while the rail is open.
+   */
+  controlsInNavigation?: boolean;
+  navigationSlot?: HTMLElement | null;
   openMic?: () => Promise<MediaStream>;
   startVad?: typeof startLocalMicVad;
   fetchImpl?: typeof fetch;
@@ -143,6 +152,8 @@ export function VoiceMode({
   onTurnComplete,
   onClose,
   onOpenNavigation,
+  controlsInNavigation = false,
+  navigationSlot = null,
   openMic = openNoiseSuppressedMic,
   startVad = startLocalMicVad,
   fetchImpl = fetch,
@@ -180,6 +191,9 @@ export function VoiceMode({
   const [focusElementId, setFocusElementId] = useState<string | null>(null);
   const [focusBox, setFocusBox] = useState<NormalizedBox | null>(null);
   const [screenSharingEnabled, setScreenSharingEnabled] = useState(false);
+  const [canvas, setCanvas] = useState<CanvasState>(EMPTY_CANVAS);
+  const [canvasScroll, setCanvasScroll] = useState<{ id: string }>();
+  const canvasActive = isCanvasActive(canvas);
 
   const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
   const screen = useSyncExternalStore(
@@ -187,7 +201,25 @@ export function VoiceMode({
     readVoiceScreen,
     () => DEFAULT_VOICE_SCREEN,
   );
-  const controlsAwake = useControlsAwake(screen.showControls);
+  // With boxes on screen the controls always auto-hide, so they never sit over content until reached for.
+  const controlsAwake = useControlsAwake(screen.showControls && !canvasActive, canvasActive);
+
+  // The canvas lives on the server (it survives reloads and restarts); read it when the session opens.
+  // The app remounts voice mode per workstation, so a session change never shows the old canvas.
+  useEffect(() => {
+    if (!workspaceSessionKey) return;
+    const abort = new AbortController();
+    void fetchImpl(`/api/workspace/canvas?session=${encodeURIComponent(workspaceSessionKey)}`, { signal: abort.signal })
+      .then(async (res) => {
+        if (!res?.ok) throw new Error(`status ${res?.status}`);
+        const body = (await res.json()) as { canvas?: CanvasState };
+        if (!abort.signal.aborted && body.canvas && Array.isArray(body.canvas.elements)) setCanvas(body.canvas);
+      })
+      .catch((error) => {
+        if (!abort.signal.aborted) console.warn("[WorkspaceCanvas] could not load the saved canvas", { workspaceSessionKey, error });
+      });
+    return () => abort.abort();
+  }, [workspaceSessionKey, fetchImpl]);
 
   const prepareVoice = helperProbe.status === "ready" && helperProbe.prepare && speechEngine !== "pocket-tts";
   useEffect(() => {
@@ -556,6 +588,9 @@ export function VoiceMode({
                 setFocusBox(cmd.focusBox);
               } else if (cmd.type === "set_screen_sharing") {
                 setScreenSharingEnabled(cmd.enabled);
+              } else if (cmd.type === "set_canvas") {
+                setCanvas(cmd.canvas);
+                setCanvasScroll(cmd.scrollToId ? { id: cmd.scrollToId } : undefined);
               }
             } else if (sse.event === "text" && typeof payload.text === "string") {
               armDeadline();
@@ -593,7 +628,7 @@ export function VoiceMode({
           console.error("[voice-mode] turn failed", error);
           setErrorMsg(
             timedOut
-              ? "The assistant did not answer within a minute, so that turn was stopped. Ask again."
+              ? "The assistant went quiet for two minutes, so that turn was stopped. Ask again."
               : error instanceof Error
                 ? error.message
                 : "Voice reply failed. Please try again.",
@@ -908,14 +943,12 @@ export function VoiceMode({
     }
   };
 
-  const visual = useMemo(() => {
-    const showSlide = viewerVisible && activeWorkstation;
-    if (!showSlide && !shown) return null;
+  const slideViewer = useMemo(() => {
+    if (!viewerVisible || !activeWorkstation) return null;
     return (
-      <div className="flex h-full min-h-0 flex-col gap-3">
-        {showSlide && (
           <SlideViewer
-            fitToContent={screen.visualWidth === "content"}
+            fitToContent={!canvasActive && screen.visualWidth === "content"}
+            fillHeight={canvasActive}
             workstation={activeWorkstation}
             page={viewerPage}
             scrollRequest={scrollRequest}
@@ -954,16 +987,11 @@ export function VoiceMode({
               if (patch.panY !== undefined) setPanY(patch.panY);
             }}
           />
-        )}
-        {shown && (
-          <TeachingBlocks text={shown} />
-        )}
-      </div>
     );
   }, [
     viewerVisible,
     activeWorkstation,
-    shown,
+    canvasActive,
     screen.visualWidth,
     viewerPage,
     scrollRequest,
@@ -978,74 +1006,8 @@ export function VoiceMode({
     onWorkstationPageChange,
   ]);
 
-  const portal = (node: ReactNode) =>
-    !mounted || typeof document === "undefined" ? null : createPortal(node, document.body);
-
-  if (!canCapture) {
-    return portal(
-      <VoiceShell
-        label="Voice mode unavailable"
-        closeLabel="Close voice mode"
-        onClose={onClose}
-      >
-        <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
-          <div className="max-w-md space-y-4">
-            <p className="text-lg font-semibold">Voice mode isn&apos;t available in this browser.</p>
-            <p className="text-sm text-muted-foreground">
-              This browser cannot capture microphone audio. Chrome, Edge, or Safari on desktop or
-              mobile all work.
-            </p>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      </VoiceShell>,
-    );
-  }
-
-  return portal(
-    <VoiceShell
-      label="Voice conversation mode"
-      title={`${providerId} · ${model || "no model"}`}
-      closeLabel="Close voice mode"
-      onClose={onClose}
-      leading={
-        <div className="flex items-center gap-1">
-        {onOpenNavigation && (
-          <button
-            type="button"
-            onClick={onOpenNavigation}
-            aria-label="Open workstations"
-            title="Open workstations"
-            className="group relative flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-          >
-            <SynapseLogo className="h-6 w-6 transition-all duration-200 group-hover:scale-0 group-hover:opacity-0 group-focus-visible:scale-0 group-focus-visible:opacity-0" title="" />
-            <PanelLeftOpen className="absolute h-5 w-5 scale-0 opacity-0 transition-all duration-200 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100" strokeWidth={1.75} />
-          </button>
-        )}
-        <div ref={menuRef} className="relative">
-          <button
-            type="button"
-            onClick={() => setMenuOpen((open) => !open)}
-            aria-label="Voice options"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            data-testid="voice-menu-button"
-            className="flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
-          >
-            <MoreHorizontal className="h-5 w-5" />
-          </button>
-          {menuOpen && (
-            <div
-              role="menu"
-              aria-label="Voice options"
-              className="absolute left-0 top-12 z-50 min-w-56 rounded-xl border border-border/70 bg-popover p-1.5 text-popover-foreground shadow-lg"
-            >
+  const voiceOptionItems = (
+    <>
               <button
                 type="button"
                 role="menuitemcheckbox"
@@ -1126,6 +1088,123 @@ export function VoiceMode({
                   </span>
                 </span>
               </button>
+    </>
+  );
+
+  const words = (
+          <ConversationHistory history={saved.liveSaved ? saved.turns.slice(0, -1) : saved.turns} live={`${aiCaption.length}:${spokenWord}`}>
+          <div className={canvasActive ? "flex w-full flex-col items-start space-y-2 text-left" : "flex min-h-24 w-full max-w-xl flex-col items-center space-y-3 text-center"}>
+            {userCaption && (
+              <p className="text-sm text-muted-foreground">{latestTranscript(userCaption)}</p>
+            )}
+            {!userCaption &&
+              state === "listening" &&
+              isVoiceActive &&
+              (handsFree || talk.holding) && (
+                <p className="text-xs font-medium tracking-wide text-sky-400 animate-pulse">
+                  Listening to you…
+                </p>
+              )}
+            {aiCaption && (
+              <ReadAlongText
+                text={aiCaption}
+                words={along?.words ?? []}
+                current={screen.followWords && screen.showText && along ? spokenWord : null}
+              />
+            )}
+          </div>
+          </ConversationHistory>
+  );
+
+  const visual = canvasActive ? (
+    <CanvasBoard
+      canvas={canvas}
+      slide={slideViewer}
+      scrollRequest={canvasScroll}
+      reply={screen.showText && (aiCaption || userCaption || shown || saved.turns.length) ? (
+        <div className="flex flex-col gap-3">
+          {words}
+          {shown && <TeachingBlocks text={shown} />}
+        </div>
+      ) : undefined}
+    />
+  ) : !slideViewer && !shown ? null : (
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      {slideViewer}
+      {shown && <TeachingBlocks text={shown} />}
+    </div>
+  );
+
+  const portal = (node: ReactNode) =>
+    !mounted || typeof document === "undefined" ? null : createPortal(node, document.body);
+
+  if (!canCapture) {
+    return portal(
+      <VoiceShell
+        label="Voice mode unavailable"
+        closeLabel="Close voice mode"
+        onClose={onClose}
+      >
+        <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+          <div className="max-w-md space-y-4">
+            <p className="text-lg font-semibold">Voice mode isn&apos;t available in this browser.</p>
+            <p className="text-sm text-muted-foreground">
+              This browser cannot capture microphone audio. Chrome, Edge, or Safari on desktop or
+              mobile all work.
+            </p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </VoiceShell>,
+    );
+  }
+
+  return portal(
+    <VoiceShell
+      label="Voice conversation mode"
+      title={controlsInNavigation ? undefined : `${providerId} · ${model || "no model"}`}
+      closeLabel="Close voice mode"
+      onClose={onClose}
+      showClose={!controlsInNavigation}
+      leading={controlsInNavigation ? undefined : 
+        <div className="flex items-center gap-1">
+        {onOpenNavigation && (
+          <button
+            type="button"
+            onClick={onOpenNavigation}
+            aria-label="Open workstations"
+            title="Open workstations"
+            className="group relative flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+          >
+            <SynapseLogo className="h-6 w-6 transition-all duration-200 group-hover:scale-0 group-hover:opacity-0 group-focus-visible:scale-0 group-focus-visible:opacity-0" title="" />
+            <PanelLeftOpen className="absolute h-5 w-5 scale-0 opacity-0 transition-all duration-200 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100" strokeWidth={1.75} />
+          </button>
+        )}
+        <div ref={menuRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-label="Voice options"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            data-testid="voice-menu-button"
+            className="flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+          >
+            <MoreHorizontal className="h-5 w-5" />
+          </button>
+          {menuOpen && (
+            <div
+              role="menu"
+              aria-label="Voice options"
+              className="absolute left-0 top-12 z-50 min-w-56 rounded-xl border border-border/70 bg-popover p-1.5 text-popover-foreground shadow-lg"
+            >
+              {voiceOptionItems}
             </div>
           )}
         </div>
@@ -1135,6 +1214,8 @@ export function VoiceMode({
       <VoiceStage
         prefs={screen}
         visual={visual}
+        canvas={canvasActive}
+        onMascotClick={onOpenNavigation}
         onMascotCornerChange={(mascotCorner) => saveVoiceScreen({ mascotCorner })}
         notices={
           <>
@@ -1169,30 +1250,7 @@ export function VoiceMode({
             )}
           </>
         }
-        words={
-          <ConversationHistory history={saved.liveSaved ? saved.turns.slice(0, -1) : saved.turns} live={`${aiCaption.length}:${spokenWord}`}>
-          <div className="flex min-h-24 w-full max-w-xl flex-col items-center space-y-3 text-center">
-            {userCaption && (
-              <p className="text-sm text-muted-foreground">{latestTranscript(userCaption)}</p>
-            )}
-            {!userCaption &&
-              state === "listening" &&
-              isVoiceActive &&
-              (handsFree || talk.holding) && (
-                <p className="text-xs font-medium tracking-wide text-sky-400 animate-pulse">
-                  Listening to you…
-                </p>
-              )}
-            {aiCaption && (
-              <ReadAlongText
-                text={aiCaption}
-                words={along?.words ?? []}
-                current={screen.followWords && screen.showText && along ? spokenWord : null}
-              />
-            )}
-          </div>
-          </ConversationHistory>
-        }
+        words={words}
         orb={
           <>
             <VoiceMascot state={state} small={Boolean(shown || (viewerVisible && activeWorkstation))} />
@@ -1213,6 +1271,15 @@ export function VoiceMode({
           />
         }
       />
+      {controlsInNavigation && navigationSlot && createPortal(
+        <div role="group" aria-label="Voice options" className="flex flex-col gap-0.5" data-testid="voice-options-in-navigation">
+          <p className="truncate px-2.5 pb-1 text-xs font-semibold text-muted-foreground" data-testid="voice-model-label">
+            {providerId} · {model || "no model"}
+          </p>
+          {voiceOptionItems}
+        </div>,
+        navigationSlot,
+      )}
       <AnimatePresence />
     </VoiceShell>
   );

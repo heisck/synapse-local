@@ -27,3 +27,17 @@ describe("TeachingBlocks", () => {
     expect(screen.getAllByRole("columnheader")).toHaveLength(2);
   });
 });
+
+describe("RichText", () => {
+  it("keeps prose as paragraphs between blocks, with inline maths, bold and a table", async () => {
+    const { RichText } = await import("@/components/workspace/teaching-blocks");
+    const { container } = render(<RichText text={"Use **this** with \\(a\\) and $b$, costs $5 and $6.\n\n$$x=1$$\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nDone."} />);
+    expect(Array.from(container.querySelectorAll("p")).map((p) => p.textContent?.slice(0, 8))).toEqual([expect.stringContaining("Use this"), "Done."]);
+    expect(container.querySelector("strong")?.textContent).toBe("this");
+    expect(container.querySelectorAll("p .katex").length).toBe(2);
+    // A price is not maths.
+    expect(container.querySelector("p")?.textContent).toContain("$5 and $6");
+    expect(container.querySelector(".katex-display")).toBeTruthy();
+    expect(screen.getAllByRole("cell").map((td) => td.textContent)).toEqual(["1", "2"]);
+  });
+});

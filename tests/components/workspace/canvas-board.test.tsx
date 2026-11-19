@@ -1,0 +1,155 @@
+// @vitest-environment jsdom
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CanvasBoard, scrollBoxIntoBoard } from "@/components/workspace/canvas-board";
+import { EMPTY_CANVAS, putCanvasElements, type CanvasState } from "@/lib/workspace/canvas-state";
+
+function canvasOf(items: unknown[], columns = 3, rows = 2): CanvasState {
+  const change = putCanvasElements(EMPTY_CANVAS, items, columns, rows);
+  if (!change.ok) throw new Error(change.error);
+  return change.canvas;
+}
+const GRID = canvasOf([
+  { id: "formula", kind: "equation", title: "Formula", content: "$$x=\\frac{-b}{2a}$$", column: 1, row: 1 },
+  { id: "code_box", kind: "code", title: "Code", content: "print(1)", column: 2, row: 1 },
+  { id: "notes", title: "Notes", content: "First **step**.\n\nThen $a=1$.", column: 3, row: 1 },
+  { id: "slide", kind: "slide", column: 1, row: 2, columnSpan: 2 },
+  { id: "later", content: "hidden", hidden: true },
+]);
+
+function sizeBoard(width: number, height: number) {
+  vi.stubGlobal("ResizeObserver", class { constructor(private cb: () => void) {} observe() { this.cb(); } disconnect() {} });
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("CanvasBoard", () => {
+  it("draws each shown box in its cell with its title, and skips hidden boxes", () => {
+    sizeBoard(1200, 612);
+    const { container } = render(<CanvasBoard canvas={GRID} slide={<div>THE SLIDE</div>} />);
+    const ids = Array.from(container.querySelectorAll<HTMLElement>("[data-canvas-element]")).map((el) => el.dataset.canvasElement);
+    expect(ids).toEqual(["formula", "code_box", "notes", "slide"]);
+    const slide = container.querySelector<HTMLElement>('[data-canvas-element="slide"]')!;
+    expect(slide.style.gridColumn).toBe("1 / span 2");
+    expect(slide.style.gridRow).toBe("2 / span 1");
+    expect(screen.getByText("THE SLIDE")).toBeTruthy();
+    expect(screen.getByText("Formula")).toBeTruthy();
+    expect(screen.queryByText("hidden")).toBeNull();
+  });
+
+  it("renders an equation with KaTeX (with or without $$), code as code and prose with inline maths and bold", () => {
+    sizeBoard(1200, 612);
+    const { container } = render(<CanvasBoard canvas={GRID} slide={null} />);
+    expect(container.querySelector('[data-canvas-element="formula"] .katex-display')).toBeTruthy();
+    expect(container.querySelector('[data-canvas-element="code_box"] pre code')?.textContent).toBe("print(1)");
+    const notes = container.querySelector('[data-canvas-element="notes"]')!;
+    expect(notes.querySelectorAll("p")).toHaveLength(2);
+    expect(notes.querySelector("strong")?.textContent).toBe("step");
+    expect(notes.querySelector(".katex")).toBeTruthy();
+    expect(screen.getByText("No document open.")).toBeTruthy();
+  });
+
+  it("fits the model's rows into one screen: two rows share the board height", () => {
+    sizeBoard(1200, 612);
+    const { container } = render(<CanvasBoard canvas={GRID} slide={null} />);
+    expect(container.querySelector<HTMLElement>("[data-columns]")!.style.gridAutoRows).toBe("300px");
+  });
+
+  it("reflows into fewer columns on a narrow screen, keeping reading order and never overlapping", () => {
+    sizeBoard(390, 800);
+    const { container } = render(<CanvasBoard canvas={GRID} slide={null} />);
+    const grid = container.querySelector<HTMLElement>("[data-columns]")!;
+    expect(grid.dataset.columns).toBe("2");
+    const cells = Array.from(container.querySelectorAll<HTMLElement>("[data-canvas-element]")).map((el) => [el.dataset.canvasElement, el.style.gridColumn, el.style.gridRow]);
+    expect(cells).toEqual([
+      ["formula", "1 / span 1", "1 / span 1"],
+      ["code_box", "2 / span 1", "1 / span 1"],
+      ["notes", "1 / span 1", "2 / span 1"],
+      ["slide", "1 / span 2", "3 / span 1"],
+    ]);
+  });
+
+  it("shows the reply in its own box and scrolls a requested box into view", () => {
+    sizeBoard(1200, 612);
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
+    const scrollTo = vi.fn();
+    Element.prototype.scrollTo = scrollTo;
+    const { rerender } = render(<CanvasBoard canvas={GRID} slide={null} reply={<p>spoken reply</p>} />);
+    expect(screen.getByRole("region", { name: "Reply" }).textContent).toBe("spoken reply");
+    rerender(<CanvasBoard canvas={GRID} slide={null} reply={<p>spoken reply</p>} scrollRequest={{ id: "notes" }} />);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 900 + 200 - 612, behavior: "smooth" });
+  });
+});
+
+describe("CanvasBoard keeps a requested box in view", () => {
+  it("scrolls the box back into view when the board shrinks, until the user scrolls", () => {
+    let resize = () => {};
+    let height = 612;
+    vi.stubGlobal("ResizeObserver", class { constructor(cb: () => void) { resize = cb; } observe() { resize(); } disconnect() {} });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1200);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(() => height);
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
+    const scrollTo = vi.fn();
+    Element.prototype.scrollTo = scrollTo;
+    const request = { id: "notes" };
+    const { container } = render(<CanvasBoard canvas={GRID} slide={null} scrollRequest={request} />);
+    const calls = scrollTo.mock.calls.length;
+    height = 400;
+    act(() => resize());
+    expect(scrollTo.mock.calls.length).toBeGreaterThan(calls);
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 900 + 200 - 400, behavior: "instant" });
+    fireEvent.wheel(container.querySelector("[data-canvas-board]")!);
+    const afterWheel = scrollTo.mock.calls.length;
+    height = 300;
+    act(() => resize());
+    expect(scrollTo.mock.calls.length).toBe(afterWheel);
+  });
+});
+
+describe("scrollBoxIntoBoard", () => {
+  function boardWithBox({ top, height, scrollTop, view }: { top: number; height: number; scrollTop: number; view: number }) {
+    const board = document.createElement("div");
+    const box = document.createElement("section");
+    box.setAttribute("data-canvas-element", "table");
+    board.append(box);
+    Object.defineProperty(box, "offsetTop", { value: top });
+    Object.defineProperty(box, "offsetHeight", { value: height });
+    Object.defineProperty(board, "clientHeight", { value: view });
+    board.scrollTop = scrollTop;
+    const scrollTo = vi.fn();
+    board.scrollTo = scrollTo as unknown as typeof board.scrollTo;
+    return { board, scrollTo };
+  }
+
+  it("scrolls down just far enough to show a box below the view, bottom border included", () => {
+    const { board, scrollTo } = boardWithBox({ top: 500, height: 300, scrollTop: 0, view: 600 });
+    scrollBoxIntoBoard(board, "table", "instant");
+    expect(scrollTo).toHaveBeenCalledWith({ top: 200, behavior: "instant" });
+  });
+
+  it("scrolls up to a box above the view", () => {
+    const { board, scrollTo } = boardWithBox({ top: 100, height: 200, scrollTop: 400, view: 600 });
+    scrollBoxIntoBoard(board, "table", "smooth");
+    expect(scrollTo).toHaveBeenCalledWith({ top: 100, behavior: "smooth" });
+  });
+
+  it("shows the top of a box taller than the board", () => {
+    const { board, scrollTo } = boardWithBox({ top: 500, height: 900, scrollTop: 0, view: 600 });
+    scrollBoxIntoBoard(board, "table", "instant");
+    expect(scrollTo).toHaveBeenCalledWith({ top: 500, behavior: "instant" });
+  });
+
+  it("leaves the board alone when the box is already fully in view, or missing", () => {
+    const { board, scrollTo } = boardWithBox({ top: 100, height: 200, scrollTop: 50, view: 600 });
+    scrollBoxIntoBoard(board, "table", "instant");
+    scrollBoxIntoBoard(board, "no_such_box", "instant");
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+});

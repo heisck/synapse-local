@@ -100,13 +100,13 @@ describe("buildAntigravityArgs", () => {
     expect(buildAntigravityArgs({ model: MODEL, sessionId: SESSION_ID }).slice(-2)).toEqual(["--conversation", SESSION_ID]);
   });
 
-  it("denies command, file read, file write and URL reads, allows nothing, and asks for review", () => {
+  it("keeps reading tools, denies commands and file writes, and asks for review", () => {
     expect(ANTIGRAVITY_LOCKED_DOWN_SETTINGS).toEqual({
       toolPermission: "request-review",
       allowNonWorkspaceAccess: false,
       permissions: {
         allow: [],
-        deny: ["command(*)", "read_file(*)", "write_file(*)", "read_url(*)"],
+        deny: ["command(*)", "write_file(*)"],
       },
     });
   });

@@ -22,6 +22,9 @@ describe("provider tool adapters and off-voice filtering", () => {
       "set_viewport",
       "perceive_page",
       "set_screen_sharing",
+      "put_elements",
+      "arrange_elements",
+      "remove_elements",
     ]);
   });
 

@@ -5,6 +5,11 @@ import { intersectRects, measureWorkspaceScene } from "@/lib/tools/measure-works
 function place(el: Element, x: number, y: number, width: number, height: number) {
   el.getBoundingClientRect = () => ({ x, y, width, height, top: y, left: x, right: x + width, bottom: y + height, toJSON: () => ({}) });
 }
+/** A canvas box: its layout position in the board (at the page origin here) and, by default, the same rectangle on screen. */
+function placeBox(el: Element, x: number, y: number, width: number, height: number) {
+  place(el, x, y, width, height);
+  setNumber(el, { offsetLeft: x, offsetTop: y, offsetWidth: width, offsetHeight: height });
+}
 function setNumber(el: Element, values: Record<string, number | boolean>) {
   for (const [key, value] of Object.entries(values)) Object.defineProperty(el, key, { configurable: true, value });
 }
@@ -72,5 +77,69 @@ describe("measureWorkspaceScene", () => {
     buildViewer();
     const scene = measureWorkspaceScene("answer_1");
     expect(scene.status === "measured" && scene.elements.map((e) => e.id)).toEqual(["answer_1"]);
+  });
+});
+
+describe("measureWorkspaceScene canvas", () => {
+  function buildCanvas() {
+    document.body.innerHTML = `<div data-voice-surface style="overflow: visible">
+      <div data-canvas-board style="overflow-x: hidden; overflow-y: auto"><div data-columns="2" style="overflow: visible">
+        <section data-canvas-element="formula" data-kind="equation" style="overflow: visible"><div data-canvas-body></div></section>
+        <section data-canvas-element="steps" data-kind="text" style="overflow: visible"><div data-canvas-body></div></section>
+        <section data-canvas-element="roots" data-kind="text" style="overflow: visible"><div data-canvas-body></div></section>
+      </div></div></div>`;
+    const board = document.querySelector("[data-canvas-board]")!;
+    const [formula, steps, roots] = Array.from(document.querySelectorAll("[data-canvas-element]"));
+    for (const el of [document.querySelector("[data-voice-surface]")!, board.firstElementChild!, document.body, document.documentElement]) place(el, 0, 0, 1024, 768);
+    place(board, 0, 0, 1000, 600);
+    setNumber(board, { clientWidth: 1000, clientHeight: 600, clientLeft: 0, clientTop: 0, scrollTop: 0, scrollHeight: 900, scrollWidth: 1000 });
+    placeBox(formula, 0, 0, 494, 294);
+    placeBox(steps, 506, 0, 494, 294);
+    // The third row starts below the board: it is reachable only by scrolling.
+    placeBox(roots, 0, 612, 494, 294);
+    for (const body of Array.from(document.querySelectorAll("[data-canvas-body]"))) setNumber(body, { scrollHeight: 100, clientHeight: 250, scrollWidth: 400, clientWidth: 400 });
+    return { formula, steps, roots };
+  }
+
+  it("reports every box, which need a scroll, which overflow, and no overlaps for a clean grid", () => {
+    const { steps } = buildCanvas();
+    setNumber(steps.querySelector("[data-canvas-body]")!, { scrollHeight: 800, clientHeight: 250 });
+    const scene = measureWorkspaceScene() as { canvas: { columns: number; elements: { id: string; coverage: number }[]; overlaps: unknown[]; needScroll: string[]; overflowing: string[]; scroll: { maxY: number } } };
+    expect(scene.canvas.columns).toBe(2);
+    expect(scene.canvas.elements.map((e) => e.id)).toEqual(["formula", "steps", "roots"]);
+    expect(scene.canvas.overlaps).toEqual([]);
+    expect(scene.canvas.needScroll).toEqual(["roots"]);
+    expect(scene.canvas.overflowing).toEqual(["steps"]);
+    expect(scene.canvas.scroll.maxY).toBe(300);
+  });
+
+  it("names overlapping boxes", () => {
+    const { roots } = buildCanvas();
+    placeBox(roots, 400, 100, 300, 100);
+    const scene = measureWorkspaceScene() as { canvas: { overlaps: [string, string][] } };
+    expect(scene.canvas.overlaps).toEqual([["formula", "roots"], ["steps", "roots"]]);
+  });
+
+  it("reports no overlap for a box still sliding into its cell, measuring where it will rest", () => {
+    const { roots } = buildCanvas();
+    // Mid-animation the box is drawn on top of the formula, but its layout cell is the free third row.
+    place(roots, 100, 50, 494, 294);
+    const scene = measureWorkspaceScene() as { canvas: { overlaps: unknown[]; elements: { id: string; bounds: { y: number } }[] } };
+    expect(scene.canvas.overlaps).toEqual([]);
+    expect(scene.canvas.elements.find((e) => e.id === "roots")?.bounds.y).toBe(612);
+  });
+
+  it("places boxes on screen relative to a scrolled board", () => {
+    buildCanvas();
+    // Scrolled so the third row fills the view and the first row has gone above it.
+    setNumber(document.querySelector("[data-canvas-board]")!, { scrollTop: 312 });
+    const scene = measureWorkspaceScene() as { canvas: { elements: { id: string; bounds: { y: number }; coverage: number }[]; needScroll: string[] } };
+    expect(scene.canvas.elements.find((e) => e.id === "roots")?.bounds.y).toBe(300);
+    expect(scene.canvas.needScroll).toEqual(["formula", "steps"]);
+  });
+
+  it("leaves the canvas out when no boxes are on screen", () => {
+    buildViewer();
+    expect(measureWorkspaceScene()).not.toHaveProperty("canvas");
   });
 });

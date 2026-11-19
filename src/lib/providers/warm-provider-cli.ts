@@ -32,6 +32,8 @@ export interface WarmCliTurnSpec {
   logPrefix: string;
   command: string;
   args: string[];
+  /** Extra environment for the CLI, on top of the app's own. */
+  env?: Record<string, string>;
   /** Cache key matching identical command + model + workingDirectory. */
   key: string;
   workingDirectory?: string;
@@ -43,7 +45,18 @@ export interface WarmCliTurnSpec {
   signal?: AbortSignal;
   logContext?: Record<string, unknown>;
   inactivityTimeoutMs?: number;
+  /**
+   * Recognises the model's own output (not the CLI's start-up or status lines). When given, a turn with no model output
+   * after `firstResponseTimeoutMs` is retried once on a fresh CLI: nothing has run yet, so the retry cannot repeat a tool call.
+   */
+  isModelResponse?: (line: string) => boolean;
+  firstResponseTimeoutMs?: number;
 }
+
+const DEFAULT_FIRST_RESPONSE_TIMEOUT_MS = 30_000;
+
+/** The model never started answering: the request stalled at the provider. */
+class ModelNeverRespondedError extends ProviderReplyError {}
 
 const GLOBAL_POOL_KEY = "__synapseLocalWarmCliLruPool__";
 const GLOBAL_EXIT_KEY = "__synapseLocalWarmCliExitHook__";
@@ -102,6 +115,7 @@ function spawnWarmWorker(
   const child = spawn(spec.command, spec.args, {
     stdio: ["pipe", "pipe", "pipe"],
     cwd: spec.workingDirectory,
+    ...(spec.env ? { env: { ...process.env, ...spec.env } } : {}),
   });
 
   const lineBuffer: Array<string | null> = [];
@@ -186,6 +200,16 @@ function spawnWarmWorker(
  * switching models and returning, or refreshing the page reuses the warm process.
  */
 export async function* runWarmProviderCliTurn(spec: WarmCliTurnSpec): AsyncGenerator<ProviderReplyEvent> {
+  try {
+    yield* runWarmProviderCliTurnOnce(spec);
+  } catch (error) {
+    if (!(error instanceof ModelNeverRespondedError)) throw error;
+    console.warn(`[${spec.logPrefix}] model never started answering, retrying once on a fresh CLI`, { command: spec.command, ...spec.logContext });
+    yield* runWarmProviderCliTurnOnce({ ...spec, isModelResponse: undefined });
+  }
+}
+
+async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerator<ProviderReplyEvent> {
   if (spec.signal?.aborted) throw new ProviderReplyError("Reply cancelled before it started");
 
   const pool = getWarmPool();
@@ -255,6 +279,16 @@ export async function* runWarmProviderCliTurn(spec: WarmCliTurnSpec): AsyncGener
   };
   resetInactivityTimer();
 
+  let responded = !spec.isModelResponse;
+  let neverResponded = false;
+  const firstResponseTimeoutMs = spec.firstResponseTimeoutMs ?? DEFAULT_FIRST_RESPONSE_TIMEOUT_MS;
+  const firstResponseTimer = responded ? null : setTimeout(() => {
+    neverResponded = true;
+    console.warn(`${tag} no model output yet, stopping this CLI`, { ...log, firstResponseTimeoutMs });
+    killTurnWorker();
+  }, firstResponseTimeoutMs);
+  firstResponseTimer?.unref?.();
+
   const onAbort = () => killTurnWorker();
   spec.signal?.addEventListener("abort", onAbort, { once: true });
 
@@ -267,6 +301,10 @@ export async function* runWarmProviderCliTurn(spec: WarmCliTurnSpec): AsyncGener
       const line = await worker.nextLine();
       if (line === null) break;
       resetInactivityTimer();
+      if (!responded && spec.isModelResponse!(line)) {
+        responded = true;
+        clearTimeout(firstResponseTimer!);
+      }
 
       if (spec.onRawLine) {
         try {
@@ -314,6 +352,9 @@ export async function* runWarmProviderCliTurn(spec: WarmCliTurnSpec): AsyncGener
         throw new ProviderReplyError(message, { cause: spawnError });
       }
       if (spec.signal?.aborted) throw new ProviderReplyError("Reply cancelled");
+      if (neverResponded) {
+        throw new ModelNeverRespondedError(`${spec.providerName} did not start answering within ${Math.round(firstResponseTimeoutMs / 1000)}s`);
+      }
       if (timedOut) {
         throw new ProviderReplyError(`${spec.providerName} stopped responding (no output for ${Math.round(inactivityTimeoutMs / 1000)}s)`);
       }
@@ -339,6 +380,7 @@ export async function* runWarmProviderCliTurn(spec: WarmCliTurnSpec): AsyncGener
     yield { type: "done", sessionId: worker.sessionId, durationMs };
   } finally {
     if (inactivityTimer) clearTimeout(inactivityTimer);
+    if (firstResponseTimer) clearTimeout(firstResponseTimer);
     spec.signal?.removeEventListener("abort", onAbort);
     if (!turnDone || turnFailed || spec.signal?.aborted || worker.dead || !ownsPoolSlot) {
       killTurnWorker();

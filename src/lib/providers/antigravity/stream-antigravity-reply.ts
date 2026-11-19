@@ -3,14 +3,15 @@ import { runWarmProviderCliTurn } from "../warm-provider-cli";
 import { parseAntigravityStreamLine } from "./parse-antigravity-stream-line";
 
 /**
- * Session-only settings (never saved to the user's Antigravity config). The user's own config may auto-approve
- * every tool (`toolPermission: always-proceed`, `command(*)`); a Synapse session must not run commands or touch
- * files. Checked 2026-11-18: asked to `echo hi > proof.txt` and to write a file, both were refused, no file made.
+ * Session-only settings (never saved to the user's Antigravity config). The model keeps its built-in tools, including
+ * reading files in its own empty folder and reading URLs. The user's own config may auto-approve every tool
+ * (`toolPermission: always-proceed`, `command(*)`), so commands and file writes stay denied: nobody can review them
+ * mid-voice-turn. Checked 2026-11-18: asked to `echo hi > proof.txt` and to write a file, both were refused.
  */
 export const ANTIGRAVITY_LOCKED_DOWN_SETTINGS = {
   toolPermission: "request-review",
   allowNonWorkspaceAccess: false,
-  permissions: { allow: [], deny: ["command(*)", "read_file(*)", "write_file(*)", "read_url(*)"] },
+  permissions: { allow: [], deny: ["command(*)", "write_file(*)"] },
 };
 
 export function buildAntigravityArgs(

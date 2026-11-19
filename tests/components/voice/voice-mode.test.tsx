@@ -568,4 +568,94 @@ describe("VoiceMode", () => {
     expect(screen.getByTestId("focused-element-box")).toBeTruthy();
     expect(spokenTexts).toEqual(["Here is Example one on page twelve."]);
   });
+
+  it("loads the saved canvas, applies set_canvas from the model, and hosts its options in the navigation slot", async () => {
+    vi.stubGlobal("AudioContext", makeFakeAudioContext());
+    let vadOptions: StartLocalMicVadOptions | undefined;
+    const saved = {
+      grid: { columns: 2, rows: 1 },
+      elements: [{ id: "formula", kind: "equation", title: "Formula", content: "x=1", cell: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 } }],
+    };
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/workspace/canvas?session=ws-1") return new Response(JSON.stringify({ canvas: saved }), { status: 200 });
+      if (url.endsWith("/v1/audio/transcriptions")) return new Response(JSON.stringify({ text: "Add the roots" }), { status: 200 });
+      if (url === "/api/conversation/stream") {
+        return new Response(
+          sseStream([
+            {
+              event: "tool",
+              data: {
+                type: "set_canvas",
+                scrollToId: "roots",
+                canvas: { ...saved, elements: [...saved.elements, { id: "roots", kind: "text", title: "Roots", content: "x = 2 or 3", cell: { column: 2, row: 1, columnSpan: 1, rowSpan: 1 } }] },
+              },
+            },
+            { event: "text", data: { text: "Added the roots." } },
+            { event: "done", data: { sessionId: "s-canvas" } },
+          ]),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        );
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+    Element.prototype.scrollIntoView = vi.fn();
+    Element.prototype.scrollTo = vi.fn();
+    // The model's new box sits below the board's view, so the board has to scroll to it.
+    const offsetTop = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockReturnValue(900);
+    const slot = document.createElement("div");
+    document.body.appendChild(slot);
+
+    render(
+      <VoiceMode
+        providerId="claude-code"
+        model="haiku"
+        voice="eponine"
+        origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }}
+        workspaceSessionKey="ws-1"
+        controlsInNavigation
+        navigationSlot={slot}
+        onOpenNavigation={vi.fn()}
+        onClose={vi.fn()}
+        openMic={async () => makeFakeStream()}
+        startVad={async (opts) => {
+          vadOptions = opts;
+          return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() };
+        }}
+        fetchImpl={fetchImpl}
+      />,
+    );
+
+    await waitFor(() => expect(document.querySelector('[data-canvas-element="formula"]')).not.toBeNull());
+    // No header: the model label and the voice options live in the navigation rail's slot.
+    expect(screen.queryByTestId("voice-menu-button")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close voice mode" })).toBeNull();
+    expect(slot.textContent).toContain("claude-code · haiku");
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
+
+    await waitFor(() => expect(vadOptions).toBeDefined());
+    await act(async () => {
+      vadOptions!.onUtterance(new Float32Array(3200));
+    });
+    await waitFor(() => expect(document.querySelector('[data-canvas-element="roots"]')).not.toBeNull());
+    expect(screen.getByText("x = 2 or 3")).toBeTruthy();
+    expect(Element.prototype.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 900 }));
+    offsetTop.mockRestore();
+    slot.remove();
+  });
+
+  it("keeps working with an empty canvas when the saved canvas cannot be loaded", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchImpl = vi.fn(async () => new Response("nope", { status: 500 })) as unknown as typeof fetch;
+    render(
+      <VoiceMode providerId="claude-code" model="haiku" voice="eponine" origin="http://localhost:3000"
+        helperProbe={{ status: "unreachable" }} workspaceSessionKey="ws-9" onClose={vi.fn()}
+        openMic={async () => makeFakeStream()} startVad={async () => ({ start: vi.fn(), pause: vi.fn(), destroy: vi.fn() })} fetchImpl={fetchImpl} />,
+    );
+    await waitFor(() => expect(warn).toHaveBeenCalledWith("[WorkspaceCanvas] could not load the saved canvas", expect.anything()));
+    expect(document.querySelector("[data-canvas-board]")).toBeNull();
+    expect(screen.getByTestId("voice-menu-button")).toBeTruthy();
+    warn.mockRestore();
+  });
 });

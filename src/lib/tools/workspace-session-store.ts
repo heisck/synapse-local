@@ -1,4 +1,6 @@
 import type { WorkspaceUiCommand, WorkspaceUiState } from "./workspace-tools";
+import { CanvasFileStore } from "../workspace/canvas-file-store";
+import { EMPTY_CANVAS } from "../workspace/canvas-state";
 
 const DEFAULT_UI_STATE: WorkspaceUiState = {
   workstationId: null,
@@ -17,7 +19,29 @@ const DEFAULT_UI_STATE: WorkspaceUiState = {
 
 type CommandListener = (command: WorkspaceUiCommand) => void;
 
+export const MEASUREMENT_TIMEOUT_MS = 6000;
+
 export class WorkspaceSessionStore {
+  private loadedCanvases = new Map<string, Promise<void>>();
+
+  /** `canvasFiles` persists each session's canvas; without it (tests) the canvas lives in memory only. */
+  constructor(private readonly canvasFiles?: CanvasFileStore) {}
+
+  /** Reads the saved canvas once per session, before the first turn or tool call needs it. */
+  ensureCanvasLoaded(sessionKey: string): Promise<void> {
+    if (!this.canvasFiles) return Promise.resolve();
+    let loading = this.loadedCanvases.get(sessionKey);
+    if (!loading) {
+      const files = this.canvasFiles;
+      loading = files.load(sessionKey).then((canvas) => {
+        // A canvas set while the file was loading is newer than the file.
+        if (!this.getState(sessionKey).canvas) this.syncContext(sessionKey, { canvas });
+      });
+      this.loadedCanvases.set(sessionKey, loading);
+    }
+    return loading;
+  }
+
   private measurements = new Map<string, (scene: Record<string, unknown>) => void>();
 
   inspectScene(sessionKey: string, targetId?: string): Promise<Record<string, unknown>> {
@@ -30,7 +54,8 @@ export class WorkspaceSessionStore {
         this.measurements.delete(requestId);
         resolve(scene);
       };
-      const timer = setTimeout(() => finish({ status: "measurement_timeout" }), 4000);
+      // A busy page (KaTeX in many boxes, speech starting) can take a few seconds to paint and measure.
+      const timer = setTimeout(() => finish({ status: "measurement_timeout" }), MEASUREMENT_TIMEOUT_MS);
       this.measurements.set(requestId, finish);
       listeners.forEach((fn) => fn({ type: "inspect_scene", requestId, targetId }));
     });
@@ -57,6 +82,8 @@ export class WorkspaceSessionStore {
 
   deleteSession(sessionKey: string): void {
     this.states.delete(sessionKey);
+    this.loadedCanvases.delete(sessionKey);
+    void this.canvasFiles?.save(sessionKey, null);
     this.listeners.delete(sessionKey);
   }
 
@@ -99,6 +126,14 @@ export class WorkspaceSessionStore {
       case "set_screen_sharing":
         next = { ...cur, screenSharingEnabled: command.enabled };
         break;
+      case "set_canvas":
+        next = {
+          ...cur,
+          canvas: command.canvas,
+          canvasBefore: command.history === "clear" ? undefined : command.history === "keep" ? cur.canvasBefore : cur.canvas ?? EMPTY_CANVAS,
+        };
+        void this.canvasFiles?.save(sessionKey, command.canvas);
+        break;
     }
     this.states.set(sessionKey, next);
     this.listeners.get(sessionKey)?.forEach((fn) => fn(command));
@@ -125,7 +160,7 @@ export function getSharedWorkspaceSessionStore(): WorkspaceSessionStore {
   const g = globalThis as Record<string, unknown>;
   let store = g[GLOBAL_WS_SESSION_KEY] as WorkspaceSessionStore | undefined;
   if (!store) {
-    store = new WorkspaceSessionStore();
+    store = new WorkspaceSessionStore(new CanvasFileStore());
     g[GLOBAL_WS_SESSION_KEY] = store;
   }
   return store;

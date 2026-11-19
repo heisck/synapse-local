@@ -41,6 +41,16 @@ describe("WorkstationRail", () => {
     expect(h.onExpandedChange).toHaveBeenCalledWith(true);
   });
 
+  it("shows the extra slot (voice mode's model label and options) only while expanded", () => {
+    setup({ extra: <p>claude-code · haiku</p> });
+    expect(screen.getByTestId("rail-extra").textContent).toBe("claude-code · haiku");
+  });
+
+  it("hides the extra slot while collapsed", () => {
+    setup({ expanded: false, extra: <p>claude-code · haiku</p> });
+    expect(screen.queryByTestId("rail-extra")).toBeNull();
+  });
+
   it("selects a workstation, marks the current one, and closes", () => {
     const h = setup();
     const row = screen.getByRole("button", { name: /^deck/ });

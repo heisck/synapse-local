@@ -12,10 +12,10 @@ export function buildClaudeCodeArgs(
     "--verbose", // required by stream-json in print mode
     "--include-partial-messages",
     "--model", request.model,
-    "--tools", "", // built-in host tools stay disabled; workspace tools arrive only via our ephemeral MCP bridge
-    ...(request.mcpConfigPath
-      ? ["--mcp-config", request.mcpConfigPath, "--allowedTools", "mcp__synapse_workspace__*"]
-      : []),
+    // The model keeps all its built-in tools. Web search/fetch are pre-approved; anything else that needs approval
+    // (shell, file writes) is declined by Claude Code itself, since nobody can answer a prompt mid-voice-turn.
+    "--allowedTools", "WebSearch", "WebFetch",
+    ...(request.mcpConfigPath ? ["mcp__synapse_workspace__*", "--mcp-config", request.mcpConfigPath] : []),
     "--strict-mcp-config",
     "--setting-sources", "", // ignore the user's own hooks, CLAUDE.md and settings
     ...(request.sessionId ? ["--resume", request.sessionId] : []),
@@ -23,12 +23,38 @@ export function buildClaudeCodeArgs(
   ];
 }
 
+/**
+ * Load our few workspace tools with the session instead of through ToolSearch, which costs a whole extra model round
+ * trip per turn (about 30 s on Opus, enough to miss a voice turn's deadline). A documented setting of the stock CLI.
+ */
+export const CLAUDE_CODE_ENV = { ENABLE_TOOL_SEARCH: "false" } as const;
+
 export function buildClaudeCodeStdinMessage(prompt: string, sessionId?: string | null): string {
   return `${JSON.stringify({
     type: "user",
     ...(sessionId ? { session_id: sessionId } : {}),
     message: { role: "user", content: prompt },
   })}\n`;
+}
+
+/** Logs the model's own tool calls and refusals, which the text stream never shows (AGENTS.md §5). */
+export function logClaudeCodeToolActivity(line: string, context: Record<string, unknown>): void {
+  if (line.startsWith('{"type":"system"') && !line.includes('"subtype":"init"')) {
+    // E.g. `status: "requesting"`, sent for each API request: many in a row with no text means a slow or overloaded API.
+    const event = JSON.parse(line) as { subtype?: string; status?: string; attempt?: number; error?: unknown };
+    console.info("[ClaudeCodeReply] status", { ...context, subtype: event.subtype, status: event.status, attempt: event.attempt, error: event.error });
+    return;
+  }
+  if (line.startsWith('{"type":"rate_limit_event"') && !line.includes('"status":"allowed"')) {
+    console.warn("[ClaudeCodeReply] rate limited", { ...context, line: line.slice(0, 300) });
+    return;
+  }
+  if (!line.includes('"tool_use"') && !line.includes('"tool_result"')) return;
+  const event = JSON.parse(line) as { type?: string; message?: { content?: Array<{ type?: string; name?: string; is_error?: boolean }> } };
+  for (const block of event.message?.content ?? []) {
+    if (event.type === "assistant" && block.type === "tool_use") console.info("[ClaudeCodeReply] tool use", { ...context, tool: block.name });
+    if (event.type === "user" && block.type === "tool_result" && block.is_error) console.warn("[ClaudeCodeReply] tool refused or failed", context);
+  }
 }
 
 /** Streams a reply from Claude Code, keeping the stream-json worker warm across matching follow-up turns. */
@@ -40,6 +66,9 @@ export function streamClaudeCodeReply(request: ProviderReplyRequest): AsyncGener
     logPrefix: "ClaudeCodeReply",
     command,
     args: buildClaudeCodeArgs(request),
+    env: CLAUDE_CODE_ENV,
+    // The API's first streamed event comes within ~3 s (Opus included); its status lines come before the request.
+    isModelResponse: (line) => line.startsWith('{"type":"stream_event"') || line.startsWith('{"type":"assistant"'),
     key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}\0${request.mcpConfigPath ?? ""}`,
     workingDirectory: request.workingDirectory,
     sessionId: request.sessionId,
@@ -47,6 +76,7 @@ export function streamClaudeCodeReply(request: ProviderReplyRequest): AsyncGener
     reuseStdin: (worker) => buildClaudeCodeStdinMessage(request.prompt, worker.sessionId ?? request.sessionId),
     signal: request.signal,
     parseLine: parseClaudeCodeStreamLine,
+    onRawLine: (line) => logClaudeCodeToolActivity(line, { model: request.model }),
     logContext: { provider: "claude-code", model: request.model, resumed: Boolean(request.sessionId) },
   });
 }

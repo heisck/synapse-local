@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Eye, Maximize2, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize2, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import type { NormalizedBox, PageAnalysis } from "@/lib/documents/document-types";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,8 @@ export interface SlideViewerProps {
   scrollRequest?: { edge: "top" | "bottom" };
   /** Wrap the box around the page: as wide as the whole page is at the viewer's height. */
   fitToContent?: boolean;
+  /** Fill the parent's height (a canvas box) instead of the plain screen's fixed slide height. */
+  fillHeight?: boolean;
   mode?: "fit" | "fill" | "cover";
   zoom: number;
   panX: number;
@@ -29,6 +31,7 @@ export function SlideViewer({
   page,
   scrollRequest,
   fitToContent = false,
+  fillHeight = false,
   mode = "fit",
   zoom,
   panX,
@@ -119,85 +122,72 @@ export function SlideViewer({
       style={contentWidth ? { width: contentWidth + size.chrome } : undefined}
       data-testid="slide-viewer"
       data-page={page}
+      data-status={status}
+      data-parts={analysis?.elements.length}
+      data-screen-shared={screenSharingEnabled || undefined}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate font-medium text-foreground">{workstation.name}</span>
-          <span className="shrink-0 whitespace-nowrap rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px]">
-            {page} / {workstation.pageCount}
-          </span>
-          {status === "loading" && <span className="text-[11px] text-amber-700 dark:text-amber-300">Reading slide…</span>}
-          {status === "ready" && analysis && (
-            <span className="shrink-0 whitespace-nowrap rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[11px] text-emerald-700 dark:text-emerald-300">
-              {analysis.mode} · {analysis.elements.length} parts
-            </span>
-          )}
-          {screenSharingEnabled && (
-            <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[11px] text-sky-300">
-              <Eye className="h-3 w-3" /> Screen shared
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1">
+      {/* Just the controls: page arrows around a compact page number, then sizing and zoom. */}
+      <div className="flex shrink-0 items-center justify-center gap-0.5 text-xs text-muted-foreground" data-testid="slide-toolbar">
+        <button
+          type="button"
+          aria-label="Previous page"
+          disabled={page <= 1}
+          onClick={() => onPageChange?.(Math.max(1, page - 1))}
+          className="rounded-lg p-1 transition-colors hover:bg-muted disabled:opacity-40"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <span className="whitespace-nowrap font-mono text-[11px] tabular-nums" aria-label={`Page ${page} of ${workstation.pageCount}`}>
+          {page}/{workstation.pageCount}
+        </span>
+        <button
+          type="button"
+          aria-label="Next page"
+          disabled={page >= workstation.pageCount}
+          onClick={() => onPageChange?.(Math.min(workstation.pageCount, page + 1))}
+          className="rounded-lg p-1 transition-colors hover:bg-muted disabled:opacity-40"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+        {(["fit", "fill"] as const).map((sizing) => (
+          <button key={sizing} type="button" aria-pressed={mode === sizing && zoom === 1}
+            className="rounded-lg px-1.5 py-1 hover:bg-muted" onClick={() => onViewportChange?.({ mode: sizing, reset: true })}>
+            {sizing === "fit" ? "Fit" : "Fill"}
+          </button>
+        ))}
+        <button
+          type="button"
+          aria-label="Zoom out"
+          disabled={clampedZoom <= 1}
+          onClick={() => onViewportChange?.({ zoom: Math.max(1, Number((clampedZoom - 0.5).toFixed(2))) })}
+          className="rounded-lg p-1 transition-colors hover:bg-muted disabled:opacity-40"
+        >
+          <ZoomOut className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          aria-label="Zoom in"
+          disabled={clampedZoom >= 4}
+          onClick={() => onViewportChange?.({ zoom: Math.min(4, Number((clampedZoom + 0.5).toFixed(2))) })}
+          className="rounded-lg p-1 transition-colors hover:bg-muted disabled:opacity-40"
+        >
+          <ZoomIn className="h-4 w-4" />
+        </button>
+        {(clampedZoom !== 1 || focusElementId) && (
           <button
             type="button"
-            aria-label="Previous page"
-            disabled={page <= 1}
-            onClick={() => onPageChange?.(Math.max(1, page - 1))}
-            className="rounded-lg p-1.5 transition-colors hover:bg-muted disabled:opacity-40"
+            aria-label="Reset zoom"
+            onClick={() => onViewportChange?.({ reset: true })}
+            className="rounded-lg p-1 transition-colors hover:bg-muted"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <RotateCcw className="h-3.5 w-3.5" />
           </button>
-          <button
-            type="button"
-            aria-label="Next page"
-            disabled={page >= workstation.pageCount}
-            onClick={() => onPageChange?.(Math.min(workstation.pageCount, page + 1))}
-            className="rounded-lg p-1.5 transition-colors hover:bg-muted disabled:opacity-40"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-          {(["fit", "fill"] as const).map((sizing) => (
-            <button key={sizing} type="button" aria-pressed={mode === sizing && zoom === 1}
-              className="rounded-lg px-2 py-1 hover:bg-muted" onClick={() => onViewportChange?.({ mode: sizing, reset: true })}>
-              {sizing === "fit" ? "Fit" : "Fill"}
-            </button>
-          ))}
-          <button
-            type="button"
-            aria-label="Zoom out"
-            disabled={clampedZoom <= 1}
-            onClick={() => onViewportChange?.({ zoom: Math.max(1, Number((clampedZoom - 0.5).toFixed(2))) })}
-            className="rounded-lg p-1.5 transition-colors hover:bg-muted disabled:opacity-40"
-          >
-            <ZoomOut className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            aria-label="Zoom in"
-            disabled={clampedZoom >= 4}
-            onClick={() => onViewportChange?.({ zoom: Math.min(4, Number((clampedZoom + 0.5).toFixed(2))) })}
-            className="rounded-lg p-1.5 transition-colors hover:bg-muted disabled:opacity-40"
-          >
-            <ZoomIn className="h-4 w-4" />
-          </button>
-          {(clampedZoom !== 1 || focusElementId) && (
-            <button
-              type="button"
-              aria-label="Reset zoom"
-              onClick={() => onViewportChange?.({ reset: true })}
-              className="rounded-lg p-1.5 transition-colors hover:bg-muted"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
       <div ref={viewport} data-page-viewport data-scene-panel="viewer" tabIndex={0} aria-label="Scrollable document"
         style={contentWidth ? { width: contentWidth + size.chrome, maxWidth: "100%" } : undefined}
-        className="relative h-[52dvh] min-h-32 overflow-auto [scrollbar-gutter:stable] rounded-xl border border-border/60 bg-background/95">
+        className={cn("relative overflow-auto [scrollbar-gutter:stable] rounded-xl border border-border/60 bg-background/95", fillHeight ? "min-h-0 flex-1" : "h-[52dvh] min-h-32")}>
         <div className="relative mx-auto" style={{ width, height, marginTop: height ? Math.max(0, (size.height - height) / 2) : 0 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img key={pageKey} src={imageUrl} alt={`${workstation.name} page ${page}`}

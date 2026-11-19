@@ -84,10 +84,10 @@ beforeEach(() => {
 });
 
 describe("buildClaudeCodeArgs", () => {
-  it("asks for streamed JSON in and out with partial messages, no tools and no user settings", () => {
+  it("asks for streamed JSON in and out with partial messages, keeps built-in tools with web pre-approved, and no user settings", () => {
     expect(buildClaudeCodeArgs({ model: "haiku" })).toEqual([
       "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-      "--model", "haiku", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
+      "--model", "haiku", "--allowedTools", "WebSearch", "WebFetch", "--strict-mcp-config", "--setting-sources", "",
     ]);
   });
 
@@ -122,6 +122,16 @@ describe("streamClaudeCodeReply", () => {
     expect(command).toBe("claude");
     expect(args).not.toContain(prompt);
     expect(fakeProcess.promptReceived).toBe(buildClaudeCodeStdinMessage(prompt));
+  });
+
+  it("starts Claude Code with tool search off, so our tools need no extra round trip, keeping the app's environment", async () => {
+    fakeProcess.printAndExit(fixture("successful-reply.jsonl"));
+
+    await collect(streamClaudeCodeReply({ prompt: "hi", model: "haiku" }));
+
+    const options = spawnMock.mock.calls[0][2] as { env?: Record<string, string> };
+    expect(options.env?.ENABLE_TOOL_SEARCH).toBe("false");
+    expect(options.env?.PATH).toBe(process.env.PATH);
   });
 
   it("throws the provider's own message when the model is unknown", async () => {
@@ -239,5 +249,87 @@ describe("streamClaudeCodeReply", () => {
     expect(spawnMock).toHaveBeenCalledTimes(1);
     expect(first[0]).toEqual({ type: "text-delta", text: "Hi." });
     expect(second[0]).toEqual({ type: "text-delta", text: "Bye." });
+  });
+});
+
+describe("logClaudeCodeToolActivity", () => {
+  it("logs each built-in or workspace tool the model calls, and refused calls, and ignores other lines", async () => {
+    const { logClaudeCodeToolActivity } = await import("@/lib/providers/claude-code/stream-claude-code-reply");
+    const info = vi.mocked(console.info);
+    const warn = vi.mocked(console.warn);
+    info.mockClear();
+    warn.mockClear();
+    logClaudeCodeToolActivity(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "WebSearch" }] } }), { model: "haiku" });
+    logClaudeCodeToolActivity(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", is_error: true }] } }), { model: "haiku" });
+    logClaudeCodeToolActivity(JSON.stringify({ type: "stream_event", event: { type: "content_block_delta" } }), { model: "haiku" });
+    expect(info).toHaveBeenCalledWith("[ClaudeCodeReply] tool use", { model: "haiku", tool: "WebSearch" });
+    expect(warn).toHaveBeenCalledWith("[ClaudeCodeReply] tool refused or failed", { model: "haiku" });
+    expect(info).toHaveBeenCalledTimes(1);
+    logClaudeCodeToolActivity(JSON.stringify({ type: "system", subtype: "status", status: "requesting" }), { model: "haiku" });
+    expect(info).toHaveBeenLastCalledWith("[ClaudeCodeReply] status", { model: "haiku", subtype: "status", status: "requesting", attempt: undefined, error: undefined });
+    logClaudeCodeToolActivity(JSON.stringify({ type: "system", subtype: "init", session_id: "s" }), { model: "haiku" });
+    logClaudeCodeToolActivity(JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected" } }), { model: "haiku" });
+    expect(info).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenLastCalledWith("[ClaudeCodeReply] rate limited", expect.objectContaining({ model: "haiku" }));
+  });
+});
+
+describe("a request that stalls before the model answers", () => {
+  const startUp = () => fixture("successful-reply.jsonl").slice(0, 3); // init, status "requesting", rate limit: no model output
+
+  it("retries once on a fresh CLI after 30 s with no model output, and the user gets the retry's reply", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const stalled = new FakeClaudeProcess();
+      stalled.printAndHang(startUp());
+      spawnMock.mockImplementationOnce(() => stalled);
+      fakeProcess.printAndExit(fixture("successful-reply.jsonl"));
+
+      const reply = collect(streamClaudeCodeReply({ prompt: "hi", model: "opus" }));
+      await vi.advanceTimersByTimeAsync(30_000);
+      const events = await reply;
+
+      expect(stalled.kill).toHaveBeenCalled();
+      expect(spawnMock).toHaveBeenCalledTimes(2);
+      expect(fakeProcess.promptReceived).toBe(buildClaudeCodeStdinMessage("hi"));
+      expect(events.at(-1)).toMatchObject({ type: "done", sessionId: SESSION_ID });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives up with a clear error when the retry stalls too, instead of retrying forever", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fakeProcess.printAndHang(startUp());
+      const second = new FakeClaudeProcess();
+      second.printAndHang(startUp());
+      spawnMock.mockImplementationOnce(() => fakeProcess).mockImplementationOnce(() => second);
+
+      const reply = collect(streamClaudeCodeReply({ prompt: "hi", model: "opus" }));
+      const failed = expect(reply).rejects.toThrow(/stopped responding/);
+      await vi.advanceTimersByTimeAsync(30_000 + 120_000);
+      await failed;
+      expect(spawnMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never retries once the model has started answering, so a tool call cannot run twice", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const lines = fixture("successful-reply.jsonl");
+      fakeProcess.printAndHang(lines.slice(0, 4)); // first stream_event: the model is answering
+      const reply = collect(streamClaudeCodeReply({ prompt: "hi", model: "opus" }));
+      await vi.advanceTimersByTimeAsync(45_000);
+      expect(spawnMock).toHaveBeenCalledTimes(1);
+      expect(fakeProcess.kill).not.toHaveBeenCalled();
+      for (const line of lines.slice(4)) fakeProcess.stdout.write(`${line}\n`);
+      fakeProcess.stdout.end();
+      expect((await reply).at(-1)).toMatchObject({ type: "done" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

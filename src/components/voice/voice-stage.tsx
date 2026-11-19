@@ -17,7 +17,7 @@ import {
   type ReactNode,
 } from "react";
 import { LayoutGroup, motion } from "framer-motion";
-import { Mic, MicOff, X } from "lucide-react";
+import { Mic, MicOff, PhoneOff, X } from "lucide-react";
 import { SynapseMascot } from "@/components/mascot/synapse-mascot";
 import type { MascotCorner, VoiceLayout, VoiceScreenPrefs } from "@/lib/voice/voice-screen";
 import { cn } from "@/lib/utils";
@@ -62,10 +62,15 @@ export function nearestCorner(box: { left: number; top: number; width: number; h
 }
 
 /** The small mascot head while a slide is on screen: sits in a corner, dragged (or moved with arrow keys) to another. */
-function CornerMascot({ corner, onCornerChange, children }: { corner: MascotCorner; onCornerChange?: (corner: MascotCorner) => void; children: ReactNode }) {
+function CornerMascot({ corner, onCornerChange, onTap, children }: { corner: MascotCorner; onCornerChange?: (corner: MascotCorner) => void; onTap?: () => void; children: ReactNode }) {
   const [drag, setDrag] = useState<{ id: number; startX: number; startY: number; dx: number; dy: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const move = (event: KeyboardEvent) => {
+    if ((event.key === "Enter" || event.key === " ") && onTap) {
+      event.preventDefault();
+      onTap();
+      return;
+    }
     const [vertical, horizontal] = corner.split("-");
     const next = {
       ArrowUp: `top-${horizontal}`, ArrowDown: `bottom-${horizontal}`, ArrowLeft: `${vertical}-left`, ArrowRight: `${vertical}-right`,
@@ -77,16 +82,16 @@ function CornerMascot({ corner, onCornerChange, children }: { corner: MascotCorn
   return (
     <div
       ref={ref}
-      role={onCornerChange ? "button" : undefined}
-      tabIndex={onCornerChange ? 0 : undefined}
-      aria-label={onCornerChange ? `Mascot in the ${corner.replace("-", " ")} corner. Drag it, or use the arrow keys, to move it.` : undefined}
+      role={onCornerChange || onTap ? "button" : undefined}
+      tabIndex={onCornerChange || onTap ? 0 : undefined}
+      aria-label={onCornerChange || onTap ? [onTap && "Open workstations.", onCornerChange && `Mascot in the ${corner.replace("-", " ")} corner. Drag it, or use the arrow keys, to move it.`].filter(Boolean).join(" ") : undefined}
       data-testid="corner-mascot"
       data-corner={corner}
-      className={cn("absolute z-10 touch-none rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50", CORNER_CLASSES[corner], onCornerChange && (drag ? "cursor-grabbing" : "cursor-grab"))}
+      className={cn("absolute z-30 touch-none rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50", CORNER_CLASSES[corner], onCornerChange && (drag ? "cursor-grabbing" : "cursor-grab"))}
       style={drag ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` } : undefined}
       onKeyDown={move}
       onPointerDown={(event) => {
-        if (!onCornerChange || event.button !== 0) return;
+        if ((!onCornerChange && !onTap) || event.button !== 0) return;
         event.currentTarget.setPointerCapture?.(event.pointerId);
         setDrag({ id: event.pointerId, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0 });
       }}
@@ -98,8 +103,12 @@ function CornerMascot({ corner, onCornerChange, children }: { corner: MascotCorn
         if (drag?.id !== event.pointerId) return;
         setDrag(null);
         const stage = ref.current?.parentElement?.getBoundingClientRect();
-        // A tap that barely moved is not a move.
-        if (!stage || Math.hypot(drag.dx, drag.dy) < 8) return;
+        // A tap that barely moved is not a move: it opens the workstations.
+        if (Math.hypot(drag.dx, drag.dy) < 8) {
+          onTap?.();
+          return;
+        }
+        if (!stage) return;
         const next = nearestCorner(stage, event.clientX, event.clientY);
         if (next !== corner) onCornerChange?.(next);
       }}
@@ -119,9 +128,15 @@ export function VoiceStage({
   controlsVisible,
   notices,
   onMascotCornerChange,
+  onMascotClick,
+  canvas = false,
 }: {
   prefs: VoiceScreenPrefs;
   visual: ReactNode | null;
+  /** Clicking the mascot opens the workstation navigation. */
+  onMascotClick?: () => void;
+  /** The model's boxes fill the screen; the reply is inside them, and the controls float on top. */
+  canvas?: boolean;
   words: ReactNode;
   orb: ReactNode;
   controls: ReactNode;
@@ -129,6 +144,39 @@ export function VoiceStage({
   notices?: ReactNode;
   onMascotCornerChange?: (corner: MascotCorner) => void;
 }) {
+  const controlBar = (
+    <div
+      className={cn(
+        "flex w-full shrink-0 items-center justify-center gap-4",
+        canvas ? "pointer-events-none absolute inset-x-0 bottom-0 z-40 pb-2" : "mt-6 pb-4",
+      )}
+    >
+      <div
+        className={cn(
+          "flex items-center justify-center gap-3 transition-opacity duration-300",
+          // Tabbing onto a hidden button shows the controls again.
+          controlsVisible ? "opacity-100" : "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100",
+          canvas && controlsVisible && "pointer-events-auto rounded-full bg-background/80 p-1.5 shadow-lg backdrop-blur",
+        )}
+        data-scene-panel={controlsVisible ? "controls" : undefined}
+        data-testid="voice-controls"
+        data-visible={controlsVisible}
+      >
+        {controls}
+      </div>
+    </div>
+  );
+  if (canvas && visual) {
+    return (
+      <div className="relative flex min-h-0 w-full flex-1 flex-col pt-2" data-layout="canvas">
+        <CornerMascot corner={prefs.mascotCorner} onCornerChange={onMascotCornerChange} onTap={onMascotClick}>{orb}</CornerMascot>
+        {notices && <div className="flex flex-col items-center gap-1 pb-2 empty:hidden">{notices}</div>}
+        <div className="min-h-0 w-full flex-1">{visual}</div>
+        {!prefs.showText && <div className="sr-only">{words}</div>}
+        {controlBar}
+      </div>
+    );
+  }
   const visualOnly = Boolean(visual) && !prefs.showText;
   const side = !visualOnly && (prefs.layout === "visual-left" || prefs.layout === "visual-right");
   const large = prefs.size === "large";
@@ -137,7 +185,7 @@ export function VoiceStage({
   const sized = typeof width === "number";
   return (
     <div className="@container relative flex min-h-0 w-full flex-1 flex-col">
-      {visual && <CornerMascot corner={prefs.mascotCorner} onCornerChange={onMascotCornerChange}>{orb}</CornerMascot>}
+      {visual && <CornerMascot corner={prefs.mascotCorner} onCornerChange={onMascotCornerChange} onTap={onMascotClick}>{orb}</CornerMascot>}
       <div
         className={cn(
           "flex min-h-0 w-full flex-1 flex-col items-center gap-4",
@@ -147,11 +195,19 @@ export function VoiceStage({
         )}
         data-layout={visualOnly ? "visual-only" : visual ? prefs.layout : "none"}
       >
-        {!visual && <div className="flex min-h-0 flex-1 items-center justify-center">{orb}</div>}
+        {!visual && (
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            {onMascotClick ? (
+              <button type="button" onClick={onMascotClick} aria-label="Open workstations" className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
+                {orb}
+              </button>
+            ) : orb}
+          </div>
+        )}
         {visual && (
           <div
             className={cn(
-              "min-h-0 min-w-0 overflow-auto rounded-2xl border bg-card/80 p-4 text-left",
+              "min-h-0 min-w-0 overflow-auto rounded-2xl border border-border bg-card/80 p-4 text-left",
               visualOnly ? "min-h-24 w-full max-w-5xl" : visualClasses(prefs.layout, large),
               sized && "max-w-none @2xl:flex-none",
               width === "content" && "w-fit max-w-full @2xl:flex-none",
@@ -177,19 +233,7 @@ export function VoiceStage({
           {prefs.showText ? <div data-scene-panel="response" className="min-h-0 w-full">{words}</div> : <div className="sr-only">{words}</div>}
         </div>
       </div>
-      <div className="mt-6 flex w-full shrink-0 items-center justify-center gap-4 pb-4">
-        <div
-          className={cn(
-            "flex items-center justify-center gap-3 transition-opacity duration-300",
-            controlsVisible ? "opacity-100" : "pointer-events-none opacity-0",
-          )}
-          data-scene-panel={controlsVisible ? "controls" : undefined}
-          data-testid="voice-controls"
-          data-visible={controlsVisible}
-        >
-          {controls}
-        </div>
-      </div>
+      {controlBar}
     </div>
   );
 }
@@ -252,12 +296,20 @@ export function ReadAlongText({
 
 export const CONTROLS_AWAKE_MS = 2_500;
 
-export function useControlsAwake(alwaysShown: boolean): boolean {
+/** Pointer this close to the bottom edge counts as reaching for the controls. */
+export const CONTROLS_REVEAL_ZONE_PX = 140;
+
+/**
+ * Whether the voice controls show. They hide after a pause. `nearOnly` (boxes fill the screen): only a pointer near
+ * the bottom edge, a tap there, or a key press brings them back, so they don't cover content while the mouse moves.
+ */
+export function useControlsAwake(alwaysShown: boolean, nearOnly = false): boolean {
   const [awake, setAwake] = useState(true);
   useEffect(() => {
     if (alwaysShown) return;
     let timer = window.setTimeout(() => setAwake(false), CONTROLS_AWAKE_MS);
-    const wake = () => {
+    const wake = (event: Event) => {
+      if (nearOnly && event instanceof MouseEvent && event.clientY < window.innerHeight - CONTROLS_REVEAL_ZONE_PX) return;
       setAwake(true);
       window.clearTimeout(timer);
       timer = window.setTimeout(() => setAwake(false), CONTROLS_AWAKE_MS);
@@ -271,7 +323,7 @@ export function useControlsAwake(alwaysShown: boolean): boolean {
       window.removeEventListener("pointerdown", wake);
       window.removeEventListener("keydown", wake);
     };
-  }, [alwaysShown]);
+  }, [alwaysShown, nearOnly]);
   return alwaysShown || awake;
 }
 
@@ -287,8 +339,11 @@ export function VoiceShell({
   aside,
   closeLabel,
   onClose,
+  showClose = true,
   children,
 }: {
+  /** false: no close button (End in the controls closes); with nothing else in it, the header row goes too. */
+  showClose?: boolean;
   label: string;
   title?: string;
   notes?: ReactNode;
@@ -357,6 +412,7 @@ export function VoiceShell({
         aria-label={label}
         data-voice-surface=""
       >
+        {(leading || title || notes || toolbar || aside || showClose) && (
         <div className="relative z-50 flex w-full items-center justify-between gap-2">
           <div className="flex min-h-12 shrink-0 items-center gap-3">
             {leading}
@@ -370,17 +426,20 @@ export function VoiceShell({
           )}
           <div className="flex shrink-0 items-center gap-1">
             {aside}
-            <button
-              ref={closeRef}
-              type="button"
-              onClick={onClose}
-              aria-label={closeLabel}
-              className="flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
-            >
-              <X className="h-5 w-5" />
-            </button>
+            {showClose && (
+              <button
+                ref={closeRef}
+                type="button"
+                onClick={onClose}
+                aria-label={closeLabel}
+                className="flex h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            )}
           </div>
         </div>
+        )}
         {children}
       </motion.div>
     </LayoutGroup>
@@ -431,6 +490,8 @@ export function VoiceControls({
   onToggleMute: () => void;
   onEnd: () => void;
 }) {
+  const circle =
+    "flex h-12 w-12 select-none items-center justify-center rounded-full bg-foreground/15 text-foreground transition-colors hover:bg-foreground/25";
   return (
     <>
       {!handsFree && talkHandlers && (
@@ -438,38 +499,32 @@ export function VoiceControls({
           type="button"
           data-voice-talk=""
           aria-label="Hold to talk"
+          title={holding ? "Release to send" : "Hold to talk"}
           aria-pressed={holding}
           disabled={muted}
           {...talkHandlers}
           className={cn(
-            "flex h-14 select-none touch-none items-center rounded-full border px-6 text-sm font-semibold transition-colors",
-            holding
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-border bg-muted/40 text-foreground hover:bg-muted",
+            circle,
+            "touch-none",
+            holding && "bg-primary text-primary-foreground hover:bg-primary",
             muted && "cursor-not-allowed opacity-50",
           )}
         >
-          {holding ? "Release to send" : "Hold to talk"}
+          <Mic className="h-5 w-5" />
         </button>
       )}
       <button
         type="button"
         onClick={onToggleMute}
         aria-label={muted ? "Unmute microphone" : "Mute microphone"}
-        className={`flex h-14 w-14 items-center justify-center rounded-full border transition-colors ${
-          muted
-            ? "border-red-500/50 bg-red-500/10 text-red-500"
-            : "border-border bg-muted/40 text-foreground hover:bg-muted"
-        }`}
+        title={muted ? "Unmute" : "Mute"}
+        aria-pressed={muted}
+        className={cn(circle, muted && "bg-red-500/20 text-red-500 hover:bg-red-500/30")}
       >
-        {muted ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
+        <MicOff className="h-5 w-5" />
       </button>
-      <button
-        type="button"
-        onClick={onEnd}
-        className="flex h-14 items-center rounded-full bg-red-500 px-6 text-sm font-semibold text-white hover:bg-red-600 transition-colors"
-      >
-        End
+      <button type="button" onClick={onEnd} aria-label="End" title="End session" className={circle}>
+        <PhoneOff className="h-5 w-5" />
       </button>
     </>
   );

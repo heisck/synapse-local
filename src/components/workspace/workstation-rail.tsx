@@ -47,6 +47,7 @@ export function WorkstationRail({
   onCreate,
   onTogglePin,
   footer,
+  extra,
   onClearHistory,
   onForgetContext,
   onRemove,
@@ -61,6 +62,8 @@ export function WorkstationRail({
   onCreate: () => void;
   /** Shown at the bottom of the rail, e.g. the theme switch. */
   footer?: (expanded: boolean) => ReactNode;
+  /** Shown under "New workstation" while expanded, e.g. voice mode's model label and options. */
+  extra?: ReactNode;
   onTogglePin: (workstation: WorkstationRecord) => void;
   onClearHistory: (workstation: WorkstationRecord) => void;
   onForgetContext: (workstation: WorkstationRecord) => void;
@@ -172,6 +175,8 @@ export function WorkstationRail({
           <span className="flex h-11 w-11 shrink-0 items-center justify-center"><Plus className="h-5 w-5" /></span>
           {expanded && <span className="truncate">New workstation</span>}
         </button>
+
+        {expanded && extra && <div className="mt-2 border-b border-border/60 pb-2" data-testid="rail-extra">{extra}</div>}
 
         <nav className="mt-2 min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden pb-4">
           {sections.map((section) => (
