@@ -77,9 +77,9 @@ export function SidePanel({ open, onClose, label, children }: { open: boolean | 
   );
 }
 
-/** A collapsible group of controls, as in Synapse's slide controls. */
-export function ControlSection({ title, icon: Icon, defaultOpen = true, children }: { title: string; icon?: LucideIcon; defaultOpen?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(defaultOpen);
+/** A collapsible group of controls, as in Synapse's slide controls. Starts collapsed (owner, 2026-11-19). */
+export function ControlSection({ title, icon: Icon, children }: { title: string; icon?: LucideIcon; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
   return (
     <section className="border-t border-border/70 first:border-t-0">
       <button

@@ -5,6 +5,11 @@ import { MinimalVoiceWorkspace } from "@/components/conversation/minimal-voice-w
 
 const FRAMED_SPEECH_TYPE = "application/x-synapse-audio-frames";
 
+/** The side panel's sections start collapsed; open the ones a test uses. */
+function openSections(...titles: string[]) {
+  for (const title of titles) fireEvent.click(screen.getByRole("button", { name: `${title} settings` }));
+}
+
 function frameAudio(pcmBytes: Uint8Array): Uint8Array {
   const out = new Uint8Array(5 + pcmBytes.length);
   out[0] = 0x41;
@@ -128,6 +133,10 @@ describe("MinimalVoiceWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Recheck voice helper" }));
     await waitFor(() => expect(screen.getByRole("status", { name: "Voice helper ready" })).toBeTruthy());
 
+    // The panel's sections start collapsed.
+    expect(screen.queryByRole("button", { name: "Model" })).toBeNull();
+    openSections("Model", "Voice");
+
     // Open Model popover button and switch to Claude Sonnet.
     const modelTrigger = screen.getByRole("button", { name: "Model" });
     await waitFor(() => expect(modelTrigger.textContent).toContain("Claude Haiku"));
@@ -248,6 +257,7 @@ describe("MinimalVoiceWorkspace", () => {
     render(<MinimalVoiceWorkspace />);
     // The last active workstation opens straight away, with its own model, the mascot and voice mode.
     expect(await screen.findByRole("heading", { name: "Cardiac deck" })).toBeTruthy();
+    openSections("Model");
     await waitFor(() => expect(screen.getByRole("button", { name: "Model" }).textContent).toContain("Claude Sonnet"));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(calls.filter((call) => call.method === "PATCH")).toEqual([]);
@@ -324,6 +334,7 @@ describe("MinimalVoiceWorkspace", () => {
     }));
     render(<MinimalVoiceWorkspace />);
     expect(await screen.findByRole("heading", { name: "Cardiac deck" })).toBeTruthy();
+    openSections("Model");
 
     fireEvent.click(within(screen.getByRole("complementary", { name: "Workstations" })).getByRole("button", { name: "Renal notes" }));
     expect(await screen.findByText(/Could not open Renal notes/)).toBeTruthy();

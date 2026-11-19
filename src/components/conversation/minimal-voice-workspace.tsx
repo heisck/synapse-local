@@ -842,7 +842,7 @@ export function MinimalVoiceWorkspace() {
               <p className="break-all font-mono text-[10px] leading-snug text-muted-foreground">{selectedWorkstation.filePath}</p>
             </ControlSection>
           )}
-          <ControlSection title="CLI command" icon={TerminalSquare} defaultOpen={false}>
+          <ControlSection title="CLI command" icon={TerminalSquare}>
             {(
               <div className="mt-3 space-y-2">
                 <div className="flex gap-2">
