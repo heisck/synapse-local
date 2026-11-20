@@ -89,3 +89,18 @@ describe("dev-with-voice-helper", () => {
   }, 15_000);
 });
 
+
+describe("findFreePort", () => {
+  it("skips a port that something else is already listening on", async () => {
+    const { createServer } = await import("node:net");
+    const { findFreePort } = await import(SCRIPT);
+    const busy = createServer();
+    await new Promise<void>((resolve) => busy.listen(0, "127.0.0.1", resolve));
+    const taken = (busy.address() as { port: number }).port;
+    try {
+      expect(await findFreePort(taken)).toBeGreaterThan(taken);
+    } finally {
+      busy.close();
+    }
+  });
+});

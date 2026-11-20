@@ -5,6 +5,7 @@
  * (for example another copy is already running) the app keeps going.
  */
 import { spawn, spawnSync } from "node:child_process";
+import net from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -79,13 +80,28 @@ export function runTogether(app, helper, { stopSignals = ["SIGINT", "SIGTERM", "
   });
 }
 
+/** First free port from `start` up. Next would quietly move off a busy 3000, leaving the helper allowing only :3000. */
+export async function findFreePort(start = 3000) {
+  for (let port = start; port < start + 50; port++) {
+    const free = await new Promise((resolve) => {
+      const probe = net.createServer().once("error", () => resolve(false));
+      probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
+    });
+    if (free) return port;
+  }
+  throw new Error(`no free port from ${start} to ${start + 49}`);
+}
+
 function hasUv() {
   const found = spawnSync("uv", ["--version"], { stdio: "ignore" });
   return found.status === 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const nextArgs = ["dev", "--hostname", "127.0.0.1", ...process.argv.slice(2)];
+  const extraArgs = process.argv.slice(2);
+  const hasPort = extraArgs.some((arg) => arg === "--port" || arg === "-p") || process.env.PORT;
+  const chosen = hasPort ? [] : ["--port", String(await findFreePort())];
+  const nextArgs = ["dev", "--hostname", "127.0.0.1", ...chosen, ...extraArgs];
   // Run Next's own script with this Node, which also works on Windows where .bin/next is a shell wrapper.
   const app = { name: "app", command: process.execPath, args: [path.join(repoRoot, "node_modules", "next", "dist", "bin", "next"), ...nextArgs] };
   let helper = null;
