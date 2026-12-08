@@ -571,6 +571,69 @@ describe("VoiceMode", () => {
     expect(spokenTexts).toEqual(["Here is Example one on page twelve."]);
   });
 
+  it("with fast replies on, a talker on the small model answers first and the chosen model builds from its brief", async () => {
+    vi.stubGlobal("AudioContext", makeFakeAudioContext());
+    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ fastReplies: true }));
+    let vadOptions: StartLocalMicVadOptions | undefined;
+    const spokenTexts: string[] = [];
+    const turnBodies: Array<Record<string, unknown>> = [];
+
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/v1/audio/transcriptions")) return new Response(JSON.stringify({ text: "What is a register?" }), { status: 200 });
+      if (url.startsWith("/api/workspace/canvas")) return new Response(JSON.stringify({ canvas: { grid: { columns: 2, rows: 2 }, elements: [] } }), { status: 200 });
+      if (url === "/api/conversation/stream") {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        turnBodies.push(body);
+        const events = body.role === "talker"
+          ? [{ event: "text", data: { text: "A register is a tiny fast slot." } }, { event: "brief", data: { brief: "Draw the processor." } }, { event: "done", data: { sessionId: "talker-1" } }]
+          : [{ event: "text", data: { text: "Here it is." } }, { event: "done", data: { sessionId: "builder-1" } }];
+        return new Response(sseStream(events), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+      }
+      if (url.endsWith("/v1/audio/speech")) {
+        spokenTexts.push((JSON.parse(String(init?.body)) as { input: string }).input);
+        return new Response(new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new Uint8Array(4800)); c.close(); } }),
+          { status: 200, headers: { "Content-Type": "audio/pcm", "X-Sample-Rate": "24000" } });
+      }
+      return new Response("{}", { status: 200 });
+    }) as unknown as typeof fetch;
+
+    render(
+      <VoiceMode
+        providerId="claude-code"
+        model="sonnet"
+        voice="eponine"
+        origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }}
+        activeWorkstation={{ id: "ws-1", name: "Computing", filePath: "/tmp/c.pdf", format: "pdf", fingerprint: "a".repeat(64), pageCount: 3, currentPage: 1, active: true, createdAt: "2026-11-18T00:00:00Z", lastOpenedAt: "2026-11-18T00:00:00Z" }}
+        onClose={vi.fn()}
+        openMic={async () => makeFakeStream()}
+        startVad={async (opts) => {
+          vadOptions = opts;
+          return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() };
+        }}
+        fetchImpl={fetchImpl}
+      />,
+    );
+
+    await waitFor(() => expect(vadOptions).toBeDefined());
+    fireEvent.click(screen.getByTestId("voice-menu-button"));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
+    await act(async () => {
+      vadOptions!.onUtterance(new Float32Array(3200));
+    });
+
+    await waitFor(() => expect(turnBodies).toHaveLength(2));
+    expect(turnBodies[0]).toMatchObject({ role: "talker", model: "haiku", prompt: "What is a register?" });
+    expect(turnBodies[1].role).toBeUndefined();
+    expect(turnBodies[1].model).toBe("sonnet");
+    expect(String(turnBodies[1].prompt)).toContain("[Its brief for you: Draw the processor.]");
+    expect(String(turnBodies[1].prompt)).toContain('already answered aloud: "A register is a tiny fast slot."');
+    await waitFor(() => expect(spokenTexts.join(" ")).toContain("Here it is."));
+    expect(spokenTexts.join(" ").indexOf("A register")).toBeLessThan(spokenTexts.join(" ").indexOf("Here it is."));
+    window.localStorage.clear();
+  });
+
   it("loads the saved canvas, applies set_canvas from the model, and hosts its options in the navigation slot", async () => {
     vi.stubGlobal("AudioContext", makeFakeAudioContext());
     let vadOptions: StartLocalMicVadOptions | undefined;

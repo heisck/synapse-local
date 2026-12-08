@@ -109,6 +109,15 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   await shareVoiceHelper(p);
   // The page keeps its conversation id in localStorage; a fresh browser per step would start a new conversation.
   if (carriedStorage) await p.addInitScript((saved) => { for (const [k, v] of Object.entries(saved)) localStorage.setItem(k, v); }, carriedStorage);
+  // FAST=1: the two-model turn (decision 16), a fast talker plus the chosen model building from its brief.
+  if (process.env.FAST === "1") {
+    await p.addInitScript(() => {
+      const key = "synapse-local-voice-screen";
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(key) ?? "{}"); } catch { saved = {}; }
+      localStorage.setItem(key, JSON.stringify({ ...saved, fastReplies: true }));
+    });
+  }
   const errors = [], t0 = Date.now();
   p.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const voiceLog = [], sent = [];

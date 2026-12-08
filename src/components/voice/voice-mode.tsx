@@ -29,6 +29,7 @@ import { measureWorkspaceScene, waitForCanvasMedia } from "@/lib/tools/measure-w
 import type { WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 import { readServerSentEvents } from "@/lib/conversation/stream-conversation-turn";
+import { describeBuilderTask, pickTalkerModel } from "@/lib/conversation/pick-talker-model";
 import type { ProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import {
   DEFAULT_SPEECH_ENGINE,
@@ -260,6 +261,8 @@ export function VoiceMode({
   const tutorStoppedAtRef = useRef(0);
   const timingRef = useRef<ReadTiming | null>(null);
   const sessionIdRef = useRef<string | undefined>(sessionId);
+  /** The talker's own conversation (decision 16), separate from the builder's; kept while voice mode is open. */
+  const talkerSessionRef = useRef<string | undefined>(undefined);
 
   const configRef = useRef({
     providerId,
@@ -519,39 +522,41 @@ export function VoiceMode({
           viewport: scene.viewport, pageBounds: scene.pageBounds, visiblePageBounds: scene.visiblePageBounds,
           clippedEdges: scene.clippedEdges, scroll: scene.scroll,
         } : null;
-        const response = await activeFetch("/api/conversation/stream", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            providerId: activeProvider,
-            model: activeModel.trim(),
-            prompt: geometry ? `${userText}\n\n[Current browser measurement] ${JSON.stringify(geometry)}` : userText,
-            ...(sessionIdRef.current ? { sessionId: sessionIdRef.current } : {}),
-            quizAfterTopic: readVoiceScreen().quizAfterTopic,
-            ...(activeWs
-              ? {
-                  workspaceTools: true,
-                  workspaceSessionKey: configRef.current.workspaceSessionKey || activeWs.id,
-                  workspaceView: { workstationId: activeWs.id, page: geometry?.page ?? activeWs.currentPage,
-                    viewerVisible: Boolean(document.querySelector("[data-page-viewport]")),
-                    mode: geometry?.mode ?? "fit", zoom: geometry?.zoom ?? 1 },
-                }
-              : {}),
-          }),
-          signal: controller.signal,
-        });
+        const measured = geometry ? `\n\n[Current browser measurement] ${JSON.stringify(geometry)}` : "";
+        const quizAfterTopic = readVoiceScreen().quizAfterTopic;
+        const workspaceFields = activeWs
+          ? {
+              workspaceTools: true,
+              workspaceSessionKey: configRef.current.workspaceSessionKey || activeWs.id,
+              workspaceView: { workstationId: activeWs.id, page: geometry?.page ?? activeWs.currentPage,
+                viewerVisible: Boolean(document.querySelector("[data-page-viewport]")),
+                mode: geometry?.mode ?? "fit", zoom: geometry?.zoom ?? 1 },
+            }
+          : {};
+        const builderSession = (id: string) => {
+          sessionIdRef.current = id;
+          notifySession?.(id);
+        };
+        /** Streams one provider reply into this turn's speech and screen; returns a talker's brief, if it sent one. */
+        const streamReply = async (body: Record<string, unknown>, onSession: (id: string) => void): Promise<string | null> => {
+          const response = await activeFetch("/api/conversation/stream", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+            signal: controller.signal,
+          });
 
-        if (!response.ok || !response.body) {
-          const payload = (await response.json().catch(() => ({}))) as { error?: unknown };
-          const message =
-            typeof payload.error === "string"
-              ? payload.error
-              : `Request failed (${response.status}).`;
-          throw new Error(message);
-        }
+          if (!response.ok || !response.body) {
+            const payload = (await response.json().catch(() => ({}))) as { error?: unknown };
+            const message =
+              typeof payload.error === "string"
+                ? payload.error
+                : `Request failed (${response.status}).`;
+            throw new Error(message);
+          }
 
-        let streamError: string | null = null;
-        try {
+          let streamError: string | null = null;
+          let brief: string | null = null;
           for await (const sse of readServerSentEvents(response.body)) {
             if (controller.signal.aborted || token !== turnRef.current) break;
             const payload = JSON.parse(sse.data) as {
@@ -559,6 +564,7 @@ export function VoiceMode({
               sessionId?: unknown;
               message?: unknown;
               type?: unknown;
+              brief?: unknown;
             };
             if (sse.event === "tool" && typeof payload.type === "string") {
               armDeadline();
@@ -626,19 +632,44 @@ export function VoiceMode({
               setAiCaption(feed.caption.spoken);
               setShown(feed.caption.shown);
               if (!unchunked) startSpeaking();
+            } else if (sse.event === "brief") {
+              brief = typeof payload.brief === "string" ? payload.brief : null;
             } else if (sse.event === "done" && typeof payload.sessionId === "string") {
-              sessionIdRef.current = payload.sessionId;
-              notifySession?.(payload.sessionId);
+              onSession(payload.sessionId);
             } else if (sse.event === "error") {
               streamError = typeof payload.message === "string" ? payload.message : "Provider failed.";
             }
+          }
+          if (streamError) throw new Error(streamError);
+          return brief;
+        };
+
+        // Fast replies (decision 16): the small talker answers aloud at once; the learner's model builds from its brief
+        // and then speaks about what it built. Both feed the same speech queue, so the builder follows the talker.
+        const talkerModel = activeWs && readVoiceScreen().fastReplies ? pickTalkerModel(activeProvider) : null;
+        try {
+          if (talkerModel) {
+            const brief = await streamReply({
+              providerId: activeProvider, model: talkerModel, prompt: userText, role: "talker", quizAfterTopic,
+              ...(talkerSessionRef.current ? { sessionId: talkerSessionRef.current } : {}), ...workspaceFields,
+            }, (id) => { talkerSessionRef.current = id; });
+            console.info("[voice-mode] talker answered", { providerId: activeProvider, talkerModel, briefChars: brief?.length ?? 0 });
+            if (brief && token === turnRef.current && !controller.signal.aborted) {
+              await streamReply({
+                providerId: activeProvider, model: activeModel.trim(), prompt: describeBuilderTask(userText, fullText, brief) + measured,
+                quizAfterTopic, ...(sessionIdRef.current ? { sessionId: sessionIdRef.current } : {}), ...workspaceFields,
+              }, builderSession);
+            }
+          } else {
+            await streamReply({
+              providerId: activeProvider, model: activeModel.trim(), prompt: userText + measured, quizAfterTopic,
+              ...(sessionIdRef.current ? { sessionId: sessionIdRef.current } : {}), ...workspaceFields,
+            }, builderSession);
           }
         } finally {
           clearTimeout(deadline);
           feed.finish();
         }
-
-        if (streamError) throw new Error(streamError);
         if (unchunked && feed.caption.spoken.trim() && token === turnRef.current && !controller.signal.aborted) {
           startSpeaking();
         }
@@ -1136,6 +1167,26 @@ export function VoiceMode({
                   <span className="font-medium leading-tight">Quiz after each topic</span>
                   <span className="text-xs leading-tight text-muted-foreground">
                     A short check when a topic ends
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={screen.fastReplies}
+                onClick={() => {
+                  saveVoiceScreen({ fastReplies: !screen.fastReplies });
+                  setMenuOpen(false);
+                }}
+                className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+              >
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden>
+                  {screen.fastReplies ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="font-medium leading-tight">Fast replies (two models)</span>
+                  <span className="text-xs leading-tight text-muted-foreground">
+                    A quick voice answers while the screen is built
                   </span>
                 </span>
               </button>

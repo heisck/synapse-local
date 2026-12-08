@@ -22,6 +22,8 @@ export interface VoiceScreenPrefs {
   mascotCorner: MascotCorner;
   /** The tutor offers a short quiz when it finishes a topic (chunk 12). */
   quizAfterTopic: boolean;
+  /** Two models per turn (decision 16): a fast talker answers aloud while the chosen model builds. Off until evals pass. */
+  fastReplies: boolean;
 }
 
 export const VOICE_LAYOUTS: readonly VoiceLayout[] = [
@@ -41,6 +43,7 @@ export const DEFAULT_VOICE_SCREEN: VoiceScreenPrefs = {
   visualWidth: null,
   mascotCorner: "bottom-left",
   quizAfterTopic: true,
+  fastReplies: false,
 };
 
 function parseVisualWidth(value: unknown): VisualWidth {
@@ -78,6 +81,7 @@ function parse(raw: string | null): VoiceScreenPrefs {
         : DEFAULT_VOICE_SCREEN.mascotCorner,
       quizAfterTopic:
         typeof saved.quizAfterTopic === "boolean" ? saved.quizAfterTopic : DEFAULT_VOICE_SCREEN.quizAfterTopic,
+      fastReplies: typeof saved.fastReplies === "boolean" ? saved.fastReplies : DEFAULT_VOICE_SCREEN.fastReplies,
     };
   } catch (error) {
     console.warn("[VoiceScreen] the stored layout could not be read; using the default.", error);

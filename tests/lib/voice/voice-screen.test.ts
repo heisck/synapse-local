@@ -43,6 +43,12 @@ describe("voice-screen quiz after each topic", () => {
     window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ quizAfterTopic: "no" }));
     expect(readVoiceScreen().quizAfterTopic).toBe(true);
   });
+
+  it("keeps fast replies (two models) off by default and remembers it when turned on", () => {
+    expect(readVoiceScreen().fastReplies).toBe(false);
+    saveVoiceScreen({ fastReplies: true });
+    expect(readVoiceScreen().fastReplies).toBe(true);
+  });
 });
 
 describe("keepVoiceScreenFor", () => {

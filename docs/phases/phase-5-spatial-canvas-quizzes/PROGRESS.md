@@ -246,3 +246,11 @@ One Opus agent ran the code and security review over the uncommitted range. All 
 
 - **Open:** the done-when (first text under 4 s) holds for 1 of 3. Measure again with nothing else running. If startup dominates, keep one talker CLI process alive between turns instead of starting one per turn.
 
+## Chunk 14: builder after the talker (2026-12-08)
+
+- **Built:** "Fast replies (two models)" in the voice menu, off by default.
+  - With it on, a turn streams the talker on the provider's smallest model, then, if it sent a brief, the learner's model with `describeBuilderTask`. Both feed one speech queue, so the builder's few sentences follow the talker's answer.
+  - Decision 16 changed: no third "explain" turn. The builder explains what it built.
+- **Tests:** the voice screen sends the talker request first (`role: "talker"`, haiku), then the builder (its own model, with the brief and the talker's words), and speaks them in that order.
+- **Not yet:** the talker's conversation isn't saved across page loads. A builder failure shows the normal error, after the talker has already spoken. Not run on a real model yet (chunk 15).
+

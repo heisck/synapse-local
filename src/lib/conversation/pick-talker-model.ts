@@ -1,0 +1,28 @@
+/**
+ * The talker's model per provider (decision 16): each provider's smallest, fastest model, the same ones the teaching
+ * evals use (owner, 2026-12-08). A provider not listed has no talker, and its turns stay one-model.
+ */
+const TALKER_MODELS: Readonly<Record<string, string>> = {
+  "claude-code": "haiku",
+  codex: "gpt-6-luna",
+  antigravity: "gemini-4-hydrogen-low",
+};
+
+export function pickTalkerModel(providerId: string): string | null {
+  return TALKER_MODELS[providerId] ?? null;
+}
+
+/**
+ * What the builder is told in a two-model turn: what the learner said, what the voice already said aloud, and the
+ * voice's brief. The builder builds first and speaks only about what it built, so the learner hears no repeat and
+ * never a description of a box that isn't there yet.
+ */
+export function describeBuilderTask(learnerWords: string, talkerSaid: string, brief: string): string {
+  return [
+    learnerWords,
+    "",
+    `[Synapse's voice already answered aloud: "${talkerSaid.trim()}"]`,
+    `[Its brief for you: ${brief}]`,
+    "Build what the brief asks now. Then, once the boxes are on screen, say one to three short sentences about what they show, pointing with control_element where it helps. Don't repeat what the voice said, and don't greet.",
+  ].join("\n");
+}
