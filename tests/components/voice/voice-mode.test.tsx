@@ -571,13 +571,11 @@ describe("VoiceMode", () => {
     expect(spokenTexts).toEqual(["Here is Example one on page twelve."]);
   });
 
-  it("with fast replies on, a talker on the small model answers first and the chosen model builds from its brief", async () => {
+  async function runFastReplyTurn(builderFails = false) {
     vi.stubGlobal("AudioContext", makeFakeAudioContext());
-    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ fastReplies: true }));
     let vadOptions: StartLocalMicVadOptions | undefined;
     const spokenTexts: string[] = [];
     const turnBodies: Array<Record<string, unknown>> = [];
-
     const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/v1/audio/transcriptions")) return new Response(JSON.stringify({ text: "What is a register?" }), { status: 200 });
@@ -585,6 +583,7 @@ describe("VoiceMode", () => {
       if (url === "/api/conversation/stream") {
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
         turnBodies.push(body);
+        if (body.role !== "talker" && builderFails) return new Response(JSON.stringify({ error: "Claude Code is not signed in." }), { status: 502 });
         const events = body.role === "talker"
           ? [{ event: "text", data: { text: "A register is a tiny fast slot." } }, { event: "brief", data: { brief: "Draw the processor." } }, { event: "done", data: { sessionId: "talker-1" } }]
           : [{ event: "text", data: { text: "Here it is." } }, { event: "done", data: { sessionId: "builder-1" } }];
@@ -615,22 +614,39 @@ describe("VoiceMode", () => {
         fetchImpl={fetchImpl}
       />,
     );
-
     await waitFor(() => expect(vadOptions).toBeDefined());
     fireEvent.click(screen.getByTestId("voice-menu-button"));
     fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
     await act(async () => {
       vadOptions!.onUtterance(new Float32Array(3200));
     });
-
     await waitFor(() => expect(turnBodies).toHaveLength(2));
-    expect(turnBodies[0]).toMatchObject({ role: "talker", model: "haiku", prompt: "What is a register?" });
+    return { spokenTexts, turnBodies };
+  }
+
+  it("with fast replies on, a talker on the small model answers first and the chosen model builds from its brief", async () => {
+    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ fastReplies: true }));
+    window.localStorage.setItem("synapse-local-talker-session:ws-1:claude-code", "talker-0");
+    const { spokenTexts, turnBodies } = await runFastReplyTurn();
+    expect(turnBodies[0]).toMatchObject({ role: "talker", model: "haiku", prompt: "What is a register?", sessionId: "talker-0" });
     expect(turnBodies[1].role).toBeUndefined();
     expect(turnBodies[1].model).toBe("sonnet");
     expect(String(turnBodies[1].prompt)).toContain("[Its brief for you: Draw the processor.]");
     expect(String(turnBodies[1].prompt)).toContain('already answered aloud: "A register is a tiny fast slot."');
     await waitFor(() => expect(spokenTexts.join(" ")).toContain("Here it is."));
     expect(spokenTexts.join(" ").indexOf("A register")).toBeLessThan(spokenTexts.join(" ").indexOf("Here it is."));
+    expect(window.localStorage.getItem("synapse-local-talker-session:ws-1:claude-code")).toBe("talker-1");
+    window.localStorage.clear();
+  });
+
+  it("when the builder fails after the talker answered, says the screen part failed instead of showing an error", async () => {
+    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ fastReplies: true }));
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { spokenTexts } = await runFastReplyTurn(true);
+    await waitFor(() => expect(spokenTexts.join(" ")).toContain("couldn't put that on the screen"));
+    expect(spokenTexts.join(" ")).toContain("A register is a tiny fast slot.");
+    expect(screen.queryByText(/not signed in/)).toBeNull();
+    expect(errorLog).toHaveBeenCalledWith("[voice-mode] builder failed after the talker answered", expect.objectContaining({ model: "sonnet" }));
     window.localStorage.clear();
   });
 

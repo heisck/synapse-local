@@ -87,6 +87,24 @@ import {
 
 // Silence allowed between stream events. Tool turns (a web search, a big table) can think for over a minute.
 const TURN_DEADLINE_MS = 120_000;
+/** The talker's conversation id per workspace and provider (decision 16), so a page reload keeps its memory. */
+const TALKER_SESSION_KEY_PREFIX = "synapse-local-talker-session:";
+function readStoredTalkerSession(key: string): string | undefined {
+  try {
+    return window.localStorage.getItem(key) ?? undefined;
+  } catch (error) {
+    console.warn("[voice-mode] could not read the talker's conversation id", error);
+    return undefined;
+  }
+}
+function storeTalkerSession(key: string, id: string): void {
+  try {
+    window.localStorage.setItem(key, id);
+  } catch (error) {
+    console.warn("[voice-mode] could not save the talker's conversation id", error);
+  }
+}
+
 const MAX_SAVED_TURNS = 50;
 const CONTROL_TICK_MS = 50;
 /** States where the tutor is waiting for the learner, so a click in a box can start a turn. */
@@ -647,18 +665,35 @@ export function VoiceMode({
         // Fast replies (decision 16): the small talker answers aloud at once; the learner's model builds from its brief
         // and then speaks about what it built. Both feed the same speech queue, so the builder follows the talker.
         const talkerModel = activeWs && readVoiceScreen().fastReplies ? pickTalkerModel(activeProvider) : null;
+        const talkerKey = `${TALKER_SESSION_KEY_PREFIX}${configRef.current.workspaceSessionKey || activeWs?.id || "default"}:${activeProvider}`;
         try {
           if (talkerModel) {
+            const talkerSession = talkerSessionRef.current ?? readStoredTalkerSession(talkerKey);
             const brief = await streamReply({
               providerId: activeProvider, model: talkerModel, prompt: userText, role: "talker", quizAfterTopic,
-              ...(talkerSessionRef.current ? { sessionId: talkerSessionRef.current } : {}), ...workspaceFields,
-            }, (id) => { talkerSessionRef.current = id; });
+              ...(talkerSession ? { sessionId: talkerSession } : {}), ...workspaceFields,
+            }, (id) => {
+              talkerSessionRef.current = id;
+              storeTalkerSession(talkerKey, id);
+            });
             console.info("[voice-mode] talker answered", { providerId: activeProvider, talkerModel, briefChars: brief?.length ?? 0 });
             if (brief && token === turnRef.current && !controller.signal.aborted) {
-              await streamReply({
-                providerId: activeProvider, model: activeModel.trim(), prompt: describeBuilderTask(userText, fullText, brief) + measured,
-                quizAfterTopic, ...(sessionIdRef.current ? { sessionId: sessionIdRef.current } : {}), ...workspaceFields,
-              }, builderSession);
+              try {
+                await streamReply({
+                  providerId: activeProvider, model: activeModel.trim(), prompt: describeBuilderTask(userText, fullText, brief) + measured,
+                  quizAfterTopic, ...(sessionIdRef.current ? { sessionId: sessionIdRef.current } : {}), ...workspaceFields,
+                }, builderSession);
+              } catch (error) {
+                if (controller.signal.aborted || token !== turnRef.current) throw error;
+                // The learner already heard the answer: say the screen part failed instead of replacing it with an error.
+                console.error("[voice-mode] builder failed after the talker answered", { providerId: activeProvider, model: activeModel, error });
+                const note = " I couldn't put that on the screen just now; ask me again to try.";
+                fullText += note;
+                feed.push(note);
+                setAiCaption(feed.caption.spoken);
+                setShown(feed.caption.shown);
+                if (!unchunked) startSpeaking();
+              }
             }
           } else {
             await streamReply({

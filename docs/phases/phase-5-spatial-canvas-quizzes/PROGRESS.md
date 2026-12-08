@@ -252,7 +252,10 @@ One Opus agent ran the code and security review over the uncommitted range. All 
   - With it on, a turn streams the talker on the provider's smallest model, then, if it sent a brief, the learner's model with `describeBuilderTask`. Both feed one speech queue, so the builder's few sentences follow the talker's answer.
   - Decision 16 changed: no third "explain" turn. The builder explains what it built.
 - **Tests:** the voice screen sends the talker request first (`role: "talker"`, haiku), then the builder (its own model, with the brief and the talker's words), and speaks them in that order.
-- **Not yet:** the talker's conversation isn't saved across page loads. A builder failure shows the normal error, after the talker has already spoken. Not run on a real model yet (chunk 15).
+- **Then fixed:**
+  - The talker's conversation id is saved per workspace and provider (`synapse-local-talker-session:…`), so a reload keeps its memory.
+  - A builder failure after the talker spoke is said aloud ("I couldn't put that on the screen just now"), logged as an error, and doesn't replace the answer with an error screen.
+- Not yet run on a real model (chunk 15).
 
 ## Fixes found while the eval ran (2026-12-08)
 
