@@ -284,7 +284,7 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
   },
   {
     name: "find_images",
-    description: "Find real pictures (photos, diagrams, maps, artworks) on Wikimedia Commons. Returns working image URLs with title, size and credit: put one in an image box (url, alt, credit). Use short English search words, e.g. \"human heart anatomy\".",
+    description: "Find real pictures (photos, diagrams, maps, artworks) on Wikimedia Commons. Returns working image URLs with title, size, credit and description: put one in an image box (url, alt, credit). A numbered diagram's description usually holds its key: copy the key from there, never from memory. Use short English search words, e.g. \"human heart anatomy\".",
     parameters: {
       type: "object",
       properties: { query: { type: "string", description: "2 to 6 search words." } },

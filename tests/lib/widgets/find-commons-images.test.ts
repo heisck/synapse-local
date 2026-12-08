@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { findCommonsImages, FIND_IMAGES_MAX } from "@/lib/widgets/find-commons-images";
+import { DESCRIPTION_CHARS, findCommonsImages, readImageDescription, FIND_IMAGES_MAX } from "@/lib/widgets/find-commons-images";
 
 const page = (index: number, overrides: Record<string, unknown> = {}) => ({
   title: `File:Heart ${index}.svg`, index,
@@ -33,3 +33,24 @@ describe("findCommonsImages", () => {
     await expect(findCommonsImages("q", answer([], 503) as unknown as typeof fetch)).rejects.toThrow("Wikimedia Commons answered 503.");
   });
 });
+
+describe("readImageDescription", () => {
+  it("keeps a numbered diagram's whole key, with its items apart (the real Heart numlabels.svg description)", () => {
+    const html = ":1. Right atrium (Atrium dextra)\n<dl><dd>2. Left atrium (Atrium sinistrum)</dd>\n<dd>3. Superior Vena Cave</dd>\n<dd>4. Aorta</dd>\n<dd>5. Pulmonary artery</dd>\n<dd>6. Pulmonary vein</dd>\n<dd>7. Mitral valve</dd>\n<dd>8. Aortic valve</dd>\n<dd>9. Left ventricle</dd>\n<dd>10. Right ventricle</dd>\n<dd>11. Inferior Vena Cave</dd>\n<dd>12. Tricuspid valve</dd>\n<dd>13. Pulmonary valve</dd></dl>";
+    const text = readImageDescription(html);
+    expect(text).toContain("2. Left atrium (Atrium sinistrum); 3. Superior Vena Cave");
+    expect(text).toContain("13. Pulmonary valve");
+    expect(text.length).toBeGreaterThan(DESCRIPTION_CHARS.usual);
+  });
+
+  it("numbers the items of an ordered list, whose numbers the HTML doesn't spell out", () => {
+    expect(readImageDescription("Parts:<ol><li>Petal</li><li>Sepal</li><li>Stamen</li></ol>")).toBe("Parts:; 1. Petal; 2. Sepal; 3. Stamen");
+  });
+
+  it("keeps an ordinary description short", () => {
+    const long = `<b>Heart</b> diagram with labels in English. ${"Blue components show blood without oxygen. ".repeat(10)}`;
+    expect(readImageDescription(long).length).toBeLessThanOrEqual(DESCRIPTION_CHARS.usual);
+    expect(readImageDescription(undefined)).toBe("");
+  });
+});
+
