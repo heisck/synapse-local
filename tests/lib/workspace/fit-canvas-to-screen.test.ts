@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIT_SCALE_LIMITS, nextFitScale, packUsedRows } from "@/lib/workspace/fit-canvas-to-screen";
+import { FIT_SCALE_LIMITS, nextFitScale, packUsedRows, widenBoxesAloneInTheirRows } from "@/lib/workspace/fit-canvas-to-screen";
 import type { GridCell } from "@/lib/workspace/place-elements-in-grid";
 
 const cell = (row: number, rowSpan = 1, column = 1, columnSpan = 1): GridCell => ({ row, rowSpan, column, columnSpan });
@@ -21,6 +21,31 @@ describe("packUsedRows", () => {
 
   it("gives one row for an empty screen", () => {
     expect(packUsedRows(new Map()).rows).toBe(1);
+  });
+});
+
+describe("widenBoxesAloneInTheirRows", () => {
+  const cell = (column: number, row: number, columnSpan: number, rowSpan = 1): GridCell => ({ column, row, columnSpan, rowSpan });
+
+  it("stretches a lone half-width box across every column", () => {
+    expect(widenBoxesAloneInTheirRows(new Map([["demo", cell(1, 1, 6)]]), 12).get("demo")).toEqual(cell(1, 1, 12));
+  });
+
+  it("leaves boxes side by side alone, and widens only the row that has one box", () => {
+    const out = widenBoxesAloneInTheirRows(new Map([["a", cell(1, 1, 6)], ["b", cell(7, 1, 6)], ["c", cell(4, 2, 4)]]), 12);
+    expect(out.get("a")).toEqual(cell(1, 1, 6));
+    expect(out.get("b")).toEqual(cell(7, 1, 6));
+    expect(out.get("c")).toEqual(cell(1, 2, 12));
+  });
+
+  it("treats a tall box beside a short one as sharing rows, so neither moves", () => {
+    const out = widenBoxesAloneInTheirRows(new Map([["tall", cell(1, 1, 6, 2)], ["short", cell(7, 2, 6)]]), 12);
+    expect(out.get("tall")).toEqual(cell(1, 1, 6, 2));
+    expect(out.get("short")).toEqual(cell(7, 2, 6));
+  });
+
+  it("returns an empty map for an empty board", () => {
+    expect(widenBoxesAloneInTheirRows(new Map(), 12).size).toBe(0);
   });
 });
 

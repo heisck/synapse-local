@@ -8,7 +8,7 @@ import { WidgetFrame } from "@/components/widgets/widget-frame";
 import { CodeBlock, EquationBlock, RichText } from "@/components/workspace/teaching-blocks";
 import { DATA_KINDS, type CanvasElement, type CanvasState, type TextSize } from "@/lib/workspace/canvas-state";
 import { placeElementsInGrid } from "@/lib/workspace/place-elements-in-grid";
-import { packUsedRows } from "@/lib/workspace/fit-canvas-to-screen";
+import { packUsedRows, widenBoxesAloneInTheirRows } from "@/lib/workspace/fit-canvas-to-screen";
 import { FitContentToBox } from "@/components/workspace/fit-content-to-box";
 import { cn } from "@/lib/utils";
 
@@ -69,11 +69,11 @@ export function CanvasBoard({
     return placeElementsInGrid({ columns, rows: canvas.grid.rows }, ordered.map(({ id, cell }) => ({ id, cell: { columnSpan: cell.columnSpan, rowSpan: cell.rowSpan } }))).cells;
   }, [visible, columns, canvas.grid]);
   // Full width: rows that hold no shown box are dropped and the rest share the screen, so a quiz left in rows 5-6 after
-  // the boxes above are hidden fills the screen. Boxes animate when rows change. Reflowed onto a narrow screen, about
+  // the boxes above are hidden fills the screen, and a box alone in its rows spans the full width. Boxes animate when rows change. Reflowed onto a narrow screen, about
   // three boxes fit per screen and the board scrolls.
   const reflowed = columns < canvas.grid.columns;
   const placed = useMemo(() => {
-    if (!reflowed) return packUsedRows(cells);
+    if (!reflowed) return packUsedRows(widenBoxesAloneInTheirRows(cells, columns));
     const usedRows = Math.max(1, ...[...cells.values()].map((cell) => cell.row + cell.rowSpan - 1));
     return { cells, rows: Math.min(3, usedRows) };
   }, [cells, reflowed]);

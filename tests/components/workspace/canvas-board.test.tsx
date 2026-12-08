@@ -35,7 +35,8 @@ describe("CanvasBoard", () => {
     const ids = Array.from(container.querySelectorAll<HTMLElement>("[data-canvas-element]")).map((el) => el.dataset.canvasElement);
     expect(ids).toEqual(["formula", "code_box", "notes", "slide"]);
     const slide = container.querySelector<HTMLElement>('[data-canvas-element="slide"]')!;
-    expect(slide.style.gridColumn).toBe("1 / span 2");
+    // Alone in its row, the two-column slide spans the whole width.
+    expect(slide.style.gridColumn).toBe("1 / span 3");
     expect(slide.style.gridRow).toBe("2 / span 1");
     expect(screen.getByText("THE SLIDE")).toBeTruthy();
     expect(screen.getByText("Formula")).toBeTruthy();

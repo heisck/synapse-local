@@ -20,6 +20,17 @@ export function packUsedRows(cells: ReadonlyMap<string, GridCell>): { cells: Map
   return { cells: packed, rows: Math.max(1, order.length) };
 }
 
+/**
+ * A box that shares none of its rows with another box spans every column, so a lone box fills the screen's width
+ * instead of leaving half of it empty (2026-12-08 eval: a padding demo placed in columns 1-6 of 12, right half blank).
+ */
+export function widenBoxesAloneInTheirRows(cells: ReadonlyMap<string, GridCell>, columns: number): Map<string, GridCell> {
+  const entries = [...cells];
+  const sharesRows = (id: string, cell: GridCell) =>
+    entries.some(([otherId, other]) => otherId !== id && other.row < cell.row + cell.rowSpan && cell.row < other.row + other.rowSpan);
+  return new Map(entries.map(([id, cell]) => [id, sharesRows(id, cell) ? cell : { ...cell, column: 1, columnSpan: columns }]));
+}
+
 /** Content never shrinks below this (it then scrolls inside its box) and never grows past this. */
 export const FIT_SCALE_LIMITS = { min: 0.7, max: 1.5 } as const;
 /** Changes smaller than this are ignored, so measuring after a change settles instead of nudging forever. */
