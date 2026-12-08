@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIT_SCALE_LIMITS, nextFitScale, packUsedRows, widenBoxesAloneInTheirRows } from "@/lib/workspace/fit-canvas-to-screen";
+import { FIT_SCALE_LIMITS, nextFitScale, packUsedRows, widenBoxesAloneInTheirRows, widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
 import type { GridCell } from "@/lib/workspace/place-elements-in-grid";
 
 const cell = (row: number, rowSpan = 1, column = 1, columnSpan = 1): GridCell => ({ row, rowSpan, column, columnSpan });
@@ -89,3 +89,20 @@ describe("nextFitScale", () => {
     expect(nextFitScale({ boxWidth: 0, boxHeight: 0, contentWidth: 0, contentHeight: 0, scale: 1.2 })).toBe(1.2);
   });
 });
+
+describe("widgetFitScript", () => {
+  it("is a script that parses on its own and carries the same scaling rule as the board", () => {
+    const script = widgetFitScript();
+    expect(() => new Function(script)).not.toThrow();
+    const source = script.match(/const nextFitScale = ([\s\S]*?);\n  const limits/)![1];
+    const copied = new Function(`return (${source});`)() as typeof nextFitScale;
+    const cases = [
+      { boxWidth: 600, boxHeight: 400, contentWidth: 600, contentHeight: 150, scale: 1 },
+      { boxWidth: 600, boxHeight: 400, contentWidth: 400, contentHeight: 300, scale: 1.5 },
+      { boxWidth: 600, boxHeight: 400, contentWidth: 700, contentHeight: 100, scale: 1 },
+      { boxWidth: 600, boxHeight: 400, contentWidth: 600, contentHeight: 900, scale: 1 },
+    ];
+    for (const measurement of cases) expect(copied(measurement, FIT_SCALE_LIMITS)).toBe(nextFitScale(measurement, FIT_SCALE_LIMITS));
+  });
+});
+

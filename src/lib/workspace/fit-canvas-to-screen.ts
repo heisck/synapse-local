@@ -33,8 +33,6 @@ export function widenBoxesAloneInTheirRows(cells: ReadonlyMap<string, GridCell>,
 
 /** Content never shrinks below this (it then scrolls inside its box) and never grows past this. */
 export const FIT_SCALE_LIMITS = { min: 0.7, max: 1.5 } as const;
-/** Changes smaller than this are ignored, so measuring after a change settles instead of nudging forever. */
-const SETTLED = 0.03;
 
 export interface FitMeasurement {
   /** The box body's inner size, in screen pixels. */
@@ -59,6 +57,9 @@ export function nextFitScale(
   { boxWidth, boxHeight, contentWidth, contentHeight, scale }: FitMeasurement,
   limits: { min: number; max: number } = FIT_SCALE_LIMITS,
 ): number {
+  // Uses nothing from outside the function: widget pages run its source text (`widgetFitScript`).
+  // Changes smaller than this are ignored, so measuring after a change settles instead of nudging forever.
+  const SETTLED = 0.03;
   if (!(boxWidth > 0 && boxHeight > 0 && contentWidth > 0 && contentHeight > 0 && scale > 0)) return scale > 0 ? scale : 1;
   const shownHeight = contentHeight * scale;
   const overflows = shownHeight > boxHeight + 0.5 || contentWidth > boxWidth / scale + 1;
@@ -70,3 +71,36 @@ export function nextFitScale(
   if (overflows) return rounded < scale ? rounded : scale;
   return (rounded - scale) / scale < SETTLED ? scale : rounded;
 }
+
+/**
+ * The script a widget page runs to fill its frame the way other boxes do: the body is zoomed so its content fits the
+ * frame's height (0.7× to 1.5×). A widget lays itself out in its own frame, so the board's scaling can't reach it
+ * (2026-12-08 eval: a blood-flow widget used the top half of its box). Content that doesn't narrow with the frame
+ * (a canvas drawn at a fixed width) overflows sideways when grown; the scale where it did is remembered and never
+ * reached again until the frame changes size, so growing and shrinking can't take turns forever.
+ */
+export function widgetFitScript(limits: { min: number; max: number } = FIT_SCALE_LIMITS): string {
+  return `(() => {
+  const nextFitScale = ${nextFitScale.toString()};
+  const limits = ${JSON.stringify(limits)};
+  let scale = 1, ceiling = Infinity, frame = "";
+  const fit = () => {
+    const body = document.body;
+    if (!body) return;
+    const size = innerWidth + "x" + innerHeight;
+    if (size !== frame) { frame = size; ceiling = Infinity; }
+    for (let step = 0; step < 8; step += 1) {
+      const wide = body.scrollWidth > body.clientWidth + 1;
+      if (wide) ceiling = Math.min(ceiling, scale);
+      let next = nextFitScale({ boxWidth: innerWidth, boxHeight: innerHeight, contentWidth: body.scrollWidth, contentHeight: body.getBoundingClientRect().height / scale, scale }, limits);
+      if (next > scale && next >= ceiling) next = scale;
+      if (next === scale) return;
+      scale = next;
+      body.style.zoom = String(scale);
+      body.dataset.fitScale = String(scale);
+    }
+  };
+  addEventListener("load", () => { fit(); new ResizeObserver(fit).observe(document.body); addEventListener("resize", fit); });
+})();`;
+}
+

@@ -3,6 +3,8 @@
  * <body>. Nothing the model writes can come before the CSP, and any CSP it adds can only tighten ours (browsers
  * enforce every policy). The iframe's sandbox (no allow-same-origin) does the rest: no app DOM, cookies or storage.
  */
+import { widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
+
 export const WIDGET_CSP = [
   "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", "img-src https: data: blob:",
   "media-src https: data: blob:", "font-src data:", "connect-src 'none'", "form-action 'none'", "base-uri 'none'",
@@ -113,6 +115,7 @@ export function buildWidgetDocument(html: string, theme: Record<string, string> 
     `<meta name="color-scheme" content="${dark ? "dark" : "light"}">`,
     `<style>:root{${vars}}${BASE_CSS}</style>`,
     `<script>${RUNTIME}</script>`,
+    `<script>${widgetFitScript()}</script>`,
     "</head><body>",
     scopeScriptsThatRedeclareWindowNames(html.slice(0, WIDGET_HTML_MAX_CHARS)),
     "</body></html>",
