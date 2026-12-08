@@ -84,9 +84,11 @@ const RUNTIME = `(() => {
 
 /**
  * A safety net for text the model coloured for the other theme (2026-12-08 eval: haiku's binary-search widget wrote
- * dark grey text straight onto the dark board). Text whose colour is under 3:1 against what is really behind it (the
- * nearest ancestor with a mostly opaque background, else the board) turns black or white, whichever reads better.
- * SVG is left alone: its text often sits on shapes drawn under it, which this can't see. Re-checked when the widget
+ * dark grey text straight onto the dark board). Text under WCAG AA contrast (4.5:1, or 3:1 when large) against what is
+ * really behind it (the nearest ancestor with a mostly opaque background, else the board) turns black or white,
+ * whichever reads better.
+ * SVG text is checked against the topmost filled shape drawn under its centre, else what is behind the SVG; text
+ * over a gradient or pattern is left alone (2026-12-08: grey "from body" labels on the dark board). Re-checked when the widget
  * changes its own content, at most every 300 ms; a page of over 600 elements is skipped.
  */
 export function readableTextScript(dark: boolean): string {
@@ -95,18 +97,50 @@ export function readableTextScript(dark: boolean): string {
   const parse = (value) => { const m = /rgba?\\(([^)]+)\\)/.exec(value || ""); if (!m) return null; const p = m[1].split(/[ ,\\/]+/).filter(Boolean).map(Number); return { rgb: p.slice(0, 3), alpha: p.length > 3 ? p[3] : 1 }; };
   const luminance = (rgb) => { const [r, g, b] = rgb.map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const contrast = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  // WCAG AA: 4.5:1 for ordinary text, 3:1 for large text (24 px, or 18.66 px bold).
+  const needed = (style) => { const size = parseFloat(style.fontSize) || 14; return size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700) ? 3 : 4.5; };
   const behind = (el) => { for (let node = el; node && node.nodeType === 1; node = node.parentElement) { const bg = parse(getComputedStyle(node).backgroundColor); if (bg && bg.alpha >= 0.5) return bg.rgb; } return board; };
+  const SHAPES = "rect,circle,ellipse,path,polygon,polyline";
+  const shapeBehind = (text) => {
+    const svg = text.ownerSVGElement;
+    const box = text.getBoundingClientRect();
+    const x = box.left + box.width / 2, y = box.top + box.height / 2;
+    let found = undefined;
+    for (const shape of svg.querySelectorAll(SHAPES)) {
+      if (!(shape.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+      const r = shape.getBoundingClientRect();
+      if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+      const fill = getComputedStyle(shape).fill;
+      if (!fill || fill === "none") continue;
+      const parsed = parse(fill);
+      found = parsed && parsed.alpha >= 0.5 ? parsed.rgb : parsed ? found : null;
+    }
+    return found === undefined ? behind(svg) : found;
+  };
+  const fixSvgText = () => {
+    for (const text of document.body ? document.body.querySelectorAll("svg text") : []) {
+      if (!text.textContent.trim()) continue;
+      const style = getComputedStyle(text);
+      const fill = parse(style.fill);
+      if (!fill || fill.alpha < 0.3) continue;
+      const bg = shapeBehind(text);
+      if (!bg || contrast(fill.rgb, bg) >= needed(style)) continue;
+      text.style.setProperty("fill", contrast([0, 0, 0], bg) > contrast([255, 255, 255], bg) ? "#000" : "#fff", "important");
+    }
+  };
   const check = () => {
     const all = document.body ? document.body.querySelectorAll("*") : [];
     if (all.length > 600) return;
     for (const el of all) {
       if (el.closest("svg") || !Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
-      const color = parse(getComputedStyle(el).color);
+      const style = getComputedStyle(el);
+      const color = parse(style.color);
       if (!color || color.alpha < 0.3) continue;
       const bg = behind(el);
-      if (contrast(color.rgb, bg) >= 3) continue;
+      if (contrast(color.rgb, bg) >= needed(style)) continue;
       el.style.setProperty("color", contrast([0, 0, 0], bg) > contrast([255, 255, 255], bg) ? "#000" : "#fff", "important");
     }
+    fixSvgText();
   };
   let queued = false;
   // At most every 300 ms, so a widget that animates its own page doesn't pay for this on every frame.
