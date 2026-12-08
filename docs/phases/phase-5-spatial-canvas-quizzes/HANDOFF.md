@@ -9,3 +9,5 @@ Chunks 1–14 are built and committed. Chunk 15 (fast replies on by default?) wa
 - The owner's "SOP" workstation is on the eval app too. The eval stops itself unless the test workstation is the active one. Their canvas was restored on 2026-12-08 at their request (test boxes removed).
 - Check pages on a private server: `SYNAPSE_SKIP_VOICE_HELPER=1 SYNAPSE_WORKSTATIONS_PATH=<one-workstation list> node scripts/dev-with-voice-helper.mjs --port 3917`. Scripts in the session scratchpad `private/` (grow-check, widget-fit-check, contrast-check, building-check) PUT a canvas and screenshot it.
 - Stop servers and eval runs by pid. `pkill -f <name>` matches the shell running it.
+- **Open lead:** fast padding (round 3) failed with widget errors "SecurityError: Failed to read the 'localStorage' property". In a plain sandboxed srcdoc frame the runtime's in-memory stand-in installs fine (probe: define ok, bare/window/self/globalThis all read it). Next: find which frame or script threw: the widget's own code before the runtime, a nested iframe, or `document.defaultView` of another document.
+
