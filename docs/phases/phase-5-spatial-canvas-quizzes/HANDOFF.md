@@ -1,10 +1,10 @@
 # phase-5-spatial-canvas-quizzes: handoff
 
-Chunks 1–11 are built. The Opus phase review of 7–11 is done and all 8 findings are fixed (d97da1b). The eval guard and box centring followed in the next commit.
+Chunks 1–12 are built and committed. Chunk 12 also covers the owner's SOP feedback: the screen never scrolls, content scales to fill its box, and the prompt says to explain by showing.
 
-- **Now:** chunk 11's second eval round, with every fix in, on haiku, gpt-6-luna and gemini-4-hydrogen-low. It was stopped after 3 steps because the owner is using the eval app on :3001 (see PROGRESS chunk 11). Run it only on a server nobody else uses. `spoken-teaching-sequence.mjs` now stops by itself otherwise.
-- **Owner's canvas:** the stopped run added `stack_demo` and hid two boxes on the owner's "SOP" workstation. They were left alone until the owner decides.
-- **Next:** finish the round (both sets, all three models), fix the wording until each passes, and record the table in PROGRESS. Then chunk 12 needs the owner's design: the quiz interval setting, and talk-through versus solve-it-yourself problem solving.
-- The eval copy lives at `../synapse-local-eval` (rsync from here, `.eval/workstations.json`, started with `node scripts/dev-with-voice-helper.mjs --port 3001`). The sync script is in the session scratchpad: rsync the tree without node_modules, .next, .git and .eval, and hard-link node_modules.
+- **Now:** round 2 of the teaching eval runs on the eval app (:3001) with the code from before chunk 12; the eval copy was synced only for the Antigravity tool-description fix. Haiku set 1: 10/11 (video missed). Wait for haiku set 2, luna and hydrogen, then record the table in PROGRESS.
+- **Then:** sync the eval copy (`rsync` without node_modules, .next, .git and .eval) and run `SET=3` (chunk 12) on all three models.
+- **Next build:** chunks 13–15, the fast talker and background builder (decision 16). Start with 13 (`split-talker-brief.ts`).
+- The owner's "SOP" workstation is on the eval app too. The eval stops itself unless the test workstation is the active one. Their canvas was restored on 2026-12-08 at their request (test boxes removed).
+- Check pages on a private server: `SYNAPSE_SKIP_VOICE_HELPER=1 SYNAPSE_WORKSTATIONS_PATH=<one-workstation list> node scripts/dev-with-voice-helper.mjs --port 3917`, then `show-canvas-in-browser.mjs`.
 - Stop eval runs by pid. `pkill -f <name>` matches the shell running it.
-- Keep the laptop lid open during a run.

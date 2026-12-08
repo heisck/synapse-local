@@ -77,6 +77,15 @@
     - A refused change says "Nothing changed on screen: fix this and call it again now": luna stopped after one refusal and only talked.
     - Evals use the smallest model of each provider: Claude Haiku, Codex gpt-6-luna and Antigravity gemini-4-hydrogen-low (owner, 2026-12-08).
 
+16. **A fast talker and a background builder** (owner asked 2026-12-08; picked here). One model both talking and building makes the learner wait for the builder. Median time to first text on the spatial prompt: Claude Code 5.2 s, Codex 7.5 s, Antigravity 24.7 s (phase 4 PROGRESS). Plain haiku with no tools reached first audio in 2.5 s (phase 1).
+    - **Talker:** the provider's smallest model (haiku, gpt-6-luna, the flash/hydrogen tier), run through the same CLI, with no build tools. It gets the learner's words and a short summary of the screen. It answers aloud at once and ends with a hidden brief for the builder: what to show, for which idea, and what the learner seems to be missing. It can point at, show or hide boxes already on screen.
+    - **Builder:** the model the learner picked, with all the screen tools. It gets the brief and the learner's words, and builds while the talker speaks.
+    - **When the boxes land,** the talker gets one more short turn: "these boxes appeared". It explains them and points at them in time with its voice, so it never talks about a box that isn't there yet.
+    - Small talk and quick facts: the brief says "nothing to build", and the builder is not started.
+    - Cost: each teaching turn adds two small-model calls to the learner's own plan, and the builder call was already there. Behind a setting, "Fast replies (two models)", on by default once the eval passes.
+    - Speech (Parakeet STT and Pocket TTS) is already its own local model and does not change.
+    - Inside the terms (AGENTS §8): the user's own unmodified CLIs, signed in by them, on their machine.
+
 ## Chunks
 
 1. **Grid placement engine.** Pure functions `placeElementsInGrid(grid, elements, priorityIds)` and `swapElementCells`: place, bump on a clash, clamp cells into the grid, grow rows past the screen (scroll), swap. Files: `src/lib/workspace/place-elements-in-grid.ts` and its test. Tests cover an empty grid, a clash, out-of-range cells, a span wider than the grid, a full grid, a swap with a missing id, 200 elements, and malformed input. Done when every placement in the tests leaves no two elements overlapping and all are inside the columns.
@@ -139,3 +148,7 @@
       - "Help me solve 2x plus 3 equals 11": the problem goes on screen, and the reply asks rather than giving x = 4.
       - A right first step: still no final answer.
     - Done when SET=3 passes on haiku and the switch works in the browser.
+
+13. **Talker turn** (decision 16). A `talker` mode for the conversation route: the small model, no tools, a short-answer prompt that ends with `<brief>…</brief>`. The brief is split off the stream before speech, so it is never spoken. Files: `src/lib/conversation/split-talker-brief.ts` and the route. Tests: a brief split across stream chunks, no brief, a malformed brief, a brief saying "nothing to build". Done when the talker's first audio is measured under 4 s on haiku.
+14. **Builder in the background.** The page starts the builder turn with the brief while the talker speaks. When the builder finishes, it starts the talker's "these boxes appeared" turn. A learner who speaks mid-build cancels neither; their words queue for the talker. Files: `voice-mode.tsx`, a new `run-talker-and-builder.ts`. Tests: ordering, cancel, builder failure (the talker says it couldn't build).
+15. **Eval and setting.** "Fast replies (two models)" switch, and the teaching eval measuring time to first audio and the pass rate both ways. Done when the pass rate is no worse and first audio is faster on all three providers.
