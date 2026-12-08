@@ -231,7 +231,7 @@ One Opus agent ran the code and security review over the uncommitted range. All 
   - In the test browser, a `fetchImpl` mock needs `vi.mocked(...)` before `.mock.calls`, or tsc fails.
   - Writing a ref during render fails lint (`react-hooks/refs`); write it in a layout effect.
 
-## Chunk 13: talker turn (2026-12-08), not done: first text above 4 s
+## Chunk 13: talker turn (2026-12-08)
 
 - **Built:**
   - `role: "talker"` on the conversation route. The talker runs the smallest model with no screen tools and the talker prompt, but still sees the document and the screen.
@@ -244,7 +244,7 @@ One Opus agent ran the code and security review over the uncommitted range. All 
   | "Hi! How are you today?" | 6,529 ms | 6,844 ms | No brief |
   | "Help me solve 2x plus 3 equals 11." | 7,951 ms | 8,801 ms | Asked for the first step, no answer given |
 
-- **Open:** the done-when (first text under 4 s) holds for 1 of 3. Measure again with nothing else running. If startup dominates, keep one talker CLI process alive between turns instead of starting one per turn.
+- **Measured again with haiku otherwise idle:** first text 3,339 / 2,490 / 2,056 / 2,536 ms on a new CLI process. A follow-up on the reused process came at 1,868 ms and still remembered the stack. Done-when met: the 6–8 s above came from sharing haiku with the running eval.
 
 ## Chunk 14: builder after the talker (2026-12-08)
 
@@ -253,4 +253,14 @@ One Opus agent ran the code and security review over the uncommitted range. All 
   - Decision 16 changed: no third "explain" turn. The builder explains what it built.
 - **Tests:** the voice screen sends the talker request first (`role: "talker"`, haiku), then the builder (its own model, with the brief and the talker's words), and speaks them in that order.
 - **Not yet:** the talker's conversation isn't saved across page loads. A builder failure shows the normal error, after the talker has already spoken. Not run on a real model yet (chunk 15).
+
+## Fixes found while the eval ran (2026-12-08)
+
+- **Every follow-up turn saw an old screen.** The screen and document descriptions lived in the system prompt. A reused Claude Code process keeps the system prompt it started with, and Codex and Antigravity send their instructions only when a conversation starts. So from the second turn on, the model's picture of the screen was frozen: boxes the learner hid, a page they turned, the quiz switch. Now each turn's message starts with `[Now: document, canvas]` (`describeWorkspaceNow`). The system prompts are fixed text, and Claude Code and Codex start a new warm process when that text changes (`fingerprintSystemPrompt` in the reuse key).
+- **`let top = …` killed a widget.** In haiku's falling-balls demo the script threw "Identifier 'top' has already been declared" (a fixed window property). The model was told and didn't fix it. Scripts that declare `top`, `window`, `document` or `location` now get their own block (`scopeScriptsThatRedeclareWindowNames`). Checked in Chromium: the script as written crashes and its button does nothing; scoped, it runs and the `onclick` still reaches the function.
+- **Round 2 so far:**
+  - haiku 10/11 and 5/8;
+  - luna 6/11 and 4/8: 5 of its 19 steps were spoken only, with no tool call and no error;
+  - hydrogen set 1 9/11 (6/11 in round 1).
+  - One run per step, so a 2–3 step swing is within noise. Luna's padding and chart steps were spoken only in both rounds.
 

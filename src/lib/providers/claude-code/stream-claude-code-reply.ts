@@ -1,5 +1,5 @@
 import type { ProviderReplyEvent, ProviderReplyRequest } from "../provider-reply-stream-types";
-import { runWarmProviderCliTurn } from "../warm-provider-cli";
+import { fingerprintSystemPrompt, runWarmProviderCliTurn } from "../warm-provider-cli";
 import { parseClaudeCodeStreamLine } from "./parse-claude-code-stream-line";
 
 export function buildClaudeCodeArgs(
@@ -69,7 +69,7 @@ export function streamClaudeCodeReply(request: ProviderReplyRequest): AsyncGener
     env: CLAUDE_CODE_ENV,
     // The API's first streamed event comes within ~3 s (Opus included); its status lines come before the request.
     isModelResponse: (line) => line.startsWith('{"type":"stream_event"') || line.startsWith('{"type":"assistant"'),
-    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}\0${request.mcpConfigPath ?? ""}`,
+    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}\0${request.mcpConfigPath ?? ""}\0${fingerprintSystemPrompt(request.systemPrompt)}`,
     workingDirectory: request.workingDirectory,
     sessionId: request.sessionId,
     initialStdin: buildClaudeCodeStdinMessage(request.prompt, request.sessionId),

@@ -7,7 +7,7 @@ import { streamCodexReply } from "@/lib/providers/codex/stream-codex-reply";
 import { listProviderModels } from "@/lib/providers/list-provider-models";
 import { disposeWarmProviderClis } from "@/lib/providers/warm-provider-cli";
 import { WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
-import { buildWorkspaceSystemPrompt, executeWorkspaceTool } from "@/lib/tools/workspace-tools";
+import { buildWorkspaceSystemPrompt, describeWorkspaceNow, executeWorkspaceTool } from "@/lib/tools/workspace-tools";
 import type { CanvasState } from "@/lib/workspace/canvas-state";
 
 /**
@@ -48,8 +48,8 @@ describe("canvas tools with a fast low-reasoning model", () => {
         workingDirectory: workdir,
         workspaceTools: true,
         // Each turn is a fresh conversation: the canvas reaches the model only through the app's summary.
-        systemPrompt: buildWorkspaceSystemPrompt(null, session.getState("mt")),
-        prompt,
+        systemPrompt: buildWorkspaceSystemPrompt(),
+        prompt: `${describeWorkspaceNow(null, session.getState("mt"))}\n\n${prompt}`,
         onToolCall: (name, args) => {
           called.push(name);
           return executeWorkspaceTool(name, args, {

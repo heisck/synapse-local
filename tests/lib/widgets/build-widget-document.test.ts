@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWidgetDocument, readWidgetMessage, WIDGET_CSP, WIDGET_HTML_MAX_CHARS } from "@/lib/widgets/build-widget-document";
+import { buildWidgetDocument, scopeScriptsThatRedeclareWindowNames, readWidgetMessage, WIDGET_CSP, WIDGET_HTML_MAX_CHARS } from "@/lib/widgets/build-widget-document";
 
 const cspAt = (doc: string) => doc.indexOf('http-equiv="Content-Security-Policy"');
 
@@ -63,3 +63,22 @@ describe("widget navigation warning", () => {
     expect(readWidgetMessage({ synapseWidget: 1, type: "leaving" })).toEqual({ synapseWidget: 1, type: "leaving" });
   });
 });
+
+describe("scopeScriptsThatRedeclareWindowNames", () => {
+  it("puts a script that declares let top in its own block, and turns var top into let", () => {
+    expect(scopeScriptsThatRedeclareWindowNames("<script>let top = 0; function draw() { top++; }</script>"))
+      .toBe("<script>{\nlet top = 0; function draw() { top++; }\n}</script>");
+    expect(scopeScriptsThatRedeclareWindowNames("<script>var  top = 1;</script>")).toBe("<script>{\nlet  top = 1;\n}</script>");
+  });
+
+  it("leaves scripts alone that don't declare those names, or only use them as properties or longer names", () => {
+    const html = '<p>top</p><script>let topY = 1; ball.top = 2; const doc = document.body;</script>';
+    expect(scopeScriptsThatRedeclareWindowNames(html)).toBe(html);
+  });
+
+  it("leaves non-JavaScript script blocks alone", () => {
+    const html = '<script type="application/json">{"let top": 1}</script><script type="text/template">let top</script>';
+    expect(scopeScriptsThatRedeclareWindowNames(html)).toBe(html);
+  });
+});
+

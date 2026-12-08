@@ -7,7 +7,7 @@ import { streamCodexReply } from "@/lib/providers/codex/stream-codex-reply";
 import { listProviderModels } from "@/lib/providers/list-provider-models";
 import { disposeWarmProviderClis } from "@/lib/providers/warm-provider-cli";
 import { WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
-import { buildWorkspaceSystemPrompt, executeWorkspaceTool } from "@/lib/tools/workspace-tools";
+import { buildWorkspaceSystemPrompt, describeWorkspaceNow, executeWorkspaceTool } from "@/lib/tools/workspace-tools";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 
 function hasCli(cmd: string): boolean {
@@ -60,8 +60,8 @@ describe("workspace tool selection with fast low-reasoning models", () => {
         model: fastestModel,
         workingDirectory: workdir,
         workspaceTools: true,
-        systemPrompt: buildWorkspaceSystemPrompt(SAMPLE_WS, session.getState("mt")),
-        prompt: "Put page 12 on the left, read what is on page 12, and tell me the heading in one short sentence.",
+        systemPrompt: buildWorkspaceSystemPrompt(),
+        prompt: `${describeWorkspaceNow(SAMPLE_WS, session.getState("mt"))}\n\nPut page 12 on the left, read what is on page 12, and tell me the heading in one short sentence.`,
         onToolCall: async (name, args) => {
           called.push(name);
           return executeWorkspaceTool(name, args, {

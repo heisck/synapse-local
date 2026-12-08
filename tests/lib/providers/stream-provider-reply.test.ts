@@ -303,11 +303,24 @@ describe("streamProviderReply with the live workspace view", () => {
     streamClaudeCodeReplyMock.mockClear();
     await collect(streamProviderReply(
       { providerId: "claude-code", model: "haiku", prompt: "What is a queue?", workspaceTools: true, workspaceSessionKey: "talker-a", role: "talker" }, settingsPath));
-    const request = streamClaudeCodeReplyMock.mock.calls[0][0] as { workspaceTools?: boolean; mcpConfigPath?: string; systemPrompt: string };
+    const request = streamClaudeCodeReplyMock.mock.calls[0][0] as { workspaceTools?: boolean; mcpConfigPath?: string; systemPrompt: string; prompt: string };
     expect(request.workspaceTools).toBe(false);
     expect(request.mcpConfigPath).toBeUndefined();
     expect(request.systemPrompt).toContain("you cannot build anything yourself");
-    expect(request.systemPrompt).toContain("Worksheet");
+    expect(request.prompt).toMatch(/^\[Now: Active document: "Worksheet"[^\]]*Canvas[^\]]*\]\n\nWhat is a queue\?$/);
+  });
+
+  it("sends the screen as it is now with every turn's message, so a reused CLI process never works from an old screen", async () => {
+    streamClaudeCodeReplyMock.mockClear();
+    delete (globalThis as Record<string, unknown>).__synapseLocalEphemeralMcpDir__;
+    const store = getSharedWorkspaceSessionStore();
+    await turn("now-a");
+    store.syncContext("now-a", { canvas: { grid: { columns: 2, rows: 2 }, elements: [{ id: "queue_lab", kind: "text", title: "Queue", content: "a", cell: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 } }] } });
+    await turn("now-a");
+    const [first, second] = streamClaudeCodeReplyMock.mock.calls.map(([request]) => request as { prompt: string; systemPrompt: string });
+    expect(first.prompt).toContain("Canvas: empty.");
+    expect(second.prompt).toContain("queue_lab [text]");
+    expect(second.systemPrompt).toBe(first.systemPrompt);
   });
 
   it("lists every workspace tool's exact arguments for Antigravity, whose models do not see MCP schemas", async () => {

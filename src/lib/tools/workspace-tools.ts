@@ -755,18 +755,22 @@ export async function executeWorkspaceTool(
   return { ok: false, result: { error: `Unknown workspace tool "${toolName}".` } };
 }
 
-/** The talker's system prompt (decision 16): no tools, but it knows the document and what is on screen now. */
-export function buildTalkerSystemPrompt(
-  activeWorkstation: WorkstationRecord | null,
-  uiState: WorkspaceUiState,
-  teaching: TeachingOptions = { quizAfterTopic: true },
-): string {
+/** The talker's system prompt (decision 16): no tools; the document and screen come with each message ([Now: …]). */
+export function buildTalkerSystemPrompt(teaching: TeachingOptions = { quizAfterTopic: true }): string {
   return [
     buildTalkerPrompt(teaching),
     "The learner's words reach you through speech-to-text, which can mishear: take them by their meaning.",
-    describeDocument(activeWorkstation, uiState),
-    describeCanvas(uiState.canvas ?? EMPTY_CANVAS),
+    "Each message starts with [Now: …], the document and what is on screen at that moment; it is newer than anything earlier in the conversation.",
   ].join("\n");
+}
+
+/**
+ * The document and the screen at this moment, sent at the start of each turn's message rather than in the system
+ * prompt: a reused CLI process keeps the system prompt it started with (Codex and Antigravity send instructions only
+ * when a conversation starts), so a screen description there went stale from the second turn on.
+ */
+export function describeWorkspaceNow(activeWorkstation: WorkstationRecord | null, uiState: WorkspaceUiState): string {
+  return `[Now: ${describeDocument(activeWorkstation, uiState)} ${describeCanvas(uiState.canvas ?? EMPTY_CANVAS)}]`;
 }
 
 function describeDocument(activeWorkstation: WorkstationRecord | null, uiState: WorkspaceUiState): string {
@@ -778,20 +782,13 @@ function describeDocument(activeWorkstation: WorkstationRecord | null, uiState: 
     : "No document workstation is currently active.";
 }
 
-export function buildWorkspaceSystemPrompt(
-  activeWorkstation: WorkstationRecord | null,
-  uiState: WorkspaceUiState,
-  teaching: TeachingOptions = { quizAfterTopic: true },
-): string {
-  const docSummary = describeDocument(activeWorkstation, uiState);
-
+export function buildWorkspaceSystemPrompt(teaching: TeachingOptions = { quizAfterTopic: true }): string {
   return [
     buildTeachingPrompt(teaching),
     "You are answering through a live streaming voice interface.",
     "The user's words reach you through speech-to-text, which can mishear: take them by their meaning, not letter for letter. In maths, \"4 I see\" or \"for a see\" is 4ac, and \"x squared\" is x^2.",
     "Speak in natural, concise conversational sentences. Never read raw JSON, bounding-box coordinates, tool names, or Markdown syntax aloud.",
-    docSummary,
-    describeCanvas(uiState.canvas ?? EMPTY_CANVAS),
+    "Each message starts with [Now: …], the document and what is on screen at that moment; it is newer than anything earlier in the conversation.",
     "To lay content out on screen (formulas, examples, steps, tables, code, search results, side by side), use put_elements to create named boxes on a grid; the app keeps boxes from overlapping and fits them all on one screen, which never scrolls. Keep one idea per box and update a box by its id instead of recreating it. Use arrange_elements to resize the grid, swap two boxes, undo the last screen change (restore: true) or scroll the screen to a box (scrollTo); set_viewport only moves the page inside the slide box.",
     "You can search the web with your own built-in search tool: search when accuracy or current facts matter, to find a video, or when asked (then put a short summary in a box); ground what you say in what you found. For pictures use find_images.",
     "Do not read out cells, coordinates, sizes or overlap checks; talk about the idea, not the boxes.",

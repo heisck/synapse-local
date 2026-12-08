@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
 import type { ProviderId } from "./detect-installed-provider-clis";
 import { ProviderReplyError, type ProviderReplyEvent } from "./provider-reply-stream-types";
@@ -9,6 +10,14 @@ const DEFAULT_INACTIVITY_TIMEOUT_MS = 120_000;
 const DEFAULT_KILL_GRACE_MS = 2_000;
 const WARM_IDLE_TTL_MS = 10 * 60_000;
 const MAX_WARM_WORKERS = 4;
+
+/**
+ * A short fingerprint of a system prompt for a warm-worker key. A worker keeps the instructions it started with, so a
+ * changed prompt (the learner turned a setting on or off) must start a new worker rather than reuse the old one.
+ */
+export function fingerprintSystemPrompt(systemPrompt: string | undefined): string {
+  return systemPrompt ? createHash("sha256").update(systemPrompt).digest("hex").slice(0, 12) : "";
+}
 
 export interface WarmCliWorker {
   readonly providerId: ProviderId;

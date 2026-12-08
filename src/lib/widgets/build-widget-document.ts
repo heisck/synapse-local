@@ -83,6 +83,28 @@ const RUNTIME = `(() => {
 /** Keeps a theme value to colour-function characters, so it can't close the style block. */
 const safeCssValue = (value: string) => value.replace(/[^\w\s#%(),./-]/g, "").slice(0, 80);
 
+/**
+ * Globals a page script can't redeclare: they are fixed properties of the window, so `let top = 0` at the top level of a
+ * script throws "Identifier 'top' has already been declared" and the whole widget is dead (seen in the 2026-12-08 eval:
+ * haiku's falling-balls demo; the model was told and didn't fix it). `var top` doesn't throw but silently stays the window.
+ */
+const FIXED_WINDOW_NAMES = ["top", "window", "document", "location"];
+const DECLARES_FIXED_NAME = new RegExp(`\\b(?:let|const|class|var)\\s+(?:${FIXED_WINDOW_NAMES.join("|")})\\b`);
+
+/**
+ * Gives a script that declares one of those names its own block, where its `let`/`const` no longer clash with the
+ * window's (a `var` of such a name becomes `let`). Function declarations in a block still become globals in a classic
+ * script, so `onclick="draw()"` keeps working. Other scripts are left exactly as written.
+ */
+export function scopeScriptsThatRedeclareWindowNames(html: string): string {
+  return html.replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (whole, attrs: string, code: string) => {
+    if (/\bsrc\s*=/i.test(attrs) || (/\btype\s*=/i.test(attrs) && !/\btype\s*=\s*["']?(?:text|application)\/javascript/i.test(attrs))) return whole;
+    if (!DECLARES_FIXED_NAME.test(code)) return whole;
+    const renamedVars = code.replace(new RegExp(`\\bvar(\\s+)(${FIXED_WINDOW_NAMES.join("|")})\\b`, "g"), "let$1$2");
+    return `<script${attrs}>{\n${renamedVars}\n}</script>`;
+  });
+}
+
 export function buildWidgetDocument(html: string, theme: Record<string, string> = {}, dark = false): string {
   const vars = Object.entries(theme).filter(([name]) => /^[\w-]+$/.test(name)).map(([name, value]) => `--${name}:${safeCssValue(value)}`).join(";");
   return [
@@ -92,7 +114,7 @@ export function buildWidgetDocument(html: string, theme: Record<string, string> 
     `<style>:root{${vars}}${BASE_CSS}</style>`,
     `<script>${RUNTIME}</script>`,
     "</head><body>",
-    html.slice(0, WIDGET_HTML_MAX_CHARS),
+    scopeScriptsThatRedeclareWindowNames(html.slice(0, WIDGET_HTML_MAX_CHARS)),
     "</body></html>",
   ].join("");
 }

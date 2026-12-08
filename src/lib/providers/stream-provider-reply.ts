@@ -2,7 +2,7 @@ import { loadProviderCommands } from "../settings/provider-command-settings";
 import { antigravityWorkspaceDirectory, buildMcpServerConfig, writeEphemeralMcpConfig } from "../tools/provider-tool-adapters";
 import { createServerToolExecutionDeps } from "../tools/server-tool-deps";
 import { getSharedWorkspaceSessionStore } from "../tools/workspace-session-store";
-import { buildTalkerSystemPrompt, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, executeWorkspaceTool } from "../tools/workspace-tools";
+import { buildTalkerSystemPrompt, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool } from "../tools/workspace-tools";
 import { getSharedWorkstationStore } from "../workstations/workstation-store";
 import { streamAntigravityReply } from "./antigravity/stream-antigravity-reply";
 import { streamClaudeCodeReply } from "./claude-code/stream-claude-code-reply";
@@ -69,11 +69,13 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
       ? sessionStore.syncContext(sessionKey, moved ? { ...workspaceView, panX: 0, panY: 0, focusElementId: null, focusBox: null } : workspaceView)
       : before;
     const teaching = { quizAfterTopic: quizAfterTopic ?? true };
+    // What is on screen goes with the message, so a reused CLI process never works from an old screen.
+    enrichedRequest = { ...enrichedRequest, prompt: `${describeWorkspaceNow(activeWs, uiState)}\n\n${request.prompt}` };
     if (role === "talker") {
-      const talkerPrompt = [buildTalkerSystemPrompt(activeWs, uiState, teaching), request.systemPrompt].filter(Boolean).join("\n\n");
+      const talkerPrompt = [buildTalkerSystemPrompt(teaching), request.systemPrompt].filter(Boolean).join("\n\n");
       return yield* runAdapter({ ...enrichedRequest, workspaceTools: false, systemPrompt: talkerPrompt });
     }
-    const systemPrompt = [buildWorkspaceSystemPrompt(activeWs, uiState, teaching), request.systemPrompt].filter(Boolean).join("\n\n");
+    const systemPrompt = [buildWorkspaceSystemPrompt(teaching), request.systemPrompt].filter(Boolean).join("\n\n");
     const baseUrl = apiBaseUrl || "http://127.0.0.1:3000";
 
     enrichedRequest = {
