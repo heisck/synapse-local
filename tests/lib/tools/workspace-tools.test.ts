@@ -581,6 +581,8 @@ describe("teaching prompt: quizzes and guided solving", () => {
     const prompt = buildWorkspaceSystemPrompt();
     expect(prompt).toContain("THE SCREEN IS YOUR WHOLE SPACE. It never scrolls");
     expect(prompt).toContain("never add rows below");
+    expect(prompt).toContain("when what you teach isn't on that page, hide it (hide_page)");
+    expect(prompt).toContain("A picture labelled with numbers or letters is no use without its key");
     expect(prompt).toContain("Never make empty boxes the learner clicks or types into");
   });
 

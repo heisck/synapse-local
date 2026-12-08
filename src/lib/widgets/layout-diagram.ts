@@ -1,7 +1,11 @@
 export interface DiagramNodeInput { id: string }
-export interface DiagramEdgeInput { from: string; to: string }
+export interface DiagramEdgeInput { from: string; to: string; label?: string }
 
 export const DIAGRAM_SPACING = { across: 170, along: 110 } as const;
+/** Node box width on screen (DiagramWidget), and the width of one character of an 11 px edge label, with margins. */
+export const DIAGRAM_NODE_WIDTH = 130;
+const LABEL_CHAR_PX = 6.5;
+const LABEL_MARGIN_PX = 28;
 
 /**
  * Layered layout for trees and small graphs (instead of adding dagre): each node's layer is its distance from the
@@ -34,12 +38,18 @@ export function layoutDiagram(nodes: DiagramNodeInput[], edges: DiagramEdgeInput
 
   const layers: string[][] = [];
   for (const id of ids) (layers[depth.get(id)!] ??= []).push(id);
+  // Left to right, edge labels sit in the gap between layers: widen it to fit the longest label, or the label hides
+  // under the next box (2026-12-08 eval: "goes into" and "translates" were cut off between 40 px gaps).
+  const longestLabel = Math.max(0, ...edges.map((edge) => edge.label?.length ?? 0));
+  const layerStep = direction === "right"
+    ? Math.max(DIAGRAM_SPACING.across, DIAGRAM_NODE_WIDTH + LABEL_MARGIN_PX + Math.ceil(longestLabel * LABEL_CHAR_PX))
+    : DIAGRAM_SPACING.along;
   const positions = new Map<string, { x: number; y: number }>();
   layers.forEach((layer, level) => layer.forEach((id, i) => {
     const offset = i - (layer.length - 1) / 2;
     positions.set(id, direction === "down"
-      ? { x: offset * DIAGRAM_SPACING.across, y: level * DIAGRAM_SPACING.along }
-      : { x: level * DIAGRAM_SPACING.across, y: offset * DIAGRAM_SPACING.along });
+      ? { x: offset * DIAGRAM_SPACING.across, y: level * layerStep }
+      : { x: level * layerStep, y: offset * DIAGRAM_SPACING.along });
   }));
   return positions;
 }

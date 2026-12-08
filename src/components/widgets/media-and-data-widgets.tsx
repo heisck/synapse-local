@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useTellTutor } from "@/components/widgets/tell-tutor-context";
 import { InlineText } from "@/components/workspace/teaching-blocks";
 import { readVideoSource } from "@/lib/widgets/check-media-url";
-import { layoutDiagram } from "@/lib/widgets/layout-diagram";
+import { DIAGRAM_NODE_WIDTH, layoutDiagram } from "@/lib/widgets/layout-diagram";
 import { asList } from "@/lib/widgets/widget-catalog";
 import { cn } from "@/lib/utils";
 
@@ -150,8 +150,8 @@ export function DiagramWidget({ nodes, edges = [], direction = "down", directed 
       id: node.id, position: positions.get(node.id)!, data: { label: node.label ?? node.id },
       sourcePosition: source as Node["sourcePosition"], targetPosition: target as Node["targetPosition"],
       style: asList(highlight).includes(node.id)
-        ? { background: "color-mix(in oklch, var(--primary) 22%, var(--card))", color: "var(--card-foreground)", border: "2px solid var(--primary)", borderRadius: 10, fontSize: 13, width: 130 }
-        : { background: "var(--card)", color: "var(--card-foreground)", border: "1px solid var(--border)", borderRadius: 10, fontSize: 13, width: 130 },
+        ? { background: "color-mix(in oklch, var(--primary) 22%, var(--card))", color: "var(--card-foreground)", border: "2px solid var(--primary)", borderRadius: 10, fontSize: 13, width: DIAGRAM_NODE_WIDTH }
+        : { background: "var(--card)", color: "var(--card-foreground)", border: "1px solid var(--border)", borderRadius: 10, fontSize: 13, width: DIAGRAM_NODE_WIDTH },
     }));
     const flowEdges: Edge[] = edges.map((edge, i) => ({
       id: `e${i}`, source: edge.from, target: edge.to, label: edge.label,
