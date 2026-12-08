@@ -179,6 +179,7 @@ No step on any model ever produced overlapping boxes.
   - A picture that fails once is tried again after 1.5 s before it is called broken. Wikimedia briefly refused one during a run, and the same URL loaded fine a minute later.
   - A value from state that resolves to nothing (state not set yet) now counts as not given instead of "bad value". `min`/`max`/`sum` also accept a single number. Luna's binary search drew an error on its first frame because of this.
   - A refused change now says "Nothing changed on screen: fix this and call it again now". Luna stopped after one refusal and only talked. The log lists the refused spec's element keys.
+  - Short content in a box that fits on one screen sits in its middle, not at the top of an empty box. It stays top-aligned in a box taller than the screen, so it is never below the fold. Checked in both themes on a private server.
   - Prompt wording:
     - "the writing is too small" means `textSize`;
     - a quiz is always the Quiz box;
@@ -186,6 +187,16 @@ No step on any model ever produced overlapping boxes.
     - "how do I … in CSS" gets a lab;
     - a real movement gets a video before any step-through;
     - the box title is not repeated inside the box.
+- **Results, first full round** (2026-12-08). Every set ran on the prompt from before the fixes below. Haiku set 1 was run twice.
+
+  | Model | Set 1 (11 steps) | Set 2 (8 steps) | Misses |
+  | --- | --- | --- | --- |
+  | Claude Code haiku | 9/11; rerun 8 of 10 before a harness crash | 8/8 | video (built a step-through instead), bigger (made the slide box taller), quiz (built one from buttons) |
+  | Codex gpt-6-luna | 9/11 | 6/8 | padding (code and text boxes, no lab), chart (spoke only), colours (stopped after a refused spec), fractions (spoke only) |
+  | Antigravity gemini-4-hydrogen-low | 6/11 | 3/8 | point (said it, no call), heart (drew a widget, no picture), video (spoke only), quiz (buttons), dead controls in colours, binary and loop |
+
+- **Hydrogen guesses the ui format.** It wrote `"$high"` and `rgb($r, $g, $b)` as plain text, `{"$state": "step"}` without the slash, sliders with fixed numbers and buttons with no `on`. The labs looked right and did nothing. The spec checker now fixes a path missing its slash. It refuses a Button with no `on.press`, a Slider or Switch that isn't `$bindState`, and `$name` shown as text when `name` is a state key. Each refusal gives the right form, and the "Nothing changed" note asks for a retry.
+- **The second round, with every fix, was stopped after 3 haiku steps.** At 19:53 the owner opened the eval app on :3001 and added their own workstation ("SOP"). The server sends tool calls to its own active workstation, so test turns changed the owner's canvas: `stack_demo` ("A pile of plates") was added, and two boxes there were hidden. Those were "A leaf's kitchen" (likely from hydrogen's plants step) and "Fetch, decode, execute". The harness now stops (exit 2) unless the test workstation is the server's only, active one, checked before every step.
 - **Traps:**
   - The voice helper refused the test browser (403) because the shim presented :3000. With no speech, `control_element` steps can't be judged, so check the helper log before trusting a run.
   - `pkill -f <script name>` also matched the shell running it. A killed run kept writing into the next run's log, so stop runs by pid.

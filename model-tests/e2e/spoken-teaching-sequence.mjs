@@ -68,11 +68,24 @@ const wavFor = (name, phrase) => {
   return { out, ms: Math.ceil(((fs.statSync(out).size - 44) / 2 / 48000) * 1000) };
 };
 const getCanvas = async () => (await (await fetch(`${BASE}/api/workspace/canvas?session=${WS}`, { headers: H })).json()).canvas;
+// The server sends tool calls to its own active workstation. If someone else switches it (the owner opened this app
+// and added a document), the test's turns would change their canvas. So stop the moment the test workstation is not
+// the active one, before and between steps, instead of writing into someone's work.
+async function stopUnlessTestWorkstationActive() {
+  const body = await (await fetch(`${BASE}/api/workstations`, { headers: H })).json();
+  const list = Array.isArray(body) ? body : body.workstations ?? [];
+  const active = list.find((w) => w.active);
+  if (active?.id === WS && list.length === 1) return;
+  console.error(`STOPPED: this server is in use (active workstation ${active?.id ?? "none"} "${active?.name ?? ""}", ${list.length} workstations; the test needs only ${WS}). Run evals on a server nobody else uses.`);
+  process.exit(2);
+}
+await stopUnlessTestWorkstationActive();
 await fetch(`${BASE}/api/workstations/${WS}`, { method: "PATCH", headers: H, body: JSON.stringify({ providerId: provider, model }) });
 await fetch(`${BASE}/api/workspace/canvas?session=${WS}`, { method: "DELETE", headers: H });
 const results = [];
 let prev = await getCanvas();
 for (const [name, phrase, check] of (process.env.SET === "2" ? STEPS_2 : STEPS).filter(([n]) => !only || only.split(",").includes(n))) {
+  await stopUnlessTestWorkstationActive();
   const action = typeof phrase === "function" ? phrase : null;
   const { out, ms } = process.env.SPOKEN === "1" && !action ? wavFor(name, phrase) : { out: "/dev/null", ms: 0 };
   // Injected turns get no microphone at all, so voice detection can't start a turn of its own.

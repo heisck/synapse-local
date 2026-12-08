@@ -105,8 +105,15 @@ export function CanvasBoard({
                 {element.title && element.kind !== "slide" && (
                   <h3 className="mb-2 shrink-0 truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{element.title}</h3>
                 )}
-                <div data-canvas-body="" style={element.textSize ? { zoom: TEXT_ZOOM[element.textSize] } : undefined} className={cn("min-h-0 flex-1", element.kind === "slide" || element.kind === "widget" || FILL_KINDS.has(element.kind) ? "flex flex-col" : "overflow-auto")}>
-                  <CanvasElementBody element={element} slide={slide} onWidgetEvent={onWidgetEvent} />
+                <div data-canvas-body="" style={element.textSize ? { zoom: TEXT_ZOOM[element.textSize] } : undefined} className={cn("flex min-h-0 flex-1 flex-col", !fills(element.kind) && "overflow-auto")}>
+                  {fills(element.kind) ? <CanvasElementBody element={element} slide={slide} onWidgetEvent={onWidgetEvent} /> : (
+                    // Short content sits in the middle of its box instead of at the top of an empty one. Auto margins
+                    // drop to 0 when the content is taller, so it still scrolls from its top. Only for a box that fits
+                    // on one screen: centred in a taller box, the content could sit below the fold.
+                    <div data-canvas-content="" className={cn("w-full", cell.rowSpan <= screenRows && "my-auto")}>
+                      <CanvasElementBody element={element} slide={slide} onWidgetEvent={onWidgetEvent} />
+                    </div>
+                  )}
                 </div>
               </motion.section>
             );
@@ -141,6 +148,8 @@ export function scrollBoxIntoBoard(board: HTMLElement, id: string, behavior: Scr
 /** Memoised on the element object, which only changes when the model changes that box. */
 /** Boxes whose one picture, chart or diagram grows to fill the box instead of sitting small in it. */
 const FILL_KINDS: ReadonlySet<string> = new Set(["image", "chart", "diagram"]);
+/** Bodies that size themselves to the box (the slide, a widget's frame, a picture or chart filling it). */
+const fills = (kind: string) => kind === "slide" || kind === "widget" || FILL_KINDS.has(kind);
 
 const CanvasElementBody = memo(function CanvasElementBody({ element, slide, onWidgetEvent }: { element: CanvasElement; slide: ReactNode; onWidgetEvent?: WidgetEventHandler }) {
   if (DATA_KINDS.has(element.kind) && element.data) return <CatalogueBox id={element.id} spec={element.data as Spec} onTellTutor={onWidgetEvent} fill={FILL_KINDS.has(element.kind)} />;

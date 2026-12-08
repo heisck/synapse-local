@@ -67,6 +67,18 @@ describe("CanvasBoard", () => {
     expect(container.querySelector<HTMLElement>("[data-columns]")!.style.gridAutoRows).toBe("612px");
   });
 
+  it("centres short content in a box that fits on one screen, but not in a box taller than the screen", () => {
+    sizeBoard(1200, 612);
+    const canvas = canvasOf([
+      { id: "short", content: "a", column: 1, row: 1 },
+      { id: "tall", content: "b", column: 2, row: 1, rowSpan: 4 },
+    ], 2, 2);
+    const { container } = render(<CanvasBoard canvas={canvas} slide={null} />);
+    const content = (id: string) => container.querySelector(`[data-canvas-element="${id}"] [data-canvas-content]`)!;
+    expect(content("short").className).toContain("my-auto");
+    expect(content("tall").className).not.toContain("my-auto");
+  });
+
   it("still scrolls when the boxes use more rows than the model's screen holds", () => {
     sizeBoard(1200, 612);
     const tall = canvasOf([{ id: "a", kind: "text", content: "a", column: 1, row: 1, rowSpan: 4 }], 1, 2);
