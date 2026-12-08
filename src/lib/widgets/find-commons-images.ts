@@ -5,7 +5,18 @@
 export interface FoundImage { url: string; title: string; size: string; credit: string; description: string }
 
 const API = "https://commons.wikimedia.org/w/api.php";
-const TIMEOUT_MS = 6_000;
+// 6 s timed out on 10 of 21 searches in the 2026-12-08 eval, in runs of three while the machine was busy; the
+// slowest search that finished took 5.1 s. The same search from an idle machine takes about 1.2 s.
+const TIMEOUT_MS = 10_000;
+/** Found pictures are kept per search for an hour, so asking again (or a model retrying) costs nothing. */
+const CACHE_MS = 60 * 60_000;
+const CACHE_MAX = 100;
+const found = new Map<string, { at: number; images: FoundImage[] }>();
+
+/** Forgets every remembered search (tests). */
+export function clearFoundImagesCache(): void {
+  found.clear();
+}
 export const FIND_IMAGES_MAX = 6;
 
 const plain = (html: unknown, max: number) =>
@@ -41,6 +52,12 @@ export function readImageDescription(html: unknown): string {
 }
 
 export async function findCommonsImages(query: string, fetchImpl: typeof fetch = fetch): Promise<FoundImage[]> {
+  const key = query.trim().toLowerCase().replace(/\s+/g, " ");
+  const remembered = found.get(key);
+  if (remembered && Date.now() - remembered.at < CACHE_MS) {
+    console.info("[FindImages] reused an earlier search", { results: remembered.images.length });
+    return remembered.images;
+  }
   const params = new URLSearchParams({
     action: "query", format: "json", formatversion: "2", generator: "search", gsrnamespace: "6", gsrlimit: String(FIND_IMAGES_MAX * 2),
     gsrsearch: `${query} filetype:bitmap|drawing`, prop: "imageinfo", iiprop: "url|extmetadata|size|mime", iiurlwidth: "960",
@@ -63,5 +80,8 @@ export async function findCommonsImages(query: string, fetchImpl: typeof fetch =
     })
     .slice(0, FIND_IMAGES_MAX);
   console.info("[FindImages] searched Wikimedia Commons", { results: images.length, durationMs: Date.now() - startedAt });
+  found.delete(key);
+  found.set(key, { at: Date.now(), images });
+  if (found.size > CACHE_MAX) found.delete(found.keys().next().value!);
   return images;
 }

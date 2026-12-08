@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DESCRIPTION_CHARS, findCommonsImages, readImageDescription, FIND_IMAGES_MAX } from "@/lib/widgets/find-commons-images";
+import { clearFoundImagesCache, DESCRIPTION_CHARS, findCommonsImages, readImageDescription, FIND_IMAGES_MAX } from "@/lib/widgets/find-commons-images";
 
 const page = (index: number, overrides: Record<string, unknown> = {}) => ({
   title: `File:Heart ${index}.svg`, index,
@@ -8,7 +8,10 @@ const page = (index: number, overrides: Record<string, unknown> = {}) => ({
 });
 const answer = (pages: unknown[], status = 200) => vi.fn(async () => new Response(JSON.stringify({ query: { pages } }), { status }));
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  clearFoundImagesCache();
+});
 
 describe("findCommonsImages", () => {
   it("returns working thumbnails in search order with a plain-text credit", async () => {
@@ -27,6 +30,24 @@ describe("findCommonsImages", () => {
     const images = await findCommonsImages("q", answer(pages) as unknown as typeof fetch);
     expect(images).toHaveLength(FIND_IMAGES_MAX);
     expect(images.every((image) => image.url.startsWith("https://"))).toBe(true);
+  });
+
+  it("answers the same search again from memory, ignoring case and spacing, but searches anew for other words", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const fetchImpl = answer([page(1)]);
+    const first = await findCommonsImages("Animal cell", fetchImpl as unknown as typeof fetch);
+    expect(await findCommonsImages("  animal   CELL ", fetchImpl as unknown as typeof fetch)).toEqual(first);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await findCommonsImages("plant cell", fetchImpl as unknown as typeof fetch);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not remember a failed search, so asking again tries Commons again", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    await expect(findCommonsImages("heart", answer([], 503) as unknown as typeof fetch)).rejects.toThrow();
+    const working = answer([page(1)]);
+    expect(await findCommonsImages("heart", working as unknown as typeof fetch)).toHaveLength(1);
+    expect(working).toHaveBeenCalledTimes(1);
   });
 
   it("throws a clear error when Commons fails", async () => {
