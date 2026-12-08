@@ -76,7 +76,7 @@ export function CanvasBoard({
     if (!reflowed) return packUsedRows(widenBoxesAloneInTheirRows(cells, columns));
     const usedRows = Math.max(1, ...[...cells.values()].map((cell) => cell.row + cell.rowSpan - 1));
     return { cells, rows: Math.min(3, usedRows) };
-  }, [cells, reflowed]);
+  }, [cells, reflowed, columns]);
   const screenRows = placed.rows;
   const fittedRow = (size.height - CANVAS_GAP_PX * (screenRows - 1)) / screenRows;
   const rowHeight = !size.height ? MIN_ROW_PX : reflowed ? Math.max(MIN_ROW_PX, fittedRow) : Math.max(MIN_FITTED_ROW_PX, fittedRow);
