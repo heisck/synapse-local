@@ -93,3 +93,114 @@ No step on any model ever produced overlapping boxes.
 - Claude's API and Antigravity each had bad spells today: Claude stalled on `requesting` from 11:00 to 12:40, and `agy` failed to list its own models. Rerun before blaming the app.
 - Codex logs "failed to refresh available models: request timed out" at start-up and then takes 6–10 s to accept the prompt. That's Codex's own service, not the app.
 - Closing the lid suspends the machine mid-run.
+
+## Chunk 7: widget catalogue and `ui` boxes (2026-12-08)
+
+- A `ui` box holds a json-render spec built from our catalogue (`src/lib/widgets/widget-catalog.ts`): 17 components drawn with shadcn primitives (`src/components/widgets/widget-registry.tsx`).
+- `checkWidgetSpec` fills in missing `children`, applies json-render's lossless fixes, then checks structure, types, props, actions and `$computed` names. Each problem comes back as one plain line. Unknown props are dropped and reported in `notes`.
+- `textSize` scales a whole box with CSS `zoom`.
+- `PUT /api/workspace/canvas` loads a saved canvas, so `model-tests/e2e/show-canvas-in-browser.mjs` can show any canvas in the real app without a model.
+- Browser check: `model-tests/e2e/canvases/stack-widget.json` in both themes. Push, Pop and tabs work by clicking, the stack size updates live, and the page shows no widget or page errors.
+- **Traps:**
+  - json-render wraps each element in its own error boundary, which only logs and draws nothing, so the model never heard that a part broke. Every catalogue component now sits in our own boundary that writes `data-widget-error`, and the measurement reads that.
+  - State paths index lists only by number (`getByPath` uses `parseInt`), so `${/stack/length}` is empty. Added `$computed` helpers: count, sum, min, max, first, last, join.
+  - `removeState` needs an index, so a stack pop had no way to say "the last one". Added `popState`, `shiftState` and `incrementState`.
+  - The shadcn CLI imported `cn` from an unrelated npm package called `cn` instead of `@/lib/utils`, and left out `class-variance-authority`. Fixed both by hand.
+  - Tab buttons have role `tab`, not `button`, in Playwright.
+- The test workstation `ws-ea36ecf6` ("Eval test page", `model-tests/e2e/fixtures/blank-page.png`) keeps test runs off the owner's real canvases.
+
+## Chunk 8: media and data components (2026-12-08)
+
+- Five components joined the catalogue: Image, Video, Chart (Recharts), Diagram (React Flow plus our layered layout) and Quiz. Each can also be its own box kind (`image`, `video`, `chart`, `diagram`, `quiz`), with `data` holding that component's props.
+- Text boxes render `[text](https://...)` links, which open in a new tab with `noopener noreferrer`.
+- URL checks (`check-media-url.ts`) allow only https on a public host. `put_elements` asks YouTube's oEmbed endpoint about every YouTube id before reading the canvas, so the network wait can't lose a change made by another call running alongside.
+- The measurement waits up to 4 s for images and video files, then lists broken ones under `problems`.
+- Chart colours are the dataviz reference palette (`--chart-1..8`, with dark steps). Scatter charts are capped at 3 series and pies at 8 slices, per its all-pairs rule.
+- Browser check: `model-tests/e2e/canvases/media-and-data.json` in both themes.
+  - The heart image, chart, BFS diagram, quiz feedback and video all draw.
+  - The dead image is reported as `Image could not load: …`.
+- **Traps:**
+  - oEmbed said yes to a music video (`dQw4w9WgXcQ`) that still shows "This video is unavailable" when embedded, with or without the sandbox and on either domain. A page can't look inside a YouTube frame, so this can't be detected. The component description steers the model to educational channels. `jNQXAC9IVRw` embeds fine.
+  - A made-up YouTube id gets 400 from oEmbed, not 404. Both count as "does not exist".
+  - Transparent Wikimedia diagrams have black labels, which were unreadable on the dark theme. Images now sit on a white backdrop.
+  - Recharts sorts legends alphabetically by default. `itemSorter={null}` keeps series order, so colour order matches the data.
+  - Importing React Flow's CSS from a component made vitest load the Tailwind PostCSS plugin and fail. It is now imported once in `globals.css`. A global rule hiding its handles never applied, so they are hidden through React Flow's own `--xy-handle-*` variables.
+  - **The owner uses the same dev server during runs.** `treat-as-active-workstation.mjs` answers only the test browser's `GET /api/workstations` with the test workstation marked active, so the server's active workstation is never switched. Warm CLI workers are reused only for the same session id, so test turns can't mix with the owner's.
+
+## Chunk 9: custom widgets (2026-12-08)
+
+- New box kind `widget`: the model writes HTML with inline `<style>` and `<script>` in `content`. Its limit is `WIDGET_HTML_MAX_CHARS` (30,000) instead of 8,000, and an empty widget is refused.
+- `buildWidgetDocument` puts these in `<head>`, ahead of anything the model writes:
+  - the CSP: `default-src 'none'`, `connect-src 'none'`, only inline scripts, pictures and media from https;
+  - the theme variables, cleaned so they can't close the style block;
+  - styled defaults for buttons, inputs and tables;
+  - the runtime: `synapse.send`, `synapse.on`, error, rejection and CSP-violation reporting, a size report, and an in-memory `localStorage`.
+- `WidgetFrame` runs the document in an iframe with `sandbox="allow-scripts allow-forms"` (opaque origin, no popups, no top navigation).
+  - It accepts a message only when `event.source` is that iframe's own window, and only once `readWidgetMessage` has checked and trimmed it.
+  - Errors show under the widget as `data-widget-error`, so they reach the model through the measurement. They are tied to their document, so corrected HTML starts clean.
+  - The widget registers with `live-widgets`, which lists the commands it accepts and passes commands into the iframe.
+- Browser check: `model-tests/e2e/canvases/custom-widget.json` (a bubble sort) in both themes.
+  - Step sorts the bars, the storage shim works and the colours follow the theme.
+  - A thrown error reports `script error: Uncaught ReferenceError … (line 60)`.
+  - `fetch` to an outside host is blocked and reported as `Blocked by the widget sandbox: connect-src …`.
+- **Traps:**
+  - An iframe's overflow can't be read from the page, so the widget reports its own scroll size and the frame marks `data-widget-overflow` for the measurement.
+  - Calling setState in the effect to clear old errors broke lint's `set-state-in-effect` rule. Keying the error list by document avoids it.
+
+## Chunk 10: learner clicks reach the model; control_element timed to speech (2026-12-08)
+
+- `widget-events.ts` turns three things into a turn for the model: a catalogue `tell_tutor` button, a finished quiz, and `synapse.send` from a widget.
+  - The model sees `(Not spoken: the learner used box "id" on screen.) text`; the learner sees only the text.
+  - Guards:
+    - a trusted pointerdown or keydown inside that same box in the last 10 s, or (for a widget's iframe) the iframe has focus and the browser reports a user gesture;
+    - at most one every 5 s;
+    - at most 300 characters;
+    - during a turn, the latest event waits and is sent when the tutor is listening again (decision 13 said drop; a finished quiz must not be lost).
+- The new tool `control_element` sets state paths in a `ui` box or sends a command to a widget's `synapse.on`. It is checked server-side: the box must be shown, of the right kind, with ≤12 paths and ≤2,000 characters.
+  - The browser holds each control in `SpeechTimedControls` until the audio has played the speech chunk that holds the words said before the call. `SpeechFeed.takenUpTo` says how far each chunk reaches.
+  - Anything still held runs when the turn ends or the voice fails.
+- Resolved props are checked against the catalogue on every render, because values from state skip the spec check. A bad value shows `X got a bad value: path: reason` instead of crashing.
+  - `highlight` takes one index or a list.
+- Browser check: `model-tests/e2e/canvases/learner-events.json`, with a scripted reply (the test page answers `/api/conversation/stream` itself; no model is called).
+  - Both clicks reached the tutor. The widget's own timer message was refused.
+  - Controls were held at 6158 ms, first audio played at 6545 ms, and they ran at audio 2.73 s and 4.13 s, as the voice reached each point. The highlight and the widget's `marked 7` both showed.
+- **Traps:**
+  - `navigator.userActivation` alone was not enough. The click on "Voice mode" 3 s earlier let a widget's timer message through, so the click must be inside that box.
+  - A number in `highlight` (the very example in the tool description) crashed ArrayView.
+
+## Chunk 11: choosing the medium, plus evals (2026-12-08)
+
+- `src/lib/tools/teaching-prompt.ts` is the teaching prompt (decision 15). The eval is `model-tests/e2e/spoken-teaching-sequence.mjs`: set 1 has 11 steps, `SET=2` has 8 other subjects. The model is never told which medium to use; each step checks what it built.
+  - `quizclick` has no words. The harness answers the quiz by clicking, and the finished quiz must reach the tutor as a turn that gets a reply.
+- Runs use an isolated copy of the app on :3001, synced with rsync, with its own workstation list (`SYNAPSE_WORKSTATIONS_PATH`) and its own voice helper started for :3001. `HELPER_ORIGIN` tells `share-voice-helper.mjs` which origin that helper accepts.
+- **Fixed from the runs:**
+  - Every topic's boxes stayed on screen and were squeezed into one screen, so a chart or a picture got a 140 px row and was cut off. Now rows with no box take no space, a row is at least 220 px, and the prompt hides the earlier topic's boxes when a new topic starts.
+  - The floating mascot covered the first words of the reply. The reply box now keeps that corner clear.
+  - A picture that fails once is tried again after 1.5 s before it is called broken. Wikimedia briefly refused one during a run, and the same URL loaded fine a minute later.
+  - A value from state that resolves to nothing (state not set yet) now counts as not given instead of "bad value". `min`/`max`/`sum` also accept a single number. Luna's binary search drew an error on its first frame because of this.
+  - A refused change now says "Nothing changed on screen: fix this and call it again now". Luna stopped after one refusal and only talked. The log lists the refused spec's element keys.
+  - Prompt wording:
+    - "the writing is too small" means `textSize`;
+    - a quiz is always the Quiz box;
+    - a ranking is not a quick fact, so it gets a chart;
+    - "how do I … in CSS" gets a lab;
+    - a real movement gets a video before any step-through;
+    - the box title is not repeated inside the box.
+- **Traps:**
+  - The voice helper refused the test browser (403) because the shim presented :3000. With no speech, `control_element` steps can't be judged, so check the helper log before trusting a run.
+  - `pkill -f <script name>` also matched the shell running it. A killed run kept writing into the next run's log, so stop runs by pid.
+  - The reply box holds a screen-reader copy of the words next to the visible ones, so `textContent` reads every reply twice. That is not an app bug.
+  - Haiku has web search but never used it in any step. It answers "how does the heart pump" with a step-through ui instead of a video. Wikimedia Commons videos were checked as an alternative: the results for the heart were research clips, not teaching videos.
+
+## Phase review of chunks 7–11 (2026-12-08)
+
+One Opus agent ran the code and security review over the uncommitted range. All 8 findings were fixed, each with a regression test:
+
+1. **High:** image, video, chart, diagram and quiz boxes were dropped when a saved canvas was read back (restart, or GET then PUT). The stored one-component spec was wrapped a second time. It is now recognised as a spec.
+2. **Security:** a widget could navigate its own frame to an outside page that has no CSP. That request can't be blocked (decision 12). After it, the frame's messages are ignored and the frame is reset; a second escape stops the widget.
+3. `watch` bindings were never checked and could loop forever or start turns the learner didn't ask for. They are refused.
+4. The YouTube check was skipped when an update left out the box kind. A Video url that comes from state is refused.
+5. Turning a long widget into a text box kept HTML past the text limit. The limit now applies to the content the box ends up with.
+6. After the voice failed, controls waited for the end of the turn. They now run at once.
+7. A control sent before a box or widget was ready was lost. It now waits (3 s for the box, 5 s for the widget's "ready").
+8. A component crash stayed visible after its state was fixed. Its error boundary now retries when the props change.

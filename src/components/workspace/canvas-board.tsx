@@ -2,15 +2,24 @@
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
+import type { Spec } from "@json-render/core";
+import { CatalogueBox } from "@/components/widgets/catalogue-box";
+import { WidgetFrame } from "@/components/widgets/widget-frame";
 import { CodeBlock, EquationBlock, RichText } from "@/components/workspace/teaching-blocks";
-import type { CanvasElement, CanvasState } from "@/lib/workspace/canvas-state";
+import { DATA_KINDS, type CanvasElement, type CanvasState, type TextSize } from "@/lib/workspace/canvas-state";
 import { placeElementsInGrid } from "@/lib/workspace/place-elements-in-grid";
 import { cn } from "@/lib/utils";
 
 export const CANVAS_GAP_PX = 12;
 /** Narrower than this per column, the board drops columns and reflows (phones, narrow windows). */
 export const MIN_COLUMN_PX = 180;
-const MIN_ROW_PX = 140;
+/** A row never gets shorter than this: past it the board scrolls, so a chart or picture is never squeezed unreadable. */
+const MIN_ROW_PX = 220;
+/** textSize scales the whole box body (text, widgets, charts) with CSS zoom. */
+const TEXT_ZOOM: Record<TextSize, number> = { small: 0.85, normal: 1, large: 1.25, xlarge: 1.6 };
+
+/** A learner's action in a widget, passed to the voice screen, which may start a turn with it. */
+export type WidgetEventHandler = (elementId: string, message: string) => void;
 
 /**
  * The model's named boxes on a grid. The requested rows always fit one screen; extra rows scroll.
@@ -21,12 +30,17 @@ export function CanvasBoard({
   slide,
   reply,
   scrollRequest,
+  onWidgetEvent,
+  replyClearOf,
 }: {
+  onWidgetEvent?: WidgetEventHandler;
   canvas: CanvasState;
   slide: ReactNode;
   /** The spoken reply, shown in its own full-width box under the grid. */
   reply?: ReactNode;
   scrollRequest?: { id: string };
+  /** The side of the reply box the floating mascot sits over, kept clear so it never covers the words. */
+  replyClearOf?: "left" | "right";
 }) {
   const boardRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -49,9 +63,11 @@ export function CanvasBoard({
     const ordered = [...visible].sort((a, b) => a.cell.row - b.cell.row || a.cell.column - b.cell.column);
     return placeElementsInGrid({ columns, rows: canvas.grid.rows }, ordered.map(({ id, cell }) => ({ id, cell: { columnSpan: cell.columnSpan, rowSpan: cell.rowSpan } }))).cells;
   }, [visible, columns, canvas.grid]);
-  // The model's rows fill one screen even before every box exists, so boxes don't jump as they arrive.
+  // The model's rows share one screen, but rows that hold no box take no space: a lone box in the top row of a 2-row
+  // grid gets the whole screen instead of half of it with an empty half below. Boxes animate when a row fills.
   // Reflowed onto a narrow screen, about three boxes fit per screen instead of the model's rows.
-  const screenRows = columns < canvas.grid.columns ? Math.min(3, Math.ceil((canvas.grid.rows * canvas.grid.columns) / columns)) : canvas.grid.rows;
+  const usedRows = Math.max(1, ...[...cells.values()].map((cell) => cell.row + cell.rowSpan - 1));
+  const screenRows = columns < canvas.grid.columns ? Math.min(3, usedRows) : Math.min(canvas.grid.rows, usedRows);
   const rowHeight = size.height ? Math.max(MIN_ROW_PX, (size.height - CANVAS_GAP_PX * (screenRows - 1)) / screenRows) : MIN_ROW_PX;
 
   useEffect(() => {
@@ -89,8 +105,8 @@ export function CanvasBoard({
                 {element.title && element.kind !== "slide" && (
                   <h3 className="mb-2 shrink-0 truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{element.title}</h3>
                 )}
-                <div data-canvas-body="" className={cn("min-h-0 flex-1", element.kind === "slide" ? "flex flex-col" : "overflow-auto")}>
-                  <CanvasElementBody element={element} slide={slide} />
+                <div data-canvas-body="" style={element.textSize ? { zoom: TEXT_ZOOM[element.textSize] } : undefined} className={cn("min-h-0 flex-1", element.kind === "slide" || element.kind === "widget" || FILL_KINDS.has(element.kind) ? "flex flex-col" : "overflow-auto")}>
+                  <CanvasElementBody element={element} slide={slide} onWidgetEvent={onWidgetEvent} />
                 </div>
               </motion.section>
             );
@@ -98,7 +114,8 @@ export function CanvasBoard({
         </div>
       </div>
       {reply && (
-        <section data-scene-panel="response" aria-label="Reply" className="max-h-[24%] min-h-0 shrink-0 overflow-auto rounded-2xl border border-border bg-card/80 px-4 py-3">
+        <section data-scene-panel="response" aria-label="Reply" className={cn("max-h-[24%] min-h-0 shrink-0 overflow-auto rounded-2xl border border-border bg-card/80 px-4 py-3", replyClearOf === "left" && "pl-16", replyClearOf === "right" && "pr-16")}
+          data-reply-clear-of={replyClearOf}>
           {reply}
         </section>
       )}
@@ -122,8 +139,14 @@ export function scrollBoxIntoBoard(board: HTMLElement, id: string, behavior: Scr
 }
 
 /** Memoised on the element object, which only changes when the model changes that box. */
-const CanvasElementBody = memo(function CanvasElementBody({ element, slide }: { element: CanvasElement; slide: ReactNode }) {
+/** Boxes whose one picture, chart or diagram grows to fill the box instead of sitting small in it. */
+const FILL_KINDS: ReadonlySet<string> = new Set(["image", "chart", "diagram"]);
+
+const CanvasElementBody = memo(function CanvasElementBody({ element, slide, onWidgetEvent }: { element: CanvasElement; slide: ReactNode; onWidgetEvent?: WidgetEventHandler }) {
+  if (DATA_KINDS.has(element.kind) && element.data) return <CatalogueBox id={element.id} spec={element.data as Spec} onTellTutor={onWidgetEvent} fill={FILL_KINDS.has(element.kind)} />;
   switch (element.kind) {
+    case "widget":
+      return <WidgetFrame id={element.id} html={element.content} onSend={onWidgetEvent} />;
     case "slide":
       return slide ?? <p className="m-auto text-sm text-muted-foreground">No document open.</p>;
     case "equation":

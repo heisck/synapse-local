@@ -25,7 +25,7 @@ import { SlideViewer } from "@/components/workspace/slide-viewer";
 import { CanvasBoard } from "@/components/workspace/canvas-board";
 import { EMPTY_CANVAS, isCanvasActive, type CanvasState } from "@/lib/workspace/canvas-state";
 import type { NormalizedBox } from "@/lib/documents/document-types";
-import { measureWorkspaceScene } from "@/lib/tools/measure-workspace-scene";
+import { measureWorkspaceScene, waitForCanvasMedia } from "@/lib/tools/measure-workspace-scene";
 import type { WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 import { readServerSentEvents } from "@/lib/conversation/stream-conversation-turn";
@@ -47,6 +47,9 @@ import {
   splitSpeechUnits,
 } from "@/lib/speech/split-reply-into-speech-chunks";
 import { BARGE_IN } from "@/lib/voice/barge-in";
+import { controlLiveWidget } from "@/lib/widgets/live-widgets";
+import { SpeechTimedControls } from "@/lib/widgets/schedule-with-speech";
+import { WidgetEventGate, widgetEventPrompt } from "@/lib/widgets/widget-events";
 import {
   SILERO_VAD_CONFIG,
   openNoiseSuppressedMic,
@@ -84,6 +87,9 @@ import {
 // Silence allowed between stream events. Tool turns (a web search, a big table) can think for over a minute.
 const TURN_DEADLINE_MS = 120_000;
 const MAX_SAVED_TURNS = 50;
+const CONTROL_TICK_MS = 50;
+/** States where the tutor is waiting for the learner, so a click in a box can start a turn. */
+const TUTOR_IDLE_STATES: ReadonlySet<OrbState> = new Set(["listening", "error"]);
 
 const STATE_LABEL: Record<OrbState, string> = {
   connecting: "Getting ready…",
@@ -352,6 +358,7 @@ export function VoiceMode({
       token: number,
       controller: AbortController,
       onFirstAudio: () => void,
+      onChunkScheduled?: (upTo: number, endsAt: number) => void,
     ): Promise<void> => {
       const queue = (queueRef.current ??= new PcmQueue());
       const timing = timingRef.current;
@@ -372,9 +379,13 @@ export function VoiceMode({
           await feed.next(controller.signal);
           continue;
         }
+        const upTo = feed.takenUpTo;
         const units = unchunked ? [] : splitSpeechUnits(text);
         const pieces = unchunked ? [text] : units;
-        if (!timing || pieces.length === 0) continue;
+        if (!timing || pieces.length === 0) {
+          onChunkScheduled?.(upTo, queue.scheduledEnd);
+          continue;
+        }
 
         const first = timing.pieces.length;
         timing.pieces.push(...pieces);
@@ -424,6 +435,7 @@ export function VoiceMode({
         }
         const mark = timing.marks[current];
         if (mark) mark.end = queue.scheduledEnd;
+        onChunkScheduled?.(upTo, queue.scheduledEnd);
       }
 
       await queue.drained(controller.signal);
@@ -432,7 +444,8 @@ export function VoiceMode({
   );
 
   const runTurn = useCallback(
-    async (userText: string) => {
+    /** shownAs: what the learner sees for this turn, when the model gets more (a box event's "Not spoken" note). */
+    async (userText: string, shownAs: string = userText) => {
       const {
         providerId: activeProvider,
         model: activeModel,
@@ -452,7 +465,7 @@ export function VoiceMode({
       abortRef.current = controller;
 
       setSaved((current) => ({ ...current, liveSaved: false }));
-      setUserCaption(userText);
+      setUserCaption(shownAs);
       setAiCaption("");
       setShown("");
       setErrorMsg("");
@@ -477,19 +490,24 @@ export function VoiceMode({
 
       const unchunked = configRef.current.speechEngine === "kokoro-unchunked";
       const feed = new SpeechFeed(unchunked ? HELPER_MAX_SPEECH_CHARS : MAX_SPEECH_CHUNK_CHARS);
+      // control_element calls wait for the voice to reach the words said just before them (decision 14).
+      const audioNow = () => queueRef.current?.currentTime ?? 0;
+      const controls = new SpeechTimedControls();
+      const controlClock = setInterval(() => controls.pending && controls.tick(audioNow()), CONTROL_TICK_MS);
       let speaking: Promise<void> | undefined;
       const startSpeaking = () => {
         speaking ??= (async () => {
           timingRef.current = { pieces: [], marks: [], voiced: [] };
           await speakFeed(feed, token, controller, () => {
             console.info("[voice-mode] first audio", { providerId: activeProvider, model: activeModel });
-          });
+          }, (upTo, endsAt) => controls.chunkScheduled(upTo, endsAt, audioNow()));
         })().catch((error: unknown) => {
           if (controller.signal.aborted || token !== turnRef.current) return;
           const message =
             error instanceof VoiceHelperError ? error.message : "Could not speak the reply.";
           console.warn("[voice-mode] speech stopped, keeping text reply", { error: message });
           setSpeechWarning(message);
+          controls.voiceLost();
         });
       };
 
@@ -550,6 +568,7 @@ export function VoiceMode({
                   const timer = setTimeout(resolve, 100);
                   requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); resolve(); }));
                 });
+                await waitForCanvasMedia();
                 const result = await activeFetch("/api/workspace/scene", {
                   method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
                   body: JSON.stringify({ requestId: cmd.requestId, scene: measureWorkspaceScene(cmd.targetId) }),
@@ -591,6 +610,13 @@ export function VoiceMode({
               } else if (cmd.type === "set_canvas") {
                 setCanvas(cmd.canvas);
                 setCanvasScroll(cmd.scrollToId ? { id: cmd.scrollToId } : undefined);
+              } else if (cmd.type === "control_element") {
+                const at = feed.caption.spoken.trimEnd().length;
+                console.info("[WidgetControl] held for speech", { id: cmd.id, at });
+                controls.hold(at, () => {
+                  console.info("[WidgetControl] ran", { id: cmd.id, at, audioTime: Number(audioNow().toFixed(2)) });
+                  controlLiveWidget(cmd.id, cmd);
+                }, audioNow());
               }
             } else if (sse.event === "text" && typeof payload.text === "string") {
               armDeadline();
@@ -638,16 +664,18 @@ export function VoiceMode({
       } finally {
         clearTimeout(deadline);
         await speaking?.catch(() => undefined);
+        clearInterval(controlClock);
+        controls.flush();
         if (abortRef.current === controller) abortRef.current = null;
       }
 
       if (fullText.trim() && token === turnRef.current && !controller.signal.aborted) {
-        const turns = [...readLocalTurns(historyKey), { userText, assistantText: fullText.trim() }].slice(-MAX_SAVED_TURNS);
+        const turns = [...readLocalTurns(historyKey), { userText: shownAs, assistantText: fullText.trim() }].slice(-MAX_SAVED_TURNS);
         try { localStorage.setItem(historyKey, JSON.stringify(turns)); }
         catch (error) { console.warn("[ConversationHistory] could not persist turn", error); }
         setSaved({ key: historyKey, turns, liveSaved: true });
         notifyTurn?.({
-          userText,
+          userText: shownAs,
           assistantText: fullText.trim(),
           shown: feed.caption.shown,
         });
@@ -663,6 +691,28 @@ export function VoiceMode({
   useLayoutEffect(() => {
     runTurnRef.current = runTurn;
   }, [runTurn]);
+
+  // Development only: lets the teaching eval (model-tests/e2e/spoken-teaching-sequence.mjs) start a turn with the
+  // learner's sentence, skipping the fake microphone. Production builds never define it.
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production") return;
+    const testWindow = window as typeof window & { synapseTestTurn?: (text: string) => Promise<void> };
+    // Resolves when the turn is over: the reply streamed, its tools ran and its speech finished.
+    testWindow.synapseTestTurn = (text) => runTurnRef.current(text);
+    return () => { delete testWindow.synapseTestTurn; };
+  }, []);
+
+  // What the learner does in a box becomes a turn (decision 13); during a turn the latest one waits.
+  const [widgetGate] = useState(() => new WidgetEventGate());
+  const onWidgetEvent = useCallback((id: string, text: string) => {
+    const outcome = widgetGate.offer(id, text, !TUTOR_IDLE_STATES.has(stateRef.current));
+    if ("send" in outcome) void runTurnRef.current(widgetEventPrompt(outcome.send), outcome.send.text);
+  }, [widgetGate]);
+  useEffect(() => {
+    if (!TUTOR_IDLE_STATES.has(state)) return;
+    const waiting = widgetGate.release();
+    if (waiting) void runTurnRef.current(widgetEventPrompt(waiting), waiting.text);
+  }, [state, widgetGate]);
 
   const transcribeAndRun = useCallback(
     async (audio: Float32Array) => {
@@ -1119,8 +1169,10 @@ export function VoiceMode({
   const visual = canvasActive ? (
     <CanvasBoard
       canvas={canvas}
+      onWidgetEvent={onWidgetEvent}
       slide={slideViewer}
       scrollRequest={canvasScroll}
+      replyClearOf={screen.mascotCorner === "bottom-left" ? "left" : screen.mascotCorner === "bottom-right" ? "right" : undefined}
       reply={screen.showText && (aiCaption || userCaption || shown || saved.turns.length) ? (
         <div className="flex flex-col gap-3">
           {words}

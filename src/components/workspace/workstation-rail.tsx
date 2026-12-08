@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Eraser, FileText, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Eraser, FileText, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Pin, PinOff, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { SynapseLogo } from "@/components/brand/synapse-logo";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 import { cn } from "@/lib/utils";
@@ -46,6 +46,7 @@ export function WorkstationRail({
   onSelect,
   onCreate,
   onTogglePin,
+  onRename,
   footer,
   extra,
   onClearHistory,
@@ -65,11 +66,13 @@ export function WorkstationRail({
   /** Shown under "New workstation" while expanded, e.g. voice mode's model label and options. */
   extra?: ReactNode;
   onTogglePin: (workstation: WorkstationRecord) => void;
+  onRename: (workstation: WorkstationRecord, name: string) => void;
   onClearHistory: (workstation: WorkstationRecord) => void;
   onForgetContext: (workstation: WorkstationRecord) => void;
   onRemove: (workstation: WorkstationRecord) => void;
 }) {
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<"clear" | "remove" | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const collapseRef = useRef<HTMLButtonElement>(null);
@@ -189,6 +192,34 @@ export function WorkstationRail({
                   const active = w.id === selectedId;
                   return (
                     <li key={w.id} className="group/row relative">
+                      {renaming === w.id ? (
+                        <form
+                          className={cn(row, "bg-accent/60")}
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            const name = new FormData(event.currentTarget).get("name")?.toString().trim();
+                            if (name && name !== w.name) onRename(w, name);
+                            setRenaming(null);
+                          }}
+                        >
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center"><FileText className="h-5 w-5" /></span>
+                          <input
+                            name="name"
+                            defaultValue={w.name}
+                            maxLength={120}
+                            autoFocus
+                            aria-label={`New name for ${w.name}`}
+                            onFocus={(event) => event.currentTarget.select()}
+                            onBlur={(event) => event.currentTarget.form?.requestSubmit()}
+                            onKeyDown={(event) => {
+                              if (event.key !== "Escape") return;
+                              event.stopPropagation();
+                              setRenaming(null);
+                            }}
+                            className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-ring"
+                          />
+                        </form>
+                      ) : (
                       <button
                         type="button"
                         onClick={() => {
@@ -209,8 +240,10 @@ export function WorkstationRail({
                           </span>
                         )}
                       </button>
-                      {expanded && (
-                        <div ref={menuFor === w.id ? menuRef : undefined} className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                      )}
+                      {expanded && renaming !== w.id && (
+                        // The translate makes its own stacking layer, so it must sit above the rows below while its menu is open.
+                        <div ref={menuFor === w.id ? menuRef : undefined} className={cn("absolute right-1.5 top-1/2 -translate-y-1/2", menuFor === w.id && "z-30")}>
                           <button
                             type="button"
                             onClick={() => (menuFor === w.id ? closeMenu() : (setMenuFor(w.id), setConfirming(null)))}
@@ -227,6 +260,7 @@ export function WorkstationRail({
                           {menuFor === w.id && (
                             <div role="menu" aria-label={`${w.name} actions`} className="absolute right-0 top-9 z-10 w-56 rounded-xl border border-border/80 bg-popover p-1 text-sm shadow-lg">
                               {[
+                                { label: "Rename", icon: Pencil, run: () => setRenaming(w.id) },
                                 { label: w.pinned ? "Unpin" : "Pin to top", icon: w.pinned ? PinOff : Pin, run: () => onTogglePin(w) },
                                 { label: "Forget model context", icon: RotateCcw, run: () => onForgetContext(w) },
                               ].map((item) => (

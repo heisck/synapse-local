@@ -491,7 +491,7 @@ export function MinimalVoiceWorkspace() {
     return true;
   }
 
-  async function updateWorkstation(id: string, settings: Partial<Pick<WorkstationRecord, "pinned" | "group" | "providerId" | "model">>) {
+  async function updateWorkstation(id: string, settings: Partial<Pick<WorkstationRecord, "pinned" | "group" | "providerId" | "model" | "name">>) {
     const res = await fetch(`/api/workstations/${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -680,6 +680,7 @@ export function MinimalVoiceWorkspace() {
         footer={(expanded) => <ThemeSwitch vertical={!expanded} />}
         extra={voiceModeOpen ? <div ref={setVoiceNavigationSlot} /> : undefined}
         onTogglePin={(w) => void updateWorkstation(w.id, { pinned: !w.pinned })}
+        onRename={(w, name) => void updateWorkstation(w.id, { name })}
         onClearHistory={(w) => {
           const cleared = clearLocalTurns(historyKeyFor(w.id));
           setWorkstationNotice(cleared ? `History of ${w.name} cleared. The model's context and your layout are kept.` : "Could not clear history.");

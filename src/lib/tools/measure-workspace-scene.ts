@@ -1,4 +1,5 @@
 import type { NormalizedBox } from "../documents/document-types";
+import { describeLiveWidget } from "../widgets/live-widgets";
 
 export type SceneRect = NormalizedBox;
 
@@ -49,8 +50,17 @@ function measureCanvas(surface: HTMLElement, viewport: SceneRect) {
     const box = restingBounds(el, board);
     const body = el.querySelector<HTMLElement>("[data-canvas-body]");
     const coverage = area(box) ? area(clipped(el, viewport, box)) / area(box) : 0;
-    const overflowing = Boolean(body && (body.scrollHeight > body.clientHeight + 1 || body.scrollWidth > body.clientWidth + 1));
-    return { id: el.dataset.canvasElement ?? "", kind: el.dataset.kind, bounds: box, coverage: +coverage.toFixed(4), overflowing };
+    // A custom widget scrolls inside its iframe, which reports its own content size.
+    const overflowing = Boolean(el.querySelector("[data-widget-overflow]") || (body && (body.scrollHeight > body.clientHeight + 1 || body.scrollWidth > body.clientWidth + 1)));
+    const id = el.dataset.canvasElement ?? "";
+    const errors = [
+      ...Array.from(el.querySelectorAll<HTMLElement>("[data-widget-error], [data-media-error]"), (node) => node.dataset.widgetError ?? node.dataset.mediaError ?? ""),
+      // Still in the page (React has not swapped in the error yet) but already failed:
+      ...Array.from(el.querySelectorAll<HTMLImageElement>("img[data-canvas-media]")).filter((img) => img.complete && !img.naturalWidth).map((img) => `Image could not load: ${img.src}`),
+      ...Array.from(el.querySelectorAll<HTMLVideoElement>("video[data-canvas-media]")).filter((video) => video.error || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE).map((video) => `Video could not load: ${video.currentSrc || video.src}`),
+    ].filter(Boolean);
+    const widget = { ...describeLiveWidget(id), ...(errors.length ? { errors } : {}) };
+    return { id, kind: el.dataset.kind, bounds: box, coverage: +coverage.toFixed(4), overflowing, ...(Object.keys(widget).length ? { widget } : {}) };
   });
   const overlaps: [string, string][] = [];
   boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
@@ -64,7 +74,27 @@ function measureCanvas(surface: HTMLElement, viewport: SceneRect) {
     /** Boxes not fully on screen: the user has to scroll to see all of them. */
     needScroll: boxes.filter((box) => box.coverage < 0.99).map((box) => box.id),
     overflowing: boxes.filter((box) => box.overflowing).map((box) => box.id),
+    /** Widgets that failed to draw or threw: the model should fix these. */
+    problems: boxes.filter((box) => box.widget?.errors).map((box) => ({ id: box.id, errors: box.widget!.errors })),
   };
+}
+
+export const MEDIA_WAIT_MS = 4000;
+
+/**
+ * Waits (up to `timeoutMs`) until every picture and video file on the canvas has loaded or failed, so the measurement
+ * can tell the model about a dead link in the same turn instead of reporting it as still loading.
+ */
+export async function waitForCanvasMedia(timeoutMs = MEDIA_WAIT_MS): Promise<void> {
+  const media = Array.from(document.querySelectorAll<HTMLImageElement | HTMLVideoElement>("[data-canvas-board] [data-canvas-media]"));
+  const pending = media.filter((item) => (item instanceof HTMLImageElement ? !item.complete : item.readyState < HTMLMediaElement.HAVE_METADATA && !item.error));
+  if (!pending.length) return;
+  const settled = pending.map((item) => new Promise<void>((resolve) => {
+    for (const event of ["load", "loadedmetadata", "error"]) item.addEventListener(event, () => resolve(), { once: true });
+  }));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([Promise.all(settled), new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs); })]);
+  clearTimeout(timer);
 }
 
 export function measureWorkspaceScene(targetId?: string) {

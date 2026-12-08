@@ -1,3 +1,4 @@
+import { HighlightedCode } from "@/components/widgets/highlighted-code";
 import katex from "katex";
 import { memo, type ReactNode } from "react";
 
@@ -13,8 +14,8 @@ export const EquationBlock = memo(function EquationBlock({ formula }: { formula:
   return <div className="overflow-auto" dangerouslySetInnerHTML={{ __html: mathHtml(formula, true) }} />;
 });
 
-export const CodeBlock = memo(function CodeBlock({ code }: { code: string }) {
-  return <pre className="overflow-auto rounded-lg bg-muted p-3 text-xs"><code>{code}</code></pre>;
+export const CodeBlock = memo(function CodeBlock({ code, language }: { code: string; language?: string }) {
+  return <HighlightedCode code={code} language={language} />;
 });
 
 function renderBlock(block: string, key: number): ReactNode {
@@ -29,13 +30,20 @@ function renderBlock(block: string, key: number): ReactNode {
     </table></div>;
   }
   if (raw.startsWith("$$") || raw.startsWith("\\[")) return <EquationBlock key={key} formula={raw.slice(2, -2)} />;
-  return <CodeBlock key={key} code={raw.replace(/^(?:```|~~~)(?:[^\n`~]*\n)?/, "").replace(/\n?(?:```|~~~)$/, "")} />;
+  const language = /^(?:```|~~~)([\w+#-]*)/.exec(raw)?.[1];
+  return <CodeBlock key={key} language={language} code={raw.replace(/^(?:```|~~~)(?:[^\n`~]*\n)?/, "").replace(/\n?(?:```|~~~)$/, "")} />;
 }
 
-/** One line of prose: `$x$` or `\(x\)` as inline maths, `**bold**` as bold, everything else as plain text. */
-function InlineText({ text }: { text: string }) {
-  const parts = text.split(/(\\\([\s\S]+?\\\)|(?<![\\$])\$(?!\s)[^$\n]+?(?<!\s)\$(?!\d)|\*\*[^*\n]+\*\*)/g);
+const LINK = /^\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)$/;
+
+/** One line of prose: `$x$` or `\(x\)` as inline maths, `**bold**` as bold, `[text](https://...)` as a link, the rest plain. */
+export function InlineText({ text }: { text: string }) {
+  // Inline `code` first, so a $ or ** inside it stays literal.
+  const parts = text.split(/(`[^`\n]+`|\\\([\s\S]+?\\\)|(?<![\\$])\$(?!\s)[^$\n]+?(?<!\s)\$(?!\d)|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g);
   return <>{parts.map((part, index) => {
+    if (part.length > 2 && part.startsWith("`") && part.endsWith("`")) return <code key={index} className="rounded bg-muted px-1 py-0.5 font-mono text-[0.9em]">{part.slice(1, -1)}</code>;
+    const link = LINK.exec(part);
+    if (link) return <a key={index} href={link[2]} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">{link[1]}</a>;
     if (part.startsWith("\\(")) return <span key={index} dangerouslySetInnerHTML={{ __html: mathHtml(part.slice(2, -2), false) }} />;
     if (part.length > 2 && part.startsWith("$") && part.endsWith("$")) return <span key={index} dangerouslySetInnerHTML={{ __html: mathHtml(part.slice(1, -1), false) }} />;
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return <strong key={index}>{part.slice(2, -2)}</strong>;

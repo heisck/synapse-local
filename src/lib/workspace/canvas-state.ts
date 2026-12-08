@@ -1,14 +1,24 @@
+import { WIDGET_HTML_MAX_CHARS } from "../widgets/build-widget-document";
+import { checkWidgetSpec, shorthandSpec } from "../widgets/check-widget-spec";
 import { MAX_GRID_COLUMNS, placeElementsInGrid, swapElementCells, type GridCell, type GridSize } from "./place-elements-in-grid";
 
-export const CANVAS_ELEMENT_KINDS = ["text", "equation", "code", "slide"] as const;
+export const CANVAS_ELEMENT_KINDS = ["text", "equation", "code", "slide", "ui", "image", "video", "chart", "diagram", "quiz", "widget"] as const;
 export type CanvasElementKind = (typeof CANVAS_ELEMENT_KINDS)[number];
+/** Kinds drawn from `data` through the widget catalogue: `ui` is a whole spec, the rest one component's props. */
+export const SHORTHAND_WIDGET_TYPES: Partial<Record<CanvasElementKind, string>> = { image: "Image", video: "Video", chart: "Chart", diagram: "Diagram", quiz: "Quiz" };
+export const DATA_KINDS = new Set<CanvasElementKind>(["ui", ...(Object.keys(SHORTHAND_WIDGET_TYPES) as CanvasElementKind[])]);
+export const TEXT_SIZES = ["small", "normal", "large", "xlarge"] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
 
 export interface CanvasElement {
   id: string;
   kind: CanvasElementKind;
   title: string;
-  /** text: prose with $$maths$$, Markdown tables and code fences. equation: LaTeX only. code: source. slide: unused. */
+  /** text: prose with $$maths$$, Markdown tables and code fences. equation: LaTeX only. code: source. widget: HTML. slide: unused. */
   content: string;
+  /** ui: a checked json-render spec. Shorthand kinds: the spec of their one component. */
+  data?: unknown;
+  textSize?: TextSize;
   cell: GridCell;
   hidden?: boolean;
 }
@@ -20,10 +30,24 @@ export interface CanvasState {
 }
 
 export const EMPTY_CANVAS: CanvasState = { grid: { columns: 2, rows: 2 }, elements: [] };
-export const CANVAS_LIMITS = { elements: 24, contentChars: 8_000, titleChars: 80, rows: 12, cellIndex: 50 } as const;
+export const CANVAS_LIMITS = { elements: 24, contentChars: 8_000, widgetChars: WIDGET_HTML_MAX_CHARS, titleChars: 80, rows: 12, cellIndex: 50 } as const;
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
 
-export type CanvasChange = { ok: true; canvas: CanvasState } | { ok: false; error: string };
+export type CanvasChange = { ok: true; canvas: CanvasState; notes?: string[] } | { ok: false; error: string };
+
+/** A shorthand box as it is stored: already the one-component spec (a saved canvas read back, or GET then PUT). */
+function isStoredShorthand(kind: CanvasElementKind, data: unknown) {
+  const spec = data as { root?: unknown; elements?: Record<string, { type?: unknown }> } | null;
+  return Boolean(spec && typeof spec === "object" && typeof spec.root === "string" && spec.elements && typeof spec.elements === "object"
+    && spec.elements[spec.root]?.type === SHORTHAND_WIDGET_TYPES[kind]);
+}
+
+/** Checks a data kind's `data` and returns the spec to store. */
+function checkElementData(id: string, kind: CanvasElementKind, data: unknown) {
+  const asSpec = kind === "ui" || isStoredShorthand(kind, data);
+  const check = checkWidgetSpec(asSpec ? data : shorthandSpec(SHORTHAND_WIDGET_TYPES[kind]!, data));
+  return check.ok ? check : { ok: false as const, error: `${id}: ${check.error}` };
+}
 
 export function isCanvasActive(canvas: CanvasState | undefined): boolean {
   return Boolean(canvas?.elements.some((element) => !element.hidden));
@@ -52,14 +76,15 @@ export function putCanvasElements(canvas: CanvasState, rawItems: unknown, column
   if (!Array.isArray(rawItems) || rawItems.length === 0) return { ok: false, error: "elements must be a non-empty list of {id, kind, title, content, column, row, columnSpan, rowSpan, hidden}." };
   const elements = [...canvas.elements];
   const priority: string[] = [];
+  const notes: string[] = [];
   for (const raw of rawItems) {
     const item = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     if (typeof item.id !== "string" || !ID_PATTERN.test(item.id)) return { ok: false, error: `Each element needs an id of letters, digits, _ or - (max 40), e.g. "quadratic_formula". Got ${JSON.stringify(item.id ?? null)}.` };
     if (item.kind !== undefined && !CANVAS_ELEMENT_KINDS.includes(item.kind as CanvasElementKind)) return { ok: false, error: `kind must be one of ${CANVAS_ELEMENT_KINDS.join(", ")}.` };
     if (item.title !== undefined && typeof item.title !== "string") return { ok: false, error: `title of ${item.id} must be text.` };
     if (item.content !== undefined && typeof item.content !== "string") return { ok: false, error: `content of ${item.id} must be text.` };
-    if (typeof item.content === "string" && item.content.length > CANVAS_LIMITS.contentChars) return { ok: false, error: `content of ${item.id} is over ${CANVAS_LIMITS.contentChars} characters; split it into more elements.` };
     if (item.hidden !== undefined && typeof item.hidden !== "boolean") return { ok: false, error: `hidden of ${item.id} must be true or false.` };
+    if (item.textSize !== undefined && !TEXT_SIZES.includes(item.textSize as TextSize)) return { ok: false, error: `textSize of ${item.id} must be one of ${TEXT_SIZES.join(", ")}.` };
     for (const field of CELL_FIELDS) {
       const value = item[field];
       if (value !== undefined && (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > CANVAS_LIMITS.cellIndex)) return { ok: false, error: `${field} of ${item.id} must be a whole number from 1 to ${CANVAS_LIMITS.cellIndex} (cells count from the top left).` };
@@ -67,7 +92,20 @@ export function putCanvasElements(canvas: CanvasState, rawItems: unknown, column
     const index = elements.findIndex((element) => element.id === item.id);
     const existing = index >= 0 ? elements[index] : undefined;
     const kind = (item.kind as CanvasElementKind | undefined) ?? existing?.kind ?? "text";
+    const maxChars = kind === "widget" ? CANVAS_LIMITS.widgetChars : CANVAS_LIMITS.contentChars;
+    // The limit applies to the content the box ends up with: a widget turned into text keeps its HTML.
+    const resultingContent = (item.content as string | undefined) ?? existing?.content ?? "";
+    if (resultingContent.length > maxChars) return { ok: false, error: `content of ${item.id} is over ${maxChars} characters; ${kind === "widget" ? "make the widget smaller" : "split it into more elements"}.` };
+    if (kind === "widget" && !(item.content ?? existing?.content ?? "").trim()) return { ok: false, error: `${item.id} is a widget box, so its content must be the widget's HTML (with <style> and <script> inline).` };
     if (kind === "slide" && elements.some((element) => element.kind === "slide" && element.id !== item.id)) return { ok: false, error: `There is already a slide element (${elements.find((e) => e.kind === "slide")!.id}); move that one instead.` };
+    let data = existing?.kind === kind ? existing.data : undefined;
+    if (DATA_KINDS.has(kind) && (item.data !== undefined || data === undefined)) {
+      if (item.data === undefined) return { ok: false, error: `${item.id} is a ${kind} box, so it needs data. ${kind === "ui" ? "data is a ui spec" : `data is the ${SHORTHAND_WIDGET_TYPES[kind]} props`}.` };
+      const checked = checkElementData(item.id, kind, item.data);
+      if (!checked.ok) return checked;
+      data = checked.spec;
+      notes.push(...checked.notes.map((note) => `${item.id}: ${note}`));
+    } else if (!DATA_KINDS.has(kind) && item.data !== undefined) return { ok: false, error: `${item.id} is a ${kind} box; data is only for ${[...DATA_KINDS].join(", ")}. Put text in content.` };
     const movesCell = CELL_FIELDS.some((field) => item[field] !== undefined);
     const cell = { ...(existing?.cell ?? { column: 0, row: 0, columnSpan: 1, rowSpan: 1 }) };
     for (const field of CELL_FIELDS) if (item[field] !== undefined) cell[field] = item[field] as number;
@@ -77,6 +115,8 @@ export function putCanvasElements(canvas: CanvasState, rawItems: unknown, column
       id: item.id, kind, cell,
       title: ((item.title as string | undefined) ?? existing?.title ?? "").slice(0, CANVAS_LIMITS.titleChars),
       content: (item.content as string | undefined) ?? existing?.content ?? "",
+      ...(data !== undefined ? { data } : {}),
+      ...((item.textSize ?? existing?.textSize) && (item.textSize ?? existing?.textSize) !== "normal" ? { textSize: (item.textSize ?? existing?.textSize) as TextSize } : {}),
       ...((item.hidden ?? existing?.hidden) ? { hidden: true } : {}),
     };
     if (existing) elements[index] = next;
@@ -84,7 +124,7 @@ export function putCanvasElements(canvas: CanvasState, rawItems: unknown, column
     if (movesCell || (existing?.hidden && !next.hidden)) priority.push(next.id);
   }
   if (elements.length > CANVAS_LIMITS.elements) return { ok: false, error: `The canvas holds at most ${CANVAS_LIMITS.elements} elements; remove some first.` };
-  return { ok: true, canvas: settle(grid, elements, priority) };
+  return { ok: true, canvas: settle(grid, elements, priority), ...(notes.length ? { notes } : {}) };
 }
 
 /** Resize the grid and/or swap two elements' places. */
@@ -140,9 +180,9 @@ export function syncSlideElement(canvas: CanvasState, viewerVisible: boolean): C
 export function describeCanvas(canvas: CanvasState): string {
   if (!canvas.elements.length) return "Canvas: empty.";
   const rows = Math.max(canvas.grid.rows, ...canvas.elements.filter((e) => !e.hidden).map((e) => e.cell.row + e.cell.rowSpan - 1));
-  const lines = canvas.elements.map(({ id, kind, title, cell, hidden }) => {
+  const lines = canvas.elements.map(({ id, kind, title, cell, hidden, textSize }) => {
     const span = cell.columnSpan > 1 || cell.rowSpan > 1 ? ` spanning ${cell.columnSpan}x${cell.rowSpan}` : "";
-    return `${id} [${kind}]${title ? ` "${title}"` : ""} ${hidden ? "hidden" : `column ${cell.column}, row ${cell.row}${span}`}`;
+    return `${id} [${kind}]${title ? ` "${title}"` : ""} ${hidden ? "hidden" : `column ${cell.column}, row ${cell.row}${span}`}${textSize ? ` text ${textSize}` : ""}`;
   });
   return `Canvas ${canvas.grid.columns} columns x ${rows} rows: ${lines.join("; ")}.`;
 }

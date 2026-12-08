@@ -1,0 +1,80 @@
+{
+ "grid": {
+  "columns": 2,
+  "rows": 1
+ },
+ "elements": [
+  {
+   "id": "stack",
+   "kind": "ui",
+   "title": "Stack",
+   "data": {
+    "root": "main",
+    "state": {
+     "items": [
+      "a",
+      "b",
+      "c"
+     ],
+     "highlight": -1
+    },
+    "elements": {
+     "main": {
+      "type": "Stack",
+      "props": {},
+      "children": [
+       "arr",
+       "ask"
+      ]
+     },
+     "arr": {
+      "type": "ArrayView",
+      "props": {
+       "items": {
+        "$state": "/items"
+       },
+       "highlight": {
+        "$state": "/highlight"
+       },
+       "label": "stack"
+      },
+      "children": []
+     },
+     "ask": {
+      "type": "Button",
+      "props": {
+       "label": "Ask the tutor"
+      },
+      "on": {
+       "press": {
+        "action": "tell_tutor",
+        "params": {
+         "message": "Why is c on top?"
+        }
+       }
+      },
+      "children": []
+     }
+    }
+   },
+   "cell": {
+    "column": 1,
+    "row": 1,
+    "columnSpan": 1,
+    "rowSpan": 1
+   }
+  },
+  {
+   "id": "sim",
+   "kind": "widget",
+   "title": "Widget",
+   "content": "<p id=o class=muted>waiting</p><button id=b>Tell tutor</button><script>document.getElementById('b').onclick=()=>synapse.send('I pressed the widget button');setTimeout(()=>synapse.send('sent by itself, no click'),300);synapse.on('mark',({n})=>{document.getElementById('o').textContent='marked '+n});</script>",
+   "cell": {
+    "column": 2,
+    "row": 1,
+    "columnSpan": 1,
+    "rowSpan": 1
+   }
+  }
+ ]
+}

@@ -216,7 +216,9 @@ export class SpeechFeed {
   private queued = 0;
   private finished = false;
   private stuck = false;
-  private pendingChunks: string[] = [];
+  /** Ready chunks, each with how far into the spoken text it reaches (shared out by length within one cut). */
+  private pendingChunks: Array<{ text: string; upTo: number }> = [];
+  private lastTakenUpTo = 0;
   private waiting: Array<() => void> = [];
 
   constructor(maxChunkChars = MAX_SPEECH_CHUNK_CHARS) {
@@ -270,13 +272,27 @@ export class SpeechFeed {
       const cut = this.findCut(rest);
       if (cut <= 0) return "";
 
+      const from = this.queued;
       this.queued += cut;
       const slice = rest.slice(0, cut).trim();
       if (!slice) continue;
 
-      this.pendingChunks.push(...splitReplyIntoSpeechChunks(slice, this.maxChunkChars));
+      const parts = splitReplyIntoSpeechChunks(slice, this.maxChunkChars);
+      const total = parts.reduce((sum, part) => sum + part.length, 0) || 1;
+      let sum = 0;
+      for (const part of parts) {
+        sum += part.length;
+        this.pendingChunks.push({ text: part, upTo: from + Math.round((cut * sum) / total) });
+      }
     }
-    return this.pendingChunks.shift() ?? "";
+    const chunk = this.pendingChunks.shift();
+    if (chunk) this.lastTakenUpTo = chunk.upTo;
+    return chunk?.text ?? "";
+  }
+
+  /** How far into `caption.spoken` (in characters) the chunks taken so far reach. */
+  get takenUpTo(): number {
+    return this.lastTakenUpTo;
   }
 
   /** Drains every speech chunk currently ready. */

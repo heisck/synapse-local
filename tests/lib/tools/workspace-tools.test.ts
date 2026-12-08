@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PageAnalysis } from "@/lib/documents/document-types";
 import { WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
-import { WORKSPACE_TOOLS, buildWorkspaceSystemPrompt, executeWorkspaceTool } from "@/lib/tools/workspace-tools";
+import { WORKSPACE_TOOLS, buildWorkspaceSystemPrompt, executeWorkspaceTool, findVideoUrls } from "@/lib/tools/workspace-tools";
 import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 
@@ -315,7 +315,49 @@ describe("canvas tools", () => {
   it("refuses an unknown argument with the right call signature, listing the box fields", async () => {
     const { deps } = canvasDeps();
     const result = await executeWorkspaceTool("put_elements", { boxes: [] }, deps);
-    expect(result.result.error).toContain("put_elements(elements: [{id, kind?, title?, content?, column?, row?, columnSpan?, rowSpan?, hidden?}]");
+    expect(result.result.error).toContain("put_elements(elements: [{id, kind?, title?, content?, column?, row?, columnSpan?, rowSpan?, hidden?, data?, textSize?}]");
+  });
+
+  it("refuses a YouTube video that YouTube says is missing, before changing anything", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const checkYouTube = vi.fn(async () => ({ ok: false as const, error: "YouTube video aaaaaaaaaaa does not exist or is private; search again and use a real video link." }));
+    const { session, deps } = canvasDeps({ checkYouTube });
+    const result = await executeWorkspaceTool("put_elements", { elements: [{ id: "clip", kind: "video", data: { url: "https://youtu.be/aaaaaaaaaaa" } }] }, deps);
+    expect(result.ok).toBe(false);
+    expect(result.result.error).toContain("does not exist");
+    expect(checkYouTube).toHaveBeenCalledWith("aaaaaaaaaaa");
+    expect(session.getState("s1").canvas).toBeUndefined();
+  });
+
+  it("shows a video YouTube confirms, and returns notes about dropped props", async () => {
+    const checkYouTube = vi.fn(async () => ({ ok: true as const }));
+    const { deps } = canvasDeps({ checkYouTube });
+    const result = await executeWorkspaceTool("put_elements", { elements: [
+      { id: "clip", kind: "video", data: { url: "https://www.youtube.com/watch?v=bbbbbbbbbbb" } },
+      { id: "note", kind: "ui", data: { root: "t", elements: { t: { type: "Text", props: { text: "hi", glow: true } } } } },
+    ] }, deps);
+    expect(result.ok).toBe(true);
+    expect(result.result.notes).toEqual(["note: Ignored unknown props: t.glow."]);
+  });
+
+  it("refuses a Video whose url is a state expression, since it could never be checked with YouTube", async () => {
+    const { session, deps } = canvasDeps({ checkYouTube: vi.fn(async () => ({ ok: true as const })) });
+    const result = await executeWorkspaceTool("put_elements", { elements: [
+      { id: "lab", kind: "ui", data: { root: "v", state: { u: "https://youtu.be/ddddddddddd" }, elements: { v: { type: "Video", props: { url: { $state: "/u" } } } } } },
+    ] }, deps);
+    expect(result.ok).toBe(false);
+    expect(result.result.error).toContain("plain https link");
+    expect(session.getState("s1").canvas).toBeUndefined();
+  });
+  it("says plainly that nothing changed when a spec is refused, so the model fixes it in the same turn", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { session, deps } = canvasDeps();
+    const result = await executeWorkspaceTool("put_elements", { elements: [{ id: "rgb_lab", kind: "ui", data: { root: "main", elements: { main: { type: "Stack", children: ["r"] } } } }] }, deps);
+    expect(result.ok).toBe(false);
+    expect(result.result.error).toMatch(/child "r".*Nothing changed on screen: fix this and call put_elements again now/s);
+    expect(session.getState("s1").canvas).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith("[WorkspaceTools] canvas change refused", expect.objectContaining({ specKeys: { rgb_lab: ["main"] } }));
+    warn.mockRestore();
   });
 
   it("opens the viewer when the model places the slide box, and refuses one with no document", async () => {
@@ -355,6 +397,96 @@ describe("canvas tools", () => {
     expect(prompt).toContain("Canvas 3 columns x 2 rows: formula [equation]");
     expect(prompt).toContain("put_elements");
     expect(prompt).not.toContain("Find a, b, c");
+  });
+});
+
+describe("control_element", () => {
+  async function withBoxes() {
+    const session = new WorkspaceSessionStore();
+    const deps = {
+      getActiveWorkstation: vi.fn(async () => null),
+      setWorkstationPage: vi.fn(async () => null),
+      processPage: vi.fn(async () => { throw new Error("unused"); }),
+      getUiState: () => session.getState("s1"),
+      applyCommand: vi.fn((cmd: Parameters<WorkspaceSessionStore["applyCommand"]>[1]) => session.applyCommand("s1", cmd)),
+    };
+    const stack = { root: "main", elements: { main: { type: "Text", props: { text: "hi" }, children: [] } }, state: { highlight: -1 } };
+    await executeWorkspaceTool("put_elements", { elements: [
+      { id: "stack", kind: "ui", data: stack },
+      { id: "sim", kind: "widget", content: "<script>synapse.on('step', () => {})</script>" },
+      { id: "notes", content: "plain text" },
+    ] }, deps);
+    deps.applyCommand.mockClear();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    return deps;
+  }
+
+  it("sends state paths for a ui box and a command for a widget box, without changing the saved canvas", async () => {
+    const deps = await withBoxes();
+    const before = deps.getUiState().canvas;
+    const set = await executeWorkspaceTool("control_element", { id: "stack", set: { "/highlight": 2 } }, deps);
+    expect(set).toMatchObject({ ok: true, command: { type: "control_element", id: "stack", set: { "/highlight": 2 } } });
+    const sent = await executeWorkspaceTool("control_element", { id: "sim", command: "step", args: { times: 2 } }, deps);
+    expect(sent.command).toEqual({ type: "control_element", id: "sim", command: { name: "step", args: { times: 2 } } });
+    expect(deps.applyCommand).toHaveBeenCalledTimes(2);
+    expect(deps.getUiState().canvas).toBe(before);
+  });
+
+  it("refuses a missing box, a box with nothing to control, and the wrong argument for the box kind", async () => {
+    const deps = await withBoxes();
+    const error = async (args: unknown) => (await executeWorkspaceTool("control_element", args, deps)).result.error as string;
+    expect(await error({ id: "ghost", set: { "/x": 1 } })).toMatch(/Boxes you can control: stack \(ui\), sim \(widget\)/);
+    expect(await error({ id: "notes", command: "go" })).toMatch(/text box, which has nothing to control/);
+    expect(await error({ id: "stack", command: "step" })).toMatch(/ui box: pass set/);
+    expect(await error({ id: "sim", set: { "/x": 1 } })).toMatch(/widget box: pass command/);
+    expect(await error({ id: "sim", command: "step", args: [1] })).toMatch(/args must be an object/);
+    expect(deps.applyCommand).not.toHaveBeenCalled();
+  });
+
+  it("refuses bad paths and oversized controls", async () => {
+    const deps = await withBoxes();
+    const error = async (args: unknown) => (await executeWorkspaceTool("control_element", args, deps)).result.error as string;
+    expect(await error({ id: "stack", set: { highlight: 1 } })).toMatch(/start with \//);
+    expect(await error({ id: "stack", set: { "/a b": 1 } })).toMatch(/bad: \/a b/);
+    expect(await error({ id: "stack", set: Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`/p${i}`, i])) })).toMatch(/at most 12 paths/);
+    expect(await error({ id: "stack", set: { "/big": "x".repeat(2_100) } })).toMatch(/Too much at once/);
+    expect(await error({ id: "sim", command: "x".repeat(41) })).toMatch(/at most 40 characters/);
+  });
+});
+
+describe("find_images", () => {
+  const base = { getActiveWorkstation: vi.fn(async () => null), setWorkstationPage: vi.fn(async () => null), processPage: vi.fn(), getUiState: () => new WorkspaceSessionStore().getState("s"), applyCommand: vi.fn() } as unknown as Parameters<typeof executeWorkspaceTool>[2];
+
+  it("returns the pictures found for trimmed search words", async () => {
+    const findImages = vi.fn(async () => [{ url: "https://upload.wikimedia.org/a.png", title: "a", size: "1x1", credit: "Wikimedia Commons", description: "" }]);
+    const result = await executeWorkspaceTool("find_images", { query: "  human   heart " }, { ...base, findImages });
+    expect(findImages).toHaveBeenCalledWith("human heart");
+    expect(result).toMatchObject({ ok: true, result: { images: [{ url: "https://upload.wikimedia.org/a.png" }] } });
+  });
+
+  it("says when nothing was found, and fails clearly on empty words or a network error", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await executeWorkspaceTool("find_images", { query: "zzz" }, { ...base, findImages: vi.fn(async () => []) })).result.note).toMatch(/Nothing found/);
+    expect((await executeWorkspaceTool("find_images", { query: " " }, { ...base, findImages: vi.fn() })).result.error).toMatch(/search words/);
+    expect((await executeWorkspaceTool("find_images", { query: "x" }, { ...base, findImages: vi.fn(async () => { throw new Error("offline"); }) })).result.error).toMatch(/network/);
+    vi.restoreAllMocks();
+  });
+});
+
+describe("teaching prompt", () => {
+  it("tells every model to teach from zero and to choose the medium itself", () => {
+    const prompt = buildWorkspaceSystemPrompt(null, new WorkspaceSessionStore().getState("s1"));
+    expect(prompt).toContain("Assume the learner has never met any word of the subject");
+    expect(prompt).toContain("never wait to be asked for a picture, a demo or a quiz");
+    expect(prompt).toMatch(/call find_images/);
+    expect(prompt).toMatch(/then call control_element/);
+  });
+
+  it("shows a working lab in the put_elements description", async () => {
+    const put = WORKSPACE_TOOLS.find((tool) => tool.name === "put_elements")!;
+    const lab = JSON.parse(put.description.split("A lab (slider, live page and live code): ")[1].split(".\n")[0]);
+    const { checkWidgetSpec } = await import("@/lib/widgets/check-widget-spec");
+    expect(checkWidgetSpec(lab)).toMatchObject({ ok: true });
   });
 });
 
@@ -433,3 +565,20 @@ describe("canvas tool result without a measurement", () => {
     expect(result.result.note).toContain("do not repeat this call");
   });
 });
+
+describe("findVideoUrls", () => {
+  it("finds video boxes and Video components inside ui specs, ignoring the rest", () => {
+    expect(findVideoUrls([
+      { id: "a", kind: "video", data: { url: "https://youtu.be/x" } },
+      { id: "b", kind: "ui", data: { root: "v", elements: { v: { type: "Video", props: { url: "https://y" } }, t: { type: "Text", props: { text: "z" } } } } },
+      { id: "c", kind: "text", content: "https://youtu.be/not-a-box" },
+      null,
+    ])).toEqual(["https://youtu.be/x", "https://y"]);
+    expect(findVideoUrls("nope")).toEqual([]);
+  });
+
+  it("also finds the url of an update that leaves the kind out", () => {
+    expect(findVideoUrls([{ id: "clip", data: { url: "https://youtu.be/ccccccccccc" } }])).toEqual(["https://youtu.be/ccccccccccc"]);
+  });
+});
+

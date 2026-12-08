@@ -1,0 +1,187 @@
+import { describe, expect, it } from "vitest";
+import { checkWidgetSpec, shorthandSpec, WIDGET_LIMITS } from "@/lib/widgets/check-widget-spec";
+import { describeWidgetCatalog, WIDGET_COMPONENTS } from "@/lib/widgets/widget-catalog";
+import { STACK_SPEC } from "./widget-spec-fixtures";
+
+
+const failure = (raw: unknown) => {
+  const result = checkWidgetSpec(raw);
+  if (result.ok) throw new Error("expected the spec to be refused");
+  return result.error;
+};
+
+describe("checkWidgetSpec", () => {
+  it("accepts a stack with push and pop, filling in missing children", () => {
+    const result = checkWidgetSpec(STACK_SPEC);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.spec.elements.view.children).toEqual([]);
+      expect(result.notes).toEqual([]);
+    }
+  });
+
+  it("does not change the spec it was given", () => {
+    const copy = structuredClone(STACK_SPEC);
+    checkWidgetSpec(copy);
+    expect(copy).toEqual(STACK_SPEC);
+  });
+
+  it("names an unknown component type and lists the real ones", () => {
+    const error = failure({ root: "a", elements: { a: { type: "Carousel", props: {} } } });
+    expect(error).toContain('unknown type "Carousel"');
+    expect(error).toContain("ArrayView");
+  });
+
+  it("reports a child that does not exist", () => {
+    expect(failure({ root: "a", elements: { a: { type: "Stack", props: {}, children: ["ghost"] } } })).toContain('"ghost"');
+  });
+
+  it("reports a missing root element", () => {
+    expect(failure({ root: "nope", elements: { a: { type: "Stack", props: {} } } })).toMatch(/root/i);
+  });
+
+  it("reports bad props with the element, type and field", () => {
+    const error = failure({ root: "b", elements: { b: { type: "Button", props: { label: 5 } } } });
+    expect(error).toContain('element "b" (Button): label');
+  });
+
+  it("lets state expressions through without type-checking them", () => {
+    const result = checkWidgetSpec({ root: "s", elements: { s: { type: "Slider", props: { value: { $bindState: "/v" }, min: 0, max: 10 } } }, state: { v: 3 } });
+    expect(result.ok).toBe(true);
+  });
+
+  it("drops unknown props and says so", () => {
+    const result = checkWidgetSpec({ root: "t", elements: { t: { type: "Text", props: { text: "hi", colour: "red" } } } });
+    expect(result.ok && result.notes[0]).toContain("t.colour");
+    expect(result.ok && result.spec.elements.t.props).toEqual({ text: "hi" });
+  });
+
+  it("moves on/visible written inside props out to the element", () => {
+    const result = checkWidgetSpec({ root: "b", elements: { b: { type: "Button", props: { label: "Go", on: { press: { action: "setState", params: { statePath: "/x", value: 1 } } } } } } });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect((result.spec.elements.b as { on?: unknown }).on).toBeDefined();
+  });
+
+  it("refuses an unknown action", () => {
+    expect(failure({ root: "b", elements: { b: { type: "Button", props: { label: "Go" }, on: { press: { action: "launchRocket" } } } } })).toContain('unknown action "launchRocket"');
+  });
+
+  it("refuses watch bindings, which could loop on their own state or start turns the learner never asked for", () => {
+    const looping = { root: "n", state: { n: 0 }, elements: { n: { type: "Stat", props: { label: "n", value: { $state: "/n" } }, watch: { "/n": { action: "incrementState", params: { statePath: "/n" } } } } } };
+    expect(failure(looping)).toContain('element "n": watch is not supported');
+    const inProps = { root: "n", elements: { n: { type: "Text", props: { text: "x", watch: { "/n": { action: "tell_tutor", params: { message: "hi" } } } } } } };
+    expect(checkWidgetSpec(inProps).ok).toBe(false);
+  });
+
+  it("fixes state paths written without the leading slash", () => {
+    const result = checkWidgetSpec({ root: "s", state: { step: 1 }, elements: { s: { type: "Stat", props: { label: "Step", value: { $state: "step" } } } } });
+    expect(result.ok && result.spec.elements.s.props).toEqual({ label: "Step", value: { $state: "/step" } });
+  });
+
+  it("refuses a Button with no on.press, since pressing it would do nothing", () => {
+    expect(failure({ root: "b", elements: { b: { type: "Button", props: { label: "Check middle" } } } })).toContain('element "b" (Button) has no on.press');
+    expect(checkWidgetSpec({ root: "b", elements: { b: { type: "Button", props: { label: "Soon", disabled: true } } } }).ok).toBe(true);
+  });
+
+  it("refuses a Slider or Switch with a fixed value, since moving it would change nothing", () => {
+    expect(failure({ root: "r", elements: { r: { type: "Slider", props: { label: "Red", value: 220, min: 0, max: 255 } } } })).toContain('(Slider): value is fixed');
+    expect(failure({ root: "w", elements: { w: { type: "Switch", props: { label: "Bold", checked: true } } } })).toContain('(Switch): checked is fixed');
+  });
+
+  it("refuses state written as plain text ($high), naming the right form", () => {
+    const error = failure({ root: "t", state: { high: 8 }, elements: { t: { type: "Text", props: { text: "High is $high" } } } });
+    expect(error).toContain('shows "$high" as plain text');
+    expect(error).toContain('{"$state": "/high"}');
+  });
+
+  it("leaves inline maths and dollar amounts alone when no state has that name", () => {
+    expect(checkWidgetSpec({ root: "t", state: { n: 1 }, elements: { t: { type: "Text", props: { text: "Area $x^2$ costs $5" } } } }).ok).toBe(true);
+  });
+
+  it("refuses non-object input with an example of the shape", () => {
+    for (const raw of [null, "spec", [], { root: 1, elements: {} }, { root: "a" }]) expect(failure(raw)).toContain('"root"');
+  });
+
+  it("refuses an element without a type, and children that are not keys", () => {
+    expect(failure({ root: "a", elements: { a: { props: {} } } })).toContain("needs a type");
+    expect(failure({ root: "a", elements: { a: { type: "Stack", children: [1] } } })).toContain("children must be a list");
+  });
+
+  it("refuses state that is not an object", () => {
+    expect(failure({ root: "a", elements: { a: { type: "Stack" } }, state: [1] })).toContain("state must be an object");
+  });
+
+  it("refuses an oversized spec and too many elements", () => {
+    expect(failure({ root: "a", elements: { a: { type: "Text", props: { text: "x".repeat(WIDGET_LIMITS.specChars) } } } })).toContain("under");
+    const many = Object.fromEntries(Array.from({ length: WIDGET_LIMITS.elements + 1 }, (_, i) => [`e${i}`, { type: "Text", props: { text: "x" } }]));
+    expect(failure({ root: "e0", elements: many })).toContain(`most is ${WIDGET_LIMITS.elements}`);
+  });
+
+  it("shows at most a few problems and counts the rest", () => {
+    const bad = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`b${i}`, { type: "Button", props: {} }]));
+    const error = failure({ root: "b0", elements: bad });
+    expect(error).toMatch(/\(\d+ more\)/);
+  });
+});
+
+describe("shorthandSpec", () => {
+  it("wraps one component's props as a whole spec", () => {
+    expect(checkWidgetSpec(shorthandSpec("Stat", { label: "Size", value: 3 })).ok).toBe(true);
+  });
+});
+
+describe("describeWidgetCatalog", () => {
+  it("lists every component on one short line each", () => {
+    const text = describeWidgetCatalog();
+    for (const name of Object.keys(WIDGET_COMPONENTS)) expect(text).toContain(`${name}(`);
+    expect(text).toContain("label: string");
+    expect(text.length).toBeLessThan(4000);
+  });
+});
+
+describe("computed values", () => {
+  it("accepts a known function and refuses an unknown one by name", () => {
+    const spec = (fn: string) => ({ root: "s", elements: { s: { type: "Stat", props: { label: "Size", value: { $computed: fn, args: { of: { $state: "/stack" } } } } } }, state: { stack: [] } });
+    expect(checkWidgetSpec(spec("count")).ok).toBe(true);
+    const result = checkWidgetSpec(spec("length"));
+    expect(!result.ok && result.error).toContain('unknown function "length"');
+  });
+});
+
+describe("media and data components", () => {
+  const one = (type: string, props: unknown) => checkWidgetSpec(shorthandSpec(type, props));
+  const error = (type: string, props: unknown) => { const r = one(type, props); return r.ok ? null : r.error; };
+
+  it("accepts an image with alt text and refuses an unsafe link", () => {
+    expect(one("Image", { url: "https://upload.wikimedia.org/x/Heart.jpg", alt: "A human heart" }).ok).toBe(true);
+    expect(error("Image", { url: "http://192.168.0.1/x.png", alt: "x" })).toContain("url: must start with https://");
+    expect(error("Image", { url: "https://upload.wikimedia.org/x.png" })).toContain("alt");
+  });
+
+  it("accepts YouTube and video files, refuses other pages", () => {
+    expect(one("Video", { url: "https://youtu.be/dQw4w9WgXcQ" }).ok).toBe(true);
+    expect(error("Video", { url: "https://example.com/watch" })).toContain("YouTube link");
+  });
+
+  it("checks charts: one value per label, one series for pie, numeric x for scatter", () => {
+    const chart = { type: "bar", labels: ["A", "B"], series: [{ name: "n", values: [1, 2] }] };
+    expect(one("Chart", chart).ok).toBe(true);
+    expect(error("Chart", { ...chart, series: [{ name: "n", values: [1] }] })).toContain("has 1 values but there are 2 labels");
+    expect(error("Chart", { ...chart, type: "pie", series: [chart.series[0], chart.series[0]] })).toContain("exactly one series");
+    expect(error("Chart", { ...chart, type: "scatter" })).toContain("must be numbers");
+    expect(error("Chart", { ...chart, type: "scatter", labels: [1, 2], series: Array(4).fill({ name: "s", values: [1, 2] }) })).toContain("at most 3 series");
+  });
+
+  it("checks diagrams: unique ids and edges between real nodes", () => {
+    expect(one("Diagram", { nodes: [{ id: "A" }, { id: "B" }], edges: [{ from: "A", to: "B" }] }).ok).toBe(true);
+    expect(error("Diagram", { nodes: [{ id: "A" }], edges: [{ from: "A", to: "Q" }] })).toContain('no node "Q"');
+    expect(error("Diagram", { nodes: [{ id: "A" }, { id: "A" }] })).toContain("used twice");
+  });
+
+  it("checks quizzes: the answer must be one of the options", () => {
+    const q = { question: "2+2?", options: ["3", "4"], answer: 1 };
+    expect(one("Quiz", { questions: [q] }).ok).toBe(true);
+    expect(error("Quiz", { questions: [{ ...q, answer: 2 }] })).toContain("0 to 1");
+    expect(error("Quiz", { questions: [{ ...q, options: ["only"] }] })).toContain("options");
+  });
+});

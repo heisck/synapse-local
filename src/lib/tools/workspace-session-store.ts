@@ -134,6 +134,10 @@ export class WorkspaceSessionStore {
         };
         void this.canvasFiles?.save(sessionKey, command.canvas);
         break;
+      case "control_element":
+        // Lives only in the browser's widget; nothing to keep here.
+        next = cur;
+        break;
     }
     this.states.set(sessionKey, next);
     this.listeners.get(sessionKey)?.forEach((fn) => fn(command));

@@ -44,6 +44,12 @@ describe("PATCH /api/workstations/[id]", () => {
     expect((await res.json()).workstation.group).toBe("Kofi's notes, Physiology & Anatomy!");
   });
 
+  it("renames a workstation, trimming the name and keeping its punctuation", async () => {
+    const res = await patch({ name: "  COMPILERS SOP – week 3 [draft]  " });
+    expect(res.status).toBe(200);
+    expect((await res.json()).workstation.name).toBe("COMPILERS SOP – week 3 [draft]");
+  });
+
   it("still moves the page, alone or together with settings", async () => {
     expect((await (await patch({ page: 4, pinned: false })).json()).workstation).toMatchObject({ currentPage: 4, pinned: false });
   });
@@ -55,6 +61,9 @@ describe("PATCH /api/workstations/[id]", () => {
     ["a control character in a model id", { model: "haiku\u0000" }, /model/],
     ["a group name over 80 characters", { group: "a".repeat(81) }, /group/],
     ["an empty change", {}, /Nothing to change/],
+    ["an empty name", { name: "   " }, /name/],
+    ["markup in a name", { name: "<b>x</b>" }, /name/],
+    ["a name over 120 characters", { name: "a".repeat(121) }, /name/],
     ["a bad page", { page: 0 }, /page/],
   ])("refuses %s with 400", async (_label, body, message) => {
     const res = await patch(body);

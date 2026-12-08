@@ -79,7 +79,7 @@ describe("putCanvasElements", () => {
   it.each([
     [[], "non-empty list"],
     [[{ id: "has space" }], "needs an id"],
-    [[{ id: "a", kind: "video" }], "kind must be one of"],
+    [[{ id: "a", kind: "hologram" }], "kind must be one of"],
     [[{ id: "a", column: 0 }], "column of a must be a whole number"],
     [[{ id: "a", row: 1.5 }], "row of a must be a whole number"],
     [[{ id: "a", content: 42 }], "content of a must be text"],
@@ -212,5 +212,118 @@ describe("review regressions", () => {
 
   it("refuses a cell index past the limit", () => {
     expect(putCanvasElements(EMPTY_CANVAS, [{ id: "a", row: CANVAS_LIMITS.cellIndex + 1 }]).ok).toBe(false);
+  });
+});
+
+describe("ui boxes and textSize", () => {
+  const STACK = { root: "v", elements: { v: { type: "ArrayView", props: { items: [1, 2], layout: "stack" } } } };
+
+  it("stores a checked ui spec and keeps it when only the title changes", () => {
+    const first = ok(putCanvasElements(EMPTY_CANVAS, [{ id: "stack", kind: "ui", data: STACK }]));
+    const data = first.elements[0].data;
+    expect(data).toMatchObject({ root: "v", elements: { v: { children: [] } } });
+    const renamed = ok(putCanvasElements(first, [{ id: "stack", title: "A stack" }]));
+    expect(renamed.elements[0].data).toBe(data);
+  });
+
+  it("refuses a ui box without data, and data on a text box", () => {
+    const missing = putCanvasElements(EMPTY_CANVAS, [{ id: "w", kind: "ui" }]);
+    expect(!missing.ok && missing.error).toContain("needs data");
+    const stray = putCanvasElements(EMPTY_CANVAS, [{ id: "t", kind: "text", content: "hi", data: STACK }]);
+    expect(!stray.ok && stray.error).toContain("data is only for");
+  });
+
+  it("passes the spec checker's error back with the box id", () => {
+    const bad = putCanvasElements(EMPTY_CANVAS, [{ id: "w", kind: "ui", data: { root: "x", elements: { x: { type: "Nope" } } } }]);
+    expect(!bad.ok && bad.error).toMatch(/^w: .*unknown type "Nope"/);
+  });
+
+  it("returns notes about dropped props", () => {
+    const change = putCanvasElements(EMPTY_CANVAS, [{ id: "w", kind: "ui", data: { root: "t", elements: { t: { type: "Text", props: { text: "a", font: "x" } } } } }]);
+    expect(change.ok && change.notes?.[0]).toContain("w: Ignored unknown props: t.font");
+  });
+
+  it("drops data when a ui box becomes text", () => {
+    const first = ok(putCanvasElements(EMPTY_CANVAS, [{ id: "w", kind: "ui", data: STACK }]));
+    const text = ok(putCanvasElements(first, [{ id: "w", kind: "text", content: "plain" }]));
+    expect(text.elements[0].data).toBeUndefined();
+  });
+
+  it("sets, keeps and resets textSize, and lists it in the summary", () => {
+    const big = ok(putCanvasElements(EMPTY_CANVAS, [{ id: "notes", content: "hi", textSize: "large" }]));
+    expect(big.elements[0].textSize).toBe("large");
+    expect(describeCanvas(big)).toContain("text large");
+    expect(ok(putCanvasElements(big, [{ id: "notes", content: "bye" }])).elements[0].textSize).toBe("large");
+    expect(ok(putCanvasElements(big, [{ id: "notes", textSize: "normal" }])).elements[0].textSize).toBeUndefined();
+    const bad = putCanvasElements(EMPTY_CANVAS, [{ id: "n", textSize: "huge" }]);
+    expect(!bad.ok && bad.error).toContain("textSize of n must be one of small, normal, large, xlarge");
+  });
+
+  it("restores a saved ui box and drops a saved one whose spec no longer checks", () => {
+    const saved = ok(putCanvasElements(EMPTY_CANVAS, [{ id: "w", kind: "ui", data: STACK }]));
+    const broken = { ...saved, elements: [...saved.elements, { ...saved.elements[0], id: "old", data: { root: "z", elements: {} } }] };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(readSavedCanvas(JSON.parse(JSON.stringify(broken))).elements.map((e) => e.id)).toEqual(["w"]);
+    warn.mockRestore();
+  });
+});
+
+describe("shorthand kinds", () => {
+  it("stores an image box as a one-component spec and reports bad data with the box id", () => {
+    const canvas = ok(putCanvasElements(EMPTY_CANVAS, [{ id: "heart", kind: "image", data: { url: "https://upload.wikimedia.org/h.jpg", alt: "Heart" } }]));
+    expect(canvas.elements[0].data).toMatchObject({ root: "main", elements: { main: { type: "Image", props: { alt: "Heart" } } } });
+    const bad = putCanvasElements(EMPTY_CANVAS, [{ id: "q", kind: "quiz", data: { questions: [] } }]);
+    expect(!bad.ok && bad.error).toMatch(/^q: .*questions/);
+  });
+
+  it("keeps every shorthand kind when a saved canvas is read back (restart, or GET then PUT)", () => {
+    const boxes = [
+      { id: "pic", kind: "image", data: { url: "https://upload.wikimedia.org/h.jpg", alt: "Heart" } },
+      { id: "clip", kind: "video", data: { url: "https://upload.wikimedia.org/beat.webm" } },
+      { id: "bars", kind: "chart", data: { type: "bar", labels: ["A", "B"], series: [{ name: "n", values: [1, 2] }] } },
+      { id: "flow", kind: "diagram", data: { nodes: [{ id: "a" }, { id: "b" }], edges: [{ from: "a", to: "b" }] } },
+      { id: "check", kind: "quiz", data: { questions: [{ question: "1+1?", options: ["2", "3"], answer: 0 }] } },
+    ];
+    const saved = ok(putCanvasElements(EMPTY_CANVAS, boxes, 2, 3));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const restored = readSavedCanvas(JSON.parse(JSON.stringify(saved)));
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+    expect(restored.elements.map((e) => e.id)).toEqual(boxes.map((b) => b.id));
+    expect(restored.elements.map((e) => e.data)).toEqual(saved.elements.map((e) => e.data));
+  });
+
+  it("still checks a stored-shape spec: a chart box whose spec root is not a Chart is refused", () => {
+    const change = putCanvasElements(EMPTY_CANVAS, [{ id: "c", kind: "chart", data: { root: "main", elements: { main: { type: "Text", props: { text: "hi" } } } } }]);
+    expect(change.ok).toBe(false);
+  });
+
+  it("asks for data when a box becomes a chart without it", () => {
+    const first = ok(putCanvasElements(EMPTY_CANVAS, [{ id: "c", content: "text" }]));
+    const change = putCanvasElements(first, [{ id: "c", kind: "chart" }]);
+    expect(!change.ok && change.error).toContain("data is the Chart props");
+  });
+});
+
+describe("widget boxes", () => {
+  it("takes HTML up to the widget limit, and refuses an empty or oversized one", () => {
+    const html = "<canvas id=c></canvas><script>/* draw */</script>";
+    expect(ok(putCanvasElements(EMPTY_CANVAS, [{ id: "sim", kind: "widget", content: html }])).elements[0].content).toBe(html);
+    expect(ok(putCanvasElements(EMPTY_CANVAS, [{ id: "big", kind: "widget", content: "x".repeat(CANVAS_LIMITS.contentChars + 1) }])).elements[0].kind).toBe("widget");
+    const empty = putCanvasElements(EMPTY_CANVAS, [{ id: "w", kind: "widget" }]);
+    expect(!empty.ok && empty.error).toContain("content must be the widget's HTML");
+    const huge = putCanvasElements(EMPTY_CANVAS, [{ id: "w", kind: "widget", content: "x".repeat(CANVAS_LIMITS.widgetChars + 1) }]);
+    expect(!huge.ok && huge.error).toContain("make the widget smaller");
+  });
+
+  it("refuses turning a long widget into a text box, since its HTML would pass the text limit", () => {
+    const widget = ok(putCanvasElements(EMPTY_CANVAS, [{ id: "w", kind: "widget", content: "x".repeat(CANVAS_LIMITS.contentChars + 1) }]));
+    const change = putCanvasElements(widget, [{ id: "w", kind: "text" }]);
+    expect(!change.ok && change.error).toContain("split it into more elements");
+  });
+
+  it("still holds text boxes to the shorter limit", () => {
+    const long = putCanvasElements(EMPTY_CANVAS, [{ id: "t", content: "x".repeat(CANVAS_LIMITS.contentChars + 1) }]);
+    expect(!long.ok && long.error).toContain("split it into more elements");
   });
 });

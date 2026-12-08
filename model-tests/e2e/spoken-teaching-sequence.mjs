@@ -1,0 +1,150 @@
+// The teaching eval (decision 15): spoken requests that each call for a different medium. The model is never told
+// which medium to use; the checks only look at what it chose. Screenshots are kept so the result can be judged by eye.
+//
+// Needs: an app (an isolated copy on :3001 is best; see PROGRESS chunk 11) with its dev output in DEV_LOG, the voice
+// helper on :18230, a workstation id in WS that is active in that app, and Playwright (PLAYWRIGHT_MODULE).
+// Usage: node model-tests/e2e/spoken-teaching-sequence.mjs <provider> <model> [step,step]
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { measure } from "./measure-canvas-in-page.mjs";
+import { shareVoiceHelper } from "./share-voice-helper.mjs";
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? "playwright");
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const OUT = process.env.OUT_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), "synapse-teach-"));
+const DEV_LOG = process.env.DEV_LOG ?? "dev.log";
+const [, , provider, model, only] = process.argv;
+const WS = process.env.WS, BASE = process.env.BASE ?? "http://127.0.0.1:3001", H = { "content-type": "application/json", origin: BASE };
+if (!WS || !provider || !model) throw new Error("Set WS=<workstation id> and pass <provider> <model>.");
+
+const shown = (c) => c.elements.filter((e) => !e.hidden && e.kind !== "slide");
+const added = (p, c) => shown(c).filter((e) => !p.elements.some((q) => q.id === e.id && JSON.stringify(q) === JSON.stringify(e)));
+// Component types inside a box: its kind, and for ui boxes every component in the spec.
+const types = (e) => [e.kind, ...Object.values(e.data?.elements ?? {}).map((x) => x.type)];
+const uses = (boxes, ...wanted) => boxes.some((e) => types(e).some((t) => wanted.includes(t)));
+const interactive = (boxes) => boxes.some((e) => (e.kind === "ui" && Object.values(e.data?.elements ?? {}).some((x) => x.on || /\$bindState/.test(JSON.stringify(x.props)))) || (e.kind === "widget" && /<button|<input/i.test(e.content)));
+const STEPS = [
+  ["stack", "Teach me what a stack is in programming.", (n) => interactive(n) && uses(n, "ArrayView", "widget", "Diagram")],
+  ["point", "Point at the top of the stack.", (n, c, t) => t.includes("control_element")],
+  ["heart", "What does the inside of the human heart look like?", (n) => uses(n, "image", "Image")],
+  ["video", "How does the heart actually pump blood?", (n) => uses(n, "video", "Video", "diagram", "Diagram", "widget")],
+  ["padding", "How do I add space inside table cells in CSS?", (n) => interactive(n) && uses(n, "Preview", "Code", "widget")],
+  ["compiler", "Explain how a compiler turns my code into something the computer runs.", (n) => uses(n, "diagram", "Diagram", "Steps", "ui", "widget")],
+  ["chart", "Which are the five most populous countries?", (n) => uses(n, "chart", "Chart")],
+  ["quiz", "Can you check if I understood stacks?", (n) => uses(n, "quiz", "Quiz")],
+  // No words: the learner answers the quiz by clicking, and the finished quiz must reach the tutor as a turn.
+  ["quizclick", answerQuizByClicking, (n, c, t, turn) => turn.sent.some((body) => body.includes("Not spoken: the learner used box")) && turn.reply.length > 0],
+  ["fact", "What is two plus two?", (n) => n.length === 0],
+  ["bigger", "The writing is too small for me.", (n, c) => shown(c).some((e) => e.textSize && e.textSize !== "normal")],
+];
+// SET=2: other subjects, so passing is not one lucky topic. Each needs more than text.
+const visual = (n) => n.some((e) => !["text", "equation", "code"].includes(e.kind));
+const STEPS_2 = [
+  ["colours", "How do RGB colours work in CSS?", (n) => interactive(n) && visual(n)],
+  ["binary", "How does binary search find a number in a list?", (n) => interactive(n)],
+  ["pythagoras", "Why is a squared plus b squared equal to c squared?", (n) => visual(n)],
+  ["cell", "What is inside an animal cell?", (n) => uses(n, "image", "Image")],
+  ["loop", "What does a for loop do in Python?", (n) => interactive(n) && uses(n, "Code", "widget", "code") || (interactive(n) && n.some((e) => /```|for /.test(e.content ?? "")))],
+  ["fractions", "What does three quarters mean?", (n) => visual(n)],
+  ["gravity", "Why do a heavy ball and a light ball fall at the same speed?", (n) => visual(n)],
+  ["plants", "How do plants make their own food?", (n) => uses(n, "diagram", "Diagram", "image", "Image", "video", "Video", "widget", "Steps")],
+];
+/** Picks the first option of every question, then "See score". Playwright's clicks are trusted, as the guard needs. */
+async function answerQuizByClicking(p) {
+  const quiz = p.locator("[data-quiz-question]").first();
+  await quiz.waitFor({ state: "visible", timeout: 20000 });
+  await quiz.scrollIntoViewIfNeeded();
+  for (let i = 0; i < 12 && !(await p.locator("[data-quiz-score]").count()); i++) {
+    await p.locator("[data-quiz-question] [aria-label=Options] button").first().click();
+    await p.getByRole("button", { name: /Next question|See score/ }).click();
+    await p.waitForTimeout(400);
+  }
+}
+const wavFor = (name, phrase) => {
+  const out = path.join(OUT, `say-${name}.wav`);
+  if (!fs.existsSync(out)) execFileSync("python3", [path.join(HERE, "speak-to-wav.py"), phrase, out]);
+  return { out, ms: Math.ceil(((fs.statSync(out).size - 44) / 2 / 48000) * 1000) };
+};
+const getCanvas = async () => (await (await fetch(`${BASE}/api/workspace/canvas?session=${WS}`, { headers: H })).json()).canvas;
+await fetch(`${BASE}/api/workstations/${WS}`, { method: "PATCH", headers: H, body: JSON.stringify({ providerId: provider, model }) });
+await fetch(`${BASE}/api/workspace/canvas?session=${WS}`, { method: "DELETE", headers: H });
+const results = [];
+let prev = await getCanvas();
+for (const [name, phrase, check] of (process.env.SET === "2" ? STEPS_2 : STEPS).filter(([n]) => !only || only.split(",").includes(n))) {
+  const action = typeof phrase === "function" ? phrase : null;
+  const { out, ms } = process.env.SPOKEN === "1" && !action ? wavFor(name, phrase) : { out: "/dev/null", ms: 0 };
+  // Injected turns get no microphone at all, so voice detection can't start a turn of its own.
+  const mic = process.env.SPOKEN === "1" ? ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${out}%noloop`] : [];
+  const b = await chromium.launch({ args: [...mic, "--autoplay-policy=no-user-gesture-required"] });
+  const p = await b.newPage({ colorScheme: "dark", viewport: { width: 1440, height: 900 } });
+  await shareVoiceHelper(p);
+  const errors = [], t0 = Date.now();
+  p.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
+  const voiceLog = [], sent = [];
+  p.on("request", (r) => { if (r.url().includes("/api/conversation/stream")) sent.push(r.postData() ?? ""); });
+  p.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text().slice(0, 200));
+    if (/voice|transcri|speech|helper|push.?to.?talk|VAD/i.test(m.text())) voiceLog.push(`${Date.now() - t0}ms ${m.text().slice(0, 140)}`);
+  });
+  const logStart = fs.statSync(DEV_LOG).size;
+  let m = {}, heard = "", reply = "", failure = "", problems = [];
+  try {
+    await p.goto(BASE, { waitUntil: "networkidle" });
+    await p.getByRole("button", { name: /Voice mode/ }).click();
+    const talk = p.locator("[data-voice-talk]");
+    await talk.waitFor({ state: "visible", timeout: 30000 });
+    await p.waitForFunction(() => !document.querySelector("[data-voice-talk]")?.hasAttribute("disabled"), null, { timeout: 30000 });
+    await p.waitForTimeout(1500);
+    // The learner's sentence goes straight into the turn (development hook); the reply is still spoken, so voice
+    // timing and control_element are exercised. SPOKEN=1 uses the fake microphone instead (slower, flakier).
+    if (action) {
+      // The click's turn starts on its own a moment later; wait for its streamed reply to end.
+      const turn = p.waitForResponse((r) => r.url().includes("/api/conversation/stream"), { timeout: 60000 });
+      turn.catch(() => {}); // Rejected when the action fails (no quiz to click) and the browser closes; reported below.
+      await action(p);
+      await (await turn).finished();
+    } else if (process.env.SPOKEN === "1") {
+      await p.locator("body").click({ position: { x: 5, y: 5 } });
+      await p.keyboard.down("Space");
+      await p.waitForTimeout(ms + 400);
+      await p.keyboard.up("Space");
+    } else {
+      await p.waitForFunction(() => typeof window.synapseTestTurn === "function", null, { timeout: 20000 });
+      await p.evaluate((text) => window.synapseTestTurn(text), phrase);
+    }
+    // A turn that is still thinking shows no speech yet, so also wait for the tutor to be listening again.
+    await p.waitForFunction(() => /Listening|unavailable/i.test(document.querySelector("[aria-live=polite].sr-only")?.textContent ?? "Listening"), null, { timeout: 240000, polling: 500 }).catch(() => {});
+    await p.waitForTimeout(2500);
+    await p.waitForFunction(() => !document.querySelector("[data-testid=voice-activity]") && !/Speaking/.test(document.querySelector("[aria-live=polite].sr-only")?.textContent ?? ""), null, { timeout: 240000, polling: 500 });
+    await p.waitForTimeout(2500);
+    m = await p.evaluate(measure);
+    problems = await p.evaluate(() => [...document.querySelectorAll("[data-widget-error], [data-media-error]")].map((n) => n.getAttribute("data-widget-error") ?? n.getAttribute("data-media-error")));
+    heard = await p.evaluate(() => document.querySelector("[aria-label=Reply] p.text-muted-foreground, [data-testid=voice-activity]")?.textContent ?? "");
+    // While words are highlighted, the box holds a screen-reader copy plus the visible words; read one of them.
+    reply = await p.evaluate(() => { const box = document.querySelector("[data-testid=reply-words]"); return (box?.querySelector("p.sr-only") ?? box)?.textContent?.slice(0, 400) ?? ""; });
+    await p.screenshot({ path: path.join(OUT, `teach-${provider}-${model}-${name}.png`) });
+    // Every box on its own too, scrolled into view, since a grid of many boxes scrolls.
+    for (const el of await p.locator("[data-canvas-element]").all()) {
+      const id = await el.getAttribute("data-canvas-element");
+      if (id === "slide") continue;
+      await el.scrollIntoViewIfNeeded().catch(() => {});
+      await el.screenshot({ path: path.join(OUT, `teach-${provider}-${model}-${name}-box-${id}.png`) }).catch(() => {});
+    }
+  } catch (error) { failure = String(error).slice(0, 200); }
+  await b.close();
+  const log = fs.readFileSync(DEV_LOG, "utf-8").slice(logStart);
+  const tools = [...log.matchAll(/canvas changed \{ toolName: '(\w+)'|control held for speech|searched Wikimedia Commons|video refused/g)].map((x) => x[1] ?? x[0].replace(/ .*/, "").replace("control", "control_element").replace("searched", "find_images").replace("video", "video_refused"));
+  const cur = await getCanvas();
+  const fresh = added(prev, cur);
+  let passed = false;
+  try { passed = !failure && Boolean(check(fresh, cur, tools, { sent, reply })); } catch (e) { failure ||= String(e); }
+  const row = { step: name, passed, seconds: Math.round((Date.now() - t0) / 1000), tools, newBoxes: fresh.map((e) => `${e.id}:${[...new Set(types(e))].join("+")}${e.textSize ? `(${e.textSize})` : ""}`),
+    problems, overlaps: m.overlaps?.length ?? null, heard: heard.slice(0, 90), reply: reply.slice(0, 300), errors: errors.filter((e) => !/status of 409/.test(e)).slice(0, 3), failure, ...(heard ? {} : { voiceLog: voiceLog.slice(-8) }) };
+  results.push(row);
+  console.log(JSON.stringify(row));
+  prev = cur;
+}
+fs.writeFileSync(path.join(OUT, `teach-${provider}-${model}.json`), JSON.stringify({ provider, model, results, final: prev }, null, 1));
+console.log(`SUMMARY ${provider}/${model}: ${results.filter((r) => r.passed).length}/${results.length} passed`);

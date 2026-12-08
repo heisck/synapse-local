@@ -1,0 +1,115 @@
+/**
+ * The document a custom widget runs in (decision 12): our CSP, theme and runtime first in <head>, the model's HTML in
+ * <body>. Nothing the model writes can come before the CSP, and any CSP it adds can only tighten ours (browsers
+ * enforce every policy). The iframe's sandbox (no allow-same-origin) does the rest: no app DOM, cookies or storage.
+ */
+export const WIDGET_CSP = [
+  "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", "img-src https: data: blob:",
+  "media-src https: data: blob:", "font-src data:", "connect-src 'none'", "form-action 'none'", "base-uri 'none'",
+  "frame-src 'none'", "worker-src 'none'", "object-src 'none'",
+].join("; ");
+
+export const WIDGET_HTML_MAX_CHARS = 30_000;
+
+/** Theme variables copied into the widget, so plain HTML matches the app. */
+export const WIDGET_THEME_VARS = [
+  "background", "foreground", "card", "card-foreground", "primary", "primary-foreground", "secondary", "secondary-foreground",
+  "muted", "muted-foreground", "accent", "accent-foreground", "border", "destructive", "ring",
+  "chart-1", "chart-2", "chart-3", "chart-4", "chart-5", "chart-6", "chart-7", "chart-8",
+] as const;
+
+/** Messages a widget sends to the page; every one is tagged so stray messages are ignored. */
+export type WidgetMessage =
+  | { synapseWidget: 1; type: "error"; message: string }
+  | { synapseWidget: 1; type: "send"; text: string }
+  | { synapseWidget: 1; type: "commands"; names: string[] }
+  | { synapseWidget: 1; type: "size"; height: number; width: number }
+  | { synapseWidget: 1; type: "ready" }
+  | { synapseWidget: 1; type: "leaving" };
+
+const BASE_CSS = `
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;background:transparent;color:var(--foreground);font:14px/1.5 var(--font-sans,system-ui,sans-serif)}
+body{padding:2px}
+h1,h2,h3,h4{margin:.2em 0 .4em;line-height:1.25}
+button{font:inherit;font-weight:500;border:0;border-radius:8px;padding:6px 14px;background:var(--primary);color:var(--primary-foreground);cursor:pointer}
+button:hover{filter:brightness(1.08)}button:disabled{opacity:.5;cursor:default}
+button.secondary,button[data-variant=secondary]{background:var(--secondary);color:var(--secondary-foreground)}
+button.outline,button[data-variant=outline]{background:transparent;color:var(--foreground);border:1px solid var(--border)}
+input,select,textarea{font:inherit;color:inherit;background:transparent;border:1px solid var(--border);border-radius:8px;padding:5px 8px}
+input[type=range],input[type=checkbox],input[type=radio]{accent-color:var(--primary);padding:0}
+table{border-collapse:collapse}th,td{border-bottom:1px solid var(--border);padding:6px 8px;text-align:left}
+img,svg,canvas,video{max-width:100%}
+a{color:var(--primary)}
+.muted{color:var(--muted-foreground)}.card{border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--card)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.stack{display:flex;flex-direction:column;gap:10px}
+.stat{display:inline-flex;flex-direction:column;min-width:96px;border:1px solid var(--border);border-radius:10px;padding:8px 12px}
+.stat b{font-size:1.4em}.stat span{font-size:.75em;color:var(--muted-foreground);text-transform:uppercase;letter-spacing:.05em}
+pre,code{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}pre{background:var(--muted);border-radius:8px;padding:10px 12px;overflow:auto;margin:0}
+.status{background:var(--muted);border-radius:8px;padding:6px 10px;font-size:.9em}
+input[type=range]{width:100%}label{display:block;font-size:.9em;color:var(--muted-foreground)}
+`;
+
+// Runs before the model's code. Plain ES2017 so it needs no build step.
+const RUNTIME = `(() => {
+  const up = parent;
+  const post = (msg) => up.postMessage(Object.assign({ synapseWidget: 1 }, msg), "*");
+  // The sandbox can't stop the frame navigating itself; say so first, so the page stops trusting this frame.
+  addEventListener("pagehide", () => post({ type: "leaving" }));
+  const report = (message) => post({ type: "error", message: String(message).slice(0, 300) });
+  addEventListener("error", (e) => report((e.message || "Script error") + (e.lineno ? " (line " + e.lineno + ")" : "")));
+  addEventListener("unhandledrejection", (e) => report("Unhandled rejection: " + ((e.reason && e.reason.message) || e.reason)));
+  addEventListener("securitypolicyviolation", (e) => report("Blocked by the widget sandbox: " + e.effectiveDirective + " " + (e.blockedURI || "")));
+  const memory = new Map();
+  const storage = { getItem: (k) => (memory.has(String(k)) ? memory.get(String(k)) : null), setItem: (k, v) => void memory.set(String(k), String(v)),
+    removeItem: (k) => void memory.delete(String(k)), clear: () => memory.clear(), key: (i) => Array.from(memory.keys())[i] ?? null, get length() { return memory.size; } };
+  for (const name of ["localStorage", "sessionStorage"]) { try { Object.defineProperty(window, name, { value: storage, configurable: true }); } catch (e) {} }
+  const handlers = new Map();
+  window.synapse = Object.freeze({
+    send: (text) => post({ type: "send", text: String(text).slice(0, 300) }),
+    on: (name, fn) => { handlers.set(String(name), fn); post({ type: "commands", names: Array.from(handlers.keys()) }); },
+  });
+  addEventListener("message", (e) => {
+    const data = e.data;
+    if (e.source !== parent || !data || data.synapseWidget !== 1 || data.type !== "command") return;
+    const fn = handlers.get(data.name);
+    if (!fn) return report('No handler for command "' + data.name + '"; registered: ' + (Array.from(handlers.keys()).join(", ") || "none"));
+    try { const result = fn(data.args); if (result && typeof result.catch === "function") result.catch(report); } catch (err) { report((err && err.message) || err); }
+  });
+  const size = () => post({ type: "size", height: document.documentElement.scrollHeight, width: document.documentElement.scrollWidth });
+  addEventListener("load", () => { post({ type: "ready" }); size(); new ResizeObserver(size).observe(document.body); });
+})();`;
+
+/** Keeps a theme value to colour-function characters, so it can't close the style block. */
+const safeCssValue = (value: string) => value.replace(/[^\w\s#%(),./-]/g, "").slice(0, 80);
+
+export function buildWidgetDocument(html: string, theme: Record<string, string> = {}, dark = false): string {
+  const vars = Object.entries(theme).filter(([name]) => /^[\w-]+$/.test(name)).map(([name, value]) => `--${name}:${safeCssValue(value)}`).join(";");
+  return [
+    "<!doctype html><html><head><meta charset=\"utf-8\">",
+    `<meta http-equiv="Content-Security-Policy" content="${WIDGET_CSP}">`,
+    `<meta name="color-scheme" content="${dark ? "dark" : "light"}">`,
+    `<style>:root{${vars}}${BASE_CSS}</style>`,
+    `<script>${RUNTIME}</script>`,
+    "</head><body>",
+    html.slice(0, WIDGET_HTML_MAX_CHARS),
+    "</body></html>",
+  ].join("");
+}
+
+/** Reads a message from a widget, or null for anything else (other frames, extensions, malformed data). */
+export function readWidgetMessage(data: unknown): WidgetMessage | null {
+  if (!data || typeof data !== "object") return null;
+  const message = data as Record<string, unknown>;
+  if (message.synapseWidget !== 1) return null;
+  const text = (value: unknown) => (typeof value === "string" ? value.slice(0, 300) : null);
+  switch (message.type) {
+    case "error": return text(message.message) === null ? null : { synapseWidget: 1, type: "error", message: text(message.message)! };
+    case "send": return text(message.text)?.trim() ? { synapseWidget: 1, type: "send", text: text(message.text)!.trim() } : null;
+    case "commands": return Array.isArray(message.names) ? { synapseWidget: 1, type: "commands", names: message.names.filter((n): n is string => typeof n === "string").slice(0, 30).map((n) => n.slice(0, 40)) } : null;
+    case "size": return Number.isFinite(message.height) && Number.isFinite(message.width) ? { synapseWidget: 1, type: "size", height: Number(message.height), width: Number(message.width) } : null;
+    case "ready": return { synapseWidget: 1, type: "ready" };
+    case "leaving": return { synapseWidget: 1, type: "leaving" };
+    default: return null;
+  }
+}

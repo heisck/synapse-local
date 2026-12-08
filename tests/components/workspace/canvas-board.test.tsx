@@ -60,6 +60,20 @@ describe("CanvasBoard", () => {
     expect(container.querySelector<HTMLElement>("[data-columns]")!.style.gridAutoRows).toBe("300px");
   });
 
+  it("gives the whole screen to the rows in use: a lone top-row box in a 2-row grid is not left half empty", () => {
+    sizeBoard(1200, 612);
+    const oneRow = canvasOf([{ id: "lab", kind: "text", content: "a", column: 1, row: 1, columnSpan: 2 }], 2, 2);
+    const { container } = render(<CanvasBoard canvas={oneRow} slide={null} />);
+    expect(container.querySelector<HTMLElement>("[data-columns]")!.style.gridAutoRows).toBe("612px");
+  });
+
+  it("still scrolls when the boxes use more rows than the model's screen holds", () => {
+    sizeBoard(1200, 612);
+    const tall = canvasOf([{ id: "a", kind: "text", content: "a", column: 1, row: 1, rowSpan: 4 }], 1, 2);
+    const { container } = render(<CanvasBoard canvas={tall} slide={null} />);
+    expect(container.querySelector<HTMLElement>("[data-columns]")!.style.gridAutoRows).toBe("300px");
+  });
+
   it("reflows into fewer columns on a narrow screen, keeping reading order and never overlapping", () => {
     sizeBoard(390, 800);
     const { container } = render(<CanvasBoard canvas={GRID} slide={null} />);
@@ -84,6 +98,18 @@ describe("CanvasBoard", () => {
     expect(screen.getByRole("region", { name: "Reply" }).textContent).toBe("spoken reply");
     rerender(<CanvasBoard canvas={GRID} slide={null} reply={<p>spoken reply</p>} scrollRequest={{ id: "notes" }} />);
     expect(scrollTo).toHaveBeenCalledWith({ top: 900 + 200 - 612, behavior: "smooth" });
+  });
+});
+
+describe("CanvasBoard reply box and the floating mascot", () => {
+  it("keeps the mascot's side of the reply box clear, and pads nothing when the mascot is at the top", () => {
+    const { rerender } = render(<CanvasBoard canvas={EMPTY_CANVAS} slide={null} reply={<p>words</p>} replyClearOf="left" />);
+    const reply = screen.getByRole("region", { name: "Reply" });
+    expect(reply.className).toContain("pl-16");
+    rerender(<CanvasBoard canvas={EMPTY_CANVAS} slide={null} reply={<p>words</p>} replyClearOf="right" />);
+    expect(screen.getByRole("region", { name: "Reply" }).className).toContain("pr-16");
+    rerender(<CanvasBoard canvas={EMPTY_CANVAS} slide={null} reply={<p>words</p>} />);
+    expect(screen.getByRole("region", { name: "Reply" }).className).not.toMatch(/p[lr]-16/);
   });
 });
 

@@ -1,0 +1,35 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { findCommonsImages, FIND_IMAGES_MAX } from "@/lib/widgets/find-commons-images";
+
+const page = (index: number, overrides: Record<string, unknown> = {}) => ({
+  title: `File:Heart ${index}.svg`, index,
+  imageinfo: [{ thumburl: `https://upload.wikimedia.org/thumb/heart-${index}.png`, url: `https://upload.wikimedia.org/heart-${index}.svg`, mime: "image/svg+xml", width: 900, height: 700,
+    extmetadata: { Artist: { value: '<a href="//x">ZooFari</a>' }, LicenseShortName: { value: "CC BY-SA 3.0" }, ImageDescription: { value: "<p>Diagram of the &amp; heart</p>" } }, ...overrides }],
+});
+const answer = (pages: unknown[], status = 200) => vi.fn(async () => new Response(JSON.stringify({ query: { pages } }), { status }));
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("findCommonsImages", () => {
+  it("returns working thumbnails in search order with a plain-text credit", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const fetchImpl = answer([page(2), page(1)]);
+    const images = await findCommonsImages("human heart", fetchImpl as unknown as typeof fetch);
+    expect(images.map((image) => image.title)).toEqual(["Heart 1.svg", "Heart 2.svg"]);
+    expect(images[0]).toMatchObject({ url: "https://upload.wikimedia.org/thumb/heart-1.png", size: "900x700", credit: "Wikimedia Commons: ZooFari, CC BY-SA 3.0", description: "Diagram of the heart" });
+    const url = new URL(String((fetchImpl.mock.calls[0] as unknown[])[0]));
+    expect(url.searchParams.get("gsrsearch")).toBe("human heart filetype:bitmap|drawing");
+  });
+
+  it("drops non-images and non-https links, and caps the list", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const pages = [page(0, { mime: "application/pdf" }), page(1, { thumburl: "http://x/a.png", url: "http://x/a.png" }), ...Array.from({ length: 10 }, (_, i) => page(i + 2))];
+    const images = await findCommonsImages("q", answer(pages) as unknown as typeof fetch);
+    expect(images).toHaveLength(FIND_IMAGES_MAX);
+    expect(images.every((image) => image.url.startsWith("https://"))).toBe(true);
+  });
+
+  it("throws a clear error when Commons fails", async () => {
+    await expect(findCommonsImages("q", answer([], 503) as unknown as typeof fetch)).rejects.toThrow("Wikimedia Commons answered 503.");
+  });
+});

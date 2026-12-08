@@ -16,16 +16,24 @@
     "test:models": "vitest run --config vitest.model-tests.config.ts --passWithNoTests"
   },
   "dependencies": {
+    "@json-render/core": "^0.23.2",
+    "@json-render/react": "^0.23.2",
     "@ricky0123/vad-web": "^0.0.30",
+    "@xyflow/react": "^13.0.3",
+    "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framer-motion": "^12.42.2",
     "katex": "^0.17.0",
     "lucide-react": "^0.525.0",
     "next": "^16.4.6",
     "onnxruntime-web": "^1.27.0",
+    "radix-ui": "^1.8.4",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "tailwind-merge": "^3.6.0"
+    "recharts": "^3.11.3",
+    "shiki": "^4.6.1",
+    "tailwind-merge": "^3.6.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.2",

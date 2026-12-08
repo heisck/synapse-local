@@ -29,7 +29,7 @@ describe("groupWorkstations", () => {
 
 describe("WorkstationRail", () => {
   function setup(props: Partial<Parameters<typeof WorkstationRail>[0]> = {}) {
-    const handlers = { onExpandedChange: vi.fn(), onSelect: vi.fn(), onCreate: vi.fn(), onTogglePin: vi.fn(), onClearHistory: vi.fn(), onForgetContext: vi.fn(), onRemove: vi.fn() };
+    const handlers = { onExpandedChange: vi.fn(), onSelect: vi.fn(), onCreate: vi.fn(), onTogglePin: vi.fn(), onRename: vi.fn(), onClearHistory: vi.fn(), onForgetContext: vi.fn(), onRemove: vi.fn() };
     render(<WorkstationRail workstations={[ws("deck", "2026-01-01")]} selectedId="deck" expanded {...handlers} {...props} />);
     return handlers;
   }
@@ -75,6 +75,32 @@ describe("WorkstationRail", () => {
     open();
     fireEvent.click(screen.getByRole("menuitem", { name: /Forget model context/ }));
     expect(h.onForgetContext).toHaveBeenCalledTimes(1);
+  });
+
+  it("renames a workstation in place: Enter saves, Escape keeps the old name", () => {
+    const h = setup();
+    const rename = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Actions for deck" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: /Rename/ }));
+      return screen.getByRole("textbox", { name: "New name for deck" }) as HTMLInputElement;
+    };
+    let input = rename();
+    expect(input.value).toBe("deck");
+    fireEvent.change(input, { target: { value: "  Compilers week 3  " } });
+    fireEvent.submit(input.form!);
+    expect(h.onRename).toHaveBeenCalledWith(expect.objectContaining({ id: "deck" }), "Compilers week 3");
+    input = rename();
+    fireEvent.change(input, { target: { value: "Something else" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(h.onRename).toHaveBeenCalledTimes(1);
+    expect(h.onExpandedChange).not.toHaveBeenCalledWith(false); // Escape left the rail open
+  });
+
+  it("raises the open menu above the rows below it", () => {
+    setup({ workstations: [ws("deck", "2026-01-02"), ws("notes", "2026-01-01")] });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for deck" }));
+    expect(screen.getByRole("menu").parentElement!.className).toContain("z-30");
   });
 
   it("asks once more before removing, and Escape closes the menu before the rail", () => {

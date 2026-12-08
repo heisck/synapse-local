@@ -1,0 +1,22 @@
+{"grid":{"columns":2,"rows":1},"elements":[
+ {"id":"stack_demo","kind":"ui","title":"Interactive stack","content":"","cell":{"column":1,"row":1,"columnSpan":1,"rowSpan":1},"data":{"root":"main","elements":{
+  "main":{"type":"Stack","props":{},"children":["view","buttons","size"]},
+  "view":{"type":"ArrayView","props":{"items":{"$state":"/stack"},"layout":"stack","pointers":[{"index":-1,"label":"top"}],"label":"Last in, first out"}},
+  "buttons":{"type":"Row","props":{"align":"center"},"children":["push","pop"]},
+  "push":{"type":"Button","props":{"label":"Push 4"},"on":{"press":{"action":"pushState","params":{"statePath":"/stack","value":4}}}},
+  "pop":{"type":"Button","props":{"label":"Pop","variant":"outline"},"on":{"press":{"action":"popState","params":{"statePath":"/stack"}}}},
+  "size":{"type":"Stat","props":{"label":"Stack size","value":{"$computed":"count","args":{"of":{"$state":"/stack"}}}}}},
+  "state":{"stack":[10,20,30]}}},
+ {"id":"controls","kind":"ui","title":"Controls","content":"","cell":{"column":2,"row":1,"columnSpan":1,"rowSpan":1},"data":{"root":"c","elements":{
+  "c":{"type":"Card","props":{"title":"Binary search"},"children":["steps","slider","sw","tabs","progress","stat","callout"]},
+  "steps":{"type":"Steps","props":{"steps":["Look at the middle","Compare with $x$","Halve the range"],"current":1}},
+  "slider":{"type":"Slider","props":{"value":{"$bindState":"/n"},"min":0,"max":10,"label":"Array size"}},
+  "sw":{"type":"Switch","props":{"checked":{"$bindState":"/sorted"},"label":"Sorted"}},
+  "tabs":{"type":"Tabs","props":{"labels":["Idea","Cost"]},"children":["idea","cost"]},
+  "idea":{"type":"Text","props":{"text":"Split the range in half each time."}},
+  "cost":{"type":"Math","props":{"tex":"O(\\log n)"}},
+  "progress":{"type":"Progress","props":{"value":{"$state":"/n"},"max":10,"label":"Progress"}},
+  "stat":{"type":"Stat","props":{"label":"Comparisons","value":3}},
+  "callout":{"type":"Callout","props":{"title":"Tip","text":"Only works on **sorted** data.","tone":"warning"}}},
+  "state":{"n":5,"sorted":true}}}
+]}

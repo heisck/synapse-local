@@ -7,13 +7,18 @@
 ## Decisions
 
 1. **The model states what it wants; the app works out where things go.** Elements sit in grid cells (`column`, `row`, `columnSpan`, `rowSpan`), never at free pixel positions. Because each cell holds one element, two elements cannot overlap by accident. A clash bumps the newcomer to the next free cell. A grid taller than the screen scrolls. Cell indexes stop at 50, and a saved box past that is re-placed on restore instead of losing the canvas. Fast models handle "top right" and "swap 2 and 5" far better as cells than as pixels.
+   - Rows in use fill the screen (2026-12-08). The model's `rows` still sets how many rows share one screen, but rows with no box take no space, so a lone box in a 2-row grid gets the whole screen. A row is never shorter than 220 px; past that the board scrolls. Boxes animate when a new row fills.
 2. **Visual state lives in the app** (the workspace session store), not in the model's context. The system prompt lists only each element's id, title, kind and cell. The model reads full content back with `get_workspace_state(targetId)`.
 3. **Three new tools instead of the spec's eight.** Fewer, broader tools are easier for low-reasoning models to choose between.
    - `put_elements`: create or update one or more elements by id (content, title, kind, cell, span). This covers the spec's create, update and move.
    - `arrange_elements`: set the grid size, swap two elements, restore the canvas from before the model's last change, or scroll one element into view. The slide following `show_page` and a cleared canvas don't count as changes to undo.
    - `remove_elements`: delete elements by id.
    - The spec's inspect is the existing `get_workspace_state`, extended with elements and their overflow. Its scroll is `arrange_elements({scrollTo})` for the canvas and `set_viewport` inside the slide. Its layering is a fixed rule: the mascot and voice controls sit above content and nothing else stacks. A layering tool waits until something needs one.
-4. **Safe renderers only.** Element content is text with `$$maths$$`, Markdown tables and code fences. It is drawn by the existing `TeachingBlocks` (KaTeX with `trust: false`), extended to show plain paragraphs too. No model HTML or script is ever injected.
+4. **Three ways to draw, from safest to freest** (owner, 2026-12-08: "the model should be able to do anything and render interactive things on the fly").
+   - Text boxes: text with `$$maths$$`, Markdown tables, links and code fences, drawn by `TeachingBlocks` (KaTeX with `trust: false`).
+   - Catalogue boxes: a json-render spec built only from our own tested components, checked before drawing (decision 10).
+   - Custom widgets: HTML and JavaScript the model writes, run only inside a sandboxed iframe (decision 12).
+   - Model HTML or script never enters the app's own page.
 5. **The slide box becomes an element** (kind `slide`) in the same grid, so the model moves and sizes it like everything else. While boxes are on screen, `show_page` and `hide_page` add, show or hide that box. Placing or hiding the slide box opens or closes the viewer. `set_layout` still arranges the plain screen (no boxes) and moves the mascot head.
 6. **The reply gets its own box.** While boxes are on screen, the spoken reply shows in a full-width box under the grid. `set_layout({showText: false})` hides it and leaves the other boxes.
 7. **The models keep their built-in tools** (owner, 2026-11-18). Web search and fetch are pre-approved in Claude Code, and Antigravity may read URLs. The model puts what it found into boxes. Anything that writes files or runs commands still needs the CLI's own approval, which nobody can give mid-turn, so it is declined. Exceptions, all because each could read any local file, including `~/.codex/auth.json` (AGENTS.md §8): Codex's shell (read-only still allows `cat`), its browsers (`file://`) and computer use (drives the desktop) stay off. Codex keeps its web search, image viewing and image generation.
@@ -23,8 +28,54 @@
 8. **No header.** The logo button, the quick-actions menu and the `provider · model` label move into the left workstation rail. Clicking the mascot opens the rail. The mascot head floats above all boxes. The voice controls auto-hide and come back above everything when the pointer nears them, on Tab, or on a tap near the bottom edge.
 9. **Left out for now:**
    - Showing generated images. Codex's built-in image generation is on, but its output is not parsed into a box yet. Claude Code and Antigravity don't generate images.
-   - Interactive buttons. They wait for quizzes.
+   - Images the user pastes in, and KaTeX or libraries inside custom widgets.
+   - Quizzes that start by themselves every N turns, and dictated problem solving (chunk 12).
    - A free-position collision solver. Cells make one unnecessary.
+10. **json-render is the widget engine** (Apache-2.0, React 19, zod 4; checked 2026-12-08).
+    - A `ui` box holds a flat spec `{root, elements, state}`. Every element's type comes from our catalogue (`src/lib/widgets/widget-catalog.ts`), and its props are checked with zod before anything is drawn.
+    - json-render brings state, two-way bindings, `setState`/`pushState`/`removeState` actions, visibility and repeat, so a Push/Pop stack needs no code.
+    - Its own `catalog.prompt()` is not used. It is 15,363 characters (measured) and teaches a JSONL streaming format the CLIs don't use. The tool description carries a short catalogue generated from the same zod schemas.
+    - `catalog.validate` stops at the first problem and demands `children` on every leaf. Instead, `autoFixSpec` (lossless fixes only) and `validateSpec` check the structure, then each element's props are parsed by its own schema. Every problem comes back as one plain line, e.g. `element "push" (Button): label: expected text`.
+    - Shorthand kinds `image`, `video`, `chart`, `diagram` and `quiz` are a one-component spec: `data` holds that component's props. Small models write `{kind: "image", data: {url, alt}}` instead of a tree.
+    - Lessons come from the owner's screenshots of ChatGPT's teaching UI (2026-12-08): live labs (a slider changes a picture and the code under it), Tabs that compare, code beside its rendered result, syntax broken into labelled parts, annotated pictures. For these the catalogue adds `Code` (Shiki highlighting, JavaScript regex engine so no WebAssembly; dual light/dark themes) and `Preview` (HTML/CSS drawn as a white browser page in a frame sandboxed without scripts; `allow-same-origin` only so the app writes the content in and sizes it, after removing meta, base, link, frames, plugins, scripts, handlers and non-https links). A `$template` on `Code` and on `Preview`'s css makes a lab with no custom code.
+    - Libraries: Recharts (charts) and React Flow (diagrams, with our own layered layout instead of adding dagre). The shadcn primitives button, slider, switch, tabs, progress and badge were copied in with its CLI (it pulled in `radix-ui` and `class-variance-authority`). The CLI also added an unrelated npm package `cn`, which was removed. Lucide, KaTeX and Motion were already in.
+11. **Media from the web** (images, videos, links).
+    - Pictures come from the `find_images` tool (Wikimedia Commons search, 960 px thumbnails, credit and licence). Small models invent `upload.wikimedia.org` paths when asked to guess; only the search words leave the machine.
+    - An image or video URL must be https on a public host name. IP literals, `localhost`, `.local`, `.internal`, `.lan`, `.home.arpa` and single-label hosts are refused.
+    - Images load straight into the page with no referrer. This adds no new leak: the model can already fetch any URL with its own web tool.
+    - The page measurement waits up to 4 s for images and videos and reports broken ones, so the model replaces a dead link in the same turn.
+    - Videos: YouTube links are checked with YouTube's oEmbed endpoint before showing (404 missing, 401 not embeddable), then embedded from `youtube-nocookie.com`. Direct https `.mp4`/`.webm` files play in a `<video>` element.
+    - Links in text boxes open in a new tab with `noopener noreferrer`.
+12. **Custom widgets run sandboxed.**
+    - The model's HTML goes into `<iframe sandbox="allow-scripts allow-forms" srcdoc>`, which gives it an opaque origin: no app DOM, cookies, storage or same-origin requests.
+    - A CSP meta tag blocks all network except https images and media: `default-src 'none'`, `connect-src 'none'`, `form-action 'none'`.
+    - A small runtime inside the iframe supplies:
+      - the theme colours and styled defaults for buttons, inputs and tables;
+      - `synapse.send(text)` and `synapse.on(command, fn)`;
+      - errors and content size reported back, so they show in the measurement;
+      - an in-memory stand-in for `localStorage`, which throws in an opaque origin.
+    - The sandbox can't stop a frame navigating itself (`location = ...`, a meta refresh), and the page it lands on has no CSP. That one request is an accepted leak, like `img-src https:`. After it the frame is no longer trusted: the runtime posts "leaving" on `pagehide` (and a second load also counts), its messages are ignored, and the frame is reset to the widget's own HTML. A second escape stops the widget.
+    - `control_element` commands wait until the widget posts "ready" (5 s, then an error in the box), and wait 3 s for a box drawn in the same turn.
+13. **The learner's clicks reach the model.**
+    - These become a new turn:
+      - a catalogue Button with the action `tell_tutor`;
+      - a finished quiz;
+      - `synapse.send` from a widget.
+    - Guards against loops and spam: only after a real click or key press in that same box (a trusted pointerdown/keydown inside it in the last 10 s; for a widget's iframe, focus plus the browser's user activation), at most one every 5 s, and at most 300 characters. While a turn runs, the latest event waits and goes when the tutor listens again, so a finished quiz is never lost.
+14. **The model drives live boxes** with `control_element`.
+    - It can set state paths in a catalogue box (e.g. highlight an index) or send a command to a widget's `synapse.on` handler.
+    - The browser holds each control until the voice reaches the text spoken just before the call, so "look at the middle one" and the highlight land together. Without speech, it runs at once.
+15. **The prompt teaches choosing the medium** instead of "always add UI".
+    - A plain question gets a spoken answer and no box.
+    - A process or concept gets a catalogue widget the learner can operate.
+    - Something visual gets a real image.
+    - Facts that can change get searched and cited.
+    - A demo the catalogue can't express gets a custom widget.
+    - The model speaks first and builds while talking. It edits boxes by id rather than rebuilding them.
+    - A new topic gets a clean screen: the earlier topic's boxes are hidden in the same call unless the new idea builds on them. Without this, every topic stayed on screen and a chart or picture was squeezed into a 140 px row (2026-12-08 eval).
+    - "The writing is too small" means `textSize`, not a taller box. A quiz is always the Quiz box, never one built from buttons.
+    - A refused change says "Nothing changed on screen: fix this and call it again now": luna stopped after one refusal and only talked.
+    - Evals use the smallest model of each provider: Claude Haiku, Codex gpt-6-luna and Antigravity gemini-4-hydrogen-low (owner, 2026-12-08).
 
 ## Chunks
 
@@ -34,4 +85,48 @@
 4. **Slide box as an element; leaner slide toolbar.** The slide viewer renders inside its grid element. The toolbar keeps only prev/next, fit, fill, zoom and a compact `1 / 4`; the title, crop counters, labels and round page badge go. Done when moving or resizing the slide through `put_elements` works in the browser and the old `set_layout` calls still pass.
 5. **Mascot as navigation; controls reveal; no header.** The mascot floats above content, and clicking it opens the workstation rail. The logo button, the provider label and the quick actions move into the rail. The auto-hiding voice controls (already present) sit above the boxes and also come back on keyboard focus (Tab) and on a tap near the bottom edge. Done when a browser run shows every reveal path and that the mascot stays reachable over a full grid.
 6. **Cross-model spatial evals** (`model-tests/`). Script the sequence: create six boxes, swap two, enlarge one, hide one, add an equation, restore. Run it per provider and model, including the fastest. After each step, check the tool chosen, the ids referenced, the final state and the measured scene (no overlap, no clip without a scroll). Then record per-model results in PROGRESS. Done when the table is recorded and every failure is either fixed in tool wording or noted.
-7. **Quizzes and dictated problem solving.** Planned once chunks 1–6 have taught us how models use the canvas.
+7. **Widget catalogue and `ui` boxes.**
+   - The catalogue (zod props plus descriptions): layout (Stack, Row, Card), text (Heading, Text with inline maths, Math, Callout, Badge), inputs (Button, Slider, Switch, Tabs), Progress, and ArrayView (items in cells, with highlighted indexes and a pointer label).
+   - `checkWidgetSpec` fixes and validates a spec and returns plain errors. The registry draws each component with the shadcn primitives. A `ui` box renders through `Renderer` with its own state, and one broken box can't break the page.
+   - Files: `src/lib/widgets/widget-catalog.ts`, `src/lib/widgets/check-widget-spec.ts`, `src/components/widgets/widget-registry.tsx`, `src/components/widgets/catalogue-box.tsx`, plus `canvas-state.ts` (kinds, `data`, `textSize`), `workspace-tools.ts` and `canvas-board.tsx`.
+   - Tests: a valid stack spec passes; an unknown type, a missing child, bad props, an oversized spec and a non-object each give a clear error; a missing `children` is filled; the catalogue text stays under its size cap.
+   - Done when a stack spec with Push and Pop works by clicking in the browser.
+8. **Media and data components.**
+   - Image, Video, Chart (bar, line, area, pie, scatter), Diagram (nodes and edges, layered layout, highlight) and Quiz (one or more multiple-choice questions, instant feedback, a score).
+   - Each also works as a shorthand kind. Markdown links in text, and `textSize` on every box.
+   - URL checks and YouTube oEmbed (`src/lib/widgets/check-media-url.ts`, `check-youtube-video.ts`). Broken images and videos appear in the measurement.
+   - Tests:
+     - URL edge cases: IP literals, IPv6, userinfo, ports, `javascript:`, YouTube URL forms.
+     - oEmbed 200/401/404/network failure.
+     - Chart data with mismatched lengths.
+     - A diagram edge to a missing node.
+     - A quiz answer index out of range.
+   - Done when a browser screenshot shows every component in both themes, and a dead image is reported back.
+9. **Custom widgets.**
+   - The `widget` kind and `buildWidgetDocument(html, theme)`: CSP, runtime and styled defaults.
+   - `widget-frame.tsx` relays errors, size and handlers to the measurement.
+   - Tests:
+     - The CSP is present and first in the document.
+     - Hostile HTML (`</script>`, a closing `</html>`, a meta refresh) can't escape or drop the CSP.
+     - The runtime's messages are checked by `event.source`.
+     - Sizes are capped.
+   - Done when, in a browser, a widget's script runs, its `fetch` is blocked, `localStorage` works in memory, and a thrown error shows in `get_workspace_state`.
+10. **Clicks to the model, and `control_element` in step with the voice.**
+    - Files: `src/lib/widgets/widget-events.ts` (guards) and `src/lib/widgets/schedule-with-speech.ts` (when a held control runs), wired in `voice-mode.tsx`.
+    - Tests:
+      - The guard rejects events while busy, too often, too long, or without a click.
+      - The scheduler releases a control when speech passes its text offset, at the end of speech, or after its timeout.
+    - Done when, in the browser, a quiz finish starts a turn and a `control_element` highlight lands while the related sentence plays.
+11. **Choosing the medium by design, plus evals.**
+    - The prompt (decision 15) and a new spoken eval, `model-tests/e2e/spoken-teaching-sequence.mjs`. It never says "box" or "widget" and checks outcomes:
+      - teach a stack: an operable ui or widget box;
+      - show the heart: an image that loaded;
+      - find a video: a checked YouTube box;
+      - compare populations: a chart;
+      - quiz me: a quiz with two or more questions;
+      - a plain fact: no new box;
+      - make the stack demo bigger: `textSize` changed;
+      - finish the quiz by clicking: the model replies;
+      - point at the top of the stack: `control_element`.
+    - Run on Haiku, gpt-6-luna and gemini-4-hydrogen-low, then fix the wording until all three pass. Results go in PROGRESS.
+12. **Periodic quizzes and dictated problem solving.** Not planned yet: ask the owner for the design (quiz interval setting, talk-through versus solve-manually modes).

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -50,6 +51,9 @@
   --input: oklch(0.918 0.018 155);
   --ring: oklch(0.53 0.17 149.214);
   --rail-surface: oklch(1 0 0);
+  /* Chart series, fixed order (dataviz reference palette, validated for this surface). */
+  --chart-1: #257de0; --chart-2: #f47230; --chart-3: #00b894; --chart-4: #f2a600;
+  --chart-5: #ee7fac; --chart-6: #008a17; --chart-7: #6a4ce2; --chart-8: #ec4647;
 }
 
 .dark {
@@ -72,6 +76,8 @@
   --input: oklch(0.32 0.035 155);
   --ring: oklch(0.687 0.159 177.89);
   --rail-surface: oklch(0.175 0.016 155);
+  --chart-1: #338ced; --chart-2: #e76624; --chart-3: #00a888; --chart-4: #d28e05;
+  --chart-5: #e24d8b; --chart-6: #0aac23; --chart-7: #9887ef; --chart-8: #eb6263;
 }
 
 /*
@@ -146,3 +152,9 @@
 @utility rail-surface {
   background-color: var(--rail-surface);
 }
+
+
+/* Shiki code (dual themes, no default colour): the box supplies the background. */
+.shiki-box pre { margin: 0; background: transparent !important; }
+.shiki-box .shiki, .shiki-box .shiki span { color: var(--shiki-light); }
+.dark .shiki-box .shiki, .dark .shiki-box .shiki span { color: var(--shiki-dark); }

@@ -325,3 +325,20 @@ describe("SpeechFeed first clause", () => {
     expect(maths.take()).toBe("");
   });
 });
+
+describe("SpeechFeed takenUpTo", () => {
+  it("says how far into the spoken reply each taken chunk reaches", () => {
+    const feed = new SpeechFeed();
+    feed.push("Look at the top of the stack. ");
+    expect(feed.takenUpTo).toBe(0);
+    const first = feed.take();
+    expect(first).toBe("Look at the top of the stack.");
+    const afterFirst = feed.takenUpTo;
+    expect(afterFirst).toBeGreaterThanOrEqual("Look at the top of the stack.".length);
+    feed.push("Now we pop it off. ");
+    feed.finish();
+    feed.take();
+    expect(feed.takenUpTo).toBeGreaterThan(afterFirst);
+    expect(feed.takenUpTo).toBeLessThanOrEqual(feed.caption.spoken.length);
+  });
+});

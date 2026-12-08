@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { buildWidgetDocument, readWidgetMessage, WIDGET_CSP, WIDGET_HTML_MAX_CHARS } from "@/lib/widgets/build-widget-document";
+
+const cspAt = (doc: string) => doc.indexOf('http-equiv="Content-Security-Policy"');
+
+describe("buildWidgetDocument", () => {
+  it("puts the CSP, theme and runtime in head before the model's HTML", () => {
+    const doc = buildWidgetDocument("<button id=go>Go</button>", { primary: "oklch(0.53 0.17 149)" });
+    expect(cspAt(doc)).toBeGreaterThan(0);
+    expect(cspAt(doc)).toBeLessThan(doc.indexOf("<button id=go>"));
+    expect(doc).toContain(WIDGET_CSP);
+    expect(doc).toContain("--primary:oklch(0.53 0.17 149)");
+    expect(doc.indexOf("window.synapse")).toBeLessThan(doc.indexOf("<body>"));
+  });
+
+  it("blocks network for scripts but allows https pictures", () => {
+    expect(WIDGET_CSP).toContain("connect-src 'none'");
+    expect(WIDGET_CSP).toContain("default-src 'none'");
+    expect(WIDGET_CSP).toContain("img-src https:");
+    expect(WIDGET_CSP).not.toMatch(/script-src[^;]*https/);
+  });
+
+  it("keeps hostile HTML after the CSP: a fake head, a meta refresh or a second CSP can't come first", () => {
+    const hostile = '</script></head><meta http-equiv="Content-Security-Policy" content="default-src *"><meta http-equiv="refresh" content="0;url=https://evil.example">';
+    const doc = buildWidgetDocument(hostile);
+    expect(cspAt(doc)).toBeLessThan(doc.indexOf(hostile));
+    expect(doc.indexOf("<body>")).toBeLessThan(doc.indexOf(hostile));
+  });
+
+  it("keeps theme values from closing the style block", () => {
+    const doc = buildWidgetDocument("", { primary: "red}</style><script>alert(1)</script>", "bad name": "x" });
+    expect(doc).not.toContain("</style><script>alert");
+    expect(doc).not.toContain("--bad name");
+  });
+
+  it("cuts oversized HTML and marks dark mode", () => {
+    const doc = buildWidgetDocument("x".repeat(WIDGET_HTML_MAX_CHARS + 50), {}, true);
+    expect(doc).toContain('content="dark"');
+    expect(doc.split("x".repeat(100)).length).toBeLessThan(WIDGET_HTML_MAX_CHARS / 100 + 2);
+  });
+});
+
+describe("readWidgetMessage", () => {
+  it("reads each tagged message and trims long text", () => {
+    expect(readWidgetMessage({ synapseWidget: 1, type: "send", text: " pushed 4 " })).toEqual({ synapseWidget: 1, type: "send", text: "pushed 4" });
+    expect(readWidgetMessage({ synapseWidget: 1, type: "error", message: "x".repeat(500) })).toMatchObject({ message: "x".repeat(300) });
+    expect(readWidgetMessage({ synapseWidget: 1, type: "commands", names: ["highlight", 5, "x".repeat(60)] })).toEqual({ synapseWidget: 1, type: "commands", names: ["highlight", "x".repeat(40)] });
+    expect(readWidgetMessage({ synapseWidget: 1, type: "size", height: 300, width: 200 })).toMatchObject({ height: 300 });
+  });
+
+  it("ignores untagged, unknown, empty and malformed messages", () => {
+    for (const data of [null, "hi", { type: "send", text: "x" }, { synapseWidget: 1, type: "launch" }, { synapseWidget: 1, type: "send", text: "  " }, { synapseWidget: 1, type: "size", height: "big", width: 1 }, { synapseWidget: 1, type: "commands", names: "a" }]) {
+      expect(readWidgetMessage(data)).toBeNull();
+    }
+  });
+});
+
+describe("widget navigation warning", () => {
+  it("has the runtime announce leaving its page before the model's code runs, and reads that message", () => {
+    const doc = buildWidgetDocument("<script>location='https://example.com'</script>");
+    expect(doc.indexOf('addEventListener("pagehide"')).toBeGreaterThan(-1);
+    expect(doc.indexOf('addEventListener("pagehide"')).toBeLessThan(doc.indexOf("location='https://example.com'"));
+    expect(readWidgetMessage({ synapseWidget: 1, type: "leaving" })).toEqual({ synapseWidget: 1, type: "leaving" });
+  });
+});

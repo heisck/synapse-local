@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DELETE, GET } from "@/app/api/workspace/canvas/route";
+import { DELETE, GET, PUT } from "@/app/api/workspace/canvas/route";
 import { WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
 import { CanvasFileStore } from "@/lib/workspace/canvas-file-store";
 import { EMPTY_CANVAS, putCanvasElements } from "@/lib/workspace/canvas-state";
@@ -46,5 +46,18 @@ describe("/api/workspace/canvas", () => {
     expect((await call(DELETE, "?session=ws-1")).status).toBe(200);
     expect((await (await call(GET, "?session=ws-1")).json()).canvas).toEqual(EMPTY_CANVAS);
     await vi.waitFor(async () => expect(await new CanvasFileStore(dir).load("ws-1")).toEqual(EMPTY_CANVAS));
+  });
+
+  it("replaces the canvas with a sent one, dropping malformed boxes, and refuses bad bodies", async () => {
+    const put = (body: unknown, extra: Record<string, string> = {}) => PUT(new Request("http://localhost:3000/api/workspace/canvas?session=ws-2", { method: "PUT", headers: { ...headers, ...extra }, body: JSON.stringify(body) }));
+    const canvas = { grid: { columns: 2, rows: 1 }, elements: [
+      { id: "stack", kind: "ui", title: "", content: "", data: { root: "v", elements: { v: { type: "ArrayView", props: { items: [1] } } } }, cell: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 } },
+      { id: "bad", kind: "ui", title: "", content: "", data: { root: "x", elements: {} }, cell: { column: 2, row: 1, columnSpan: 1, rowSpan: 1 } },
+    ] };
+    const sent = await (await put({ canvas })).json();
+    expect(sent.canvas.elements.map((e: { id: string }) => e.id)).toEqual(["stack"]);
+    expect((await (await call(GET, "?session=ws-2")).json()).canvas).toEqual(sent.canvas);
+    expect((await put({ nope: 1 })).status).toBe(400);
+    expect((await put({ canvas }, { origin: "https://evil.example" })).status).toBe(403);
   });
 });

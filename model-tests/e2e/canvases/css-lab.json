@@ -1,0 +1,186 @@
+{
+ "grid": {
+  "columns": 2,
+  "rows": 1
+ },
+ "elements": [
+  {
+   "id": "padding_lab",
+   "kind": "ui",
+   "title": "Padding and spacing lab",
+   "data": {
+    "root": "main",
+    "state": {
+     "pad": 15,
+     "gap": 10,
+     "mode": "Separate"
+    },
+    "elements": {
+     "main": {
+      "type": "Stack",
+      "props": {},
+      "children": [
+       "preview",
+       "pad",
+       "gap",
+       "code"
+      ]
+     },
+     "preview": {
+      "type": "Preview",
+      "props": {
+       "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>21</td></tr><tr><td>Ama</td><td>23</td></tr></table>",
+       "css": {
+        "$template": "table{border-spacing:${/gap}px;border:1px solid #333} th,td{border:1px solid #333;padding:${/pad}px}"
+       }
+      },
+      "children": []
+     },
+     "pad": {
+      "type": "Slider",
+      "props": {
+       "label": "Cell padding (px)",
+       "value": {
+        "$bindState": "/pad"
+       },
+       "min": 0,
+       "max": 40
+      },
+      "children": []
+     },
+     "gap": {
+      "type": "Slider",
+      "props": {
+       "label": "Border spacing (px)",
+       "value": {
+        "$bindState": "/gap"
+       },
+       "min": 0,
+       "max": 30
+      },
+      "children": []
+     },
+     "code": {
+      "type": "Code",
+      "props": {
+       "language": "css",
+       "code": {
+        "$template": "th, td {\n  padding: ${/pad}px;\n}\n\ntable {\n  border-spacing: ${/gap}px;\n}"
+       }
+      },
+      "children": []
+     }
+    }
+   },
+   "cell": {
+    "column": 1,
+    "row": 1,
+    "columnSpan": 1,
+    "rowSpan": 1
+   }
+  },
+  {
+   "id": "border_parts",
+   "kind": "ui",
+   "title": "What border: 1px solid black means",
+   "data": {
+    "root": "main",
+    "elements": {
+     "main": {
+      "type": "Stack",
+      "props": {},
+      "children": [
+       "code",
+       "row",
+       "say",
+       "tabs"
+      ]
+     },
+     "code": {
+      "type": "Code",
+      "props": {
+       "language": "css",
+       "code": "table, th, td {\n  border: 1px solid black;\n}"
+      },
+      "children": []
+     },
+     "row": {
+      "type": "Row",
+      "props": {},
+      "children": [
+       "s1",
+       "s2",
+       "s3"
+      ]
+     },
+     "s1": {
+      "type": "Stat",
+      "props": {
+       "label": "Thickness",
+       "value": "1px"
+      },
+      "children": []
+     },
+     "s2": {
+      "type": "Stat",
+      "props": {
+       "label": "Border style",
+       "value": "solid"
+      },
+      "children": []
+     },
+     "s3": {
+      "type": "Stat",
+      "props": {
+       "label": "Colour",
+       "value": "black"
+      },
+      "children": []
+     },
+     "say": {
+      "type": "Text",
+      "props": {
+       "text": "This is a **shorthand** property: one line sets three things."
+      },
+      "children": []
+     },
+     "tabs": {
+      "type": "Tabs",
+      "props": {
+       "labels": [
+        "Separate",
+        "Collapse"
+       ]
+      },
+      "children": [
+       "sep",
+       "col"
+      ]
+     },
+     "sep": {
+      "type": "Preview",
+      "props": {
+       "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>21</td></tr></table>",
+       "css": "table,th,td{border:1px solid black;padding:8px}"
+      },
+      "children": []
+     },
+     "col": {
+      "type": "Preview",
+      "props": {
+       "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>21</td></tr></table>",
+       "css": "table{border-collapse:collapse} table,th,td{border:1px solid black;padding:8px}"
+      },
+      "children": []
+     }
+    }
+   },
+   "cell": {
+    "column": 2,
+    "row": 1,
+    "columnSpan": 1,
+    "rowSpan": 1
+   }
+  }
+ ]
+}

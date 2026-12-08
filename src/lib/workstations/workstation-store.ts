@@ -28,10 +28,12 @@ export interface WorkstationRecord {
 }
 
 /** What the user may change on a workstation besides its page. */
-export type WorkstationSettings = Partial<Pick<WorkstationRecord, "pinned" | "group" | "providerId" | "model">>;
+export type WorkstationSettings = Partial<Pick<WorkstationRecord, "pinned" | "group" | "providerId" | "model" | "name">>;
 
 // Letters, digits, spaces and everyday punctuation; no markup or control characters.
 const SETTING_TEXT = /^[\p{L}\p{N} ._:/@()+,'&!?#-]{0,80}$/u;
+/** A workstation name: any printable text up to 120 characters (file names carry all sorts), never empty or markup. */
+const NAME_TEXT = /^[^\p{C}<>]{1,120}$/u;
 
 /** Returns the checked settings, or an error message for the first bad field. Unknown fields are refused. */
 export function parseWorkstationSettings(body: Record<string, unknown>): WorkstationSettings | string {
@@ -41,6 +43,9 @@ export function parseWorkstationSettings(body: Record<string, unknown>): Worksta
     if (key === "pinned") {
       if (typeof value !== "boolean") return "pinned must be true or false.";
       settings.pinned = value;
+    } else if (key === "name") {
+      if (typeof value !== "string" || !NAME_TEXT.test(value.trim())) return "name must be 1 to 120 characters of plain text.";
+      settings.name = value.trim();
     } else if (key === "group" || key === "providerId" || key === "model") {
       if (typeof value !== "string" || !SETTING_TEXT.test(value)) return `${key} must be short plain text.`;
       settings[key] = value.trim();

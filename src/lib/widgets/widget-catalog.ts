@@ -1,0 +1,159 @@
+import { defineCatalog } from "@json-render/core";
+import { schema } from "@json-render/react/schema";
+import { z } from "zod";
+import { checkPublicHttpsUrl, readVideoSource } from "./check-media-url";
+
+const tone = z.enum(["normal", "muted", "info", "success", "warning", "danger"]);
+const gap = z.enum(["sm", "md", "lg"]);
+const scalar = z.union([z.string().max(200), z.number()]);
+/** A URL refined by a check that returns `{ok, error}`, so the model reads exactly what was wrong. */
+const checkedUrl = (check: (raw: unknown) => { ok: boolean; error?: string }) =>
+  z.string().superRefine((raw, ctx) => {
+    const result = check(raw);
+    if (!result.ok) ctx.addIssue({ code: "custom", message: result.error ?? "bad URL" });
+  });
+const webUrl = checkedUrl(checkPublicHttpsUrl);
+/** Chart colours: 8 fixed-order slots, validated for both themes; scatter is capped at 3 series (all-pairs rule). */
+export const CHART_SERIES_MAX = { default: 8, scatter: 3 } as const;
+
+const chartProps = z.object({
+  type: z.enum(["bar", "line", "area", "pie", "scatter"]),
+  labels: z.array(scalar).min(1).max(60),
+  series: z.array(z.object({ name: z.string().max(60), values: z.array(z.number()).max(60) })).min(1).max(CHART_SERIES_MAX.default),
+  xLabel: z.string().max(60).optional(),
+  yLabel: z.string().max(60).optional(),
+  stacked: z.boolean().optional(),
+  height: z.number().min(120).max(600).optional(),
+}).superRefine((chart, ctx) => {
+  chart.series.forEach((series, i) => {
+    if (series.values.length !== chart.labels.length) ctx.addIssue({ code: "custom", path: ["series", i, "values"], message: `has ${series.values.length} values but there are ${chart.labels.length} labels; give one value per label` });
+  });
+  if (chart.type === "pie" && chart.series.length !== 1) ctx.addIssue({ code: "custom", path: ["series"], message: "a pie chart takes exactly one series (one value per label)" });
+  if (chart.type === "pie" && chart.labels.length > CHART_SERIES_MAX.default) ctx.addIssue({ code: "custom", path: ["labels"], message: `a pie chart shows at most ${CHART_SERIES_MAX.default} slices; fold the rest into "Other"` });
+  if (chart.type === "scatter" && chart.series.length > CHART_SERIES_MAX.scatter) ctx.addIssue({ code: "custom", path: ["series"], message: `a scatter chart shows at most ${CHART_SERIES_MAX.scatter} series` });
+  if (chart.type === "scatter" && chart.labels.some((label) => typeof label !== "number")) ctx.addIssue({ code: "custom", path: ["labels"], message: "a scatter chart's labels are the x values, so they must be numbers" });
+});
+
+/** One value or a list: models naturally write {"/highlight": 2} as well as [2, 3]. Components read it with asList. */
+const oneOrMany = <T extends z.ZodType>(item: T, max: number) => z.union([item, z.array(item).max(max)]);
+export const asList = <T,>(value: T | T[] | undefined): T[] => (value === undefined || value === null ? [] : Array.isArray(value) ? value : [value]);
+
+const diagramProps = z.object({
+  nodes: z.array(z.object({ id: z.string().max(40), label: z.string().max(80).optional() })).min(1).max(40),
+  edges: z.array(z.object({ from: z.string().max(40), to: z.string().max(40), label: z.string().max(40).optional() })).max(80).optional(),
+  direction: z.enum(["down", "right"]).optional(),
+  directed: z.boolean().optional(),
+  highlight: oneOrMany(z.string().max(40), 40).optional(),
+  height: z.number().min(160).max(700).optional(),
+}).superRefine((diagram, ctx) => {
+  const ids = new Set<string>();
+  diagram.nodes.forEach((node, i) => {
+    if (ids.has(node.id)) ctx.addIssue({ code: "custom", path: ["nodes", i, "id"], message: `"${node.id}" is used twice; node ids must be unique` });
+    ids.add(node.id);
+  });
+  (diagram.edges ?? []).forEach((edge, i) => {
+    for (const end of ["from", "to"] as const) if (!ids.has(edge[end])) ctx.addIssue({ code: "custom", path: ["edges", i, end], message: `no node "${edge[end]}"` });
+  });
+});
+
+const quizProps = z.object({
+  title: z.string().max(120).optional(),
+  questions: z.array(z.object({
+    question: z.string().max(500),
+    options: z.array(z.string().max(200)).min(2).max(6),
+    answer: z.number().int(),
+    explanation: z.string().max(600).optional(),
+  })).min(1).max(15),
+}).superRefine((quiz, ctx) => {
+  quiz.questions.forEach((q, i) => {
+    if (q.answer < 0 || q.answer >= q.options.length) ctx.addIssue({ code: "custom", path: ["questions", i, "answer"], message: `is the 0-based index of the right option, so 0 to ${q.options.length - 1}` });
+  });
+});
+
+/**
+ * Every component a `ui` box may use. Props are checked with these schemas before anything is drawn (decision 10);
+ * the descriptions are what the model reads. Props whose value is a `{ "$state": ... }`-style expression skip the check.
+ */
+export const WIDGET_COMPONENTS = {
+  Stack: { props: z.object({ gap: gap.optional(), align: z.enum(["start", "center", "end", "stretch"]).optional() }), description: "Children top to bottom." },
+  Row: { props: z.object({ gap: gap.optional(), align: z.enum(["start", "center", "end"]).optional(), wrap: z.boolean().optional() }), description: "Children side by side." },
+  Card: { props: z.object({ title: z.string().max(120).optional() }), description: "A bordered group with an optional title." },
+  Heading: { props: z.object({ text: z.string().max(200), level: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional() }), description: "A heading." },
+  Text: { props: z.object({ text: scalar, tone: tone.optional() }), description: "A paragraph; $inline maths$ and **bold** work." },
+  Math: { props: z.object({ tex: z.string().max(2000) }), description: "Display maths in LaTeX." },
+  Callout: { props: z.object({ text: z.string().max(1000), title: z.string().max(120).optional(), tone: tone.optional() }), description: "A highlighted note, tip or warning." },
+  Badge: { props: z.object({ text: scalar, tone: tone.optional() }), description: "A small label." },
+  Stat: { props: z.object({ label: z.string().max(80), value: scalar, tone: tone.optional() }), description: "A big number or value with a label, e.g. stack size." },
+  Table: { props: z.object({ columns: z.array(z.string().max(80)).min(1).max(12), rows: z.array(z.array(scalar).max(12)).max(100) }), description: "A data table." },
+  Button: { props: z.object({ label: z.string().max(60), variant: z.enum(["primary", "secondary", "outline", "ghost"]).optional(), disabled: z.boolean().optional() }), description: "Emits press; bind it with on.press." },
+  Slider: { props: z.object({ value: z.number(), min: z.number(), max: z.number(), step: z.number().positive().optional(), label: z.string().max(80).optional() }), description: "A number slider; bind value with $bindState." },
+  Switch: { props: z.object({ checked: z.boolean(), label: z.string().max(80) }), description: "On/off; bind checked with $bindState." },
+  Tabs: { props: z.object({ labels: z.array(z.string().max(40)).min(1).max(8), value: z.string().max(40).optional() }), description: "One child per label; shows the selected child. Bind value with $bindState to know the tab." },
+  Progress: { props: z.object({ value: z.number(), max: z.number().positive().optional(), label: z.string().max(80).optional() }), description: "A progress bar." },
+  ArrayView: {
+    props: z.object({
+      items: z.array(scalar).max(60),
+      layout: z.enum(["row", "stack"]).optional(),
+      highlight: oneOrMany(z.number().int(), 60).optional(),
+      pointers: z.array(z.object({ index: z.number().int(), label: z.string().max(20) })).max(8).optional(),
+      label: z.string().max(80).optional(),
+    }),
+    description: "Values in cells: an array (layout row) or a stack (layout stack: last item drawn on top). highlight is an index or a list of them; pointers label indexes (-1 is the last), e.g. top or mid.",
+  },
+  Steps: { props: z.object({ steps: z.array(z.string().max(300)).min(1).max(20), current: z.number().int().optional() }), description: "Numbered steps; current (0-based) is highlighted." },
+  Code: {
+    props: z.object({ code: z.string().max(6000), language: z.string().max(20).optional(), title: z.string().max(80).optional() }),
+    description: "Code with syntax colours (html, css, js, python, c, java, sql, bash...). In a lab, make code a $template so it shows the live value, e.g. {\"$template\": \"td { padding: ${/pad}px; }\"}.",
+  },
+  Preview: {
+    props: z.object({ html: z.string().max(8000), css: z.string().max(8000).optional(), height: z.number().int().min(40).max(800).optional() }),
+    description: "HTML and CSS drawn like a real browser page (white page, no scripts): the result of the code beside it. Make css a $template bound to a Slider or Switch for a live lab.",
+  },
+  Image: {
+    props: z.object({ url: webUrl, alt: z.string().max(300), caption: z.string().max(300).optional(), credit: z.string().max(120).optional(), source: webUrl.optional(), fit: z.enum(["contain", "cover"]).optional() }),
+    description: "A real picture from the web (https). Prefer upload.wikimedia.org files; source is the page it came from, credit its author or site.",
+  },
+  Video: {
+    props: z.object({ url: checkedUrl(readVideoSource), title: z.string().max(200).optional(), caption: z.string().max(300).optional(), start: z.number().int().min(0).optional() }),
+    description: "A YouTube link or a direct https .mp4/.webm file; start in seconds. Use a link from your search, preferably an educational channel (Khan Academy, CrashCourse, 3Blue1Brown, TED-Ed): music videos often refuse to play outside YouTube.",
+  },
+  Chart: { props: chartProps, description: "A chart: one value per label in every series; pie takes one series, scatter needs numeric labels (x)." },
+  Diagram: { props: diagramProps, description: "A graph or tree (laid out for you, top-down or left-right); highlight lists node ids, e.g. visited nodes in BFS." },
+  Quiz: { props: quizProps, description: "Multiple-choice questions one at a time, with instant feedback and a score; answer is the 0-based right option. You hear the result when the learner finishes." },
+} as const;
+
+export const WIDGET_ACTIONS = {
+  popState: { description: "{statePath}: remove the last item of a list (stack pop)." },
+  shiftState: { description: "{statePath}: remove the first item of a list (queue dequeue)." },
+  incrementState: { description: "{statePath, by?}: add by (default 1) to a number." },
+  tell_tutor: { description: "{message}: tell you, the tutor, what the learner did; you then reply out loud." },
+} as const;
+
+/** json-render's own actions, handled by its ActionProvider. */
+export const BUILT_IN_WIDGET_ACTIONS = ["setState", "pushState", "removeState", "validateForm"] as const;
+
+export const widgetCatalog = defineCatalog(schema, { components: WIDGET_COMPONENTS, actions: WIDGET_ACTIONS });
+
+export type WidgetComponentName = keyof typeof WIDGET_COMPONENTS;
+
+/** `label: string, variant?: primary|secondary`: a compact prop list from the zod schema, for the model. */
+function describeProps(props: z.ZodObject): string {
+  const json = z.toJSONSchema(props) as { properties?: Record<string, Record<string, unknown>>; required?: string[] };
+  const typeOf = (s: Record<string, unknown>): string => {
+    if (Array.isArray(s.enum)) return s.enum.join("|");
+    if ("const" in s) return JSON.stringify(s.const);
+    if (Array.isArray(s.anyOf)) return [...new Set((s.anyOf as Record<string, unknown>[]).map(typeOf))].join("|");
+    if (s.type === "array") {
+      const item = typeOf((s.items ?? {}) as Record<string, unknown>);
+      return `${item.includes("|") ? `(${item})` : item}[]`;
+    }
+    if (s.type === "object" && s.properties) return `{${Object.keys(s.properties).join(",")}}`;
+    return String(s.type ?? "any");
+  };
+  return Object.entries(json.properties ?? {}).map(([name, s]) => `${name}${json.required?.includes(name) ? "" : "?"}: ${typeOf(s)}`).join(", ");
+}
+
+/** One line per component, read by the model in the put_elements description. */
+export function describeWidgetCatalog(): string {
+  return Object.entries(WIDGET_COMPONENTS).map(([name, { props, description }]) => `${name}(${describeProps(props)}) ${description}`).join("\n");
+}

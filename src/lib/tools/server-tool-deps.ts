@@ -4,6 +4,8 @@ import { getSharedPageScheduler } from "@/lib/workstations/page-scheduler";
 import { getSharedWorkstationStore } from "@/lib/workstations/workstation-store";
 import { getSharedWorkspaceSessionStore } from "./workspace-session-store";
 import type { ToolExecutionDeps } from "./workspace-tools";
+import { checkYouTubeVideo } from "@/lib/widgets/check-youtube-video";
+import { findCommonsImages } from "@/lib/widgets/find-commons-images";
 
 /** Builds shared ToolExecutionDeps wired to server singletons, propagating optional request AbortSignal. */
 export function createServerToolExecutionDeps(sessionKey: string, signal?: AbortSignal): ToolExecutionDeps {
@@ -28,5 +30,7 @@ export function createServerToolExecutionDeps(sessionKey: string, signal?: Abort
     },
     getUiState: () => sessionStore.getState(sessionKey),
     applyCommand: (command) => sessionStore.applyCommand(sessionKey, command),
+    checkYouTube: (id) => checkYouTubeVideo(id),
+    findImages: (query) => findCommonsImages(query),
   };
 }

@@ -25,6 +25,8 @@ describe("provider tool adapters and off-voice filtering", () => {
       "put_elements",
       "arrange_elements",
       "remove_elements",
+      "find_images",
+      "control_element",
     ]);
   });
 
