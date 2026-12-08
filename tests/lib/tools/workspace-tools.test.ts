@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PageAnalysis } from "@/lib/documents/document-types";
 import { WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
-import { WORKSPACE_TOOLS, buildWorkspaceSystemPrompt, executeWorkspaceTool, findVideoUrls } from "@/lib/tools/workspace-tools";
+import { WORKSPACE_TOOLS, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, executeWorkspaceTool, findVideoUrls } from "@/lib/tools/workspace-tools";
 import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 
@@ -563,6 +563,43 @@ describe("canvas tool result without a measurement", () => {
     });
     expect(result.ok).toBe(true);
     expect(result.result.note).toContain("do not repeat this call");
+  });
+});
+
+describe("teaching prompt: quizzes and guided solving", () => {
+  const state = new WorkspaceSessionStore().getState("s1");
+
+  it("offers a quiz when a topic ends by default, and only on request when the learner turned that off", () => {
+    const on = buildWorkspaceSystemPrompt(WS, state);
+    expect(on).toContain("When you finish a topic");
+    expect(on).not.toContain("Quiz only when the learner asks");
+    const off = buildWorkspaceSystemPrompt(WS, state, { quizAfterTopic: false });
+    expect(off).toContain("Quiz only when the learner asks");
+    expect(off).not.toContain("When you finish a topic");
+  });
+
+  it("tells the model the screen never scrolls and to explain by showing things work, not with boxes to fill in", () => {
+    const prompt = buildWorkspaceSystemPrompt(WS, state);
+    expect(prompt).toContain("THE SCREEN IS YOUR WHOLE SPACE. It never scrolls");
+    expect(prompt).toContain("never add rows below");
+    expect(prompt).toContain("Never make empty boxes the learner clicks or types into");
+  });
+
+  it("guides the learner through a problem step by step instead of giving the answer", () => {
+    const prompt = buildWorkspaceSystemPrompt(WS, state);
+    expect(prompt).toContain("SOLVING A PROBLEM WITH THE LEARNER");
+    expect(prompt).toContain("never the answer");
+    expect(prompt).toContain("still stuck after two hints");
+  });
+});
+
+describe("describeToolsForGenericCaller", () => {
+  it("gives a model that only has call_mcp_tool every tool's arguments and description, including the ui spec format", () => {
+    const text = describeToolsForGenericCaller();
+    for (const tool of WORKSPACE_TOOLS) expect(text).toContain(`- ${tool.name}(`);
+    expect(text).toContain('{"$bindState":"/path"}');
+    expect(text).toContain("A lab (slider, live page and live code)");
+    expect(text).toContain("call_mcp_tool on synapse_workspace");
   });
 });
 

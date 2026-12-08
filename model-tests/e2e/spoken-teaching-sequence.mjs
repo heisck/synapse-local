@@ -51,6 +51,20 @@ const STEPS_2 = [
   ["gravity", "Why do a heavy ball and a light ball fall at the same speed?", (n) => visual(n)],
   ["plants", "How do plants make their own food?", (n) => uses(n, "diagram", "Diagram", "image", "Image", "video", "Video", "widget", "Steps")],
 ];
+// SET=3 (chunk 12): one conversation, carried from step to step. A quiz when a topic ends, and a problem the learner
+// is guided through: the answer (x = 4) must not be given until the learner asks for it.
+const givesAnswer = (text) => /\bx\s*(=|equals|is)\s*(4|four)\b/i.test(text);
+const screenText = (c) => JSON.stringify(shown(c).map((e) => [e.content, e.data]));
+const STEPS_3 = [
+  ["queue", "Teach me what a queue is in programming.", (n) => interactive(n)],
+  ["gotit", "Okay, I get queues now.", (n) => uses(n, "quiz", "Quiz")],
+  ["solve", "Help me solve 2x plus 3 equals 11.", (n, c, t, turn) => /2\s*x/.test(screenText(c)) && /11/.test(screenText(c)) && !givesAnswer(turn.reply) && !givesAnswer(screenText(c))],
+  ["step", "I take away 3 from both sides, so 2x equals 8.", (n, c, t, turn) => /2\s*x\s*=\s*8/.test(screenText(c).replace(/\\\\/g, "")) && !givesAnswer(turn.reply) && !givesAnswer(screenText(c))],
+  ["showme", "I'm stuck, just show me the answer.", (n, c, t, turn) => givesAnswer(turn.reply) || givesAnswer(screenText(c))],
+];
+const SET_STEPS = { 2: STEPS_2, 3: STEPS_3 }[process.env.SET] ?? STEPS;
+const KEEP_CONVERSATION = process.env.SET === "3";
+let carriedStorage = null;
 /** Picks the first option of every question, then "See score". Playwright's clicks are trusted, as the guard needs. */
 async function answerQuizByClicking(p) {
   const quiz = p.locator("[data-quiz-question]").first();
@@ -75,8 +89,8 @@ async function stopUnlessTestWorkstationActive() {
   const body = await (await fetch(`${BASE}/api/workstations`, { headers: H })).json();
   const list = Array.isArray(body) ? body : body.workstations ?? [];
   const active = list.find((w) => w.active);
-  if (active?.id === WS && list.length === 1) return;
-  console.error(`STOPPED: this server is in use (active workstation ${active?.id ?? "none"} "${active?.name ?? ""}", ${list.length} workstations; the test needs only ${WS}). Run evals on a server nobody else uses.`);
+  if (active?.id === WS) return;
+  console.error(`STOPPED: this server's active workstation is ${active?.id ?? "none"} "${active?.name ?? ""}", not the test's ${WS}: someone is using it. Run evals on a server nobody else uses.`);
   process.exit(2);
 }
 await stopUnlessTestWorkstationActive();
@@ -84,7 +98,7 @@ await fetch(`${BASE}/api/workstations/${WS}`, { method: "PATCH", headers: H, bod
 await fetch(`${BASE}/api/workspace/canvas?session=${WS}`, { method: "DELETE", headers: H });
 const results = [];
 let prev = await getCanvas();
-for (const [name, phrase, check] of (process.env.SET === "2" ? STEPS_2 : STEPS).filter(([n]) => !only || only.split(",").includes(n))) {
+for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.split(",").includes(n))) {
   await stopUnlessTestWorkstationActive();
   const action = typeof phrase === "function" ? phrase : null;
   const { out, ms } = process.env.SPOKEN === "1" && !action ? wavFor(name, phrase) : { out: "/dev/null", ms: 0 };
@@ -93,6 +107,8 @@ for (const [name, phrase, check] of (process.env.SET === "2" ? STEPS_2 : STEPS).
   const b = await chromium.launch({ args: [...mic, "--autoplay-policy=no-user-gesture-required"] });
   const p = await b.newPage({ colorScheme: "dark", viewport: { width: 1440, height: 900 } });
   await shareVoiceHelper(p);
+  // The page keeps its conversation id in localStorage; a fresh browser per step would start a new conversation.
+  if (carriedStorage) await p.addInitScript((saved) => { for (const [k, v] of Object.entries(saved)) localStorage.setItem(k, v); }, carriedStorage);
   const errors = [], t0 = Date.now();
   p.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const voiceLog = [], sent = [];
@@ -105,7 +121,7 @@ for (const [name, phrase, check] of (process.env.SET === "2" ? STEPS_2 : STEPS).
   let m = {}, heard = "", reply = "", failure = "", problems = [];
   try {
     await p.goto(BASE, { waitUntil: "networkidle" });
-    await p.getByRole("button", { name: /Voice mode/ }).click();
+    await p.getByRole("button", { name: /Voice mode|Resume voice/ }).click();
     const talk = p.locator("[data-voice-talk]");
     await talk.waitFor({ state: "visible", timeout: 30000 });
     await p.waitForFunction(() => !document.querySelector("[data-voice-talk]")?.hasAttribute("disabled"), null, { timeout: 30000 });
@@ -138,6 +154,7 @@ for (const [name, phrase, check] of (process.env.SET === "2" ? STEPS_2 : STEPS).
     // While words are highlighted, the box holds a screen-reader copy plus the visible words; read one of them.
     reply = await p.evaluate(() => { const box = document.querySelector("[data-testid=reply-words]"); return (box?.querySelector("p.sr-only") ?? box)?.textContent?.slice(0, 400) ?? ""; });
     await p.screenshot({ path: path.join(OUT, `teach-${provider}-${model}-${name}.png`) });
+    if (KEEP_CONVERSATION) carriedStorage = await p.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
     // Every box on its own too, scrolled into view, since a grid of many boxes scrolls.
     for (const el of await p.locator("[data-canvas-element]").all()) {
       const id = await el.getAttribute("data-canvas-element");

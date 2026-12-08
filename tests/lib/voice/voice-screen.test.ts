@@ -33,6 +33,18 @@ describe("voice-screen prefs", () => {
   });
 });
 
+describe("voice-screen quiz after each topic", () => {
+  afterEach(() => window.localStorage.clear());
+
+  it("is on by default, keeps a saved off, and ignores a stored value that is not true or false", () => {
+    expect(readVoiceScreen().quizAfterTopic).toBe(true);
+    saveVoiceScreen({ quizAfterTopic: false });
+    expect(readVoiceScreen().quizAfterTopic).toBe(false);
+    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ quizAfterTopic: "no" }));
+    expect(readVoiceScreen().quizAfterTopic).toBe(true);
+  });
+});
+
 describe("keepVoiceScreenFor", () => {
   it("loads a workstation's saved layout, saves later changes under its id, and stops after unsubscribe", () => {
     window.localStorage.setItem("synapse-local-voice-screen:ws-a", JSON.stringify({ layout: "visual-left", size: "large" }));

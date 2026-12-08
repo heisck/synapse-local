@@ -15,6 +15,11 @@ describe("parseConversationRequest", () => {
     expect(parseConversationRequest(validBody)).toEqual(validBody);
   });
 
+  it("passes the learner's quiz-after-topic setting through, and refuses one that is not true or false", () => {
+    expect(parseConversationRequest({ ...validBody, quizAfterTopic: false })).toEqual({ ...validBody, quizAfterTopic: false });
+    expect(parseConversationRequest({ ...validBody, quizAfterTopic: "no" })).toBe("quizAfterTopic must be true or false.");
+  });
+
   it("keeps sessionId when the body gives a valid one", () => {
     expect(parseConversationRequest({ ...validBody, sessionId: "abc-123" })).toEqual({ ...validBody, sessionId: "abc-123" });
   });

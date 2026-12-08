@@ -24,7 +24,7 @@ export interface CanvasElement {
 }
 
 export interface CanvasState {
-  /** The grid the model asked for; rows grow on screen when elements need more (the canvas scrolls). */
+  /** The grid the model asked for. On a full-width screen all used rows share the screen (it never scrolls); empty rows are dropped. */
   grid: GridSize;
   elements: CanvasElement[];
 }

@@ -2,7 +2,7 @@ import { loadProviderCommands } from "../settings/provider-command-settings";
 import { antigravityWorkspaceDirectory, buildMcpServerConfig, writeEphemeralMcpConfig } from "../tools/provider-tool-adapters";
 import { createServerToolExecutionDeps } from "../tools/server-tool-deps";
 import { getSharedWorkspaceSessionStore } from "../tools/workspace-session-store";
-import { buildWorkspaceSystemPrompt, describeToolSignature, executeWorkspaceTool, WORKSPACE_TOOLS } from "../tools/workspace-tools";
+import { buildWorkspaceSystemPrompt, describeToolsForGenericCaller, executeWorkspaceTool } from "../tools/workspace-tools";
 import { getSharedWorkstationStore } from "../workstations/workstation-store";
 import { streamAntigravityReply } from "./antigravity/stream-antigravity-reply";
 import { streamClaudeCodeReply } from "./claude-code/stream-claude-code-reply";
@@ -18,6 +18,8 @@ export interface StreamProviderReplyInput extends Omit<ProviderReplyRequest, "co
   providerId: string;
   apiBaseUrl?: string;
   workspaceView?: Pick<WorkspaceUiState, "workstationId" | "page" | "mode" | "zoom" | "viewerVisible">;
+  /** The learner's "Quiz after each topic" setting; on when the page doesn't say. */
+  quizAfterTopic?: boolean;
 }
 
 const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => AsyncGenerator<ProviderReplyEvent>>> = {
@@ -32,7 +34,7 @@ const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => As
  * - otherwise, a failure before any text, for a model not in the known list, gets the list appended.
  */
 export async function* streamProviderReply(input: StreamProviderReplyInput, settingsPath?: string): AsyncGenerator<ProviderReplyEvent> {
-  const { providerId, apiBaseUrl, workspaceView, ...request } = input;
+  const { providerId, apiBaseUrl, workspaceView, quizAfterTopic, ...request } = input;
   const cli = findProviderCli(providerId);
   if (!cli) throw new ProviderReplyError(`Unknown provider "${providerId}".`);
   const adapter = ADAPTERS[cli.id];
@@ -61,15 +63,13 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
     const uiState = workspaceView
       ? sessionStore.syncContext(sessionKey, moved ? { ...workspaceView, panX: 0, panY: 0, focusElementId: null, focusBox: null } : workspaceView)
       : before;
-    const systemPrompt = [buildWorkspaceSystemPrompt(activeWs, uiState), request.systemPrompt].filter(Boolean).join("\n\n");
+    const systemPrompt = [buildWorkspaceSystemPrompt(activeWs, uiState, { quizAfterTopic: quizAfterTopic ?? true }), request.systemPrompt].filter(Boolean).join("\n\n");
     const baseUrl = apiBaseUrl || "http://127.0.0.1:3000";
 
     enrichedRequest = {
       ...enrichedRequest,
-      // Antigravity's models reach MCP tools through a generic call_mcp_tool and do not see the schemas, so list the arguments.
-      systemPrompt: cli.id === "antigravity"
-        ? `${systemPrompt} Use call_mcp_tool on synapse_workspace directly, with exactly these arguments (? means optional): ${WORKSPACE_TOOLS.map(describeToolSignature).join("; ")}.`
-        : systemPrompt,
+      // Antigravity's models reach MCP tools through a generic call_mcp_tool and see neither schemas nor descriptions.
+      systemPrompt: cli.id === "antigravity" ? `${systemPrompt}\n\n${describeToolsForGenericCaller()}` : systemPrompt,
       ...(cli.id === "codex"
         ? {
             onToolCall: (name, args) =>

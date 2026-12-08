@@ -8,13 +8,17 @@ import { WidgetFrame } from "@/components/widgets/widget-frame";
 import { CodeBlock, EquationBlock, RichText } from "@/components/workspace/teaching-blocks";
 import { DATA_KINDS, type CanvasElement, type CanvasState, type TextSize } from "@/lib/workspace/canvas-state";
 import { placeElementsInGrid } from "@/lib/workspace/place-elements-in-grid";
+import { packUsedRows } from "@/lib/workspace/fit-canvas-to-screen";
+import { FitContentToBox } from "@/components/workspace/fit-content-to-box";
 import { cn } from "@/lib/utils";
 
 export const CANVAS_GAP_PX = 12;
 /** Narrower than this per column, the board drops columns and reflows (phones, narrow windows). */
 export const MIN_COLUMN_PX = 180;
-/** A row never gets shorter than this: past it the board scrolls, so a chart or picture is never squeezed unreadable. */
+/** On a narrow screen (columns reflowed), a row never gets shorter than this and the board scrolls instead. */
 const MIN_ROW_PX = 220;
+/** On a full-width screen every row fits; this only stops a row collapsing to nothing on a tiny window. */
+const MIN_FITTED_ROW_PX = 60;
 /** textSize scales the whole box body (text, widgets, charts) with CSS zoom. */
 const TEXT_ZOOM: Record<TextSize, number> = { small: 0.85, normal: 1, large: 1.25, xlarge: 1.6 };
 
@@ -22,8 +26,9 @@ const TEXT_ZOOM: Record<TextSize, number> = { small: 0.85, normal: 1, large: 1.2
 export type WidgetEventHandler = (elementId: string, message: string) => void;
 
 /**
- * The model's named boxes on a grid. The requested rows always fit one screen; extra rows scroll.
- * Each box scrolls its own content, so nothing is ever cut off without a scrollbar.
+ * The model's named boxes on a grid. On a full-width screen the boxes always fit one screen and the board never
+ * scrolls (owner, 2026-12-08): rows with no box take no space, and each box's content is scaled to fill its box,
+ * scrolling inside the box only past the smallest readable size. A narrow screen reflows into fewer columns and scrolls.
  */
 export function CanvasBoard({
   canvas,
@@ -63,12 +68,18 @@ export function CanvasBoard({
     const ordered = [...visible].sort((a, b) => a.cell.row - b.cell.row || a.cell.column - b.cell.column);
     return placeElementsInGrid({ columns, rows: canvas.grid.rows }, ordered.map(({ id, cell }) => ({ id, cell: { columnSpan: cell.columnSpan, rowSpan: cell.rowSpan } }))).cells;
   }, [visible, columns, canvas.grid]);
-  // The model's rows share one screen, but rows that hold no box take no space: a lone box in the top row of a 2-row
-  // grid gets the whole screen instead of half of it with an empty half below. Boxes animate when a row fills.
-  // Reflowed onto a narrow screen, about three boxes fit per screen instead of the model's rows.
-  const usedRows = Math.max(1, ...[...cells.values()].map((cell) => cell.row + cell.rowSpan - 1));
-  const screenRows = columns < canvas.grid.columns ? Math.min(3, usedRows) : Math.min(canvas.grid.rows, usedRows);
-  const rowHeight = size.height ? Math.max(MIN_ROW_PX, (size.height - CANVAS_GAP_PX * (screenRows - 1)) / screenRows) : MIN_ROW_PX;
+  // Full width: rows that hold no shown box are dropped and the rest share the screen, so a quiz left in rows 5-6 after
+  // the boxes above are hidden fills the screen. Boxes animate when rows change. Reflowed onto a narrow screen, about
+  // three boxes fit per screen and the board scrolls.
+  const reflowed = columns < canvas.grid.columns;
+  const placed = useMemo(() => {
+    if (!reflowed) return packUsedRows(cells);
+    const usedRows = Math.max(1, ...[...cells.values()].map((cell) => cell.row + cell.rowSpan - 1));
+    return { cells, rows: Math.min(3, usedRows) };
+  }, [cells, reflowed]);
+  const screenRows = placed.rows;
+  const fittedRow = (size.height - CANVAS_GAP_PX * (screenRows - 1)) / screenRows;
+  const rowHeight = !size.height ? MIN_ROW_PX : reflowed ? Math.max(MIN_ROW_PX, fittedRow) : Math.max(MIN_FITTED_ROW_PX, fittedRow);
 
   useEffect(() => {
     if (scrollRequest && boardRef.current) scrollBoxIntoBoard(boardRef.current, scrollRequest.id, "smooth");
@@ -90,7 +101,7 @@ export function CanvasBoard({
           data-columns={columns}
         >
           {visible.map((element) => {
-            const cell = cells.get(element.id) ?? element.cell;
+            const cell = placed.cells.get(element.id) ?? element.cell;
             return (
               <motion.section
                 key={element.id}
@@ -105,16 +116,17 @@ export function CanvasBoard({
                 {element.title && element.kind !== "slide" && (
                   <h3 className="mb-2 shrink-0 truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{element.title}</h3>
                 )}
-                <div data-canvas-body="" style={element.textSize ? { zoom: TEXT_ZOOM[element.textSize] } : undefined} className={cn("flex min-h-0 flex-1 flex-col", !fills(element.kind) && "overflow-auto")}>
-                  {fills(element.kind) ? <CanvasElementBody element={element} slide={slide} onWidgetEvent={onWidgetEvent} /> : (
-                    // Short content sits in the middle of its box instead of at the top of an empty one. Auto margins
-                    // drop to 0 when the content is taller, so it still scrolls from its top. Only for a box that fits
-                    // on one screen: centred in a taller box, the content could sit below the fold.
-                    <div data-canvas-content="" className={cn("w-full", cell.rowSpan <= screenRows && "my-auto")}>
-                      <CanvasElementBody element={element} slide={slide} onWidgetEvent={onWidgetEvent} />
-                    </div>
-                  )}
-                </div>
+                {fills(element.kind) ? (
+                  <div data-canvas-body="" style={element.textSize ? { zoom: TEXT_ZOOM[element.textSize] } : undefined} className="flex min-h-0 flex-1 flex-col">
+                    <CanvasElementBody element={element} slide={slide} onWidgetEvent={onWidgetEvent} />
+                  </div>
+                ) : (
+                  // Centred only in a box that fits on one screen: in a taller one (narrow screens scroll), the content
+                  // could sit below the fold.
+                  <FitContentToBox textZoom={element.textSize ? TEXT_ZOOM[element.textSize] : 1} centred={cell.rowSpan <= screenRows}>
+                    <CanvasElementBody element={element} slide={slide} onWidgetEvent={onWidgetEvent} />
+                  </FitContentToBox>
+                )}
               </motion.section>
             );
           })}

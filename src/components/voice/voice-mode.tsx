@@ -527,6 +527,7 @@ export function VoiceMode({
             model: activeModel.trim(),
             prompt: geometry ? `${userText}\n\n[Current browser measurement] ${JSON.stringify(geometry)}` : userText,
             ...(sessionIdRef.current ? { sessionId: sessionIdRef.current } : {}),
+            quizAfterTopic: readVoiceScreen().quizAfterTopic,
             ...(activeWs
               ? {
                   workspaceTools: true,
@@ -1115,6 +1116,26 @@ export function VoiceMode({
                   <span className="font-medium leading-tight">Follow spoken words</span>
                   <span className="text-xs leading-tight text-muted-foreground">
                     Highlight as it speaks
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={screen.quizAfterTopic}
+                onClick={() => {
+                  saveVoiceScreen({ quizAfterTopic: !screen.quizAfterTopic });
+                  setMenuOpen(false);
+                }}
+                className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
+              >
+                <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden>
+                  {screen.quizAfterTopic ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="font-medium leading-tight">Quiz after each topic</span>
+                  <span className="text-xs leading-tight text-muted-foreground">
+                    A short check when a topic ends
                   </span>
                 </span>
               </button>

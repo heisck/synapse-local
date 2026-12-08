@@ -215,3 +215,19 @@ One Opus agent ran the code and security review over the uncommitted range. All 
 6. After the voice failed, controls waited for the end of the turn. They now run at once.
 7. A control sent before a box or widget was ready was lost. It now waits (3 s for the box, 5 s for the widget's "ready").
 8. A component crash stayed visible after its state was fixed. Its error boundary now retries when the props change.
+
+## Chunk 12: quiz after each topic, guided problem solving, and a screen that never scrolls (2026-12-08)
+
+- **Built:**
+  - A "Quiz after each topic" switch in the voice menu (on by default, stored with the screen settings). Each turn sends it, and the prompt says either to quiz when a topic ends or to quiz only on request.
+  - Guided solving: the problem goes on screen and the tutor checks each step the learner says. A right step goes into a Working box; a wrong one gets a hint, never the answer. The full solution comes on request or after two hints.
+  - Eval `SET=3` carries one conversation across steps (the browser's saved session).
+- **Owner feedback after using the SOP workstation**, also built here:
+  - The board never scrolls on a full-width screen: empty rows are dropped and the rest share the screen (`packUsedRows`), and content scales to fill its box (`FitContentToBox`, `nextFitScale`). Checked in Chromium with the owner's layout: the board was 653 px tall with 653 px of content, and neither box scrolled.
+  - Prompt: "EXPLAIN BY SHOWING" (draw the thing working, and every control makes something visible happen; no empty boxes to fill in) and "THE SCREEN IS YOUR WHOLE SPACE" (1–3 rows; hide or replace boxes instead of adding rows).
+- **Antigravity sees tool descriptions now.** Its models call our tools through a generic `call_mcp_tool` and only got argument names, so hydrogen never saw the ui spec format or the lab example. The prompt now carries each tool's description too (about 9,000 characters in all, 6,932 of them `put_elements`).
+- **Round 2 so far** (prompt before chunk 12): haiku set 1 scored 10/11. The miss was video again: it built a pump lab and didn't search. Haiku doesn't use web search, so videos need a search tool of our own; not built.
+- **Traps:**
+  - In the test browser, a `fetchImpl` mock needs `vi.mocked(...)` before `.mock.calls`, or tsc fails.
+  - Writing a ref during render fails lint (`react-hooks/refs`); write it in a layout effect.
+

@@ -12,7 +12,7 @@ function isSafeArgumentValue(value: unknown): value is string {
 /** Returns the checked request, or a message saying what is wrong with the body. */
 export function parseConversationRequest(body: unknown): StreamProviderReplyInput | string {
   if (!body || typeof body !== "object") return "Body must be a JSON object.";
-  const { providerId, model, prompt, sessionId, workspaceTools, workspaceSessionKey } = body as Record<string, unknown>;
+  const { providerId, model, prompt, sessionId, workspaceTools, workspaceSessionKey, quizAfterTopic } = body as Record<string, unknown>;
   if (typeof providerId !== "string" || !providerId) return "providerId is required.";
   if (!isSafeArgumentValue(model)) return "model must be a model name like \"haiku\".";
   if (typeof prompt !== "string" || !prompt.trim()) return "prompt is required.";
@@ -21,6 +21,7 @@ export function parseConversationRequest(body: unknown): StreamProviderReplyInpu
   if (workspaceSessionKey !== undefined && !isSafeArgumentValue(workspaceSessionKey)) {
     return "workspaceSessionKey is not valid.";
   }
+  if (quizAfterTopic !== undefined && typeof quizAfterTopic !== "boolean") return "quizAfterTopic must be true or false.";
   const view = (body as Record<string, unknown>).workspaceView;
   let workspaceView: Pick<WorkspaceUiState, "workstationId" | "page" | "mode" | "zoom" | "viewerVisible"> | undefined;
   if (view !== undefined) {
@@ -39,5 +40,6 @@ export function parseConversationRequest(body: unknown): StreamProviderReplyInpu
     ...(sessionId ? { sessionId } : {}),
     ...(workspaceTools === true ? { workspaceTools: true } : {}),
     ...(workspaceSessionKey ? { workspaceSessionKey } : {}),
+    ...(typeof quizAfterTopic === "boolean" ? { quizAfterTopic } : {}),
   };
 }

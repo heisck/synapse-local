@@ -7,7 +7,7 @@
 ## Decisions
 
 1. **The model states what it wants; the app works out where things go.** Elements sit in grid cells (`column`, `row`, `columnSpan`, `rowSpan`), never at free pixel positions. Because each cell holds one element, two elements cannot overlap by accident. A clash bumps the newcomer to the next free cell. A grid taller than the screen scrolls. Cell indexes stop at 50, and a saved box past that is re-placed on restore instead of losing the canvas. Fast models handle "top right" and "swap 2 and 5" far better as cells than as pixels.
-   - Rows in use fill the screen (2026-12-08). The model's `rows` still sets how many rows share one screen, but rows with no box take no space, so a lone box in a 2-row grid gets the whole screen. A row is never shorter than 220 px; past that the board scrolls. Boxes animate when a new row fills.
+   - The screen is the model's whole space and never scrolls on a full-width screen (owner, 2026-12-08). All rows that hold a shown box share the screen height; rows with no box are dropped, so a quiz left in rows 5–6 after the boxes above are hidden moves up and fills the screen. Each box's content is scaled to fill its box: up to 1.5× for short content, down to 0.7× for tall content, and past that it scrolls inside its own box. The learner's textSize sets the smallest scale. A narrow screen still reflows into fewer columns and scrolls (rows of at least 220 px). Boxes animate when rows change. Why: on a 900 px window a 6-row grid needed 1,320 px, and the owner scrolled through empty space to reach a box.
 2. **Visual state lives in the app** (the workspace session store), not in the model's context. The system prompt lists only each element's id, title, kind and cell. The model reads full content back with `get_workspace_state(targetId)`.
 3. **Three new tools instead of the spec's eight.** Fewer, broader tools are easier for low-reasoning models to choose between.
    - `put_elements`: create or update one or more elements by id (content, title, kind, cell, span). This covers the spec's create, update and move.
@@ -29,7 +29,7 @@
 9. **Left out for now:**
    - Showing generated images. Codex's built-in image generation is on, but its output is not parsed into a box yet. Claude Code and Antigravity don't generate images.
    - Images the user pastes in, and KaTeX or libraries inside custom widgets.
-   - Quizzes that start by themselves every N turns, and dictated problem solving (chunk 12).
+   - A quiz on a timer or every N turns (the owner chose "after each topic", chunk 12).
    - A free-position collision solver. Cells make one unnecessary.
 10. **json-render is the widget engine** (Apache-2.0, React 19, zod 4; checked 2026-12-08).
     - A `ui` box holds a flat spec `{root, elements, state}`. Every element's type comes from our catalogue (`src/lib/widgets/widget-catalog.ts`), and its props are checked with zod before anything is drawn.
@@ -129,4 +129,13 @@
       - finish the quiz by clicking: the model replies;
       - point at the top of the stack: `control_element`.
     - Run on Haiku, gpt-6-luna and gemini-4-hydrogen-low, then fix the wording until all three pass. Results go in PROGRESS.
-12. **Periodic quizzes and dictated problem solving.** Not planned yet: ask the owner for the design (quiz interval setting, talk-through versus solve-manually modes).
+12. **Quiz after each topic, and guided problem solving** (owner, 2026-12-08).
+    - Quizzes: when the tutor finishes a topic (its two or three ideas are taught, or the learner says they've got it or moves on), it offers a quiz box of 2 or 3 questions on that topic. A "Quiz after each topic" switch in the voice menu turns this off (stored with the screen settings, on by default). The page sends the setting with each turn, and the prompt says either "offer a quiz when a topic ends" or "quiz only when asked".
+    - Problems the learner gives ("solve 2x + 3 = 11", "help me with this question"): the tutor guides step by step by default. It puts the problem on screen and asks for the first step. It checks each step the learner says: a right step is added to the working on screen and it asks for the next; a wrong one gets a small hint, never the answer. The full solution comes only when the learner asks for it, or is still stuck after two hints.
+    - Files: `voice-screen.ts` (`quizAfterTopic`), `voice-mode.tsx` (menu switch, request field), `parse-conversation-request.ts` and `stream-provider-reply.ts` (`quizAfterTopic`), `buildWorkspaceSystemPrompt` and `teaching-prompt.ts`.
+    - Tests: the setting parses, defaults on and survives bad stored values; the request carries it; the prompt holds the right quiz line for each value plus the guided-solving rules.
+    - Eval: `SET=3` in the teaching eval.
+      - Teach a queue, then "I get queues now": a quiz box must appear.
+      - "Help me solve 2x plus 3 equals 11": the problem goes on screen, and the reply asks rather than giving x = 4.
+      - A right first step: still no final answer.
+    - Done when SET=3 passes on haiku and the switch works in the browser.

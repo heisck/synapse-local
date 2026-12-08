@@ -67,22 +67,38 @@ describe("CanvasBoard", () => {
     expect(container.querySelector<HTMLElement>("[data-columns]")!.style.gridAutoRows).toBe("612px");
   });
 
-  it("centres short content in a box that fits on one screen, but not in a box taller than the screen", () => {
+  it("centres short content in its box on a full-width screen, but not in a box taller than a narrow, scrolling screen", () => {
     sizeBoard(1200, 612);
     const canvas = canvasOf([
       { id: "short", content: "a", column: 1, row: 1 },
       { id: "tall", content: "b", column: 2, row: 1, rowSpan: 4 },
     ], 2, 2);
-    const { container } = render(<CanvasBoard canvas={canvas} slide={null} />);
-    const content = (id: string) => container.querySelector(`[data-canvas-element="${id}"] [data-canvas-content]`)!;
+    const wide = render(<CanvasBoard canvas={canvas} slide={null} />);
+    const content = (id: string) => wide.container.querySelector(`[data-canvas-element="${id}"] [data-canvas-content]`)!;
     expect(content("short").className).toContain("my-auto");
-    expect(content("tall").className).not.toContain("my-auto");
+    expect(content("tall").className).toContain("my-auto");
+    wide.unmount();
+    vi.restoreAllMocks();
+    sizeBoard(300, 612);
+    const narrow = render(<CanvasBoard canvas={canvas} slide={null} />);
+    expect(narrow.container.querySelector('[data-canvas-element="tall"] [data-canvas-content]')!.className).not.toContain("my-auto");
   });
 
-  it("still scrolls when the boxes use more rows than the model's screen holds", () => {
+  it("fits every row on a full-width screen instead of running below it", () => {
     sizeBoard(1200, 612);
     const tall = canvasOf([{ id: "a", kind: "text", content: "a", column: 1, row: 1, rowSpan: 4 }], 1, 2);
     const { container } = render(<CanvasBoard canvas={tall} slide={null} />);
+    expect(container.querySelector<HTMLElement>("[data-columns]")!.style.gridAutoRows).toBe("144px");
+  });
+
+  it("moves a box left under hidden ones to the top, so it gets the whole screen", () => {
+    sizeBoard(1200, 612);
+    const canvas = canvasOf([
+      { id: "main", content: "a", column: 1, row: 1, columnSpan: 2, rowSpan: 4, hidden: true },
+      { id: "quiz", content: "b", column: 1, row: 5, columnSpan: 2, rowSpan: 2 },
+    ], 2, 6);
+    const { container } = render(<CanvasBoard canvas={canvas} slide={null} />);
+    expect(container.querySelector<HTMLElement>('[data-canvas-element="quiz"]')!.style.gridRow).toBe("1 / span 2");
     expect(container.querySelector<HTMLElement>("[data-columns]")!.style.gridAutoRows).toBe("300px");
   });
 

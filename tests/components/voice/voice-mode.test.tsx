@@ -202,6 +202,8 @@ describe("VoiceMode", () => {
         expect.objectContaining({ method: "POST" }),
       ),
     );
+    const turnCall = vi.mocked(fetchImpl).mock.calls.find(([url]) => url === "/api/conversation/stream");
+    expect(JSON.parse(String(turnCall?.[1]?.body)).quizAfterTopic).toBe(true);
 
     // Barge-in aborts the in-flight request cleanly without entering error state.
     act(() => {

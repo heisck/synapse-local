@@ -1,0 +1,54 @@
+/**
+ * The screen is the model's whole space (owner, 2026-12-08): boxes never run below it, and what is in a box grows or
+ * shrinks to fill the box. Two pure steps, used by the canvas board:
+ * - `packUsedRows` drops the grid rows that no shown box covers, so the boxes in use share the full screen height;
+ * - `nextFitScale` finds the scale at which a box's content fills its box without being cut off.
+ */
+import type { GridCell } from "./place-elements-in-grid";
+
+/**
+ * Renumbers rows so only rows that hold a shown box remain, keeping order and spans. A quiz left in rows 5–6 after the
+ * boxes above it are hidden moves to rows 1–2 and gets the whole screen instead of sitting under four empty rows.
+ */
+export function packUsedRows(cells: ReadonlyMap<string, GridCell>): { cells: Map<string, GridCell>; rows: number } {
+  const used = new Set<number>();
+  for (const cell of cells.values()) for (let row = cell.row; row < cell.row + cell.rowSpan; row += 1) used.add(row);
+  const order = [...used].sort((a, b) => a - b);
+  const newRow = new Map(order.map((row, index) => [row, index + 1]));
+  const packed = new Map<string, GridCell>();
+  for (const [id, cell] of cells) packed.set(id, { ...cell, row: newRow.get(cell.row) ?? 1 });
+  return { cells: packed, rows: Math.max(1, order.length) };
+}
+
+/** Content never shrinks below this (it then scrolls inside its box) and never grows past this. */
+export const FIT_SCALE_LIMITS = { min: 0.7, max: 1.5 } as const;
+/** Changes smaller than this are ignored, so measuring after a change settles instead of nudging forever. */
+const SETTLED = 0.03;
+
+export interface FitMeasurement {
+  /** The box body's inner size, in screen pixels. */
+  boxWidth: number;
+  boxHeight: number;
+  /** The content's laid-out size before scaling (it is laid out boxWidth / scale wide). */
+  contentWidth: number;
+  contentHeight: number;
+  /** The scale in use when measured. */
+  scale: number;
+}
+
+/**
+ * The next scale to try. Shown height is contentHeight × scale; text that is laid out narrower gets taller, so the
+ * step uses the square root of the gap, which lands at once for wrapping text and halves the gap each time for content
+ * of a fixed size. Content wider than its box (a wide table) is shrunk until it fits across.
+ */
+export function nextFitScale(
+  { boxWidth, boxHeight, contentWidth, contentHeight, scale }: FitMeasurement,
+  limits: { min: number; max: number } = FIT_SCALE_LIMITS,
+): number {
+  if (!(boxWidth > 0 && boxHeight > 0 && contentWidth > 0 && contentHeight > 0 && scale > 0)) return scale > 0 ? scale : 1;
+  let next = scale * Math.sqrt(boxHeight / (contentHeight * scale));
+  const laidOutWidth = boxWidth / scale;
+  if (contentWidth > laidOutWidth + 1) next = Math.min(next, boxWidth / contentWidth);
+  next = Math.min(limits.max, Math.max(limits.min, next));
+  return Math.abs(next - scale) / scale < SETTLED ? scale : Math.round(next * 1000) / 1000;
+}
