@@ -45,6 +45,13 @@ describe("parseClaudeCodeStreamLine", () => {
     },
   );
 
+  it("starts each text block with a space, so text after a tool call is not glued to the sentence before", () => {
+    const blockStart = (type: string) => JSON.stringify({ type: "stream_event", event: { type: "content_block_start", index: 0, content_block: { type, text: "" } } });
+    expect(parseClaudeCodeStreamLine(blockStart("text"))).toEqual({ kind: "text-delta", text: " " });
+    expect(parseClaudeCodeStreamLine(blockStart("tool_use"))).toBeNull();
+    expect(parseClaudeCodeStreamLine(JSON.stringify({ type: "stream_event", event: { type: "content_block_start", index: 0 } }))).toBeNull();
+  });
+
   it("ignores a text delta with empty text", () => {
     const line = JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: "" } } });
     expect(parseClaudeCodeStreamLine(line)).toBeNull();

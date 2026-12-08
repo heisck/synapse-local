@@ -16,7 +16,7 @@ interface RawClaudeCodeEvent {
   is_error?: unknown;
   result?: unknown;
   duration_ms?: unknown;
-  event?: { type?: string; delta?: { type?: string; text?: unknown } };
+  event?: { type?: string; delta?: { type?: string; text?: unknown }; content_block?: { type?: string } };
 }
 
 /** Returns null for events we do not use (status, rate limits, message boundaries, the full assistant message). */
@@ -32,6 +32,12 @@ export function parseClaudeCodeStreamLine(line: string): ClaudeCodeStreamLine | 
 
   if (event?.type === "system" && event.subtype === "init" && typeof event.session_id === "string") {
     return { kind: "session-started", sessionId: event.session_id };
+  }
+
+  // Text after a tool call starts a new text block, and its first words follow the last sentence with no space
+  // ("a short quiz.Great. Two questions…" in the 2026-12-08 eval). A space at each text block's start keeps them apart.
+  if (event?.type === "stream_event" && event.event?.type === "content_block_start" && event.event.content_block?.type === "text") {
+    return { kind: "text-delta", text: " " };
   }
 
   if (event?.type === "stream_event" && event.event?.type === "content_block_delta" && event.event.delta?.type === "text_delta") {
