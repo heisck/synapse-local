@@ -188,6 +188,8 @@ export function VoiceMode({
   const [userCaption, setUserCaption] = useState("");
   const [aiCaption, setAiCaption] = useState("");
   const [shown, setShown] = useState("");
+  /** Fast replies: the learner's model is building the screen after the talker answered. */
+  const [building, setBuilding] = useState(false);
   const historyKey = historyKeyFor(activeWorkstation?.id);
   // liveSaved: the latest turn is already in `turns` while its caption is still on screen.
   const [saved, setSaved] = useState(() => ({ key: historyKey, turns: readLocalTurns(historyKey), liveSaved: false }));
@@ -679,6 +681,7 @@ export function VoiceMode({
             });
             console.info("[voice-mode] talker answered", { providerId: activeProvider, talkerModel, briefChars: brief?.length ?? 0 });
             if (brief && token === turnRef.current && !controller.signal.aborted) {
+              setBuilding(true);
               try {
                 await streamReply({
                   providerId: activeProvider, model: activeModel.trim(), prompt: describeBuilderTask(userText, fullText, brief) + measured,
@@ -694,6 +697,8 @@ export function VoiceMode({
                 setAiCaption(feed.caption.spoken);
                 setShown(feed.caption.shown);
                 if (!unchunked) startSpeaking();
+              } finally {
+                setBuilding(false);
               }
             }
           } else {
@@ -1435,6 +1440,18 @@ export function VoiceMode({
           {voiceOptionItems}
         </div>,
         navigationSlot,
+      )}
+      {/* Fast replies: after the quick spoken answer, show that the screen part is coming instead of a silent wait. */}
+      {building && createPortal(
+        <p
+          role="status"
+          data-testid="voice-building"
+          className="pointer-events-none fixed left-1/2 top-3 z-[90] flex -translate-x-1/2 items-center gap-2 rounded-full border border-border/70 bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur"
+        >
+          <span className="h-2 w-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" aria-hidden />
+          Putting it on screen…
+        </p>,
+        document.body,
       )}
       <AnimatePresence />
     </VoiceShell>

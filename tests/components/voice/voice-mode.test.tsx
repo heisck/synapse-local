@@ -571,7 +571,7 @@ describe("VoiceMode", () => {
     expect(spokenTexts).toEqual(["Here is Example one on page twelve."]);
   });
 
-  async function runFastReplyTurn(builderFails = false) {
+  async function runFastReplyTurn(builderFails = false, builderHeld?: Promise<void>) {
     vi.stubGlobal("AudioContext", makeFakeAudioContext());
     let vadOptions: StartLocalMicVadOptions | undefined;
     const spokenTexts: string[] = [];
@@ -583,6 +583,7 @@ describe("VoiceMode", () => {
       if (url === "/api/conversation/stream") {
         const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
         turnBodies.push(body);
+        if (body.role !== "talker" && builderHeld) await builderHeld;
         if (body.role !== "talker" && builderFails) return new Response(JSON.stringify({ error: "Claude Code is not signed in." }), { status: 502 });
         const events = body.role === "talker"
           ? [{ event: "text", data: { text: "A register is a tiny fast slot." } }, { event: "brief", data: { brief: "Draw the processor." } }, { event: "done", data: { sessionId: "talker-1" } }]
@@ -636,6 +637,18 @@ describe("VoiceMode", () => {
     await waitFor(() => expect(spokenTexts.join(" ")).toContain("Here it is."));
     expect(spokenTexts.join(" ").indexOf("A register")).toBeLessThan(spokenTexts.join(" ").indexOf("Here it is."));
     expect(window.localStorage.getItem("synapse-local-talker-session:ws-1:claude-code")).toBe("talker-1");
+    window.localStorage.clear();
+  });
+
+  it("shows that the screen is being built while the chosen model works after the talker answered, and clears it after", async () => {
+    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ fastReplies: true }));
+    let release!: () => void;
+    const { spokenTexts } = await runFastReplyTurn(false, new Promise<void>((resolve) => { release = resolve; }));
+    await waitFor(() => expect(screen.getByTestId("voice-building").textContent).toContain("Putting it on screen"));
+    expect(screen.getByTestId("voice-building").getAttribute("role")).toBe("status");
+    release();
+    await waitFor(() => expect(spokenTexts.join(" ")).toContain("Here it is."));
+    await waitFor(() => expect(screen.queryByTestId("voice-building")).toBeNull());
     window.localStorage.clear();
   });
 
