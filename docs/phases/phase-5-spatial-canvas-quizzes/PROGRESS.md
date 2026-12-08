@@ -261,9 +261,15 @@ One Opus agent ran the code and security review over the uncommitted range. All 
 
 - **Every follow-up turn saw an old screen.** The screen and document descriptions lived in the system prompt. A reused Claude Code process keeps the system prompt it started with, and Codex and Antigravity send their instructions only when a conversation starts. So from the second turn on, the model's picture of the screen was frozen: boxes the learner hid, a page they turned, the quiz switch. Now each turn's message starts with `[Now: document, canvas]` (`describeWorkspaceNow`). The system prompts are fixed text, and Claude Code and Codex start a new warm process when that text changes (`fingerprintSystemPrompt` in the reuse key).
 - **`let top = …` killed a widget.** In haiku's falling-balls demo the script threw "Identifier 'top' has already been declared" (a fixed window property). The model was told and didn't fix it. Scripts that declare `top`, `window`, `document` or `location` now get their own block (`scopeScriptsThatRedeclareWindowNames`). Checked in Chromium: the script as written crashes and its button does nothing; scoped, it runs and the `onclick` still reaches the function.
-- **Round 2 so far:**
-  - haiku 10/11 and 5/8;
-  - luna 6/11 and 4/8: 5 of its 19 steps were spoken only, with no tool call and no error;
-  - hydrogen set 1 9/11 (6/11 in round 1).
-  - One run per step, so a 2–3 step swing is within noise. Luna's padding and chart steps were spoken only in both rounds.
+- **Round 2 results** (the prompt from before chunk 12; Antigravity had its tool descriptions from set 1 on):
+
+  | Model | Set 1 (11) | Set 2 (8) | Round 1 | Misses |
+  | --- | --- | --- | --- | --- |
+  | Claude Code haiku | 10 | 5 | 9, 8 | video; loop, fractions, plants |
+  | Codex gpt-6-luna | 6 | 4 | 9, 6 | heart, padding, chart, quiz (+quizclick); cell, loop, fractions, plants |
+  | Antigravity gemini-4-hydrogen-low | 9 | 8 | 6, 3 | stack, heart |
+
+  - Hydrogen gained 8 steps once it could read the tool descriptions.
+  - Luna answered 5 of its 19 steps aloud with no tool call and no error. Its padding and chart steps did that in both rounds.
+  - One run per step, so a swing of 2–3 steps is within noise.
 
