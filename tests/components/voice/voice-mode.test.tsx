@@ -644,11 +644,12 @@ describe("VoiceMode", () => {
     window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ fastReplies: true }));
     let release!: () => void;
     const { spokenTexts } = await runFastReplyTurn(false, new Promise<void>((resolve) => { release = resolve; }));
-    await waitFor(() => expect(screen.getByTestId("voice-building").textContent).toContain("Putting it on screen"));
-    expect(screen.getByTestId("voice-building").getAttribute("role")).toBe("status");
+    const pill = () => document.querySelector<HTMLElement>("[data-testid=voice-activity][data-building]");
+    await waitFor(() => expect(pill()?.textContent).toContain("Putting it on screen"));
+    expect(pill()!.getAttribute("aria-live")).toBe("polite");
     release();
     await waitFor(() => expect(spokenTexts.join(" ")).toContain("Here it is."));
-    await waitFor(() => expect(screen.queryByTestId("voice-building")).toBeNull());
+    await waitFor(() => expect(pill()).toBeNull());
     window.localStorage.clear();
   });
 

@@ -222,6 +222,9 @@ export function VoiceMode({
   const [canvas, setCanvas] = useState<CanvasState>(EMPTY_CANVAS);
   const [canvasScroll, setCanvasScroll] = useState<{ id: string }>();
   const canvasActive = isCanvasActive(canvas);
+  const floatingActivity = building
+    ? "Putting it on screen…"
+    : canvasActive && (state === "transcribing" || state === "thinking") ? STATE_LABEL[state] : null;
 
   const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
   const screen = useSyncExternalStore(
@@ -1400,7 +1403,7 @@ export function VoiceMode({
             {state === "error" && (
               <p className="max-w-sm text-center text-xs text-red-500">{errorMsg}</p>
             )}
-            {(state === "transcribing" || state === "thinking") && (
+            {!floatingActivity && (state === "transcribing" || state === "thinking") && (
               <p
                 className="text-center text-xs text-muted-foreground"
                 aria-live="polite"
@@ -1441,15 +1444,17 @@ export function VoiceMode({
         </div>,
         navigationSlot,
       )}
-      {/* Fast replies: after the quick spoken answer, show that the screen part is coming instead of a silent wait. */}
-      {building && createPortal(
+      {/* Over the boxes, what's happening floats at the top: a line above the board would shrink and rescale every box
+          each turn. Fast replies: after the quick spoken answer, it says the screen part is coming. */}
+      {floatingActivity && createPortal(
         <p
-          role="status"
-          data-testid="voice-building"
+          aria-live="polite"
+          data-testid="voice-activity"
+          data-building={building || undefined}
           className="pointer-events-none fixed left-1/2 top-3 z-[90] flex -translate-x-1/2 items-center gap-2 rounded-full border border-border/70 bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur"
         >
           <span className="h-2 w-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" aria-hidden />
-          Putting it on screen…
+          {floatingActivity}
         </p>,
         document.body,
       )}
