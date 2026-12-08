@@ -709,6 +709,9 @@ describe("VoiceMode", () => {
     );
 
     await waitFor(() => expect(document.querySelector('[data-canvas-element="formula"]')).not.toBeNull());
+    // Boxes on screen with no document page and no teaching text yet: the mascot stays the small head in its corner,
+    // not the full character over the boxes and the reply.
+    expect(screen.getByTestId("voice-mascot").getAttribute("data-compact")).toBe("true");
     // No header: the model label and the voice options live in the navigation rail's slot.
     expect(screen.queryByTestId("voice-menu-button")).toBeNull();
     expect(screen.queryByRole("button", { name: "Close voice mode" })).toBeNull();

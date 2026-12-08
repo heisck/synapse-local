@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWidgetDocument, scopeScriptsThatRedeclareWindowNames, readWidgetMessage, WIDGET_CSP, WIDGET_HTML_MAX_CHARS } from "@/lib/widgets/build-widget-document";
+import { buildWidgetDocument, scopeScriptsThatRedeclareWindowNames, readWidgetMessage, WIDGET_CSP, WIDGET_HTML_MAX_CHARS, readableTextScript } from "@/lib/widgets/build-widget-document";
 
 const cspAt = (doc: string) => doc.indexOf('http-equiv="Content-Security-Policy"');
 
@@ -11,6 +11,15 @@ describe("buildWidgetDocument", () => {
     expect(doc).toContain(WIDGET_CSP);
     expect(doc).toContain("--primary:oklch(0.53 0.17 149)");
     expect(doc.indexOf("window.synapse")).toBeLessThan(doc.indexOf("<body>"));
+  });
+
+  it("loads the fit and readable-text scripts before the model's HTML, and both parse", () => {
+    const doc = buildWidgetDocument("<p>hi</p>", {}, true);
+    expect(doc.indexOf(readableTextScript(true))).toBeGreaterThan(0);
+    expect(doc.indexOf(readableTextScript(true))).toBeLessThan(doc.indexOf("<p>hi</p>"));
+    expect(() => new Function(readableTextScript(true))).not.toThrow();
+    expect(() => new Function(readableTextScript(false))).not.toThrow();
+    expect(readableTextScript(true)).toContain("[18, 22, 20]");
   });
 
   it("blocks network for scripts but allows https pictures", () => {

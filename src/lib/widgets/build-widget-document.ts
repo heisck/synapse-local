@@ -82,6 +82,39 @@ const RUNTIME = `(() => {
   addEventListener("load", () => { post({ type: "ready" }); size(); new ResizeObserver(size).observe(document.body); });
 })();`;
 
+/**
+ * A safety net for text the model coloured for the other theme (2026-12-08 eval: haiku's binary-search widget wrote
+ * dark grey text straight onto the dark board). Text whose colour is under 3:1 against what is really behind it (the
+ * nearest ancestor with a mostly opaque background, else the board) turns black or white, whichever reads better.
+ * SVG is left alone: its text often sits on shapes drawn under it, which this can't see. Re-checked when the widget
+ * changes its own content, at most every 300 ms; a page of over 600 elements is skipped.
+ */
+export function readableTextScript(dark: boolean): string {
+  return `(() => {
+  const board = ${dark ? "[18, 22, 20]" : "[255, 255, 255]"};
+  const parse = (value) => { const m = /rgba?\\(([^)]+)\\)/.exec(value || ""); if (!m) return null; const p = m[1].split(/[ ,\\/]+/).filter(Boolean).map(Number); return { rgb: p.slice(0, 3), alpha: p.length > 3 ? p[3] : 1 }; };
+  const luminance = (rgb) => { const [r, g, b] = rgb.map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const contrast = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const behind = (el) => { for (let node = el; node && node.nodeType === 1; node = node.parentElement) { const bg = parse(getComputedStyle(node).backgroundColor); if (bg && bg.alpha >= 0.5) return bg.rgb; } return board; };
+  const check = () => {
+    const all = document.body ? document.body.querySelectorAll("*") : [];
+    if (all.length > 600) return;
+    for (const el of all) {
+      if (el.closest("svg") || !Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+      const color = parse(getComputedStyle(el).color);
+      if (!color || color.alpha < 0.3) continue;
+      const bg = behind(el);
+      if (contrast(color.rgb, bg) >= 3) continue;
+      el.style.setProperty("color", contrast([0, 0, 0], bg) > contrast([255, 255, 255], bg) ? "#000" : "#fff", "important");
+    }
+  };
+  let queued = false;
+  // At most every 300 ms, so a widget that animates its own page doesn't pay for this on every frame.
+  const soon = () => { if (!queued) { queued = true; setTimeout(() => { queued = false; check(); }, 300); } };
+  addEventListener("load", () => { check(); new MutationObserver(soon).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["style", "class"] }); });
+})();`;
+}
+
 /** Keeps a theme value to colour-function characters, so it can't close the style block. */
 const safeCssValue = (value: string) => value.replace(/[^\w\s#%(),./-]/g, "").slice(0, 80);
 
@@ -116,6 +149,7 @@ export function buildWidgetDocument(html: string, theme: Record<string, string> 
     `<style>:root{${vars}}${BASE_CSS}</style>`,
     `<script>${RUNTIME}</script>`,
     `<script>${widgetFitScript()}</script>`,
+    `<script>${readableTextScript(dark)}</script>`,
     "</head><body>",
     scopeScriptsThatRedeclareWindowNames(html.slice(0, WIDGET_HTML_MAX_CHARS)),
     "</body></html>",

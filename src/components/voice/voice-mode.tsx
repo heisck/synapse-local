@@ -1412,7 +1412,7 @@ export function VoiceMode({
         words={words}
         orb={
           <>
-            <VoiceMascot state={state} small={Boolean(shown || (viewerVisible && activeWorkstation))} />
+            <VoiceMascot state={state} small={Boolean(shown || canvasActive || (viewerVisible && activeWorkstation))} />
             <p className="sr-only" aria-live="polite">
               {STATE_LABEL[state]}
             </p>
