@@ -30,8 +30,8 @@ describe("nextFitScale", () => {
     expect(nextFitScale({ boxWidth: 1000, boxHeight: 600, contentWidth: 1000, contentHeight: 400, scale: 1 })).toBeCloseTo(Math.sqrt(1.5), 2);
   });
 
-  it("shrinks content taller than its box, but never below the smallest readable scale", () => {
-    expect(nextFitScale({ boxWidth: 500, boxHeight: 300, contentWidth: 500, contentHeight: 400, scale: 1 })).toBeCloseTo(Math.sqrt(0.75), 2);
+  it("shrinks content taller than its box to fit at once, but never below the smallest readable scale", () => {
+    expect(nextFitScale({ boxWidth: 500, boxHeight: 300, contentWidth: 500, contentHeight: 400, scale: 1 })).toBe(0.75);
     expect(nextFitScale({ boxWidth: 500, boxHeight: 100, contentWidth: 500, contentHeight: 1000, scale: 1 })).toBe(FIT_SCALE_LIMITS.min);
   });
 
@@ -40,6 +40,19 @@ describe("nextFitScale", () => {
     for (let step = 0; step < 6; step += 1) scale = nextFitScale({ boxWidth: 800, boxHeight: 500, contentWidth: 800 / scale, contentHeight: 400, scale });
     expect(scale * 400).toBeGreaterThan(500 * 0.94);
     expect(scale * 400).toBeLessThanOrEqual(500 * 1.03);
+  });
+
+  it("never stays a few pixels too tall: a stack that grows as the learner pushes ends up fitting exactly", () => {
+    let scale = 1.45;
+    for (const height of [300, 340, 380, 420, 460]) {
+      for (let step = 0; step < 3; step += 1) scale = nextFitScale({ boxWidth: 600, boxHeight: 400, contentWidth: 600 / scale, contentHeight: height, scale });
+      expect(height * scale).toBeLessThanOrEqual(400);
+      expect(height * scale).toBeGreaterThan(400 * 0.9);
+    }
+  });
+
+  it("keeps a scale that overflows by less than a pixel", () => {
+    expect(nextFitScale({ boxWidth: 600, boxHeight: 400, contentWidth: 600, contentHeight: 400.3, scale: 1 })).toBe(1);
   });
 
   it("shrinks content wider than its box until it fits across", () => {

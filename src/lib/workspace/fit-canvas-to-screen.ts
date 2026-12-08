@@ -37,18 +37,25 @@ export interface FitMeasurement {
 }
 
 /**
- * The next scale to try. Shown height is contentHeight × scale; text that is laid out narrower gets taller, so the
- * step uses the square root of the gap, which lands at once for wrapping text and halves the gap each time for content
- * of a fixed size. Content wider than its box (a wide table) is shrunk until it fits across.
+ * The next scale to try. Shown height is contentHeight × scale.
+ * - Content that overflows shrinks by the whole gap at once, so it fits (a stack that grows as the learner pushes
+ *   would otherwise settle a few pixels too tall and scroll after every push).
+ * - Content with room grows cautiously by the square root of the gap: text laid out narrower gets taller, and the
+ *   square root lands at once for wrapping text. Growth under 3% is skipped, so measuring settles.
+ * - Content wider than its box (a wide table) is shrunk until it fits across.
  */
 export function nextFitScale(
   { boxWidth, boxHeight, contentWidth, contentHeight, scale }: FitMeasurement,
   limits: { min: number; max: number } = FIT_SCALE_LIMITS,
 ): number {
   if (!(boxWidth > 0 && boxHeight > 0 && contentWidth > 0 && contentHeight > 0 && scale > 0)) return scale > 0 ? scale : 1;
-  let next = scale * Math.sqrt(boxHeight / (contentHeight * scale));
-  const laidOutWidth = boxWidth / scale;
-  if (contentWidth > laidOutWidth + 1) next = Math.min(next, boxWidth / contentWidth);
+  const shownHeight = contentHeight * scale;
+  const overflows = shownHeight > boxHeight + 0.5 || contentWidth > boxWidth / scale + 1;
+  let next = overflows ? scale * (boxHeight / shownHeight) : scale * Math.sqrt(boxHeight / shownHeight);
+  if (contentWidth > boxWidth / scale + 1) next = Math.min(next, boxWidth / contentWidth);
   next = Math.min(limits.max, Math.max(limits.min, next));
-  return Math.abs(next - scale) / scale < SETTLED ? scale : Math.round(next * 1000) / 1000;
+  // Rounded down when shrinking, so rounding never leaves it a fraction of a pixel too tall.
+  const rounded = overflows ? Math.floor(next * 1000) / 1000 : Math.round(next * 1000) / 1000;
+  if (overflows) return rounded < scale ? rounded : scale;
+  return (rounded - scale) / scale < SETTLED ? scale : rounded;
 }

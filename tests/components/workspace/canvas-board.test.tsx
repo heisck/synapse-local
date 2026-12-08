@@ -84,6 +84,15 @@ describe("CanvasBoard", () => {
     expect(narrow.container.querySelector('[data-canvas-element="tall"] [data-canvas-content]')!.className).not.toContain("my-auto");
   });
 
+  it("keeps a strip under the boxes clear for the mascot when there is no reply box, and none when the reply box is there", () => {
+    sizeBoard(1200, 612);
+    const alone = render(<CanvasBoard canvas={GRID} slide={null} replyClearOf="left" />);
+    expect(alone.container.querySelector("[data-canvas-board]")!.className).toContain("mb-16");
+    alone.unmount();
+    const withReply = render(<CanvasBoard canvas={GRID} slide={null} replyClearOf="left" reply={<p>hi</p>} />);
+    expect(withReply.container.querySelector("[data-canvas-board]")!.className).not.toContain("mb-16");
+  });
+
   it("fits every row on a full-width screen instead of running below it", () => {
     sizeBoard(1200, 612);
     const tall = canvasOf([{ id: "a", kind: "text", content: "a", column: 1, row: 1, rowSpan: 4 }], 1, 2);

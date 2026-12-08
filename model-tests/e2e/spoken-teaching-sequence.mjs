@@ -121,7 +121,12 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   const errors = [], t0 = Date.now();
   p.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const voiceLog = [], sent = [];
-  p.on("request", (r) => { if (r.url().includes("/api/conversation/stream")) sent.push(r.postData() ?? ""); });
+  // Time from the learner's words to the first speech request: how long the learner waits in silence.
+  let turnStartedAt = null, firstSpeechAt = null;
+  p.on("request", (r) => {
+    if (r.url().includes("/api/conversation/stream")) { sent.push(r.postData() ?? ""); turnStartedAt ??= Date.now(); }
+    if (r.url().includes("/v1/audio/speech") && turnStartedAt !== null) firstSpeechAt ??= Date.now();
+  });
   p.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text().slice(0, 200));
     if (/voice|transcri|speech|helper|push.?to.?talk|VAD/i.test(m.text())) voiceLog.push(`${Date.now() - t0}ms ${m.text().slice(0, 140)}`);
@@ -179,7 +184,7 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   const fresh = added(prev, cur);
   let passed = false;
   try { passed = !failure && Boolean(check(fresh, cur, tools, { sent, reply })); } catch (e) { failure ||= String(e); }
-  const row = { step: name, passed, seconds: Math.round((Date.now() - t0) / 1000), tools, newBoxes: fresh.map((e) => `${e.id}:${[...new Set(types(e))].join("+")}${e.textSize ? `(${e.textSize})` : ""}`),
+  const row = { step: name, passed, seconds: Math.round((Date.now() - t0) / 1000), firstSpeechMs: firstSpeechAt && turnStartedAt ? firstSpeechAt - turnStartedAt : null, tools, newBoxes: fresh.map((e) => `${e.id}:${[...new Set(types(e))].join("+")}${e.textSize ? `(${e.textSize})` : ""}`),
     problems, overlaps: m.overlaps?.length ?? null, heard: heard.slice(0, 90), reply: reply.slice(0, 300), errors: errors.filter((e) => !/status of 409/.test(e)).slice(0, 3), failure, ...(heard ? {} : { voiceLog: voiceLog.slice(-8) }) };
   results.push(row);
   console.log(JSON.stringify(row));

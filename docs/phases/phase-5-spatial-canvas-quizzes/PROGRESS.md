@@ -272,4 +272,7 @@ One Opus agent ran the code and security review over the uncommitted range. All 
   - Hydrogen gained 8 steps once it could read the tool descriptions.
   - Luna answered 5 of its 19 steps aloud with no tool call and no error. Its padding and chart steps did that in both rounds.
   - One run per step, so a swing of 2–3 steps is within noise.
+- **Scaling with a growing widget, checked in Chromium:** a stack widget pushed from 3 to 9 items shrank from 1.45× to 0.82×. Before the fix it settled about 20 px too tall after every push and scrolled. Overflowing content now shrinks by the whole gap at once; growing stays cautious. After the fix it scrolled 0 px at every size.
+- **The mascot covered the bottom-left box** when no reply box was showing (it hid "Stack size"). The board now keeps a strip clear under the boxes in that case (`mb-16`). Padding didn't work, because row heights are measured from the padded height.
+- The teaching eval now records `firstSpeechMs`: from the turn request to the first speech request, the silence the learner sits through.
 

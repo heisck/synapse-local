@@ -44,7 +44,7 @@ export function CanvasBoard({
   /** The spoken reply, shown in its own full-width box under the grid. */
   reply?: ReactNode;
   scrollRequest?: { id: string };
-  /** The side of the reply box the floating mascot sits over, kept clear so it never covers the words. */
+  /** The bottom corner the floating mascot sits in: kept clear in the reply box, or under the board when there is none. */
   replyClearOf?: "left" | "right";
 }) {
   const boardRef = useRef<HTMLDivElement>(null);
@@ -94,7 +94,8 @@ export function CanvasBoard({
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-3" data-testid="canvas">
-      <div ref={boardRef} data-canvas-board="" data-scene-panel="canvas" onWheel={() => setUserScrolled(scrollRequest)} onTouchMove={() => setUserScrolled(scrollRequest)} className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]">
+      {/* With no reply box under the board, the mascot in a bottom corner would sit on the boxes: keep a strip clear. */}
+      <div ref={boardRef} data-canvas-board="" data-scene-panel="canvas" onWheel={() => setUserScrolled(scrollRequest)} onTouchMove={() => setUserScrolled(scrollRequest)} className={cn("relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]", !reply && replyClearOf && "mb-16")}>
         <div
           className="grid"
           style={{ gap: CANVAS_GAP_PX, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridAutoRows: `${rowHeight}px` }}
