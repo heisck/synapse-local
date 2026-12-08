@@ -5,6 +5,7 @@
  * to the Phase 1 local CLI + Pocket TTS + Parakeet STT pipeline.
  */
 
+import { describeMicError } from "@/lib/voice/describe-mic-error";
 import {
   useCallback,
   useEffect,
@@ -865,11 +866,7 @@ export function VoiceMode({
       } catch (error) {
         if (disposed) return;
         console.warn("[voice-mode] Silero VAD failed to start:", error);
-        setErrorMsg(
-          error instanceof Error
-            ? error.message
-            : "Microphone or voice detection failed to start. Check mic permissions and try again.",
-        );
+        setErrorMsg(describeMicError(error));
         setVoiceState("error");
       }
     })();
