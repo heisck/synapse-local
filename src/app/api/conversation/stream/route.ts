@@ -3,12 +3,16 @@ import { ProviderReplyError } from "@/lib/providers/provider-reply-stream-types"
 import { streamProviderReply } from "@/lib/providers/stream-provider-reply";
 import { parseConversationRequest } from "@/lib/conversation/parse-conversation-request";
 import { getSharedWorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
+import { createTalkerBriefSplitter } from "@/lib/conversation/split-talker-brief";
 
-function serverSentEvent(event: "text" | "tool" | "done" | "error", data: object): Uint8Array {
+function serverSentEvent(event: "text" | "tool" | "brief" | "done" | "error", data: object): Uint8Array {
   return new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
-/** Streams the reply as server-sent events: `text` / `tool` (silent UI commands), then `done` or `error`. */
+/**
+ * Streams the reply as server-sent events: `text` / `tool` (silent UI commands), then `done` or `error`. A talker turn
+ * (decision 16) sends a `brief` for the builder just before `done`; the brief never appears in `text`.
+ */
 export async function POST(request: Request) {
   const refused = refuseCrossSiteRequest(request, "ConversationStreamRoute");
   if (refused) return refused;
@@ -26,6 +30,7 @@ export async function POST(request: Request) {
   const apiBaseUrl = `${originUrl.protocol}//${originUrl.host}`;
   const sessionKey = input.workspaceSessionKey || "default";
   const reply = streamProviderReply({ ...input, apiBaseUrl, signal: abortController.signal });
+  const briefSplitter = input.role === "talker" ? createTalkerBriefSplitter() : null;
   let cancelled = false;
   let unsubscribeTools: (() => void) | null = null;
 
@@ -45,16 +50,29 @@ export async function POST(request: Request) {
     },
     async pull(controller) {
       try {
-        const next = await reply.next();
+        // A pull that enqueues nothing may not be pulled again, so read on past text held back by the brief splitter.
+        let next = await reply.next();
+        let held = "";
+        while (!cancelled && !next.done && next.value.type === "text-delta" && briefSplitter) {
+          held = briefSplitter.push(next.value.text);
+          if (held) break;
+          next = await reply.next();
+        }
         if (cancelled) return;
+        if (held) return controller.enqueue(serverSentEvent("text", { text: held }));
         if (next.done) {
           cleanup();
           return controller.close();
         }
         const event = next.value;
-        controller.enqueue(event.type === "text-delta"
-          ? serverSentEvent("text", { text: event.text })
-          : serverSentEvent("done", { sessionId: event.sessionId, durationMs: event.durationMs }));
+        if (event.type === "text-delta") return controller.enqueue(serverSentEvent("text", { text: event.text }));
+        if (briefSplitter) {
+          const { spoken, brief } = briefSplitter.finish();
+          if (spoken) controller.enqueue(serverSentEvent("text", { text: spoken }));
+          controller.enqueue(serverSentEvent("brief", { brief }));
+          console.info("[ConversationStreamRoute] talker brief", { providerId: input.providerId, chars: brief?.length ?? 0 });
+        }
+        controller.enqueue(serverSentEvent("done", { sessionId: event.sessionId, durationMs: event.durationMs }));
       } catch (error) {
         cleanup();
         if (cancelled || abortController.signal.aborted) {

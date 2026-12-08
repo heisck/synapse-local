@@ -20,6 +20,11 @@ describe("parseConversationRequest", () => {
     expect(parseConversationRequest({ ...validBody, quizAfterTopic: "no" })).toBe("quizAfterTopic must be true or false.");
   });
 
+  it("passes the talker role through and refuses any other role", () => {
+    expect(parseConversationRequest({ ...validBody, role: "talker" })).toEqual({ ...validBody, role: "talker" });
+    expect(parseConversationRequest({ ...validBody, role: "builder" })).toBe('role must be "talker" or left out.');
+  });
+
   it("keeps sessionId when the body gives a valid one", () => {
     expect(parseConversationRequest({ ...validBody, sessionId: "abc-123" })).toEqual({ ...validBody, sessionId: "abc-123" });
   });

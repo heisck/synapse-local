@@ -299,6 +299,17 @@ describe("streamProviderReply with the live workspace view", () => {
     expect(store.getState("view-b")).toMatchObject({ mode: "fit", panX: 0, panY: 0, focusElementId: null, focusBox: null });
   });
 
+  it("runs a talker turn with no screen tools and the talker prompt, which still describes the document", async () => {
+    streamClaudeCodeReplyMock.mockClear();
+    await collect(streamProviderReply(
+      { providerId: "claude-code", model: "haiku", prompt: "What is a queue?", workspaceTools: true, workspaceSessionKey: "talker-a", role: "talker" }, settingsPath));
+    const request = streamClaudeCodeReplyMock.mock.calls[0][0] as { workspaceTools?: boolean; mcpConfigPath?: string; systemPrompt: string };
+    expect(request.workspaceTools).toBe(false);
+    expect(request.mcpConfigPath).toBeUndefined();
+    expect(request.systemPrompt).toContain("you cannot build anything yourself");
+    expect(request.systemPrompt).toContain("Worksheet");
+  });
+
   it("lists every workspace tool's exact arguments for Antigravity, whose models do not see MCP schemas", async () => {
     listProviderModelsMock.mockResolvedValue({ source: "cli", models: [{ id: ANTIGRAVITY_MODEL, label: "Flash" }] });
     streamAntigravityReplyMock.mockImplementation(async function* () {});

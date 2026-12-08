@@ -2,7 +2,7 @@ import { loadProviderCommands } from "../settings/provider-command-settings";
 import { antigravityWorkspaceDirectory, buildMcpServerConfig, writeEphemeralMcpConfig } from "../tools/provider-tool-adapters";
 import { createServerToolExecutionDeps } from "../tools/server-tool-deps";
 import { getSharedWorkspaceSessionStore } from "../tools/workspace-session-store";
-import { buildWorkspaceSystemPrompt, describeToolsForGenericCaller, executeWorkspaceTool } from "../tools/workspace-tools";
+import { buildTalkerSystemPrompt, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, executeWorkspaceTool } from "../tools/workspace-tools";
 import { getSharedWorkstationStore } from "../workstations/workstation-store";
 import { streamAntigravityReply } from "./antigravity/stream-antigravity-reply";
 import { streamClaudeCodeReply } from "./claude-code/stream-claude-code-reply";
@@ -20,6 +20,11 @@ export interface StreamProviderReplyInput extends Omit<ProviderReplyRequest, "co
   workspaceView?: Pick<WorkspaceUiState, "workstationId" | "page" | "mode" | "zoom" | "viewerVisible">;
   /** The learner's "Quiz after each topic" setting; on when the page doesn't say. */
   quizAfterTopic?: boolean;
+  /**
+   * "talker" (decision 16): answer aloud fast with no screen tools, ending with a <brief> for the builder. The talker
+   * still sees the document and the screen. Leave out for the one-model turn that talks and builds.
+   */
+  role?: "talker";
 }
 
 const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => AsyncGenerator<ProviderReplyEvent>>> = {
@@ -34,7 +39,7 @@ const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => As
  * - otherwise, a failure before any text, for a model not in the known list, gets the list appended.
  */
 export async function* streamProviderReply(input: StreamProviderReplyInput, settingsPath?: string): AsyncGenerator<ProviderReplyEvent> {
-  const { providerId, apiBaseUrl, workspaceView, quizAfterTopic, ...request } = input;
+  const { providerId, apiBaseUrl, workspaceView, quizAfterTopic, role, ...request } = input;
   const cli = findProviderCli(providerId);
   if (!cli) throw new ProviderReplyError(`Unknown provider "${providerId}".`);
   const adapter = ADAPTERS[cli.id];
@@ -63,7 +68,12 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
     const uiState = workspaceView
       ? sessionStore.syncContext(sessionKey, moved ? { ...workspaceView, panX: 0, panY: 0, focusElementId: null, focusBox: null } : workspaceView)
       : before;
-    const systemPrompt = [buildWorkspaceSystemPrompt(activeWs, uiState, { quizAfterTopic: quizAfterTopic ?? true }), request.systemPrompt].filter(Boolean).join("\n\n");
+    const teaching = { quizAfterTopic: quizAfterTopic ?? true };
+    if (role === "talker") {
+      const talkerPrompt = [buildTalkerSystemPrompt(activeWs, uiState, teaching), request.systemPrompt].filter(Boolean).join("\n\n");
+      return yield* runAdapter({ ...enrichedRequest, workspaceTools: false, systemPrompt: talkerPrompt });
+    }
+    const systemPrompt = [buildWorkspaceSystemPrompt(activeWs, uiState, teaching), request.systemPrompt].filter(Boolean).join("\n\n");
     const baseUrl = apiBaseUrl || "http://127.0.0.1:3000";
 
     enrichedRequest = {
@@ -81,19 +91,23 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
     };
   }
 
-  let sentText = false;
-  try {
-    const workingDirectory = cli.id === "antigravity" && enrichedRequest.mcpServers
-      ? await antigravityWorkspaceDirectory(request.workspaceSessionKey || "default", enrichedRequest.mcpServers)
-      : await getProviderWorkingDirectory();
-    for await (const event of adapter({ ...enrichedRequest, command, workingDirectory })) {
-      if (event.type === "text-delta") sentText = true;
-      yield event;
+  return yield* runAdapter(enrichedRequest);
+
+  async function* runAdapter(finalRequest: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
+    let sentText = false;
+    try {
+      const workingDirectory = cli!.id === "antigravity" && finalRequest.mcpServers
+        ? await antigravityWorkspaceDirectory(request.workspaceSessionKey || "default", finalRequest.mcpServers)
+        : await getProviderWorkingDirectory();
+      for await (const event of adapter!({ ...finalRequest, command, workingDirectory })) {
+        if (event.type === "text-delta") sentText = true;
+        yield event;
+      }
+    } catch (error) {
+      if (error instanceof ProviderReplyError && !sentText && modelList && !isKnownModel) {
+        throw new ProviderReplyError(`${error.message} ${describeAvailableModels(modelList)}`, { cause: error });
+      }
+      throw error;
     }
-  } catch (error) {
-    if (error instanceof ProviderReplyError && !sentText && modelList && !isKnownModel) {
-      throw new ProviderReplyError(`${error.message} ${describeAvailableModels(modelList)}`, { cause: error });
-    }
-    throw error;
   }
 }

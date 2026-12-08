@@ -1,5 +1,5 @@
 import type { FoundImage } from "../widgets/find-commons-images";
-import { LAB_EXAMPLE, buildTeachingPrompt, type TeachingOptions } from "./teaching-prompt";
+import { LAB_EXAMPLE, buildTalkerPrompt, buildTeachingPrompt, type TeachingOptions } from "./teaching-prompt";
 import type { DocumentElement, PageAnalysis } from "../documents/document-types";
 import { MASCOT_CORNERS, VISUAL_WIDTH_RANGE, type MascotCorner, type VoiceLayout, type VisualSize } from "../voice/voice-screen";
 import type { WorkstationRecord } from "../workstations/workstation-store";
@@ -755,17 +755,35 @@ export async function executeWorkspaceTool(
   return { ok: false, result: { error: `Unknown workspace tool "${toolName}".` } };
 }
 
+/** The talker's system prompt (decision 16): no tools, but it knows the document and what is on screen now. */
+export function buildTalkerSystemPrompt(
+  activeWorkstation: WorkstationRecord | null,
+  uiState: WorkspaceUiState,
+  teaching: TeachingOptions = { quizAfterTopic: true },
+): string {
+  return [
+    buildTalkerPrompt(teaching),
+    "The learner's words reach you through speech-to-text, which can mishear: take them by their meaning.",
+    describeDocument(activeWorkstation, uiState),
+    describeCanvas(uiState.canvas ?? EMPTY_CANVAS),
+  ].join("\n");
+}
+
+function describeDocument(activeWorkstation: WorkstationRecord | null, uiState: WorkspaceUiState): string {
+  const effectivePage = activeWorkstation
+    ? (uiState.workstationId === activeWorkstation.id ? uiState.page : 0) || activeWorkstation.currentPage
+    : 1;
+  return activeWorkstation
+    ? `Active document: "${activeWorkstation.name}" (${activeWorkstation.format.toUpperCase()}, ${activeWorkstation.pageCount} pages, currently on page ${effectivePage}, viewer ${uiState.viewerVisible ? "visible" : "hidden"}).`
+    : "No document workstation is currently active.";
+}
+
 export function buildWorkspaceSystemPrompt(
   activeWorkstation: WorkstationRecord | null,
   uiState: WorkspaceUiState,
   teaching: TeachingOptions = { quizAfterTopic: true },
 ): string {
-  const effectivePage = activeWorkstation
-    ? (uiState.workstationId === activeWorkstation.id ? uiState.page : 0) || activeWorkstation.currentPage
-    : 1;
-  const docSummary = activeWorkstation
-    ? `Active document: "${activeWorkstation.name}" (${activeWorkstation.format.toUpperCase()}, ${activeWorkstation.pageCount} pages, currently on page ${effectivePage}, viewer ${uiState.viewerVisible ? "visible" : "hidden"}).`
-    : "No document workstation is currently active.";
+  const docSummary = describeDocument(activeWorkstation, uiState);
 
   return [
     buildTeachingPrompt(teaching),

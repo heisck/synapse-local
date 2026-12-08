@@ -87,6 +87,29 @@ describe("POST /api/conversation/stream reply stream", () => {
     expect(streamProviderReplyMock).toHaveBeenCalledWith(expect.objectContaining(VALID_BODY));
   });
 
+  it("keeps a talker's brief out of the spoken text, even split across chunks, and sends it before done", async () => {
+    providerStreams(
+      { type: "text-delta", text: "A queue is a line. <" },
+      { type: "text-delta", text: "brief>Show a queue" },
+      { type: "text-delta", text: " lab.</brief>" },
+      { type: "done", sessionId: "t1", durationMs: 5 },
+    );
+
+    const response = await POST(postRequest({ ...VALID_BODY, role: "talker" }));
+
+    expect(await response.text()).toBe(
+      'event: text\ndata: {"text":"A queue is a line. "}\n\nevent: brief\ndata: {"brief":"Show a queue lab."}\n\nevent: done\ndata: {"sessionId":"t1","durationMs":5}\n\n',
+    );
+    expect(streamProviderReplyMock).toHaveBeenCalledWith(expect.objectContaining({ role: "talker" }));
+  });
+
+  it("sends a null brief when the talker says there is nothing to build", async () => {
+    providerStreams({ type: "text-delta", text: "Four. <brief>nothing to build</brief>" }, { type: "done", sessionId: null, durationMs: 1 });
+    const text = await (await POST(postRequest({ ...VALID_BODY, role: "talker" }))).text();
+    expect(text).toContain('event: brief\ndata: {"brief":null}');
+    expect(text).not.toContain("nothing to build");
+  });
+
   it("sends a ProviderReplyError message to the browser as an error event", async () => {
     streamProviderReplyMock.mockImplementation(async function* () {
       throw new ProviderReplyError("Claude Code was not found");

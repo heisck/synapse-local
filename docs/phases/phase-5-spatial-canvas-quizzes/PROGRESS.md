@@ -231,3 +231,18 @@ One Opus agent ran the code and security review over the uncommitted range. All 
   - In the test browser, a `fetchImpl` mock needs `vi.mocked(...)` before `.mock.calls`, or tsc fails.
   - Writing a ref during render fails lint (`react-hooks/refs`); write it in a layout effect.
 
+## Chunk 13: talker turn (2026-12-08), not done: first text above 4 s
+
+- **Built:**
+  - `role: "talker"` on the conversation route. The talker runs the smallest model with no screen tools and the talker prompt, but still sees the document and the screen.
+  - `createTalkerBriefSplitter` keeps `<brief>…</brief>` out of the spoken text, even when the tag is split across stream chunks. The route sends it as a `brief` event before `done`; "nothing to build" becomes `null`.
+- **Live, haiku** (`model-tests/lib/conversation/talker-turn.test.ts`, 3/3 passed), run while the teaching eval was also using haiku:
+
+  | Prompt | First text | Total | Result |
+  | --- | --- | --- | --- |
+  | "What is a register in a computer?" | 3,076 ms | 4,276 ms | Briefed a labelled processor diagram and a step-through of 2 + 3 |
+  | "Hi! How are you today?" | 6,529 ms | 6,844 ms | No brief |
+  | "Help me solve 2x plus 3 equals 11." | 7,951 ms | 8,801 ms | Asked for the first step, no answer given |
+
+- **Open:** the done-when (first text under 4 s) holds for 1 of 3. Measure again with nothing else running. If startup dominates, keep one talker CLI process alive between turns instead of starting one per turn.
+

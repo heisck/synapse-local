@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PageAnalysis } from "@/lib/documents/document-types";
 import { WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
-import { WORKSPACE_TOOLS, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, executeWorkspaceTool, findVideoUrls } from "@/lib/tools/workspace-tools";
+import { WORKSPACE_TOOLS, buildTalkerSystemPrompt, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, executeWorkspaceTool, findVideoUrls } from "@/lib/tools/workspace-tools";
 import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 
@@ -590,6 +590,20 @@ describe("teaching prompt: quizzes and guided solving", () => {
     expect(prompt).toContain("SOLVING A PROBLEM WITH THE LEARNER");
     expect(prompt).toContain("never the answer");
     expect(prompt).toContain("still stuck after two hints");
+  });
+});
+
+describe("talker prompt", () => {
+  it("answers aloud with no tools, sees the screen, ends with a brief and follows the quiz setting", () => {
+    const state = new WorkspaceSessionStore().getState("s1");
+    const prompt = buildTalkerSystemPrompt(WS, state);
+    expect(prompt).toContain("you cannot build anything yourself");
+    expect(prompt).toContain("<brief>what to show and why</brief>");
+    expect(prompt).toContain("<brief>nothing to build</brief>");
+    expect(prompt).toContain("Physiology II");
+    expect(prompt).not.toContain("put_elements");
+    expect(prompt).toContain("When a topic ends");
+    expect(buildTalkerSystemPrompt(WS, state, { quizAfterTopic: false })).toContain("only when the learner asks to be tested");
   });
 });
 
