@@ -29,6 +29,15 @@ const QUADRATIC = [
 ];
 
 describe("putCanvasElements", () => {
+  it("notes a text box that is a wall of prose, but not a table or a short box", () => {
+    const wall = putCanvasElements(EMPTY_CANVAS, [{ id: "wall", content: "one\ntwo\nthree\nfour\nfive" }]);
+    expect(wall.ok && wall.notes).toEqual([expect.stringMatching(/^wall: 5 lines of text is a wall to read/)]);
+    const table = putCanvasElements(EMPTY_CANVAS, [{ id: "t", content: "Sizes:\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n| 5 | 6 |" }]);
+    expect(table.ok && table.notes).toBeUndefined();
+    const short = putCanvasElements(EMPTY_CANVAS, [{ id: "s", content: "one\n\ntwo\nthree" }]);
+    expect(short.ok && short.notes).toBeUndefined();
+  });
+
   it("builds the 3x2 quadratic grid in one call", () => {
     const canvas = ok(putCanvasElements(EMPTY_CANVAS, QUADRATIC, 3, 2));
     expect(canvas.grid).toEqual({ columns: 3, rows: 2 });

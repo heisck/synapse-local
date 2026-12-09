@@ -11,6 +11,18 @@ const failure = (raw: unknown) => {
 };
 
 describe("checkWidgetSpec", () => {
+  it("notes controls that only change words, and stays quiet once something is drawn", () => {
+    const words = { root: "main", state: { n: 0 }, elements: {
+      main: { type: "Stack", children: ["count", "more"] },
+      count: { type: "Text", props: { text: { $state: "/n" } } },
+      more: { type: "Button", props: { label: "More" }, on: { press: { action: "incrementState", params: { statePath: "/n" } } } },
+    } };
+    const plain = checkWidgetSpec(words);
+    expect(plain.ok && plain.notes).toEqual([expect.stringMatching(/^Its controls only change words: nothing is drawn/)]);
+    const drawn = checkWidgetSpec({ ...words, elements: { ...words.elements, count: { type: "Stat", props: { label: "n", value: { $state: "/n" } } } } });
+    expect(drawn.ok && drawn.notes).toEqual([]);
+  });
+
   it("accepts a stack with push and pop, filling in missing children", () => {
     const result = checkWidgetSpec(STACK_SPEC);
     expect(result.ok).toBe(true);

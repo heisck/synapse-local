@@ -38,6 +38,10 @@ function fixStatePaths(value: unknown): unknown {
     (key === "$state" || key === "$bindState" || key === "statePath") && typeof inner === "string" && inner && !inner.startsWith("/") ? `/${inner}` : fixStatePaths(inner)]));
 }
 
+/** Components that hold or work words and controls; a spec made only of these draws nothing for its controls to change. */
+const CONTROLS = new Set(["Button", "Slider", "Switch", "Tabs"]);
+const WORDS_AND_CONTROLS = new Set(["Stack", "Row", "Card", "Heading", "Text", "Callout", "Badge", ...CONTROLS]);
+
 const isBinding = (value: unknown) => isRecord(value) && typeof value.$bindState === "string";
 const LITERAL_STATE = /\$([A-Za-z_]\w*)(?![\w$])/g;
 
@@ -110,7 +114,11 @@ export function checkWidgetSpec(raw: unknown): WidgetSpecCheck {
     const shown = problems.slice(0, WIDGET_LIMITS.errorsShown);
     return { ok: false, error: `The ui spec was not drawn: ${shown.join(" ")}${problems.length > shown.length ? ` (${problems.length - shown.length} more)` : ""}` };
   }
-  return { ok: true, spec: fixed, notes: unknownProps.length ? [`Ignored unknown props: ${unknownProps.join(", ")}.`] : [] };
+  const notes = unknownProps.length ? [`Ignored unknown props: ${unknownProps.join(", ")}.`] : [];
+  const types = new Set(Object.values(fixed.elements).map((element) => element.type));
+  if ([...CONTROLS].some((type) => types.has(type)) && ![...types].some((type) => !WORDS_AND_CONTROLS.has(type)))
+    notes.push("Its controls only change words: nothing is drawn. Show what they change with an ArrayView, Diagram, Chart, Stat, Steps or Preview.");
+  return { ok: true, spec: fixed, notes };
 }
 
 /** A shorthand kind (`image`, `chart`, ...) is a one-component spec whose props are the box's data. */

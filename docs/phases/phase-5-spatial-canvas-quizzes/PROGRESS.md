@@ -317,3 +317,11 @@ One Opus agent ran the code and security review over the uncommitted range. All 
   - Checked in Chromium: unguarded, a sandboxed frame threw the exact SecurityError; guarded, no error.
   - The widget runtime now reports a failure to set up its in-memory storage instead of swallowing it.
   - Fast-run pass rates from round 4 need a re-run before chunk 15 is decided.
+- **Chunk 18: checks before drawing.** A widget whose script does not compile is refused before the learner sees it, with the script and line ("script 2, line 3 does not compile: Unexpected token '{'"). The check uses `node:vm`, which compiles without running, so a loop or a throw is not run. A script loaded from a file is refused too, because the sandbox blocks it. Notes, which still draw:
+  - network use (fetch, links, imports);
+  - `100vh`/`100vw`;
+  - a page where the learner types and nothing is drawn (no svg or canvas);
+  - a ui spec whose controls only change words;
+  - a text box over 4 prose lines (table rows don't count).
+
+  Named layouts are on hold: growth plus the board size cover the need, so they wait on the round 4 layout score.

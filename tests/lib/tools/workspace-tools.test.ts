@@ -300,6 +300,22 @@ describe("canvas tools", () => {
     expect(session.getState("s1").canvas?.elements).toHaveLength(3);
   });
 
+  it("refuses a widget whose script does not compile, leaving the screen as it was", async () => {
+    const { session, deps } = canvasDeps();
+    const result = await executeWorkspaceTool("put_elements", { elements: [{ id: "lab", kind: "widget", content: "<svg></svg><script>if (x { }</script>" }] }, deps);
+    expect(result.ok).toBe(false);
+    expect(result.result.error).toMatch(/^lab: The widget was not drawn: script 1, line 1 does not compile/);
+    expect(deps.applyCommand).not.toHaveBeenCalled();
+    expect(session.getState("s1").canvas?.elements ?? []).toHaveLength(0);
+  });
+
+  it("passes a widget's notes back with the drawn screen", async () => {
+    const { deps } = canvasDeps();
+    const result = await executeWorkspaceTool("put_elements", { elements: [{ id: "quizlet", kind: "widget", content: "<input type=text><button>Check</button><script>1</script>" }] }, deps);
+    expect(result.ok).toBe(true);
+    expect(result.result.notes).toEqual([expect.stringMatching(/^quizlet: the learner has to type into it/)]);
+  });
+
   it("works with no document open", async () => {
     const { deps } = canvasDeps({ getActiveWorkstation: vi.fn(async () => null) });
     expect((await executeWorkspaceTool("put_elements", grid, deps)).ok).toBe(true);

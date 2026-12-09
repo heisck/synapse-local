@@ -68,6 +68,8 @@ function readGrid(current: GridSize, columns: unknown, rows: unknown): GridSize 
 }
 
 const CELL_FIELDS = ["column", "row", "columnSpan", "rowSpan"] as const;
+/** More prose lines than this in a text box earns a note (the teaching rule is three short lines; tables don't count). */
+const TEXT_BOX_LINES = 4;
 
 /** Create or update elements by id. Fields left out keep their value; a new element without a cell takes the first free one. */
 export function putCanvasElements(canvas: CanvasState, rawItems: unknown, columns?: unknown, rows?: unknown): CanvasChange {
@@ -119,6 +121,8 @@ export function putCanvasElements(canvas: CanvasState, rawItems: unknown, column
       ...((item.textSize ?? existing?.textSize) && (item.textSize ?? existing?.textSize) !== "normal" ? { textSize: (item.textSize ?? existing?.textSize) as TextSize } : {}),
       ...((item.hidden ?? existing?.hidden) ? { hidden: true } : {}),
     };
+    const proseLines = kind === "text" && typeof item.content === "string" ? item.content.split("\n").filter((line) => line.trim() && !line.trim().startsWith("|")).length : 0;
+    if (proseLines > TEXT_BOX_LINES) notes.push(`${item.id}: ${proseLines} lines of text is a wall to read. Keep a text box to ${TEXT_BOX_LINES - 1} short lines and show the rest (a Diagram, Steps or a step-through).`);
     if (existing) elements[index] = next;
     else elements.push(next);
     if (movesCell || (existing?.hidden && !next.hidden)) priority.push(next.id);

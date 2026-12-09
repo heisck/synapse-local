@@ -23,6 +23,7 @@ import {
   type CanvasState,
 } from "../workspace/canvas-state";
 import { describeScreenLayout } from "../workspace/describe-screen-layout";
+import { checkWidgetHtml } from "../widgets/check-widget-html";
 import { CANVAS_GAP_PX, MIN_COLUMN_PX, packUsedRows } from "../workspace/fit-canvas-to-screen";
 
 export type WorkspaceLayoutOption = VoiceLayout | "visual-only";
@@ -466,7 +467,7 @@ export async function executeWorkspaceTool(
       return { ok: false, result: { error: `scrollTo must be a shown box id. Ids: ${canvas.elements.filter((e) => !e.hidden).map((e) => e.id).join(", ") || "none"}.` } };
     }
     let change: CanvasChange;
-    if (toolName === "put_elements") change = putCanvasElements(canvas, args.elements, args.columns, args.rows);
+    if (toolName === "put_elements") change = checkWidgetPages(putCanvasElements(canvas, args.elements, args.columns, args.rows), args.elements);
     else if (toolName === "remove_elements") change = removeCanvasElements(canvas, args.ids);
     else if (args.restore !== undefined && args.restore !== true && args.restore !== false) change = { ok: false, error: "restore must be true or false." };
     else if (args.restore === true) {
@@ -755,6 +756,23 @@ export async function executeWorkspaceTool(
   }
 
   return { ok: false, result: { error: `Unknown workspace tool "${toolName}".` } };
+}
+
+/** Compiles each widget page this call wrote (never runs it): a page that can't run is refused with its line. */
+function checkWidgetPages(change: CanvasChange, rawItems: unknown): CanvasChange {
+  if (!change.ok || !Array.isArray(rawItems)) return change;
+  const written = new Set(rawItems.map(asRecord).filter((item) => typeof item.content === "string").map((item) => item.id));
+  const notes = [...(change.notes ?? [])];
+  for (const element of change.canvas.elements) {
+    if (element.kind !== "widget" || !written.has(element.id)) continue;
+    const check = checkWidgetHtml(element.content);
+    if (!check.ok) {
+      console.warn("[WorkspaceTools] widget refused before drawing", { id: element.id, error: check.error });
+      return { ok: false, error: `${element.id}: ${check.error}` };
+    }
+    notes.push(...check.notes.map((note) => `${element.id}: ${note}`));
+  }
+  return { ...change, ...(notes.length ? { notes } : {}) };
 }
 
 /** The talker's system prompt (decision 16): no tools; the document and screen come with each message ([Now: …]). */
