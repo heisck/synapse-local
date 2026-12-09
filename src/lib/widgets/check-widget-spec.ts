@@ -1,7 +1,7 @@
 import { autoFixSpec, validateSpec, type Spec } from "@json-render/core";
 import type { z } from "zod";
 import { WIDGET_FUNCTIONS } from "./widget-functions";
-import { BUILT_IN_WIDGET_ACTIONS, WIDGET_ACTIONS, WIDGET_COMPONENTS, type WidgetComponentName } from "./widget-catalog";
+import { BUILT_IN_WIDGET_ACTIONS, WIDGET_ACTIONS, WIDGET_COMPONENTS, WIDGET_PROP_READERS, type WidgetComponentName } from "./widget-catalog";
 
 export const WIDGET_LIMITS = { specChars: 20_000, elements: 80, errorsShown: 6 } as const;
 
@@ -20,6 +20,11 @@ const isExpression = (value: unknown) => isRecord(value) && Object.keys(value).s
  */
 function checkProps(key: string, type: WidgetComponentName, props: Record<string, unknown>) {
   const shape = WIDGET_COMPONENTS[type].props as z.ZodObject;
+  const read = WIDGET_PROP_READERS[type]?.(props);
+  if (read && read !== props) {
+    for (const name of Object.keys(props)) delete props[name];
+    Object.assign(props, read);
+  }
   const expressions = Object.keys(props).filter((name) => isExpression(props[name]));
   const unknown = Object.keys(props).filter((name) => !Object.hasOwn(shape.shape, name));
   const parsed = shape.safeParse(Object.fromEntries(Object.entries(props).filter(([name]) => !expressions.includes(name))), { reportInput: true });

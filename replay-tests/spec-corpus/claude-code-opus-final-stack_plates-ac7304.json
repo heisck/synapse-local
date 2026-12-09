@@ -1,0 +1,148 @@
+{
+  "source": {
+    "run": "claude-code-opus",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "ac7304e757e859e4",
+  "box": {
+    "id": "stack_plates",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "view",
+            "count",
+            "buttons",
+            "note"
+          ]
+        },
+        "view": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/stack"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ]
+          },
+          "children": []
+        },
+        "count": {
+          "type": "Stat",
+          "props": {
+            "label": "Plates in the pile",
+            "value": {
+              "$computed": "count",
+              "args": {
+                "of": {
+                  "$state": "/stack"
+                }
+              }
+            }
+          },
+          "children": []
+        },
+        "buttons": {
+          "type": "Row",
+          "props": {
+            "gap": "sm",
+            "wrap": true
+          },
+          "children": [
+            "p1",
+            "p2",
+            "p3",
+            "pop"
+          ]
+        },
+        "p1": {
+          "type": "Button",
+          "props": {
+            "label": "Push Red plate"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/stack",
+                "value": "Red"
+              }
+            }
+          },
+          "children": []
+        },
+        "p2": {
+          "type": "Button",
+          "props": {
+            "label": "Push Blue plate"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/stack",
+                "value": "Blue"
+              }
+            }
+          },
+          "children": []
+        },
+        "p3": {
+          "type": "Button",
+          "props": {
+            "label": "Push Green plate"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/stack",
+                "value": "Green"
+              }
+            }
+          },
+          "children": []
+        },
+        "pop": {
+          "type": "Button",
+          "props": {
+            "label": "Pop (take top plate off)",
+            "variant": "outline"
+          },
+          "on": {
+            "press": {
+              "action": "popState",
+              "params": {
+                "statePath": "/stack"
+              }
+            }
+          },
+          "children": []
+        },
+        "note": {
+          "type": "Callout",
+          "props": {
+            "tone": "muted",
+            "text": "**Push** puts a plate on top. **Pop** takes the top plate off. Last in, first out."
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "stack": []
+      }
+    }
+  }
+}

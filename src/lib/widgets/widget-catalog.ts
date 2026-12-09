@@ -34,6 +34,30 @@ const chartProps = z.object({
   if (chart.type === "scatter" && chart.labels.some((label) => typeof label !== "number")) ctx.addIssue({ code: "custom", path: ["labels"], message: "a scatter chart's labels are the x values, so they must be numbers" });
 });
 
+/**
+ * Two other chart shapes models send, read into labels and series when those are missing: rows with `xKey` and `yKeys`
+ * (or `yKey`), as Recharts takes them, and one list of `values` (its `unit` becomes the y label). Sent 10 and 3 times in
+ * the 2026-12-09 evals, each refused and retried. Values are passed as sent, so a wrong type is still refused.
+ */
+export function readOtherChartShapes(props: Record<string, unknown>): Record<string, unknown> {
+  if (props.series !== undefined) return props;
+  const { data, xKey, yKeys, yKey, ...rest } = props;
+  const keys = Array.isArray(yKeys) ? yKeys : typeof yKey === "string" ? [yKey] : null;
+  const rows = Array.isArray(data) && data.every((row) => Boolean(row) && typeof row === "object" && !Array.isArray(row)) ? (data as Record<string, unknown>[]) : null;
+  if (props.labels === undefined && rows && typeof xKey === "string" && keys?.length && keys.every((key) => typeof key === "string")) {
+    return { ...rest, labels: rows.map((row) => row[xKey]), series: keys.map((key: string) => ({ name: key, values: rows.map((row) => row[key]) })) };
+  }
+  if (Array.isArray(props.labels) && Array.isArray(props.values)) {
+    const { values, unit, ...others } = props;
+    const named = typeof unit === "string" && unit.trim() ? unit.trim() : null;
+    return { ...others, series: [{ name: named ?? (typeof others.yLabel === "string" ? others.yLabel : "value"), values }], ...(named && others.yLabel === undefined ? { yLabel: named } : {}) };
+  }
+  return props;
+}
+
+/** Components whose props can arrive in another known shape, and how to read it; used before the schema check. */
+export const WIDGET_PROP_READERS: Partial<Record<string, (props: Record<string, unknown>) => Record<string, unknown>>> = { Chart: readOtherChartShapes };
+
 /** One value or a list: models naturally write {"/highlight": 2} as well as [2, 3]. Components read it with asList. */
 const oneOrMany = <T extends z.ZodType>(item: T, max: number) => z.union([item, z.array(item).max(max)]);
 export const asList = <T,>(value: T | T[] | undefined): T[] => (value === undefined || value === null ? [] : Array.isArray(value) ? value : [value]);

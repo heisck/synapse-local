@@ -195,6 +195,28 @@ describe("media and data components", () => {
     expect(error("Video", { url: "https://example.com/watch" })).toContain("YouTube link");
   });
 
+  it("reads chart rows with xKey and yKeys, and one values list with its unit, into labels and series", () => {
+    const rows = checkWidgetSpec(shorthandSpec("Chart", { type: "bar", data: [{ country: "India", pop: 1.4, area: 3.3 }, { country: "China", pop: 1.4, area: 9.6 }], xKey: "country", yKeys: ["pop", "area"] }));
+    expect(rows.ok && rows.spec.elements.main.props).toEqual({ type: "bar", labels: ["India", "China"], series: [{ name: "pop", values: [1.4, 1.4] }, { name: "area", values: [3.3, 9.6] }] });
+    expect(rows.ok && rows.notes).toEqual([]);
+    const single = checkWidgetSpec(shorthandSpec("Chart", { type: "bar", data: [{ x: "a", y: 2 }], xKey: "x", yKey: "y" }));
+    expect(single.ok && single.spec.elements.main.props).toMatchObject({ labels: ["a"], series: [{ name: "y", values: [2] }] });
+    const values = checkWidgetSpec(shorthandSpec("Chart", { type: "bar", labels: ["India", "China"], values: [1.43, 1.41], unit: "billion people" }));
+    expect(values.ok && values.spec.elements.main.props).toEqual({ type: "bar", labels: ["India", "China"], series: [{ name: "billion people", values: [1.43, 1.41] }], yLabel: "billion people" });
+  });
+
+  it("still refuses a read chart whose values are wrong, and leaves series that were sent alone", () => {
+    const words = checkWidgetSpec(shorthandSpec("Chart", { type: "bar", data: [{ x: "a", y: "lots" }], xKey: "x", yKeys: ["y"] }));
+    expect(!words.ok && words.error).toMatch(/series\.0\.values\.0/);
+    const missingKey = checkWidgetSpec(shorthandSpec("Chart", { type: "bar", data: [{ x: "a", y: 1 }], xKey: "x", yKeys: ["z"] }));
+    expect(missingKey.ok).toBe(false);
+    const both = checkWidgetSpec(shorthandSpec("Chart", { type: "bar", labels: ["a"], series: [{ name: "n", values: [1] }], values: [9] }));
+    expect(both.ok && both.spec.elements.main.props).toMatchObject({ series: [{ name: "n", values: [1] }] });
+    expect(both.ok && both.notes.join(" ")).toContain("main.values");
+    const noKeys = checkWidgetSpec(shorthandSpec("Chart", { type: "bar", data: [{ x: "a", y: 1 }] }));
+    expect(!noKeys.ok && noKeys.error).toMatch(/labels/);
+  });
+
   it("checks charts: one value per label, one series for pie, numeric x for scatter", () => {
     const chart = { type: "bar", labels: ["A", "B"], series: [{ name: "n", values: [1, 2] }] };
     expect(one("Chart", chart).ok).toBe(true);

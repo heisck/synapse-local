@@ -1,0 +1,43 @@
+{
+  "source": {
+    "run": "claude-code-opus",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "aea31d5d49b7f5fa",
+  "box": {
+    "id": "pop_chart",
+    "kind": "chart",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Chart",
+          "props": {
+            "type": "bar",
+            "labels": [
+              "India",
+              "China",
+              "United States",
+              "Indonesia",
+              "Pakistan"
+            ],
+            "series": [
+              {
+                "name": "Population (millions)",
+                "values": [
+                  1450,
+                  1400,
+                  340,
+                  285,
+                  260
+                ]
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

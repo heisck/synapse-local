@@ -1,0 +1,26 @@
+{
+  "source": {
+    "run": "claude-code-opus",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "a5fcad07ead34cca",
+  "box": {
+    "id": "heart_video",
+    "kind": "video",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Video",
+          "props": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/91/Schematic_3D_illustration_of_blood_flow_through_the_heart.ogv/Schematic_3D_illustration_of_blood_flow_through_the_heart.ogv.480p.vp9.webm",
+            "title": "Blood flow through the heart",
+            "caption": "Credit: About Medicine, CC BY-SA 4.0, Wikimedia Commons"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

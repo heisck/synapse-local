@@ -1,0 +1,45 @@
+{
+  "source": {
+    "run": "claude-code-opus",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "fa5b9785471bd902",
+  "box": {
+    "id": "pop_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "questions": [
+              {
+                "question": "Which country has the most people?",
+                "options": [
+                  "China",
+                  "India",
+                  "United States",
+                  "Indonesia"
+                ],
+                "answer": 1
+              },
+              {
+                "question": "Which country is fifth?",
+                "options": [
+                  "Indonesia",
+                  "United States",
+                  "Pakistan",
+                  "China"
+                ],
+                "answer": 2
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "source": {
+    "run": "claude-code-opus",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "871753e2badd2a23",
+  "box": {
+    "id": "heart_path",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "nodes": [
+              {
+                "id": "body",
+                "label": "Body (used blood)"
+              },
+              {
+                "id": "ra",
+                "label": "Right top room"
+              },
+              {
+                "id": "rv",
+                "label": "Right bottom pump"
+              },
+              {
+                "id": "lungs",
+                "label": "Lungs (get oxygen)"
+              },
+              {
+                "id": "la",
+                "label": "Left top room"
+              },
+              {
+                "id": "lv",
+                "label": "Left bottom pump"
+              }
+            ],
+            "edges": [
+              {
+                "from": "body",
+                "to": "ra"
+              },
+              {
+                "from": "ra",
+                "to": "rv"
+              },
+              {
+                "from": "rv",
+                "to": "lungs"
+              },
+              {
+                "from": "lungs",
+                "to": "la"
+              },
+              {
+                "from": "la",
+                "to": "lv"
+              },
+              {
+                "from": "lv",
+                "to": "body"
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,148 @@
+{
+  "source": {
+    "run": "claude-code-opus",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "14d692746e3a05d3",
+  "box": {
+    "id": "stack_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "view",
+            "btns",
+            "stats",
+            "note"
+          ]
+        },
+        "view": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/stack"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ]
+          },
+          "children": []
+        },
+        "btns": {
+          "type": "Row",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "push",
+            "pop"
+          ]
+        },
+        "push": {
+          "type": "Button",
+          "props": {
+            "label": "Push a plate",
+            "variant": "primary"
+          },
+          "on": {
+            "press": [
+              {
+                "action": "pushState",
+                "params": {
+                  "statePath": "/stack",
+                  "value": "Plate"
+                }
+              },
+              {
+                "action": "setState",
+                "params": {
+                  "statePath": "/msg",
+                  "value": "Push: a new plate went on the TOP."
+                }
+              }
+            ]
+          },
+          "children": []
+        },
+        "pop": {
+          "type": "Button",
+          "props": {
+            "label": "Pop the top plate",
+            "variant": "secondary"
+          },
+          "on": {
+            "press": [
+              {
+                "action": "popState",
+                "params": {
+                  "statePath": "/stack"
+                }
+              },
+              {
+                "action": "setState",
+                "params": {
+                  "statePath": "/msg",
+                  "value": "Pop: the TOP plate came off — the last one added."
+                }
+              }
+            ]
+          },
+          "children": []
+        },
+        "stats": {
+          "type": "Row",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "size"
+          ]
+        },
+        "size": {
+          "type": "Stat",
+          "props": {
+            "label": "Plates in stack",
+            "value": {
+              "$computed": "count",
+              "args": {
+                "of": {
+                  "$state": "/stack"
+                }
+              }
+            }
+          },
+          "children": []
+        },
+        "note": {
+          "type": "Callout",
+          "props": {
+            "tone": "info",
+            "text": {
+              "$template": "${/msg}"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "stack": [
+          "Red",
+          "Blue",
+          "Green"
+        ],
+        "msg": "Press a button to add or remove a plate."
+      }
+    }
+  }
+}

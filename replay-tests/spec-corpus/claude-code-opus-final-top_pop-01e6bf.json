@@ -1,0 +1,43 @@
+{
+  "source": {
+    "run": "claude-code-opus",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "01e6bf770dda8fd9",
+  "box": {
+    "id": "top_pop",
+    "kind": "chart",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Chart",
+          "props": {
+            "type": "bar",
+            "labels": [
+              "India",
+              "China",
+              "USA",
+              "Indonesia",
+              "Pakistan"
+            ],
+            "series": [
+              {
+                "name": "People (billions)",
+                "values": [
+                  1.46,
+                  1.41,
+                  0.35,
+                  0.29,
+                  0.26
+                ]
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

@@ -549,3 +549,13 @@ One Opus agent ran the code and security review over the uncommitted range. All 
     - The talker still thinks 40–520 tokens at low effort. The docs give no way to turn thinking off on haiku.
     - Fast replies can only help a slower chosen model (luna, hydrogen, or a larger Claude). That is the next measurement.
   - Also: argument text that isn't JSON now names the parser's reason (hydrogen set 3, above).
+- **Opus, normal against fast** (chunk 15; slowest Claude model, 4 steps: stack, video, padding, chart):
+  - **Normal:** 4/4, first speech 2.6, 2.5, 2.3 and 3.0 s.
+  - **Fast (haiku talker):** 3/4, first speech 3.2, 4.3, 4.5 and 3.2 s. Turns finished sooner (57–86 s against 72–119 s), but the learner heard the first words later.
+    - At low effort Opus starts speaking sooner than the haiku talker, which still thinks 200–500 tokens.
+    - So fast replies don't meet chunk 15's bar on Claude Code, and stay off there.
+  - The failed fast step: the talker answered "the five most populous countries" as a fact and wrote no brief. The talker table's chart row now names rankings, as the full prompt does. Re-run: passed.
+  - Charts in other shapes are now read:
+    - `{data, xKey, yKeys}` rows, as Recharts takes them: 10 refusals today.
+    - `{labels, values, unit}`: 3 refusals today.
+    - Both become `labels` and `series` before the check (`WIDGET_PROP_READERS`), and values are still checked.

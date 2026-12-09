@@ -1,0 +1,72 @@
+{
+  "source": {
+    "run": "claude-code-opus",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "641a38aee1ab384e",
+  "box": {
+    "id": "padding_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "page",
+            "pad",
+            "code",
+            "note"
+          ]
+        },
+        "page": {
+          "type": "Preview",
+          "props": {
+            "html": "<table><tr><th>Fruit</th><th>Price</th></tr><tr><td class='hi'>Mango</td><td>GH₵ 5</td></tr><tr><td>Banana</td><td>GH₵ 2</td></tr></table>",
+            "css": {
+              "$template": "table{border-collapse:collapse;font-family:sans-serif;font-size:18px} th,td{border:2px solid #333;padding:${/pad}px} .hi{background:#ffe9a8}"
+            }
+          },
+          "children": []
+        },
+        "pad": {
+          "type": "Slider",
+          "props": {
+            "label": "Cell padding (px)",
+            "value": {
+              "$bindState": "/pad"
+            },
+            "min": 0,
+            "max": 30
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "th, td {\n  padding: ${/pad}px;\n}"
+            }
+          },
+          "children": []
+        },
+        "note": {
+          "type": "Callout",
+          "props": {
+            "tone": "info",
+            "text": "Padding = space inside each cell. Space between cells is a different property: border-spacing."
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 4
+      }
+    }
+  }
+}

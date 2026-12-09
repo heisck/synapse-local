@@ -19,7 +19,8 @@ export const MEDIUM_BY_CONTENT = [
   ["how something looks, or its parts", "labelled picture from find_images"],
   // haiku's talker chose a step-through for "how does the heart pump" twice (2026-12-09): the movement row must win.
   ["a real thing moving (the heart pumping, an engine, a bird flying), even when it has steps", "video from find_videos, else an animated widget"],
-  ["sizes to compare", "chart"],
+  // The talker answered "the five most populous countries" as a fact and wrote no brief (Opus fast run, 2026-12-09).
+  ["sizes to compare, and any ranking (the biggest, the top five, which has most)", "chart"],
   ["checking what was just taught", "quiz"],
   ["a single quick fact (one number, one name), a greeting or small talk", "nothing to build"],
 ] as const;
