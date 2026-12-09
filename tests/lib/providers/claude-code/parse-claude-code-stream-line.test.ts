@@ -57,11 +57,11 @@ describe("parseClaudeCodeStreamLine", () => {
     expect(parseClaudeCodeStreamLine(line)).toBeNull();
   });
 
-  it("ignores thinking and tool-input deltas, which must never be spoken", () => {
+  it("never turns thinking or tool input into text, which would be spoken", () => {
     const thinking = { type: "stream_event", event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "hmm" } } };
     const toolInput = { type: "stream_event", event: { type: "content_block_delta", delta: { type: "input_json_delta", partial_json: "{" } } };
     expect(parseClaudeCodeStreamLine(JSON.stringify(thinking))).toBeNull();
-    expect(parseClaudeCodeStreamLine(JSON.stringify(toolInput))).toBeNull();
+    expect(parseClaudeCodeStreamLine(JSON.stringify(toolInput))).toEqual({ kind: "tool-input-delta", json: "{" });
   });
 
   it("fills safe defaults when a result event is missing fields", () => {
@@ -86,5 +86,26 @@ describe("parseClaudeCodeStreamLine", () => {
       message = (error as Error).message;
     }
     expect(message.length).toBeLessThan(200);
+  });
+
+  it("reads a recorded put_elements call: the tool's name, its input pieces in order, then its result going back", () => {
+    const parsed = fixture("put-elements-tool-call.jsonl").map(parseClaudeCodeStreamLine).filter(Boolean);
+    const toolLines = parsed.filter((line) => line && line.kind.startsWith("tool-"));
+
+    expect(toolLines[0]).toEqual({ kind: "tool-input-start", tool: "mcp__synapse_workspace__put_elements" });
+    expect(toolLines.at(-1)).toEqual({ kind: "tool-finished" });
+    const json = toolLines.flatMap((line) => (line?.kind === "tool-input-delta" ? [line.json] : [])).join("");
+    expect(JSON.parse(json).elements.map((element: { id: string }) => element.id)).toEqual(["a", "b", "c"]);
+    // The text after the call still reads as text, with the block-start space.
+    expect(parsed.filter((line) => line?.kind === "text-delta").map((line) => line?.kind === "text-delta" && line.text).join("")).toBe(" Done.");
+  });
+
+  it("ignores an empty input piece, a tool_use block with no name and a user line with no tool result", () => {
+    const delta = (partial: unknown) => JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: partial } } });
+    expect(parseClaudeCodeStreamLine(delta(""))).toBeNull();
+    expect(parseClaudeCodeStreamLine(delta(7))).toBeNull();
+    expect(parseClaudeCodeStreamLine(JSON.stringify({ type: "stream_event", event: { type: "content_block_start", content_block: { type: "tool_use" } } }))).toBeNull();
+    expect(parseClaudeCodeStreamLine(JSON.stringify({ type: "user", message: { content: [{ type: "text", text: "hi" }] } }))).toBeNull();
+    expect(parseClaudeCodeStreamLine(JSON.stringify({ type: "user", message: { content: "hi" } }))).toBeNull();
   });
 });

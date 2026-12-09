@@ -6,7 +6,39 @@ import { ProviderReplyError, type ProviderReplyEvent } from "./provider-reply-st
 export type ProviderCliStreamLine =
   | { kind: "session-started"; sessionId: string }
   | { kind: "text-delta"; text: string }
+  | StreamedToolInputLine
   | { kind: "finished"; sessionId: string | null; isError: boolean; resultText: string; durationMs: number };
+
+/** A tool call's input as it streams in, then the moment its result goes back (decision 20; Claude Code only). */
+export type StreamedToolInputLine =
+  | { kind: "tool-input-start"; tool: string }
+  | { kind: "tool-input-delta"; json: string }
+  | { kind: "tool-finished" };
+
+/** Joins a tool call's streamed input pieces into its input so far, as reply events. */
+export function createToolInputJoiner(): (line: StreamedToolInputLine) => ProviderReplyEvent | null {
+  let tool: string | null = null;
+  let json = "";
+  return (line) => {
+    if (line.kind === "tool-input-start") {
+      tool = line.tool;
+      json = "";
+      return { type: "tool-input", tool, partialJson: "" };
+    }
+    if (line.kind === "tool-input-delta") {
+      if (tool === null) return null;
+      json += line.json;
+      return { type: "tool-input", tool, partialJson: json };
+    }
+    tool = null;
+    json = "";
+    return { type: "tool-finished" };
+  };
+}
+
+export function isToolInputLine(line: ProviderCliStreamLine): line is StreamedToolInputLine {
+  return line.kind === "tool-input-start" || line.kind === "tool-input-delta" || line.kind === "tool-finished";
+}
 
 export interface StreamingProviderCliRun {
   providerName: string;
@@ -119,6 +151,7 @@ export async function* runStreamingProviderCli(run: StreamingProviderCliRun): As
   let finished: Extract<ProviderCliStreamLine, { kind: "finished" }> | null = null;
   let sessionId: string | null = run.sessionId ?? null;
   let firstTextAt: number | null = null;
+  const joinToolInput = createToolInputJoiner();
   let replyChars = 0;
 
   try {
@@ -141,7 +174,10 @@ export async function* runStreamingProviderCli(run: StreamingProviderCliRun): As
       if (!parsed) continue;
       if (parsed.kind === "session-started") sessionId = parsed.sessionId;
       else if (parsed.kind === "finished") finished = parsed;
-      else {
+      else if (isToolInputLine(parsed)) {
+        const event = joinToolInput(parsed);
+        if (event) yield event;
+      } else {
         if (firstTextAt === null) {
           firstTextAt = Date.now();
           console.info(`${tag} first text`, { ...log, timeToFirstTextMs: firstTextAt - startedAt });

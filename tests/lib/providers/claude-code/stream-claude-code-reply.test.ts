@@ -112,6 +112,19 @@ describe("streamClaudeCodeReply", () => {
     expect(events).toHaveLength(4);
   });
 
+  it("yields a tool call's input joined so far after each piece, then tool-finished, then the text after it", async () => {
+    fakeProcess.printAndExit(fixture("put-elements-tool-call.jsonl"));
+
+    const events = await collect(streamClaudeCodeReply({ prompt: "Build", model: "haiku" }));
+
+    const inputs = events.filter((event) => event.type === "tool-input");
+    expect(inputs[0]).toEqual({ type: "tool-input", tool: "mcp__synapse_workspace__put_elements", partialJson: "" });
+    // Each event holds everything so far, so the last one is the whole input.
+    for (let n = 1; n < inputs.length; n += 1) expect((inputs[n] as { partialJson: string }).partialJson.startsWith((inputs[n - 1] as { partialJson: string }).partialJson)).toBe(true);
+    expect(JSON.parse((inputs.at(-1) as { partialJson: string }).partialJson).elements).toHaveLength(3);
+    expect(events.map((event) => event.type).filter((type) => type !== "tool-input")).toEqual(["tool-finished", "text-delta", "text-delta", "done"]);
+  });
+
   it("sends the prompt on stdin, never as an argument, so it cannot act as a flag", async () => {
     fakeProcess.printAndExit(fixture("successful-reply.jsonl"));
     const prompt = "--dangerously-skip-permissions; rm -rf ~";

@@ -29,6 +29,10 @@ export interface ProviderReplyRequest {
 
 export type ProviderReplyEvent =
   | { type: "text-delta"; text: string }
+  /** The input of the tool call now streaming, so far (decision 20: finished boxes show as previews). */
+  | { type: "tool-input"; tool: string; partialJson: string }
+  /** The tool call's result went back to the model, so its previews are replaced or dropped. */
+  | { type: "tool-finished" }
   | { type: "done"; sessionId: string | null; durationMs: number };
 
 /** A failure the user should see as-is (CLI missing, unknown model, provider error). */

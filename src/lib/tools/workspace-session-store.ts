@@ -135,7 +135,8 @@ export class WorkspaceSessionStore {
         void this.canvasFiles?.save(sessionKey, command.canvas);
         break;
       case "control_element":
-        // Lives only in the browser's widget; nothing to keep here.
+      case "preview_canvas":
+        // Live only in the browser (a widget's state, boxes still streaming in); nothing to keep here.
         next = cur;
         break;
     }

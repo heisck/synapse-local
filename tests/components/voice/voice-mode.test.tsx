@@ -743,6 +743,71 @@ describe("VoiceMode", () => {
     slot.remove();
   });
 
+  it("draws boxes still streaming in as previews, swaps in the real canvas, and drops previews a call never kept", async () => {
+    vi.stubGlobal("AudioContext", makeFakeAudioContext());
+    let vadOptions: StartLocalMicVadOptions | undefined;
+    const box = (id: string, content: string, column: number) => ({ id, kind: "text", title: "", content, cell: { column, row: 1, columnSpan: 1, rowSpan: 1 } });
+    const canvasOf = (...elements: unknown[]) => ({ grid: { columns: 2, rows: 1 }, elements });
+    const encoder = new TextEncoder();
+    let push!: (event: string, data: unknown) => void;
+    let end!: () => void;
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("/api/workspace/canvas")) return new Response(JSON.stringify({ canvas: canvasOf() }), { status: 200 });
+      if (url.endsWith("/v1/audio/transcriptions")) return new Response(JSON.stringify({ text: "Show the heart" }), { status: 200 });
+      if (url === "/api/conversation/stream") {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            push = (event, data) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+            end = () => controller.close();
+          },
+        });
+        return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+    Element.prototype.scrollIntoView = vi.fn();
+    Element.prototype.scrollTo = vi.fn();
+    render(
+      <VoiceMode providerId="claude-code" model="haiku" voice="eponine" origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }} workspaceSessionKey="ws-preview" onClose={vi.fn()}
+        openMic={async () => makeFakeStream()}
+        startVad={async (opts) => { vadOptions = opts; return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() }; }}
+        fetchImpl={fetchImpl} />,
+    );
+    fireEvent.click(screen.getByTestId("voice-menu-button"));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
+    await waitFor(() => expect(vadOptions).toBeDefined());
+    await act(async () => {
+      vadOptions!.onUtterance(new Float32Array(3200));
+    });
+    await waitFor(() => expect(push).toBeDefined());
+    const shown = (id: string) => document.querySelector(`[data-canvas-element="${id}"]`);
+
+    // A refused call: its preview shows at once, then goes when the call returns without a canvas.
+    await act(async () => push("tool", { type: "preview_canvas", canvas: canvasOf(box("draft", "Draft box", 1)) }));
+    await waitFor(() => expect(shown("draft")).not.toBeNull());
+    await act(async () => push("tool", { type: "preview_canvas", canvas: null }));
+    await waitFor(() => expect(shown("draft")).toBeNull());
+
+    // A kept call: the real canvas replaces the preview.
+    await act(async () => push("tool", { type: "preview_canvas", canvas: canvasOf(box("pump", "Pumps blood", 1)) }));
+    await waitFor(() => expect(shown("pump")).not.toBeNull());
+    await act(async () => push("tool", { type: "set_canvas", canvas: canvasOf(box("pump", "Pumps blood, kept", 1)) }));
+    await waitFor(() => expect(screen.getByText("Pumps blood, kept")).toBeTruthy());
+
+    // A reply that ends mid-call leaves no preview behind.
+    await act(async () => push("tool", { type: "preview_canvas", canvas: canvasOf(box("pump", "Pumps blood, kept", 1), box("late", "Never finished", 2)) }));
+    await waitFor(() => expect(shown("late")).not.toBeNull());
+    await act(async () => {
+      push("text", { text: "Here." });
+      push("done", { sessionId: "s-preview" });
+      end();
+    });
+    await waitFor(() => expect(shown("late")).toBeNull());
+    expect(shown("pump")).not.toBeNull();
+  });
+
   it("keeps working with an empty canvas when the saved canvas cannot be loaded", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const fetchImpl = vi.fn(async () => new Response("nope", { status: 500 })) as unknown as typeof fetch;

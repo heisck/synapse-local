@@ -391,3 +391,18 @@ One Opus agent ran the code and security review over the uncommitted range. All 
 
     A pass means the model picked picture 2 as the heart and named picture 1 as a tree or diagram.
   - **Flaky test fixed:** the canvas route test deleted its folder while a canvas save was still writing (ENOTEMPTY). `CanvasFileStore.settled()` now waits for pending saves. After the fix it passed 8 of 8 runs.
+- **Chunk 22: streaming previews.**
+  - **Recorded:** Claude Code (haiku) sends `put_elements` input in pieces of 4 to 26 characters, after a `tool_use` start that names the tool. The CLI prints the tool result as a `user` line before the model goes on.
+  - **Flow:**
+    - The stream reader turns those lines into `tool-input` events (the input so far) and a `tool-finished` event.
+    - The route reads the finished boxes and puts them on the session's canvas in a copy, which the store never keeps.
+    - It sends `preview_canvas` only when a new box has finished, and `preview_canvas: null` when a call that showed previews returns.
+  - **Timing:** one real run each, four text boxes in a 2 by 2 grid.
+
+    | Model | First box shown | Real canvas | Earlier by |
+    | --- | --- | --- | --- |
+    | haiku | 4.2 s | 5.3 s | 1.1 s |
+    | opus | 2.65 s | 4.79 s | 2.1 s |
+  - **Unchanged widgets stay loaded:** a widget frame's document comes from its HTML, so when the real canvas replaces a preview with the same HTML, the widget does not reload.
+  - **Trap:** a route pull that sends nothing may never be pulled again. The pull loop therefore reads on past tool input that brings no new preview.
+

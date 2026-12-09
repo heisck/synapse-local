@@ -74,6 +74,8 @@ export type WorkspaceUiCommand =
   | { type: "set_screen_sharing"; enabled: boolean }
   /** history: "keep" leaves the undo point alone (the slide following show_page); "clear" forgets it (a fresh canvas). */
   | { type: "set_canvas"; canvas: CanvasState; scrollToId?: string; history?: "keep" | "clear" }
+  /** Browser only (decision 20): the boxes of a put_elements call still streaming in, shown until set_canvas; null drops them. */
+  | { type: "preview_canvas"; canvas: CanvasState | null }
   /** Drives a live box: state paths in a ui box, or a command to a widget's synapse.on handler. Held until the voice gets there. */
   | { type: "control_element"; id: string; set?: Record<string, unknown>; command?: { name: string; args?: unknown } };
 

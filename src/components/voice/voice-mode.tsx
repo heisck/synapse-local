@@ -220,8 +220,11 @@ export function VoiceMode({
   const [focusBox, setFocusBox] = useState<NormalizedBox | null>(null);
   const [screenSharingEnabled, setScreenSharingEnabled] = useState(false);
   const [canvas, setCanvas] = useState<CanvasState>(EMPTY_CANVAS);
+  // Decision 20: boxes of a put_elements call still streaming in, drawn in place of the canvas until the real one comes.
+  const [previewCanvas, setPreviewCanvas] = useState<CanvasState | null>(null);
+  const shownCanvas = previewCanvas ?? canvas;
   const [canvasScroll, setCanvasScroll] = useState<{ id: string }>();
-  const canvasActive = isCanvasActive(canvas);
+  const canvasActive = isCanvasActive(shownCanvas);
   const floatingActivity = building
     ? "Putting it on screen…"
     : canvasActive && (state === "transcribing" || state === "thinking") ? STATE_LABEL[state] : null;
@@ -641,7 +644,10 @@ export function VoiceMode({
                 setFocusBox(cmd.focusBox);
               } else if (cmd.type === "set_screen_sharing") {
                 setScreenSharingEnabled(cmd.enabled);
+              } else if (cmd.type === "preview_canvas") {
+                setPreviewCanvas(cmd.canvas);
               } else if (cmd.type === "set_canvas") {
+                setPreviewCanvas(null);
                 setCanvas(cmd.canvas);
                 setCanvasScroll(cmd.scrollToId ? { id: cmd.scrollToId } : undefined);
               } else if (cmd.type === "control_element") {
@@ -716,6 +722,8 @@ export function VoiceMode({
         } finally {
           clearTimeout(deadline);
           feed.finish();
+          // A reply that ended (or broke) mid-call leaves no previews behind.
+          setPreviewCanvas(null);
         }
         if (unchunked && feed.caption.spoken.trim() && token === turnRef.current && !controller.signal.aborted) {
           startSpeaking();
@@ -1283,7 +1291,7 @@ export function VoiceMode({
 
   const visual = canvasActive ? (
     <CanvasBoard
-      canvas={canvas}
+      canvas={shownCanvas}
       onWidgetEvent={onWidgetEvent}
       slide={slideViewer}
       scrollRequest={canvasScroll}

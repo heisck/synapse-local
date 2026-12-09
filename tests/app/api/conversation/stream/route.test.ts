@@ -5,6 +5,9 @@ const { streamProviderReplyMock } = vi.hoisted(() => ({ streamProviderReplyMock:
 vi.mock("@/lib/providers/stream-provider-reply", () => ({ streamProviderReply: streamProviderReplyMock }));
 
 const { POST } = await import("@/app/api/conversation/stream/route");
+const { WorkspaceSessionStore } = await import("@/lib/tools/workspace-session-store");
+// A store that keeps canvases in memory only, so these tests never write canvas files.
+(globalThis as Record<string, unknown>).__synapseLocalWorkspaceSessionStore__ = new WorkspaceSessionStore();
 const { ProviderReplyError } = await import("@/lib/providers/provider-reply-stream-types");
 
 const URL_UNDER_TEST = "http://localhost:3000/api/conversation/stream";
@@ -179,5 +182,71 @@ describe("POST /api/conversation/stream reply stream", () => {
     await pendingSecondRead;
 
     expect(generatorAborted).toBe(true);
+  });
+});
+
+describe("POST /api/conversation/stream previews of boxes still streaming in (decision 20)", () => {
+  const PUT = "mcp__synapse_workspace__put_elements";
+  // The pieces of a real put_elements call as Claude Code streamed them (haiku, 2026-12-09).
+  const PIECES = ['{"elements": [{"id":"a","', 'kind":"text","content":', '"The heart pumps bl', 'ood."},{"id":', '"b","kind":"text', '","content":"Four chambers."},{"id":"c', '","kind":"text","content', '":"About 70 beats a minute."}]', "}"];
+
+  function toolInputEvents(tool: string, pieces: string[]): ProviderReplyEvent[] {
+    const events: ProviderReplyEvent[] = [{ type: "tool-input", tool, partialJson: "" }];
+    let json = "";
+    for (const piece of pieces) events.push({ type: "tool-input", tool, partialJson: (json += piece) });
+    return events;
+  }
+
+  function toolEvents(text: string): Array<{ type: string; canvas?: { elements: Array<{ id: string }> } | null }> {
+    return [...text.matchAll(/event: tool\ndata: (.*)\n\n/g)].map((match) => JSON.parse(match[1]));
+  }
+
+  it("shows each finished box as a preview on top of the current canvas, then clears the previews when the call returns", async () => {
+    const session = "preview-test";
+    const { getSharedWorkspaceSessionStore } = await import("@/lib/tools/workspace-session-store");
+    getSharedWorkspaceSessionStore().applyCommand(session, {
+      type: "set_canvas",
+      canvas: { grid: { columns: 2, rows: 2 }, elements: [{ id: "old", kind: "text", title: "", content: "Already here", cell: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 } }] },
+    });
+    providerStreams(...toolInputEvents(PUT, PIECES), { type: "tool-finished" }, { type: "text-delta", text: "Done." }, { type: "done", sessionId: "p1", durationMs: 5 });
+
+    const text = await (await POST(postRequest({ ...VALID_BODY, workspaceTools: true, workspaceSessionKey: session }))).text();
+
+    const previews = toolEvents(text);
+    expect(previews.map((command) => command.type)).toEqual(["preview_canvas", "preview_canvas", "preview_canvas", "preview_canvas"]);
+    expect(previews.slice(0, 3).map((command) => command.canvas?.elements.map((element) => element.id))).toEqual([["old", "a"], ["old", "a", "b"], ["old", "a", "b", "c"]]);
+    expect(previews[3].canvas).toBeNull();
+    // The store, and so the canvas the real call builds on, is untouched by previews.
+    expect(getSharedWorkspaceSessionStore().getState(session).canvas?.elements.map((element) => element.id)).toEqual(["old"]);
+    expect(text.indexOf('"canvas":null')).toBeLessThan(text.indexOf('event: text\ndata: {"text":"Done."}'));
+    expect(text).toContain('event: done\ndata: {"sessionId":"p1","durationMs":5}');
+  });
+
+  it("previews nothing for other tools, for videos, or when the turn has no workspace tools", async () => {
+    const events: ProviderReplyEvent[] = [
+      ...toolInputEvents("mcp__synapse_workspace__find_images", ['{"query": "heart"}']),
+      { type: "tool-finished" },
+      ...toolInputEvents(PUT, ['{"elements": [{"id":"v","kind":"video","data":{"url":"https://youtu.be/x"}}', "]}"]),
+      { type: "tool-finished" },
+      { type: "text-delta", text: "Hi" },
+      { type: "done", sessionId: null, durationMs: 1 },
+    ];
+    providerStreams(...events);
+    expect(toolEvents(await (await POST(postRequest({ ...VALID_BODY, workspaceTools: true, workspaceSessionKey: "preview-none" }))).text())).toEqual([]);
+
+    providerStreams(...toolInputEvents(PUT, PIECES), { type: "tool-finished" }, { type: "text-delta", text: "Hi" }, { type: "done", sessionId: null, durationMs: 1 });
+    const text = await (await POST(postRequest(VALID_BODY))).text();
+    expect(toolEvents(text)).toEqual([]);
+    expect(text).toBe('event: text\ndata: {"text":"Hi"}\n\nevent: done\ndata: {"sessionId":null,"durationMs":1}\n\n');
+  });
+
+  it("skips a preview the canvas refuses and still clears the ones shown", async () => {
+    providerStreams(
+      ...toolInputEvents(PUT, ['{"elements": [{"id":"a","kind":"text","content":"One"}', ',{"id":"b","kind":"nonsense"}', "]}"]),
+      { type: "tool-finished" },
+      { type: "done", sessionId: null, durationMs: 1 },
+    );
+    const previews = toolEvents(await (await POST(postRequest({ ...VALID_BODY, workspaceTools: true, workspaceSessionKey: "preview-refused" }))).text());
+    expect(previews.map((command) => command.canvas?.elements.map((element) => element.id) ?? null)).toEqual([["a"], null]);
   });
 });

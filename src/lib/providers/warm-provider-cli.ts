@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
 import type { ProviderId } from "./detect-installed-provider-clis";
 import { ProviderReplyError, type ProviderReplyEvent } from "./provider-reply-stream-types";
-import type { ProviderCliStreamLine } from "./run-streaming-provider-cli";
+import { createToolInputJoiner, isToolInputLine, type ProviderCliStreamLine } from "./run-streaming-provider-cli";
 
 const STDERR_KEEP_CHARS = 2_000;
 const DEFAULT_INACTIVITY_TIMEOUT_MS = 120_000;
@@ -302,6 +302,7 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
   spec.signal?.addEventListener("abort", onAbort, { once: true });
 
   let firstTextAt: number | null = null;
+  const joinToolInput = createToolInputJoiner();
   let replyChars = 0;
 
   try {
@@ -339,6 +340,9 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
         finished = parsed;
         if (parsed.sessionId) worker.sessionId = parsed.sessionId;
         break;
+      } else if (isToolInputLine(parsed)) {
+        const event = joinToolInput(parsed);
+        if (event) yield event;
       } else {
         if (firstTextAt === null) {
           firstTextAt = Date.now();

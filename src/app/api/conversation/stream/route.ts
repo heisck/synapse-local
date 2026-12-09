@@ -4,6 +4,8 @@ import { streamProviderReply } from "@/lib/providers/stream-provider-reply";
 import { parseConversationRequest } from "@/lib/conversation/parse-conversation-request";
 import { getSharedWorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
 import { createTalkerBriefSplitter } from "@/lib/conversation/split-talker-brief";
+import { createStreamedCanvasPreviewer } from "@/lib/workspace/preview-streamed-canvas";
+import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
 
 function serverSentEvent(event: "text" | "tool" | "brief" | "done" | "error", data: object): Uint8Array {
   return new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -31,6 +33,9 @@ export async function POST(request: Request) {
   const sessionKey = input.workspaceSessionKey || "default";
   const reply = streamProviderReply({ ...input, apiBaseUrl, signal: abortController.signal });
   const briefSplitter = input.role === "talker" ? createTalkerBriefSplitter() : null;
+  const previewCanvas = input.workspaceTools
+    ? createStreamedCanvasPreviewer(() => getSharedWorkspaceSessionStore().getState(sessionKey).canvas ?? EMPTY_CANVAS, { providerId: input.providerId })
+    : null;
   let cancelled = false;
   let unsubscribeTools: (() => void) | null = null;
 
@@ -50,22 +55,28 @@ export async function POST(request: Request) {
     },
     async pull(controller) {
       try {
-        // A pull that enqueues nothing may not be pulled again, so read on past text held back by the brief splitter.
+        // A pull that enqueues nothing may not be pulled again, so read on past text held back by the brief splitter
+        // and past tool input that brings no new preview.
         let next = await reply.next();
-        let held = "";
-        while (!cancelled && !next.done && next.value.type === "text-delta" && briefSplitter) {
-          held = briefSplitter.push(next.value.text);
-          if (held) break;
+        while (!cancelled && !next.done) {
+          const event = next.value;
+          if (event.type === "text-delta" && briefSplitter) {
+            const held = briefSplitter.push(event.text);
+            if (held) return controller.enqueue(serverSentEvent("text", { text: held }));
+          } else if (event.type === "tool-input" || event.type === "tool-finished") {
+            const preview = previewCanvas?.(event);
+            if (preview) return controller.enqueue(serverSentEvent("tool", preview));
+          } else break;
           next = await reply.next();
         }
         if (cancelled) return;
-        if (held) return controller.enqueue(serverSentEvent("text", { text: held }));
         if (next.done) {
           cleanup();
           return controller.close();
         }
         const event = next.value;
         if (event.type === "text-delta") return controller.enqueue(serverSentEvent("text", { text: event.text }));
+        if (event.type !== "done") return;
         if (briefSplitter) {
           const { spoken, brief } = briefSplitter.finish();
           if (spoken) controller.enqueue(serverSentEvent("text", { text: spoken }));
