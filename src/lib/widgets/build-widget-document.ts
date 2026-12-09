@@ -65,7 +65,7 @@ const RUNTIME = `(() => {
   const memory = new Map();
   const storage = { getItem: (k) => (memory.has(String(k)) ? memory.get(String(k)) : null), setItem: (k, v) => void memory.set(String(k), String(v)),
     removeItem: (k) => void memory.delete(String(k)), clear: () => memory.clear(), key: (i) => Array.from(memory.keys())[i] ?? null, get length() { return memory.size; } };
-  for (const name of ["localStorage", "sessionStorage"]) { try { Object.defineProperty(window, name, { value: storage, configurable: true }); } catch (e) {} }
+  for (const name of ["localStorage", "sessionStorage"]) { try { Object.defineProperty(window, name, { value: storage, configurable: true }); } catch (e) { report("Could not set up " + name + " in memory: " + ((e && e.message) || e)); } }
   const handlers = new Map();
   window.synapse = Object.freeze({
     send: (text) => post({ type: "send", text: String(text).slice(0, 300) }),

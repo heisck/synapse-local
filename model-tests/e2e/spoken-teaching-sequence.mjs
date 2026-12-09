@@ -107,11 +107,14 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   const b = await chromium.launch({ args: [...mic, "--autoplay-policy=no-user-gesture-required"] });
   const p = await b.newPage({ colorScheme: "dark", viewport: { width: 1440, height: 900 } });
   await shareVoiceHelper(p);
+  // Init scripts run in every frame, sandboxed widget frames too, where reading localStorage throws a SecurityError
+  // that was counted against the model (round 4 fast runs). They only touch the top page.
   // The page keeps its conversation id in localStorage; a fresh browser per step would start a new conversation.
-  if (carriedStorage) await p.addInitScript((saved) => { for (const [k, v] of Object.entries(saved)) localStorage.setItem(k, v); }, carriedStorage);
+  if (carriedStorage) await p.addInitScript((saved) => { if (window !== window.top) return; for (const [k, v] of Object.entries(saved)) localStorage.setItem(k, v); }, carriedStorage);
   // FAST=1: the two-model turn (decision 16), a fast talker plus the chosen model building from its brief.
   if (process.env.FAST === "1") {
     await p.addInitScript(() => {
+      if (window !== window.top) return;
       const key = "synapse-local-voice-screen";
       let saved = {};
       try { saved = JSON.parse(localStorage.getItem(key) ?? "{}"); } catch { saved = {}; }

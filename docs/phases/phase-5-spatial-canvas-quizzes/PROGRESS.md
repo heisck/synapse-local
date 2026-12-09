@@ -309,3 +309,11 @@ One Opus agent ran the code and security review over the uncommitted range. All 
   - The "scroll the screen to a box" line contradicted "never scrolls" and was dropped from the system prompt. The tool still takes `scrollTo` for narrow screens.
   - `CANVAS_GAP_PX` and `MIN_COLUMN_PX` moved to `fit-canvas-to-screen.ts`, so server code can use the board's rules without importing a client component.
   - **Checked in Chromium (1280×800):** a 2×2 grid with three text boxes drew the third box at 1201×281 px across both columns, with no hole. Each one-line box reported `fitScale` 2 and `contentFill` 0.2, which is the "looks mostly empty" advice case.
+- **The localStorage SecurityError was the eval harness, not the app.**
+  - Playwright's `addInitScript` runs in every frame, sandboxed widget frames included.
+  - `FAST=1`'s script wrote `localStorage` with no guard, so every widget frame threw. The harness counted those errors against the model.
+  - That is why only fast runs showed it: haiku fast 4 steps, luna fast 9, normal runs 0. It also explains why it appeared on steps whose own box was a picture: a widget from an earlier step was still on screen.
+  - Both init scripts now return early outside the top window.
+  - Checked in Chromium: unguarded, a sandboxed frame threw the exact SecurityError; guarded, no error.
+  - The widget runtime now reports a failure to set up its in-memory storage instead of swallowing it.
+  - Fast-run pass rates from round 4 need a re-run before chunk 15 is decided.
