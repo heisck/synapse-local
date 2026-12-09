@@ -248,7 +248,7 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
               row: { type: "integer", minimum: 1, maximum: CANVAS_LIMITS.cellIndex },
               columnSpan: { type: "integer", minimum: 1, maximum: MAX_GRID_COLUMNS, description: "Columns wide (enlarge a box)." },
               rowSpan: { type: "integer", minimum: 1, maximum: CANVAS_LIMITS.rows, description: "Rows tall." },
-              hidden: { type: "boolean", description: "true hides the box but keeps its content; false shows it again." },
+              hidden: { type: "boolean", description: "true hides the box but keeps its content; false shows it again. Rewriting a hidden box (new content, data or title) shows it." },
               data: { type: "object", description: "For kind ui: the ui spec {root, elements, state}. For image, video, chart, diagram, quiz: that component's props." },
               textSize: { type: "string", enum: [...TEXT_SIZES], description: "Scale the box's text and widgets, e.g. large when asked to make it bigger." },
             },

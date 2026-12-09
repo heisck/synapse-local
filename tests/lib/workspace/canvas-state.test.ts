@@ -87,6 +87,17 @@ describe("putCanvasElements", () => {
     expect(cellOf(shown, "example")).toEqual(cellOf(first, "example"));
   });
 
+  it("shows a hidden box again when its content is rewritten, but not when it is only moved", () => {
+    // 2026-12-09 round 4: the model rewrote a hidden box into a quiz and hid the rest, so the screen went blank.
+    const hidden = ok(putCanvasElements(ok(putCanvasElements(EMPTY_CANVAS, QUADRATIC, 3, 2)), [{ id: "example", hidden: true }]));
+    const moved = ok(putCanvasElements(hidden, [{ id: "example", column: 1, row: 1 }]));
+    expect(moved.elements.find((e) => e.id === "example")?.hidden).toBe(true);
+    const rewritten = ok(putCanvasElements(hidden, [{ id: "example", content: "Which plate comes off first?" }]));
+    expect(rewritten.elements.find((e) => e.id === "example")?.hidden).toBeUndefined();
+    const keptHidden = ok(putCanvasElements(hidden, [{ id: "example", content: "Later.", hidden: true }]));
+    expect(keptHidden.elements.find((e) => e.id === "example")?.hidden).toBe(true);
+  });
+
   it.each([
     [[], "non-empty list"],
     [[{ id: "has space" }], "needs an id"],

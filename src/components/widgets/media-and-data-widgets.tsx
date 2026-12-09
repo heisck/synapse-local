@@ -173,8 +173,11 @@ export function DiagramWidget({ nodes, edges = [], direction: asked, directed = 
         ? { background: "color-mix(in oklch, var(--primary) 22%, var(--card))", color: "var(--card-foreground)", border: "2px solid var(--primary)", borderRadius: 10, fontSize: 13, width: DIAGRAM_NODE_WIDTH }
         : { background: "var(--card)", color: "var(--card-foreground)", border: "1px solid var(--border)", borderRadius: 10, fontSize: 13, width: DIAGRAM_NODE_WIDTH },
     }));
+    // An edge that wraps to the start of the next row runs back along the gap between rows, as right angles, instead of
+    // a diagonal cutting across the drawing.
+    const wraps = (edge: { from: string; to: string }) => rows > 1 && (positions.get(edge.to)?.x ?? 0) <= (positions.get(edge.from)?.x ?? 0);
     const flowEdges: Edge[] = edges.map((edge, i) => ({
-      id: `e${i}`, source: edge.from, target: edge.to, label: edge.label,
+      id: `e${i}`, source: edge.from, target: edge.to, label: edge.label, ...(wraps(edge) ? { type: "smoothstep" } : {}),
       style: { stroke: "var(--muted-foreground)", strokeWidth: 1.5 },
       labelStyle: { fill: "var(--foreground)", fontSize: 11 }, labelBgStyle: { fill: "var(--card)" },
       ...(directed ? { markerEnd: { type: MarkerType.ArrowClosed, color: "var(--muted-foreground)" } } : {}),

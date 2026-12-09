@@ -74,6 +74,8 @@ const CELL_FIELDS = ["column", "row", "columnSpan", "rowSpan"] as const;
 const TEXT_BOX_LINES = 4;
 
 /** Create or update elements by id. Fields left out keep their value; a new element without a cell takes the first free one. */
+const rewrites = (item: Record<string, unknown>) => ["kind", "title", "content", "data"].some((key) => item[key] !== undefined);
+
 export function putCanvasElements(canvas: CanvasState, rawItems: unknown, columns?: unknown, rows?: unknown): CanvasChange {
   const grid = readGrid(canvas.grid, columns, rows);
   if (typeof grid === "string") return { ok: false, error: grid };
@@ -121,7 +123,9 @@ export function putCanvasElements(canvas: CanvasState, rawItems: unknown, column
       content: (item.content as string | undefined) ?? existing?.content ?? "",
       ...(data !== undefined ? { data } : {}),
       ...((item.textSize ?? existing?.textSize) && (item.textSize ?? existing?.textSize) !== "normal" ? { textSize: (item.textSize ?? existing?.textSize) as TextSize } : {}),
-      ...((item.hidden ?? existing?.hidden) ? { hidden: true } : {}),
+      // Rewriting a hidden box means showing it (2026-12-09 round 4: luna turned the hidden stack box into a quiz and hid
+      // the chart, leaving a blank screen while it said "I've set up a check"). Moving it alone keeps it hidden.
+      ...((item.hidden ?? (existing?.hidden && !rewrites(item))) ? { hidden: true } : {}),
     };
     const proseLines = kind === "text" && typeof item.content === "string" ? item.content.split("\n").filter((line) => line.trim() && !line.trim().startsWith("|")).length : 0;
     if (proseLines > TEXT_BOX_LINES) notes.push(`${item.id}: ${proseLines} lines of text is a wall to read. Keep a text box to ${TEXT_BOX_LINES - 1} short lines and show the rest (a Diagram, Steps or a step-through).`);

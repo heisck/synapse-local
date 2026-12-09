@@ -422,3 +422,10 @@ One Opus agent ran the code and security review over the uncommitted range. All 
     - Full-width box: 4 + 3 nodes in two rows, words about 1.5× bigger.
     - Half-width box: 3 + 3 + 1, in place of a thin column.
   - **Trap:** don't use iterator helpers (`map.values().map`) in widget code. tsc accepts them, but older Safari does not have them.
+- **Round 4, Luna set 1 rerun:** 7 of 11 passed. Covered 69% on average, cut off in 1 step, NaN in 0, typing-only in 0.
+  - **Blank screen (fixed):** an update kept a box's old `hidden` flag. At the quiz step, Luna rewrote the hidden `stack_demo` box into a plate-stack check and hid the chart. Every box ended up hidden while it said "I've set up a plate-stack check". That one bug also caused the quizclick and bigger failures that followed.
+    - Now, a put that changes a box's kind, title, content or data shows the box again, unless the call sets `hidden: true`. Moving a box alone keeps it hidden.
+    - The schema text says so, and there is a regression test.
+  - **Point (not fixed):** Luna spoke only ("Look at the top plate.") and never called a tool. This is the known Luna speech-only habit; see the HANDOFF effort trial.
+  - **Slow first speech:** 32.4 s on the first step. Codex took 20.3 s to accept the first prompt, a cold start on the CLI's side, then 2.8 s on the next step.
+  - **Diagram wrap edges:** an arrow that wraps to the next row now runs along the gap as right angles (smoothstep) instead of a diagonal across the drawing. A render test fakes React Flow and the box size.
