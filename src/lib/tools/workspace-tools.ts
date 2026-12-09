@@ -289,7 +289,7 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
   },
   {
     name: "find_images",
-    description: "Find real pictures (photos, diagrams, maps, artworks) on Wikimedia Commons. Returns up to 4 working pictures, best first, each with title, size, shape, the search words it matched, credit and description, and shows you small copies to look at: choose the one that clearly shows the idea and put it in an image box (url, alt, credit) sized to its shape. A numbered diagram's description usually holds its key: copy the key from there, never from memory. Use short English search words, e.g. \"human heart anatomy\".",
+    description: "Find real pictures (photos, diagrams, maps, artworks) on Wikimedia Commons. Returns up to 4 working pictures, best first, each with title, size, shape, the search words it matched, credit and description, and shows you small copies to look at: choose the one that clearly shows the idea and put it in an image box (url, alt, credit) sized to its shape. A numbered diagram's description usually holds its key: copy the key from there, never from memory. Use short English search words, e.g. \"human heart anatomy\": every word must match, so a question finds little. None fits? Search once more with other words (\"heart cross section labelled\") before drawing it yourself.",
     parameters: {
       type: "object",
       properties: { query: { type: "string", description: "2 to 6 search words." } },

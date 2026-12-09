@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { measure } from "./measure-canvas-in-page.mjs";
+import { isTypingOnlyWidget, measure, scoreLayoutInPage } from "./measure-canvas-in-page.mjs";
 import { shareVoiceHelper } from "./share-voice-helper.mjs";
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? "playwright");
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -135,7 +135,7 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
     if (/voice|transcri|speech|helper|push.?to.?talk|VAD/i.test(m.text())) voiceLog.push(`${Date.now() - t0}ms ${m.text().slice(0, 140)}`);
   });
   const logStart = fs.statSync(DEV_LOG).size;
-  let m = {}, heard = "", reply = "", failure = "", problems = [];
+  let m = {}, layout = null, heard = "", reply = "", failure = "", problems = [];
   try {
     await p.goto(BASE, { waitUntil: "networkidle" });
     await p.getByRole("button", { name: /Voice mode|Resume voice/ }).click();
@@ -166,6 +166,7 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
     await p.waitForFunction(() => !document.querySelector("[data-testid=voice-activity]") && !/Speaking/.test(document.querySelector("[aria-live=polite].sr-only")?.textContent ?? ""), null, { timeout: 240000, polling: 500 });
     await p.waitForTimeout(2500);
     m = await p.evaluate(measure);
+    layout = await p.evaluate(scoreLayoutInPage);
     problems = await p.evaluate(() => [...document.querySelectorAll("[data-widget-error], [data-media-error]")].map((n) => n.getAttribute("data-widget-error") ?? n.getAttribute("data-media-error")));
     heard = await p.evaluate(() => document.querySelector("[aria-label=Reply] p.text-muted-foreground, [data-testid=voice-activity]")?.textContent ?? "");
     // While words are highlighted, the box holds a screen-reader copy plus the visible words; read one of them.
@@ -188,10 +189,14 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   let passed = false;
   try { passed = !failure && Boolean(check(fresh, cur, tools, { sent, reply })); } catch (e) { failure ||= String(e); }
   const row = { step: name, passed, seconds: Math.round((Date.now() - t0) / 1000), firstSpeechMs: firstSpeechAt && turnStartedAt ? firstSpeechAt - turnStartedAt : null, tools, newBoxes: fresh.map((e) => `${e.id}:${[...new Set(types(e))].join("+")}${e.textSize ? `(${e.textSize})` : ""}`),
-    problems, overlaps: m.overlaps?.length ?? null, heard: heard.slice(0, 90), reply: reply.slice(0, 300), errors: errors.filter((e) => !/status of 409/.test(e)).slice(0, 3), failure, ...(heard ? {} : { voiceLog: voiceLog.slice(-8) }) };
+    problems, overlaps: m.overlaps?.length ?? null, layout: layout && { ...layout, typingOnly: fresh.filter(isTypingOnlyWidget).map((e) => e.id) }, heard: heard.slice(0, 90), reply: reply.slice(0, 300), errors: errors.filter((e) => !/status of 409/.test(e)).slice(0, 3), failure, ...(heard ? {} : { voiceLog: voiceLog.slice(-8) }) };
   results.push(row);
   console.log(JSON.stringify(row));
   prev = cur;
 }
 fs.writeFileSync(path.join(OUT, `teach-${provider}-${model}.json`), JSON.stringify({ provider, model, results, final: prev }, null, 1));
-console.log(`SUMMARY ${provider}/${model}: ${results.filter((r) => r.passed).length}/${results.length} passed`);
+const scored = results.filter((r) => r.layout);
+const layoutSummary = scored.length
+  ? `; layout: covered ${Math.round((scored.reduce((sum, r) => sum + r.layout.covered, 0) / scored.length) * 100)}% on average, cut off in ${scored.filter((r) => r.layout.cutOff.length).length}, NaN in ${scored.filter((r) => r.layout.nanShown.length).length}, typing-only in ${scored.filter((r) => r.layout.typingOnly.length).length} of ${scored.length} steps`
+  : "";
+console.log(`SUMMARY ${provider}/${model}: ${results.filter((r) => r.passed).length}/${results.length} passed${layoutSummary}`);

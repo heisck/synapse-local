@@ -78,6 +78,20 @@ describe("findCommonsImages", () => {
     expect(rankImagesForQuery(["French Revolution.png", "Revolution.png"].map(image), "revolution")).toHaveLength(2);
   });
 
+  it("puts a labelled drawing before a scanned book page or an advert holding the same words", () => {
+    // 2026-12-09: "human heart interior" gave 1900s book engravings; "inside human heart" a 1922 film advert.
+    const image = (title: string, description: string): FoundImage => ({ url: "https://u/x", title, size: "", credit: "", description });
+    const ranked = rankImagesForQuery([
+      image("Interior of the right side of the human heart (1903).jpg", "Identifier : academicphysio00bran ( find matches ); Title : An academic physiology"),
+      image("Human Hearts (1922) - 3.jpg", "Advertisement for the American drama film Human Hearts"),
+      image("Human heart interior.jpg", "Photo of a human heart interior"),
+      image("Human heart interior labelled.svg", "Diagram of the human heart interior: 1. Right atrium; 2. Left atrium"),
+    ], "human heart interior");
+    expect(ranked.map((entry) => entry.title)).toEqual([
+      "Human heart interior labelled.svg", "Human heart interior.jpg", "Interior of the right side of the human heart (1903).jpg", "Human Hearts (1922) - 3.jpg",
+    ]);
+  });
+
   it("keeps Commons' order when the search has no usable words", () => {
     const image = (title: string): FoundImage => ({ url: "https://u/x", title, size: "", credit: "", description: "" });
     expect(rankImagesForQuery([image("B"), image("A")], "of a").map((entry) => [entry.title, entry.matches])).toEqual([["B", undefined], ["A", undefined]]);

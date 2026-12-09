@@ -91,7 +91,7 @@ export const FIND_IMAGES_MAX = 4;
 /** Words too common to tell pictures apart. */
 const STOP_WORDS = new Set(["the", "and", "for", "with", "from", "how", "what", "diagram", "picture", "image", "photo", "of", "in", "on", "a", "an"]);
 /** Pictures that are rarely what a lesson wants unless asked for: maps, flags, logos, emblems, scanned pages. */
-const SIDE_KINDS = /\b(map|flag|logo|coat of arms|emblem|seal|icon|stamp|banknote|coin|scan|page \d+)\b|\.(pdf|djvu|tiff?)$/i;
+const SIDE_KINDS = /\b(map|flag|logo|coat of arms|emblem|seal|icon|stamp|banknote|coin|scan|page \d+|advertisement)\b|\.(pdf|djvu|tiff?)$/i;
 /** Labels in another language: Commons names translated diagrams "… es.png", "…-fr.svg" (2026-12-09: a Spanish heart diagram). */
 const OTHER_LANGUAGE = /[\s_-](?!(?:en|of|up|in|on|to|an|is|at|by|or|vs)\b)[a-z]{2}(?:-[a-z]{2,4})?\.(svg|png|jpe?g|gif|webp)$/;
 /** Operations and dissections (2026-12-09: "heart valves" put a surgery photo first); the teaching prompt asks for no gory photos. */
@@ -102,6 +102,11 @@ const LANGUAGE_NAME = /\b(persian|farsi|spanish|español|french|français|german
 const LANGUAGE_NAME_ENDING = new RegExp(`[\\s_-]+${LANGUAGE_NAME.source}([\\s_]+version)?(?=\\.[A-Za-z]+$)`, "i");
 const LANGUAGE_SUFFIX = /[\s_-](?!(?:of|up|in|on|to|an|is|at|by|or|vs)\.)[a-z]{2}(?:-[a-z]{2,4})?(?=\.[A-Za-z]+$)/;
 const familyOf = (title: string) => title.replace(LANGUAGE_SUFFIX, "").replace(LANGUAGE_NAME_ENDING, "").toLowerCase().replace(/\.[a-z]+$/, "").replace(/\([^)]*\)|\b\d{4,}\b|[_-]+/g, " ").replace(/\s+/g, " ").trim();
+
+/** Internet Archive book scans ("Identifier : academicphysio00bran …", 2026-12-09: 1900s engravings for "human heart interior"): a printed page, small print and all. */
+const BOOK_SCAN = /^identifier\s*:/i;
+/** Drawn to teach: a labelled diagram or cut-away reads better in a lesson than a photo of the same words. */
+const TEACHING_DRAWING = /\b(diagram|labell?ed|schematic|cross[- ]section|cut[- ]?away|illustration)\b/i;
 
 /** Smaller than this on its long side, a picture looks blurry once it fills a box. */
 const SMALL_PICTURE_PX = 600;
@@ -120,8 +125,9 @@ function shapeOf(width: number, height: number): string | undefined {
  * Best first: the most search words in the title and description, then the fewest marks against it, then Commons'
  * own order; one picture per title family. Pictures holding none of
  * the words are dropped when any picture holds one (2026-12-09 review: a search for a heart valve returned a map). Marks against
- * a picture: a map, flag, logo or scan, or an operation or dissection, the search did not ask for (2 each); labels in
- * another language, by code or by name (1); small (1).
+ * a picture: a map, flag, logo, scan or advertisement, or an operation or dissection, the search did not ask for (2 each); labels in
+ * another language, by code or by name (1); small (1); a scanned book page (1). A labelled diagram, schematic, cross section or
+ * cut-away takes one mark off.
  */
 export function rankImagesForQuery<T extends FoundImage & { pixels?: [number, number] }>(images: T[], query: string): T[] {
   const words = searchWords(query);
@@ -134,7 +140,8 @@ export function rankImagesForQuery<T extends FoundImage & { pixels?: [number, nu
     const small = image.pixels && Math.max(...image.pixels) < SMALL_PICTURE_PX ? 1 : 0;
     const gory = GORY.exec(text);
     const unasked = (match: RegExpExecArray | null) => (match && !asked.includes(match[0].toLowerCase()) ? 1 : 0);
-    const penalty = offTopic * 2 + unasked(gory) * 2 + (OTHER_LANGUAGE.test(image.title) || unasked(LANGUAGE_NAME.exec(image.title)) ? 1 : 0) + small;
+    const penalty = offTopic * 2 + unasked(gory) * 2 + (OTHER_LANGUAGE.test(image.title) || unasked(LANGUAGE_NAME.exec(image.title)) ? 1 : 0) + small
+      + (BOOK_SCAN.test(image.description) ? 1 : 0) - (TEACHING_DRAWING.test(text) ? 1 : 0);
     return { image: words.length ? { ...image, matches } : image, matches: matches.length, penalty, order };
   });
   const families = new Set<string>();
@@ -218,7 +225,7 @@ export async function findCommonsImages(query: string, fetchImpl: typeof fetch =
     delete shown.pixels;
     return shown;
   });
-  console.info("[FindImages] searched Wikimedia Commons", { searched: searched.length, results: images.length, durationMs: Date.now() - startedAt });
+  console.info("[FindImages] searched Wikimedia Commons", { query, searched: searched.length, results: images.map((image) => image.title), durationMs: Date.now() - startedAt });
   found.delete(key);
   found.set(key, { at: Date.now(), images });
   if (found.size > CACHE_MAX) found.delete(found.keys().next().value!);
