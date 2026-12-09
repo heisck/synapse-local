@@ -32,7 +32,7 @@ speaking it before the reply finishes. Measure time-to-first-text and time-to-fi
 
 Hermes Agent / OpenClaw / OpenCode lost access (Anthropic enforcement from about 2026-04-04) because they used subscription OAuth tokens directly against the API from their own code. We never touch tokens; we run the official binary. Rules for every phase: AGENTS.md section 8.
 
-Known edge: Claude Code runs with `--setting-sources ""` (so the user's hooks and settings don't change replies). A user who signs in through a custom `apiKeyHelper` setting would lose that sign-in; revisit if anyone reports it.
+Known edge: Claude Code runs with `--setting-sources ""` (so the user's hooks and settings don't change replies). A user who signs in through a custom `apiKeyHelper` setting would lose that sign-in; revisit if anyone reports it. <!-- not-code: apiKeyHelper; a Claude Code setting -->
 
 ## Code map
 
@@ -92,7 +92,7 @@ Each chunk: verify the CLI's real flags first (`--help`, or a haiku lookup), rec
 | --- | --- | --- | --- | --- |
 | Claude Code | `claude 2.1.327` | No | Interactive TUI `/voice` is mic-to-text dictation only (`/api/ws/speech_to_text/voice_stream`); `--print` has no audio flag and `stream-json` `input_audio` exited `1` | Local Parakeet STT (`POST /v1/audio/transcriptions` on `voice-helper`) → plain text on stdin |
 | Antigravity | `agy 1.5.10` | No | Interactive TUI `/voice` (`f5`) is dictation + `agy mic-serve` (`127.0.0.1:4713`) forwards a host mic to a remote TUI; `--print=` `stream-json` rejected `input_audio` (`only "text"` supported) | Local Parakeet STT (`voice-helper`) → plain text on stdin |
-| Codex | `codex-cli 0.169.0-alpha.11.1` | No | Interactive TUI has `/voice` (`in_app_voice`); `codex exec` has only `-i/--image`; even `codex app-server` `localAudio` replied `"I can't hear or transcribe the audio here"` (`realtime_conversation` is `removed`) | Local Parakeet STT (`voice-helper`) → plain text on stdin |
+| Codex | `codex-cli 0.169.0-alpha.11.1` | No | Interactive TUI has `/voice` (`in_app_voice`); `codex exec` has only `-i/--image`; even `codex app-server` `localAudio` <!-- not-code: localAudio; a Codex app-server field --> replied `"I can't hear or transcribe the audio here"` (`realtime_conversation` is `removed`) | Local Parakeet STT (`voice-helper`) → plain text on stdin |
 | Gemini CLI | Not installed | Untested | Pending installation | Local Parakeet STT (`voice-helper`) until re-tested |
 
 ### 1.9 Minimal screen and benchmark

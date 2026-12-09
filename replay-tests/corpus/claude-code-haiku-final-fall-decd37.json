@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "decd37d38cf59391",
+  "knownModelFaults": [],
+  "box": {
+    "id": "fall",
+    "title": "Drop a heavy ball and a light ball",
+    "content": "<style>body{margin:0;font-family:sans-serif;text-align:center}canvas{background:#fafafa;border-radius:8px;display:block;margin:0 auto;max-width:100%}button{font-size:16px;padding:8px 18px;margin:6px;border-radius:6px;border:1px solid #333;background:#fff;cursor:pointer}#s{font-size:17px;margin:6px}#m{font-size:15px;color:#555;min-height:22px}</style><canvas id='c' width='500' height='340'></canvas><div><button id='drop'>Drop</button><button id='reset'>Reset</button></div><div id='s'>Time: 0.00 s</div><div id='m'>Press Drop.</div><script>const c=document.getElementById('c'),x=c.getContext('2d');const G=10,PX=10,TOP=60,FLOOR=310;const fallT=Math.sqrt(2*(FLOOR-TOP)/(G*PX));let t=0,run=false,last=0;function yOf(r){return Math.min(TOP+0.5*G*t*t*PX,FLOOR-r)}function draw(){x.clearRect(0,0,500,340);x.fillStyle='#777';x.fillRect(0,FLOOR,500,4);const rH=24,rL=10;x.fillStyle='#c0392b';x.beginPath();x.arc(150,yOf(rH),rH,0,7);x.fill();x.fillStyle='#2980b9';x.beginPath();x.arc(350,yOf(rL),rL,0,7);x.fill();x.fillStyle='#222';x.font='16px sans-serif';x.textAlign='center';x.fillText('Heavy (10 kg)',150,25);x.fillText('Light (1 kg)',350,25);document.getElementById('s').textContent='Time: '+t.toFixed(2)+' s   Speed of BOTH balls: '+(G*t).toFixed(1)+' m/s';}function step(ts){if(!last)last=ts;t+=(ts-last)/1000;last=ts;if(t>=fallT){t=fallT;run=false;draw();document.getElementById('m').textContent='Both landed at the same time.';return}draw();requestAnimationFrame(step)}document.getElementById('drop').onclick=function(){if(run)return;t=0;last=0;run=true;document.getElementById('m').textContent='Falling...';requestAnimationFrame(step)};document.getElementById('reset').onclick=function(){run=false;t=0;draw();document.getElementById('m').textContent='Press Drop.'};draw();</script>"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "02-binary",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "d497243ff9e6bb4a",
+  "knownModelFaults": [],
+  "box": {
+    "id": "bsearch_lab",
+    "title": "Binary search: finding 23",
+    "content": "<style>body{font-family:sans-serif;margin:0;padding:8px}.row{display:flex;gap:8px;justify-content:center;margin:6px 0}.cell{width:70px;height:60px;border:2px solid #888;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:600;box-sizing:border-box}.out{opacity:.25}.mid{background:#fde68a}.hit{background:#86efac}.lab{width:70px;font-size:15px;font-weight:600;text-align:center;height:20px}.idx{width:70px;font-size:13px;color:#666;text-align:center}button{font-size:17px;padding:8px 18px;margin:6px}#status{font-size:19px;min-height:30px;text-align:center;margin-top:8px}#stats{font-size:16px;color:#444;text-align:center}</style><div style='text-align:center'><div style='font-size:18px'>Looking for <b>23</b> in this sorted list</div><div class='row' id='idx'></div><div class='row' id='vals'></div><div class='row' id='lab'></div><div id='status'></div><div id='stats'></div><button id='step'>Step</button><button id='reset'>Start again</button></div><script>const arr=[2,5,8,12,16,23,38,56,72,91];const target=23;let lo,hi,mid,found,done,checks,msg;function reset(){lo=0;hi=arr.length-1;mid=-1;found=-1;done=false;checks=0;msg='The whole list is in range. Press Step to look at the middle number.';render();}function render(){let v='',l='',x='';for(let i=0;i<arr.length;i++){let c='cell';if(i<lo||i>hi)c+=' out';else if(i===found)c+=' hit';else if(i===mid)c+=' mid';v+='<div class=\"'+c+'\">'+arr[i]+'</div>';x+='<div class=\"idx\">'+i+'</div>';let labs=[];if(i===lo)labs.push('lo');if(i===hi)labs.push('hi');if(i===mid)labs.push('mid');l+='<div class=\"lab\">'+labs.join(' ')+'</div>';}document.getElementById('vals').innerHTML=v;document.getElementById('idx').innerHTML=x;document.getElementById('lab').innerHTML=l;document.getElementById('status').textContent=msg;document.getElementById('stats').textContent='Checks so far: '+checks;}function step(){if(done)return;if(lo>hi){done=true;msg='lo has passed hi, so 23 is not in the list.';render();return;}mid=Math.floor((lo+hi)/2);checks++;if(arr[mid]===target){found=mid;done=true;msg='Found it! 23 is at index '+mid+'.';}else if(arr[mid]<target){lo=mid+1;msg=arr[mid]+' is less than 23, so drop the left half (everything up to index '+mid+').';}else{hi=mid-1;msg=arr[mid]+' is more than 23, so drop the right half (everything from index '+mid+' on).';}render();}document.getElementById('step').onclick=step;document.getElementById('reset').onclick=reset;reset();</script>"
+  }
+}

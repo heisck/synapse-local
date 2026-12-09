@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "05-loop",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "d6a74b70e7176106",
+  "knownModelFaults": [],
+  "box": {
+    "id": "for_trace",
+    "title": "How a for loop runs",
+    "content": "<style>body{font-family:system-ui,sans-serif;margin:0;padding:14px;color:#222}#code{background:#f4f6fa;border-radius:10px;padding:10px 14px;font-family:monospace;font-size:20px;line-height:1.7}.ln{white-space:pre;padding:0 8px;border-radius:5px}.hl{background:#ffd54f;font-weight:bold}.vars{display:flex;gap:12px;margin:14px 0}.var{flex:1;border:2px solid #4a7bd0;border-radius:10px;padding:8px;text-align:center;font-size:18px}.var b{display:block;font-size:34px;color:#1f4fa3}button{font-size:18px;padding:8px 20px;margin-right:10px;border:0;border-radius:6px;background:#4a7bd0;color:#fff;cursor:pointer}button:disabled{background:#bbb;cursor:default}button.alt{background:#888}#msg{margin-top:14px;font-size:20px;min-height:30px}</style><div id=\"code\"></div><div class=\"vars\"><div class=\"var\">n (current item)<b id=\"vn\">-</b></div><div class=\"var\">total<b id=\"vt\">0</b></div><div class=\"var\">loop finished?<b id=\"vd\">no</b></div></div><button id=\"step\">Step</button><button id=\"reset\" class=\"alt\">Restart</button><div id=\"msg\"></div><script>\nconst code=[\"numbers = [2, 3, 5]\",\"total = 0\",\"for n in numbers:\",\"    total = total + n\",\"print(total)\"];\nconst steps=[];\nsteps.push({line:0,n:\"-\",total:0,fin:\"no\",msg:\"A list holds three numbers in order.\"});\nsteps.push({line:1,n:\"-\",total:0,fin:\"no\",msg:\"Start total at 0.\"});\nlet t=0;\nfor(const v of [2,3,5]){\n  steps.push({line:2,n:v,total:t,fin:\"no\",msg:\"The loop takes the next item: n is \"+v+\".\"});\n  t=t+v;\n  steps.push({line:3,n:v,total:t,fin:\"no\",msg:\"Add n to total: total is now \"+t+\".\"});\n}\nsteps.push({line:2,n:\"-\",total:t,fin:\"yes\",msg:\"No items left, so the loop stops.\"});\nsteps.push({line:4,n:\"-\",total:t,fin:\"yes\",msg:\"print shows \"+t+\".\"});\nlet i=0;\nconst codeDiv=document.getElementById('code');\ncode.forEach(function(txt){const d=document.createElement('div');d.className='ln';d.textContent=txt;d.dataset.k='1';codeDiv.appendChild(d);});\nfunction render(){\n  const s=steps[i];\n  [...codeDiv.children].forEach(function(d,j){d.className='ln'+(j===s.line?' hl':'');});\n  document.getElementById('vn').textContent=s.n;\n  document.getElementById('vt').textContent=s.total;\n  document.getElementById('vd').textContent=s.fin;\n  document.getElementById('msg').textContent=s.msg;\n  document.getElementById('step').disabled=(i===steps.length-1);\n}\ndocument.getElementById('step').onclick=function(){if(i<steps.length-1){i++;render();}};\ndocument.getElementById('reset').onclick=function(){i=0;render();};\nrender();\n</script>"
+  }
+}

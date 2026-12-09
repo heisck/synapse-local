@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "152cd8117f96dc1b",
+  "knownModelFaults": [],
+  "box": {
+    "id": "quarters_lab",
+    "title": "Three quarters of a cake",
+    "content": "<div style=\"font-family:sans-serif;text-align:center\"><svg viewBox=\"-110 -110 220 220\" width=\"260\" height=\"260\"><path id=\"q0\" d=\"M0 0 L0 -100 A100 100 0 0 1 100 0 Z\" fill=\"#eee\" stroke=\"#333\" stroke-width=\"2\" style=\"cursor:pointer\" onclick=\"tap(0)\"/><path id=\"q1\" d=\"M0 0 L100 0 A100 100 0 0 1 0 100 Z\" fill=\"#eee\" stroke=\"#333\" stroke-width=\"2\" style=\"cursor:pointer\" onclick=\"tap(1)\"/><path id=\"q2\" d=\"M0 0 L0 100 A100 100 0 0 1 -100 0 Z\" fill=\"#eee\" stroke=\"#333\" stroke-width=\"2\" style=\"cursor:pointer\" onclick=\"tap(2)\"/><path id=\"q3\" d=\"M0 0 L-100 0 A100 100 0 0 1 0 -100 Z\" fill=\"#eee\" stroke=\"#333\" stroke-width=\"2\" style=\"cursor:pointer\" onclick=\"tap(3)\"/></svg><p id=\"msg\" style=\"font-size:18px\">Tap a slice to shade it. Shade three of them.</p></div><script>var on=[false,false,false,false];function tap(i){on[i]=!on[i];document.getElementById('q'+i).setAttribute('fill',on[i]?'#3b82f6':'#eee');var n=on.filter(Boolean).length;var m=document.getElementById('msg');if(n===0){m.textContent='Tap a slice to shade it. Shade three of them.';}else if(n===4){m.textContent='All 4 quarters together make the whole cake: 4/4 = 1.';}else{m.textContent='Shaded: '+n+' out of 4 equal slices = '+n+'/4'+(n===3?' = three quarters!':'.');}}</script>"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "03-pythagoras",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "2c00ab8139050a7f",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pyth",
+    "title": "Squares on a right triangle",
+    "content": "<div style=\"font-family:sans-serif;text-align:center\"><canvas id=\"cv\" width=\"620\" height=\"340\" style=\"max-width:100%\"></canvas><div style=\"margin:6px\">a <input type=\"range\" id=\"ra\" min=\"1\" max=\"8\" value=\"3\"> <b id=\"av\"></b> &nbsp;&nbsp; b <input type=\"range\" id=\"rb\" min=\"1\" max=\"8\" value=\"4\"> <b id=\"bv\"></b></div><div id=\"stats\" style=\"font-size:18px;margin-top:6px\"></div></div><script>(function(){const cv=document.getElementById('cv'),g=cv.getContext('2d');const ra=document.getElementById('ra'),rb=document.getElementById('rb');function area(p){let s=0;for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length];s+=p[i][0]*q[1]-q[0]*p[i][1];}return Math.abs(s)/2;}function draw(){const a=+ra.value,b=+rb.value;document.getElementById('av').textContent=a;document.getElementById('bv').textContent=b;const sqA=[[0,0],[a,0],[a,a],[0,a]];const sqB=[[0,0],[0,-b],[-b,-b],[-b,0]];const sqC=[[0,-b],[a,0],[a+b,-a],[b,-b-a]];const tri=[[0,0],[a,0],[0,-b]];const all=sqA.concat(sqB,sqC);const xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);const k=Math.min((cv.width-60)/(maxX-minX),(cv.height-60)/(maxY-minY));const T=p=>[30+(p[0]-minX)*k,30+(p[1]-minY)*k];g.clearRect(0,0,cv.width,cv.height);function fill(pts,col){g.beginPath();pts.forEach((p,i)=>{const q=T(p);if(i)g.lineTo(q[0],q[1]);else g.moveTo(q[0],q[1]);});g.closePath();g.fillStyle=col;g.fill();g.strokeStyle='#333';g.lineWidth=1.5;g.stroke();}function label(pts,txt){const cx=pts.reduce((s,p)=>s+p[0],0)/pts.length,cy=pts.reduce((s,p)=>s+p[1],0)/pts.length;const q=T([cx,cy]);g.fillStyle='#111';g.font='bold 17px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(txt,q[0],q[1]);}const sA=area(sqA),sB=area(sqB),sC=area(sqC);fill(sqA,'#8ecae6');fill(sqB,'#ffb703');fill(sqC,'#90be6d');fill(tri,'#ffffff');label(sqA,'a² = '+sA);label(sqB,'b² = '+sB);label(sqC,'c² = '+sC);document.getElementById('stats').textContent='a² + b² = '+sA+' + '+sB+' = '+(sA+sB)+'      c² = '+sC+(sA+sB===sC?'   equal!':'');}ra.oninput=draw;rb.oninput=draw;draw();})();</script>"
+  }
+}

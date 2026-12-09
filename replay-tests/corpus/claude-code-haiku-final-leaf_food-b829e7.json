@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "b829e7a87232b455",
+  "knownModelFaults": [],
+  "box": {
+    "id": "leaf_food",
+    "title": "How a leaf makes food",
+    "content": "<style>body{font-family:sans-serif;margin:0;text-align:center}button{font-size:16px;padding:8px 16px;margin:6px;border-radius:6px;border:1px solid #333;background:#fff;cursor:pointer}.lab{font-size:15px;fill:#222}#status{font-size:18px;min-height:28px;margin:6px}</style><div id='status'>Press Next to add the first ingredient.</div><svg viewBox='0 0 600 300' width='100%' height='260'><g id='sun' opacity='0.25'><circle cx='80' cy='60' r='28' fill='#f5b400'/><text x='80' y='110' text-anchor='middle' class='lab'>Sunlight</text></g><g id='water' opacity='0.25'><rect x='50' y='200' width='60' height='40' fill='#4aa3df'/><text x='80' y='265' text-anchor='middle' class='lab'>Water (roots)</text></g><g id='co2' opacity='0.25'><rect x='480' y='40' width='80' height='40' fill='#9aa5b1'/><text x='520' y='100' text-anchor='middle' class='lab'>Carbon dioxide (air)</text></g><ellipse cx='300' cy='150' rx='90' ry='60' fill='#4caf50'/><text x='300' y='155' text-anchor='middle' class='lab' style='fill:#fff;font-weight:bold'>Leaf</text><g id='out' opacity='0.25'><rect x='460' y='200' width='100' height='40' fill='#ffd54f'/><text x='510' y='265' text-anchor='middle' class='lab'>Sugar (food)</text></g></svg><button id='next'>Next</button><button id='reset'>Reset</button><script>const steps=[['sun','Sunlight is the energy the leaf catches.'],['water','Water comes up from the roots.'],['co2','Carbon dioxide enters through tiny holes in the leaf.'],['out','Together they make sugar, the plant\\'s food.']];let i=0;const st=document.getElementById('status');function show(){['sun','water','co2','out'].forEach((id,k)=>{document.getElementById(id).style.opacity=k<i?1:0.25});}document.getElementById('next').onclick=()=>{if(i<steps.length){i++;show();st.textContent=steps[i-1][1];}if(i===steps.length)document.getElementById('next').textContent='Done';};document.getElementById('reset').onclick=()=>{i=0;show();st.textContent='Press Next to add the first ingredient.';document.getElementById('next').textContent='Next';};</script>"
+  }
+}

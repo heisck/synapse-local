@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "36aadb5d8637f47e",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pyth",
+    "title": "Squares on the sides",
+    "content": "<canvas id=\"c\" width=\"560\" height=\"400\" style=\"width:100%;max-width:560px;background:#fff;border-radius:8px\"></canvas><div style=\"margin-top:8px;display:flex;gap:18px;flex-wrap:wrap;font-family:sans-serif\"><label>Short side a: <input id=\"a\" type=\"range\" min=\"1\" max=\"10\" step=\"1\" value=\"3\"> <b id=\"av\"></b></label><label>Short side b: <input id=\"b\" type=\"range\" min=\"1\" max=\"10\" step=\"1\" value=\"4\"> <b id=\"bv\"></b></label></div><div id=\"out\" style=\"margin-top:8px;font-family:sans-serif;font-size:17px;line-height:1.7\"></div><script>\nconst cv=document.getElementById('c'),ctx=cv.getContext('2d');\nconst A=document.getElementById('a'),B=document.getElementById('b');\nconst W=cv.width,H=cv.height;\nfunction r(x){return Math.round(x*100)/100;}\nfunction draw(){\n const a=+A.value,b=+B.value,c=Math.hypot(a,b);\n document.getElementById('av').textContent=a;\n document.getElementById('bv').textContent=b;\n const tri=[[0,0],[a,0],[0,b]];\n const sq=[\n  {p:[[0,0],[a,0],[a,-a],[0,-a]],col:'#3b82f6',t:'a² = '+r(a*a),lx:a/2,ly:-a/2},\n  {p:[[0,0],[0,b],[-b,b],[-b,0]],col:'#22c55e',t:'b² = '+r(b*b),lx:-b/2,ly:b/2},\n  {p:[[a,0],[0,b],[b,a+b],[a+b,a]],col:'#f97316',t:'c² = '+r(c*c),lx:(a+b)/2,ly:(a+b)/2}\n ];\n const all=tri.concat(...sq.map(s=>s.p));\n const xs=all.map(q=>q[0]),ys=all.map(q=>q[1]);\n const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);\n const pad=30,w=maxX-minX,h=maxY-minY;\n const s=Math.min((W-2*pad)/w,(H-2*pad)/h);\n const ox=(W-w*s)/2,oy=(H-h*s)/2;\n const X=x=>ox+(x-minX)*s, Y=y=>H-oy-(y-minY)*s;\n ctx.clearRect(0,0,W,H);\n function poly(p,fill,alpha){ctx.beginPath();p.forEach((q,i)=>i?ctx.lineTo(X(q[0]),Y(q[1])):ctx.moveTo(X(q[0]),Y(q[1])));ctx.closePath();ctx.globalAlpha=alpha;ctx.fillStyle=fill;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle='#111';ctx.lineWidth=1.5;ctx.stroke();}\n sq.forEach(q=>poly(q.p,q.col,0.45));\n poly(tri,'#e5e7eb',1);\n ctx.fillStyle='#111';ctx.textAlign='center';ctx.textBaseline='middle';\n ctx.font='bold 17px sans-serif';\n sq.forEach(q=>ctx.fillText(q.t,X(q.lx),Y(q.ly)));\n const cx=(X(0)+X(a)+X(0))/3, cy=(Y(0)+Y(0)+Y(b))/3;\n const edges=[[[0,0],[a,0],'a'],[[0,0],[0,b],'b'],[[a,0],[0,b],'c']];\n ctx.font='bold 18px sans-serif';\n edges.forEach(([p,q,l])=>{\n   const mx=(X(p[0])+X(q[0]))/2,my=(Y(p[1])+Y(q[1]))/2;\n   const dx=cx-mx,dy=cy-my,d=Math.hypot(dx,dy)||1;\n   ctx.fillText(l,mx+dx/d*14,my+dy/d*14);\n });\n document.getElementById('out').innerHTML='a² + b² = '+r(a*a)+' + '+r(b*b)+' = <b>'+r(a*a+b*b)+'</b><br>c² = <b>'+r(c*c)+'</b>, so the two small squares fill the big one exactly.';\n}\nA.oninput=draw;B.oninput=draw;draw();\n</script>"
+  }
+}

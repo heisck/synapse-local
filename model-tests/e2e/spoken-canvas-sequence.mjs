@@ -1,8 +1,7 @@
 // The whole user path, spoken: a fake microphone plays each request (made by the local voice helper) while
 // hold-to-talk is held, then the real model's tool calls change the canvas, which is checked and measured.
 //
-// Needs: `npm run dev` (app + voice helper) with its output in DEV_LOG, a workstation id in WS, and Playwright
-// (PLAYWRIGHT_MODULE, e.g. the index.mjs of an `npx playwright` install).
+// Needs: `npm run dev` (app + voice helper) with its output in DEV_LOG, a workstation id in WS.
 // Usage: node model-tests/e2e/spoken-canvas-sequence.mjs <provider> <model> [step,step]
 // Writes per-step JSON and screenshots to OUT_DIR (default: a temp folder). Clears that workstation's canvas first.
 import { execFileSync } from "node:child_process";
@@ -11,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { measure } from "./measure-canvas-in-page.mjs";
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? "playwright");
+import { chromium } from "playwright";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.OUT_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), "synapse-e2e-"));
 const DEV_LOG = process.env.DEV_LOG ?? "dev.log";

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "02-binary",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "3bf9bffc10337271",
+  "knownModelFaults": [],
+  "box": {
+    "id": "bsearch",
+    "title": "Binary search: find 23",
+    "content": "<style>body{font-family:sans-serif;margin:0;padding:14px;text-align:center}.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0}.cell{width:58px;height:58px;border:2px solid #999;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:bold;background:#fff;transition:all .3s}.lab{height:22px;font-size:14px;color:#333;font-weight:bold}.lo{background:#cfe8ff;border-color:#2b7bd6}.hi{background:#ffd9c2;border-color:#e0672b}.mid{background:#fff3a0;border-color:#c9a400}.found{background:#b8f2c4;border-color:#2a9d4b}.out{opacity:.25}#msg{font-size:18px;min-height:50px;margin:10px 0}#stats{font-size:16px;color:#555}button{font-size:18px;padding:8px 18px;margin:4px;border-radius:8px;border:1px solid #888;background:#f4f4f4;cursor:pointer}</style><div class='row' id='labels'></div><div class='row' id='cells'></div><div id='msg'></div><div id='stats'></div><div><button onclick='step()'>Step</button><button onclick='reset()'>Reset</button></div><script>const arr=[2,5,8,12,16,23,38,56,72,91];const target=23;let lo,hi,mid,steps,done,msg;function reset(){lo=0;hi=arr.length-1;mid=-1;steps=0;done=false;msg='Target is 23. Press Step to check the middle.';render();}function step(){if(done)return;if(lo>hi){msg='The range is empty, so 23 is not in the list.';done=true;render();return;}mid=Math.floor((lo+hi)/2);steps++;if(arr[mid]===target){done=true;msg='Middle is '+arr[mid]+'. That is 23! Found in '+steps+' steps.';}else if(arr[mid]<target){msg='Middle is '+arr[mid]+', which is less than 23. Throw away the left half: start moves to '+(mid+1)+'.';lo=mid+1;}else{msg='Middle is '+arr[mid]+', which is more than 23. Throw away the right half: end moves to '+(mid-1)+'.';hi=mid-1;}render();}function render(){const c=document.getElementById('cells'),l=document.getElementById('labels');c.innerHTML='';l.innerHTML='';arr.forEach((v,i)=>{let cls='cell';const inRange=i>=lo&&i<=hi;if(done&&i===mid&&arr[i]===target)cls+=' found';else if(i===mid)cls+=' mid';else if(i===lo&&inRange)cls+=' lo';else if(i===hi&&inRange)cls+=' hi';else if(!inRange)cls+=' out';const d=document.createElement('div');d.className=cls;d.textContent=v;c.appendChild(d);const lb=document.createElement('div');lb.className='lab';lb.style.width='58px';lb.textContent=(i===mid?'mid':(i===lo&&inRange?'start':(i===hi&&inRange?'end':'')));l.appendChild(lb);});document.getElementById('msg').textContent=msg;document.getElementById('stats').textContent='Steps taken: '+steps+'   |   Items left to check: '+(lo<=hi?hi-lo+1:0);}reset();</script>"
+  }
+}

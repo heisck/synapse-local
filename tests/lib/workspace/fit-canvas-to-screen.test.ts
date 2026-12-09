@@ -143,7 +143,7 @@ describe("widgetFitScript", () => {
   });
 
   /** Runs the real script on a fake page whose unzoomed size at each zoom comes from `layout`, and returns the zoom it settles on. */
-  function settle(layout: (zoom: number) => { height: number; width: number }, frame = { width: 1335, height: 623 }) {
+  function settle(layout: (zoom: number) => { height: number; width: number }, frame = { width: 1335, height: 623 }, bodyMargin = 0) {
     const body = {
       style: { zoom: "" }, dataset: {} as Record<string, string>,
       get zoomNow() { return Number(this.style.zoom || 1); },
@@ -153,8 +153,9 @@ describe("widgetFitScript", () => {
     };
     const listeners: Record<string, () => void> = {};
     class FakeResizeObserver { observe() {} }
-    new Function("addEventListener", "innerWidth", "innerHeight", "document", "ResizeObserver", widgetFitScript())(
-      (name: string, run: () => void) => { listeners[name] = run; }, frame.width, frame.height, { body }, FakeResizeObserver);
+    const getComputedStyle = () => ({ marginTop: `${bodyMargin}px`, marginBottom: `${bodyMargin}px` });
+    new Function("addEventListener", "innerWidth", "innerHeight", "document", "ResizeObserver", "getComputedStyle", widgetFitScript())(
+      (name: string, run: () => void) => { listeners[name] = run; }, frame.width, frame.height, { body }, FakeResizeObserver, getComputedStyle);
     listeners.load();
     listeners.resize();
     return body.zoomNow;
@@ -165,6 +166,12 @@ describe("widgetFitScript", () => {
     const zoom = settle((z) => ({ height: z * 772 > 1335 ? 400 : 300, width: 700 }));
     expect(zoom).toBeLessThanOrEqual(1335 / 772);
     expect(zoom).toBeGreaterThan(1.5);
+  });
+
+  it("counts the body's own margins, which zoom with it, so a grown widget isn't left a few pixels too tall", () => {
+    // 2026-12-09 replay: body{margin:8px}, 186 px of content, a 300 px frame.
+    const zoom = settle(() => ({ height: 186, width: 400 }), { width: 660, height: 300 }, 8);
+    expect(zoom * (186 + 16)).toBeLessThanOrEqual(300);
   });
 
   it("still grows a widget that only magnifies to fill its box", () => {

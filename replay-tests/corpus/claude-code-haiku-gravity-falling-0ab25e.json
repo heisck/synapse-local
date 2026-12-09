@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "07-gravity",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "0ab25e5ce01c856f",
+  "knownModelFaults": [],
+  "box": {
+    "id": "falling",
+    "title": "Heavy ball vs light ball, same height",
+    "content": "<div style=\"font-family:sans-serif;text-align:center\"><canvas id=\"c\" width=\"900\" height=\"420\" style=\"width:100%;max-width:900px;background:#f6f8fb;border-radius:8px\"></canvas><div style=\"margin:8px\"><button id=\"drop\" style=\"font-size:16px;padding:6px 14px\">Drop both balls</button> <button id=\"reset\" style=\"font-size:16px;padding:6px 14px\">Reset</button></div><p id=\"status\" style=\"font-size:16px;margin:4px\">Press Drop. Both balls start at the same height.</p></div><script>\nconst c=document.getElementById('c'),x=c.getContext('2d');\nconst g=9.8, DROP=20, T=Math.sqrt(2*DROP/g);\nconst PX=17, TOP=40, GROUND=405;\nconst balls=[{label:'Heavy (10 kg)',color:'#d9534f',cx:300,m:10},{label:'Light (1 kg)',color:'#337ab7',cx:600,m:1}];\nlet t0=0, running=false, t=0;\nfunction draw(){\n x.clearRect(0,0,900,420);\n x.fillStyle='#8a6d3b'; x.fillRect(0,GROUND,900,15);\n x.fillStyle='#333'; x.font='16px sans-serif'; x.textAlign='center';\n const d=0.5*g*t*t; const dist=Math.min(d,DROP);\n balls.forEach(b=>{\n  const y=TOP+dist*PX;\n  x.beginPath(); x.arc(b.cx,y,25,0,2*Math.PI); x.fillStyle=b.color; x.fill();\n  x.fillStyle='#333'; x.fillText(b.label,b.cx,470);\n });\n x.fillStyle='#333'; x.textAlign='left';\n x.fillText('Time: '+t.toFixed(2)+' s',20,30);\n}\nfunction frame(now){\n if(!running) return;\n t=(now-t0)/1000;\n if(t>=T){ t=T; running=false; draw();\n  document.getElementById('status').innerHTML='<b>Both landed together at '+T.toFixed(2)+' s.</b> Heavy and light fall equally fast.';\n  return; }\n const v=(g*t).toFixed(1);\n document.getElementById('status').innerHTML='Heavy and light both have speed '+v+' m/s right now.';\n draw(); requestAnimationFrame(frame);\n}\ndocument.getElementById('drop').onclick=()=>{ if(running) return; t=0; t0=performance.now(); running=true; requestAnimationFrame(frame); };\ndocument.getElementById('reset').onclick=()=>{ running=false; t=0; draw(); document.getElementById('status').textContent='Press Drop. Both balls start at the same height.'; };\ndraw();\n</script>"
+  }
+}

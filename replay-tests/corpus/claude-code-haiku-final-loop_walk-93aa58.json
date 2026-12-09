@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "93aa58a1a77c89a4",
+  "knownModelFaults": [],
+  "box": {
+    "id": "loop_walk",
+    "title": "Walk the loop",
+    "content": "<style>body{font-family:sans-serif;margin:8px}.row{display:flex;gap:12px;margin-bottom:12px}.box{padding:14px 20px;border:2px solid #888;border-radius:8px;font-size:20px}.on{background:#fde68a;border-color:#d97706}#status{font-size:16px;margin-bottom:8px}#out{font-family:monospace;font-size:18px;min-height:30px;margin-bottom:10px}button{font-size:16px;padding:6px 14px;margin-right:8px}</style><div class=\"row\" id=\"lrow\"></div><div id=\"status\">Press Next to start the loop.</div><div id=\"out\"></div><button id=\"lnext\">Next</button><button id=\"lreset\">Start over</button><script>(function(){var names=[\"Kofi\",\"Ama\",\"Yaw\"];var cur=-1;var row=document.getElementById('lrow');var out=document.getElementById('out');var status=document.getElementById('status');function draw(){row.innerHTML='';names.forEach(function(n,k){var d=document.createElement('div');d.className='box'+(k===cur?' on':'');d.textContent=n;row.appendChild(d);});}document.getElementById('lnext').onclick=function(){if(cur<names.length-1){cur++;out.textContent+='Hello '+names[cur]+'\\n';status.textContent='The loop took '+names[cur]+' from the list and ran the print line once.';draw();}else{status.textContent='The list is finished, so the loop stops.';cur=-1;draw();}};document.getElementById('lreset').onclick=function(){cur=-1;out.textContent='';status.textContent='Press Next to start the loop.';draw();};draw();})();</script>"
+  }
+}

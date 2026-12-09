@@ -13,7 +13,9 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:models": "vitest run --config vitest.model-tests.config.ts --passWithNoTests"
+    "test:models": "vitest run --config vitest.model-tests.config.ts --passWithNoTests",
+    "test:replay": "vitest run --config vitest.replay.config.ts",
+    "check:docs": "node scripts/check-docs.mjs"
   },
   "dependencies": {
     "@json-render/core": "^0.23.2",
@@ -46,6 +48,7 @@
     "eslint": "^9",
     "eslint-config-next": "^16.4.6",
     "jsdom": "^30.0.1",
+    "playwright": "^1.61.1",
     "tailwindcss": "4.3.2",
     "typescript": "^5",
     "vite": "8.1.4",

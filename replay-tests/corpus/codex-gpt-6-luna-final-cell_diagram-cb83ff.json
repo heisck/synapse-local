@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "cb83ffa2883ca839",
+  "knownModelFaults": [],
+  "box": {
+    "id": "cell_diagram",
+    "title": "Inside a table cell",
+    "content": "<style>\n.wrap{font:16px system-ui;color:var(--foreground);display:grid;place-items:center;height:100%;min-height:220px}\n.cell{position:relative;border:3px solid #57758a;background:#edf5f8;padding:28px 34px;border-radius:8px}\n.content{background:#fff;border:1px dashed #8196a3;padding:8px 12px}\n.tag{position:absolute;font-size:13px;color:#345}\n.top{top:3px;left:50%;transform:translateX(-50%)}\n.side{right:4px;top:50%;transform:translateY(-50%)}\n.bottom{bottom:3px;left:50%;transform:translateX(-50%)}\n</style><div class=\"wrap\"><div class=\"cell\"><span class=\"tag top\">cell border</span><div class=\"content\">Kofi · 12</div><span class=\"tag side\">padding</span><span class=\"tag bottom\">space inside</span></div></div>"
+  }
+}

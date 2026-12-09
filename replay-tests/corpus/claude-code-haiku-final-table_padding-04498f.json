@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "04498f2cd63b7503",
+  "knownModelFaults": [],
+  "box": {
+    "id": "table_padding",
+    "title": "Padding: space inside each cell",
+    "content": "<div style=\"font-family:sans-serif;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px\"><table style=\"border-collapse:collapse\"><tr><td style=\"border:1px solid #333;padding:8px\">Ama</td><td style=\"border:1px solid #333;padding:8px\">21</td></tr><tr><td style=\"border:1px solid #333;padding:8px\">Kofi</td><td style=\"border:1px solid #333;padding:8px\">19</td></tr></table><code>td { padding: 8px; }</code></div>"
+  }
+}

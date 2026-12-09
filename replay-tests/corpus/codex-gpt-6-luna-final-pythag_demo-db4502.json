@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "db4502de74812237",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pythag_demo",
+    "title": "Why the squares add up",
+    "content": "<style>\n.wrap{display:flex;gap:20px;align-items:center;flex-wrap:wrap}.note{max-width:260px;line-height:1.5}.small{color:var(--muted-foreground)}svg{width:360px;max-width:100%;height:auto}\n</style>\n<div class=\"wrap\">\n<svg viewBox=\"0 0 360 300\" role=\"img\" aria-label=\"Right triangle with squares on each side\">\n<polygon points=\"75,235 75,85 255,235\" fill=\"#dbeafe\" stroke=\"#1d4ed8\" stroke-width=\"3\"/>\n<rect x=\"75\" y=\"235\" width=\"150\" height=\"150\" fill=\"#fca5a5\" fill-opacity=\".75\" stroke=\"#b91c1c\" stroke-width=\"3\"/>\n<rect x=\"75\" y=\"-95\" width=\"330\" height=\"330\" fill=\"#fde68a\" fill-opacity=\".55\" stroke=\"#b45309\" stroke-width=\"3\"/>\n<text x=\"120\" y=\"265\" font-size=\"18\">a²</text><text x=\"276\" y=\"200\" font-size=\"18\">b²</text><text x=\"172\" y=\"78\" font-size=\"18\">c²</text>\n<text x=\"52\" y=\"165\" font-size=\"18\">a</text><text x=\"160\" y=\"254\" font-size=\"18\">b</text><text x=\"174\" y=\"148\" font-size=\"18\">c</text>\n</svg>\n<div class=\"note\"><b>Think of area as the space inside a square.</b><p>On a right triangle, the two smaller side-squares fit together to make exactly the same area as the big square on the slanted side.</p><p class=\"small\">Example: 3² + 4² = 9 + 16 = 25 = 5².</p></div>\n</div>"
+  }
+}

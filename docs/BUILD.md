@@ -26,6 +26,7 @@ A phase's chunks are written when it starts, using what the previous phase learn
 | `src/` | App code |
 | `tests/` | All tests, mirroring `src/`. Run by `npx vitest run` |
 | `model-tests/` | Tests that call real AI models, CLIs or TTS. Run by `npm run test:models` |
+| `replay-tests/` | Widgets real models made, re-run in a real browser. Run by `npm run test:replay`; all layers in [TESTING.md](TESTING.md) |
 | `docs/phases/` | One folder per phase: PLAN, PROGRESS, HANDOFF |
 | `docs/build_layers/` | The owner's vision for each layer (the why) |
 | `docs/build-guide/` | Reference: [Advisor.md](build-guide/Advisor.md) (Opus advisor), [Orchestrate.md](build-guide/Orchestrate.md) (multi-agent API docs) |
@@ -34,6 +35,6 @@ A phase's chunks are written when it starts, using what the previous phase learn
 
 | What | Where in Synapse | Used in |
 | --- | --- | --- |
-| Pocket TTS + Parakeet STT local helper (Python) | `public/voice-helper.py` | Phase 1 |
-| Voice client code (helper, PCM, WAV, speech splitting) | `src/lib/voice/` | Phase 1 |
-| Voice mode screen, mascot, Silero VAD + WebRTC noise gate (`audioLive.ts`) | `src/components/tutor/VoiceMode.tsx`, `src/lib/voice/audioLive.ts` | Phase 2 |
+| Pocket TTS + Parakeet STT local helper (Python) | `../synapse/public/voice-helper.py` | Phase 1 |
+| Voice client code (helper, PCM, WAV, speech splitting) | `../synapse/src/lib/voice/` | Phase 1 |
+| Voice mode screen, mascot, Silero VAD + WebRTC noise gate (`audioLive.ts`) | `../synapse/src/components/tutor/VoiceMode.tsx`, `../synapse/src/lib/voice/audioLive.ts` | Phase 2 |

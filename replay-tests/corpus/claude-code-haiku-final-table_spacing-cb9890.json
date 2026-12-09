@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "cb9890be916e0bdb",
+  "knownModelFaults": [],
+  "box": {
+    "id": "table_spacing",
+    "title": "Border spacing: gap between cells",
+    "content": "<div style=\"font-family:sans-serif;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px\"><table style=\"border-collapse:separate;border-spacing:8px\"><tr><td style=\"border:1px solid #333;padding:0\">Ama</td><td style=\"border:1px solid #333;padding:0\">21</td></tr><tr><td style=\"border:1px solid #333;padding:0\">Kofi</td><td style=\"border:1px solid #333;padding:0\">19</td></tr></table><code>table { border-spacing: 8px; }</code></div>"
+  }
+}

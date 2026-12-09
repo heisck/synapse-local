@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "b66668f9a5a49c65",
+  "knownModelFaults": [],
+  "box": {
+    "id": "binary_search_walk",
+    "title": "Find 9 by halving the search",
+    "content": "<div class=\"stack\"><div id=\"stage\"></div><button id=\"next\">Next step</button><div class=\"status\" id=\"status\"></div></div><style>.cells{display:flex;gap:8px;justify-content:center;margin:14px}.cell{padding:14px 18px;border:1px solid var(--border);border-radius:8px}.mid{background:var(--chart-2);color:white}.gone{opacity:.25;text-decoration:line-through}.kept{outline:2px solid var(--chart-1)}</style><script>let step=0;const vals=[2,4,7,9,12,15];function draw(){let mid=step===0?2:3;document.getElementById('stage').innerHTML='<div class=\"cells\">'+vals.map((v,i)=>'<div class=\"cell '+(i< (step===0?3:3)?'gone ':'')+(i===mid?'mid ':'')+(step===1&&i>=3?'kept':'')+'\">'+v+'</div>').join('')+'</div><div style=\"text-align:center\">Sorted list: 2, 4, 7, 9, 12, 15</div>';document.getElementById('status').textContent=step===0?'Check middle: 7. Since 9 is larger, remove 2, 4, 7.':step===1?'Check middle of what remains: 12. Since 9 is smaller, remove 12 and 15.':'Found 9!';document.getElementById('next').disabled=step>=2}document.getElementById('next').onclick=()=>{step++;draw()};draw();synapse.on('step',()=>{step=Math.min(2,step+1);draw()})</script>"
+  }
+}

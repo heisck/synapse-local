@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "08-plants",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "6b59542d9ff15db0",
+  "knownModelFaults": [],
+  "box": {
+    "id": "photo_steps",
+    "title": "How a plant makes food",
+    "content": "<style>body{font-family:sans-serif;margin:0;padding:12px}.wrap{display:flex;align-items:center;justify-content:center;gap:14px}.col{display:flex;flex-direction:column;gap:14px}.item{border:2px solid #bbb;border-radius:12px;padding:10px;width:160px;text-align:center;color:#888;transition:all .4s}.item.on{border-color:#2e7d32;background:#e8f5e9;color:#1b5e20;font-weight:bold}.leaf{width:200px;height:200px;background:#dcefd2;border-radius:0 100px 0 100px;border:3px solid #bbb;display:flex;align-items:center;justify-content:center;text-align:center;transition:all .4s;color:#888}.leaf.on{background:#66bb6a;border-color:#2e7d32;color:#fff;font-weight:bold}.arrow{font-size:30px;color:#999}#status{margin-top:14px;font-size:18px;min-height:56px;text-align:center}.controls{display:flex;justify-content:center;gap:10px;margin-top:10px}button{padding:8px 18px;font-size:16px;border-radius:8px;border:none;background:#2e7d32;color:#fff;cursor:pointer}button:disabled{background:#aaa}</style><div class=\"wrap\"><div class=\"col\"><div id=\"sun\" class=\"item\">Sunlight</div><div id=\"water\" class=\"item\">Water (from roots)</div><div id=\"co2\" class=\"item\">Carbon dioxide (from air)</div></div><div class=\"arrow\">&rarr;</div><div id=\"leaf\" class=\"leaf\">Leaf</div><div class=\"arrow\">&rarr;</div><div class=\"col\"><div id=\"sugar\" class=\"item\">Sugar (food)</div><div id=\"oxy\" class=\"item\">Oxygen (to air)</div></div></div><div id=\"status\"></div><div class=\"controls\"><button id=\"back\">Back</button><button id=\"next\">Next</button></div><script>const steps=[{t:'A plant makes its own food. It needs three ingredients: sunlight, water and carbon dioxide.',on:[]},{t:'Step 1: Sunlight gives the energy. Roots pull water up the stem to the leaf.',on:['sun','water']},{t:'Step 2: Carbon dioxide is a gas in the air. The leaf takes it in through tiny holes.',on:['co2']},{t:'Step 3: Inside the leaf, tiny green parts use the sunlight to join water and carbon dioxide.',on:['sun','water','co2','leaf']},{t:'Step 4: Out come sugar, the plant\\'s food, and oxygen. This is called photosynthesis: photo means light, synthesis means putting together.',on:['sugar','oxy','leaf']}];const ids=['sun','water','co2','leaf','sugar','oxy'];let i=0;function show(){const s=steps[i];ids.forEach(id=>document.getElementById(id).classList.toggle('on',s.on.includes(id)));document.getElementById('status').textContent=s.t;document.getElementById('back').disabled=i===0;document.getElementById('next').disabled=i===steps.length-1;}document.getElementById('next').onclick=()=>{if(i<steps.length-1){i++;show();}};document.getElementById('back').onclick=()=>{if(i>0){i--;show();}};show();</script>"
+  }
+}

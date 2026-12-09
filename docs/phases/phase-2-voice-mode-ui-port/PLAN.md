@@ -33,7 +33,7 @@
 
 ### 2.2 Voice logic modules and local mic + Silero VAD
 
-- **Goal:** Port `barge-in.ts`, `read-along.ts`, `voice-screen.ts`, add `splitSpeechUnits` + `trimSilence`, and build `local-mic-vad.ts` (WebRTC noise-suppressed single mic + Silero VAD + barge-in + Parakeet STT).
+- **Goal:** Port `barge-in.ts`, `read-along.ts`, `voice-screen.ts`, add `splitSpeechUnits` and silence trimming, and build `local-mic-vad.ts` (WebRTC noise-suppressed single mic + Silero VAD + barge-in + Parakeet STT).
 - **Files:** `src/lib/voice/barge-in.ts`, `src/lib/voice/read-along.ts`, `src/lib/voice/voice-screen.ts`, `src/lib/voice/local-mic-vad.ts`, `src/lib/speech/split-reply-into-speech-chunks.ts`, `src/lib/speech/pocket-tts-client.ts`
 - **Tests:** `tests/lib/voice/{barge-in,read-along,voice-screen,local-mic-vad}.test.ts`, `tests/lib/speech/split-reply-into-speech-chunks.test.ts`, `tests/lib/speech/pocket-tts-client.test.ts`
 - **Done when:** All unit/edge tests pass and gates are clean.
@@ -42,7 +42,7 @@
 
 - **Goal:** Port `SynapseMascot`, `VoiceStage` primitives (`VoiceShell`, `VoiceStage`, `VoiceMascot`, `VoiceControls`, `ReadAlongText`, `useControlsAwake`), and `usePushToTalk` with component tests.
 - **Files:** `src/components/mascot/synapse-mascot.tsx`, `src/components/voice/voice-stage.tsx`, `src/hooks/use-push-to-talk.ts`
-- **Tests:** `tests/components/mascot/synapse-mascot.test.tsx`, `tests/components/voice/voice-stage.test.tsx`, `tests/hooks/use-push-to-talk.test.ts`
+- **Tests:** `tests/components/mascot/synapse-mascot.test.tsx`, `tests/components/voice/voice-stage.test.tsx`, `tests/hooks/use-push-to-talk.test.tsx`
 - **Done when:** All component and hook tests pass in jsdom and gates are clean.
 
 ### 2.4 VoiceMode screen wired to Phase 1 and workspace integration

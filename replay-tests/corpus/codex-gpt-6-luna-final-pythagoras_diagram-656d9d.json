@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "656d9d1097b5c21e",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pythagoras_diagram",
+    "title": "A 3–4–5 triangle and its squares",
+    "content": "<svg viewBox=\"0 0 720 480\" role=\"img\" aria-label=\"Right triangle with legs 3 and 4 and hypotenuse 5, with squares on each side\"><rect x=\"0\" y=\"0\" width=\"720\" height=\"480\" fill=\"white\"/><polygon points=\"180,370 420,370 180,190\" fill=\"#eaf2ff\" stroke=\"#183153\" stroke-width=\"4\"/><path d=\"M180 340 L210 340 L210 370\" fill=\"none\" stroke=\"#183153\" stroke-width=\"3\"/><text x=\"290\" y=\"400\" font-size=\"23\" fill=\"#183153\">4</text><text x=\"143\" y=\"286\" font-size=\"23\" fill=\"#183153\">3</text><text x=\"290\" y=\"264\" font-size=\"23\" fill=\"#183153\">5</text><text x=\"226\" y=\"315\" font-size=\"18\" fill=\"#183153\">90°</text><polygon points=\"180,370 420,370 420,610 180,610\" fill=\"none\" stroke=\"#1d70b7\" stroke-width=\"4\" transform=\"translate(0,-150)\"/><polygon points=\"180,190 180,370 0,370 0,190\" fill=\"none\" stroke=\"#ed8b24\" stroke-width=\"4\" transform=\"translate(0,-30)\"/><polygon points=\"180,190 420,370 555,190 315,10\" fill=\"none\" stroke=\"#2b9a66\" stroke-width=\"4\"/><text x=\"280\" y=\"455\" font-size=\"20\" fill=\"#1d70b7\">4² = 16</text><text x=\"18\" y=\"215\" font-size=\"20\" fill=\"#ed8b24\">3² = 9</text><text x=\"455\" y=\"92\" font-size=\"20\" fill=\"#2b9a66\">5² = 25</text><text x=\"45\" y=\"35\" font-size=\"21\" fill=\"#183153\">The two smaller square areas add to the largest:</text><text x=\"185\" y=\"70\" font-size=\"28\" font-weight=\"bold\" fill=\"#183153\">9 + 16 = 25</text></svg>"
+  }
+}

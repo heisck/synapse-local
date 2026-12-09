@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildWidgetDocument, scopeScriptsThatRedeclareWindowNames, readWidgetMessage, WIDGET_CSP, WIDGET_HTML_MAX_CHARS, readableTextScript } from "@/lib/widgets/build-widget-document";
 
 const cspAt = (doc: string) => doc.indexOf('http-equiv="Content-Security-Policy"');
@@ -91,6 +91,43 @@ describe("widget runtime errors", () => {
     listeners.get("error")!({ message: "ResizeObserver loop limit exceeded" });
     listeners.get("error")!({ message: "draw is not defined", lineno: 4 });
     expect(posted.filter((message) => message.type === "error").map((message) => message.message)).toEqual(["draw is not defined (line 4)"]);
+  });
+});
+
+describe("widget runtime: a script whose declarations clash", () => {
+  function runRuntime(readyState: string) {
+    const runtime = buildWidgetDocument("<p>hi</p>").match(/\(\(\) => \{\n {2}const up = parent;[\s\S]*?\n\}\)\(\);/)![0];
+    const listeners = new Map<string, (event: unknown) => void>();
+    const posted: Array<{ type: string; message?: string }> = [];
+    const inserted: Array<{ textContent: string; dataset: Record<string, string> }> = [];
+    const failed = { src: "", dataset: {} as Record<string, string>, textContent: "const g = 9.8, top = 20;", after: (node: { textContent: string; dataset: Record<string, string> }) => inserted.push(node) };
+    const document = { readyState, scripts: [{ src: "", dataset: {} }, failed], createElement: () => ({ dataset: {} as Record<string, string>, textContent: "" }) };
+    new Function("addEventListener", "parent", "window", "document", runtime)(
+      (name: string, fn: (event: unknown) => void) => listeners.set(name, fn), { postMessage: (m: { type: string }) => posted.push(m) }, {}, document);
+    return { listeners, posted, inserted };
+  }
+
+  it("runs the failed script once more inside its own block instead of reporting the clash (2026-12-08 fall_demo)", () => {
+    const { listeners, posted, inserted } = runRuntime("loading");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const preventDefault = vi.fn();
+    listeners.get("error")!({ message: "Uncaught SyntaxError: Identifier 'top' has already been declared", lineno: 183, preventDefault });
+    expect(inserted).toEqual([{ textContent: "{\nconst g = 9.8, top = 20;\n}", dataset: { synapseScoped: "rerun" } }]);
+    expect(posted.filter((m) => m.type === "error")).toEqual([]);
+    expect(preventDefault).toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("[Widget] re-ran a script in its own block"));
+    warn.mockRestore();
+  });
+
+  it("reports the clash when the page has finished loading, and any other error while loading", () => {
+    const late = runRuntime("complete");
+    late.listeners.get("error")!({ message: "Uncaught SyntaxError: Identifier 'top' has already been declared" });
+    expect(late.inserted).toEqual([]);
+    expect(late.posted.filter((m) => m.type === "error")).toHaveLength(1);
+    const other = runRuntime("loading");
+    other.listeners.get("error")!({ message: "Uncaught SyntaxError: Unexpected token '}'" });
+    expect(other.inserted).toEqual([]);
+    expect(other.posted.filter((m) => m.type === "error")).toHaveLength(1);
   });
 });
 

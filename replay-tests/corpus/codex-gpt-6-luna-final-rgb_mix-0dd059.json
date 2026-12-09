@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "0dd059752973e788",
+  "knownModelFaults": [],
+  "box": {
+    "id": "rgb_mix",
+    "title": "Three light amounts make one colour",
+    "content": "<style>\n.wrap{font-family:system-ui;padding:16px;color:var(--foreground)}.lights{display:flex;gap:18px;align-items:center;justify-content:center;margin:20px 0}.light{width:120px;height:120px;border-radius:50%;display:grid;place-items:center;color:#111;font-weight:700;text-shadow:0 1px 2px white}.mix{font-size:24px;font-weight:700;margin-left:8px}.controls{display:flex;gap:10px;justify-content:center}.status{text-align:center;margin-top:16px}\n</style><div class=\"wrap\"><div>Each channel is a light amount from 0 to 255.</div><div class=\"lights\"><div id=\"red\" class=\"light\" style=\"background:rgb(255,0,0)\">Red<br>255</div><div id=\"green\" class=\"light\" style=\"background:rgb(0,255,0)\">Green<br>0</div><div id=\"blue\" class=\"light\" style=\"background:rgb(0,0,255)\">Blue<br>0</div><div class=\"mix\" id=\"result\" style=\"color:rgb(255,0,0)\">→<br>🔴</div></div><div class=\"controls\"><button id=\"step\">Step through RGB</button><button id=\"reset\">Reset</button></div><div id=\"status\" class=\"status\">CSS: rgb(255, 0, 0) — full red, no green, no blue.</div></div><script>\nlet n=0;const vals=[[255,0,0],[255,80,0],[255,160,0],[255,255,0]];function draw(){const v=vals[n];['red','green','blue'].forEach((id,i)=>document.getElementById(id).innerHTML=['Red','Green','Blue'][i]+'<br>'+v[i]);document.getElementById('result').style.color='rgb('+v.join(',')+')';document.getElementById('result').textContent='→ '+['🔴','🟠','🟡'][Math.min(n,2)];document.getElementById('status').textContent='CSS: rgb('+v.join(', ')+')';}document.getElementById('step').onclick=()=>{n=(n+1)%vals.length;draw();synapse.send('Stepped to RGB '+vals[n].join(', '))};document.getElementById('reset').onclick=()=>{n=0;draw()};</script>"
+  }
+}

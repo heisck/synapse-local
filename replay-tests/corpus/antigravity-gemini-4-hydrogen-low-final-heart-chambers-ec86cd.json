@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "ec86cd2bae9f2df6",
+  "knownModelFaults": [],
+  "box": {
+    "id": "heart-chambers",
+    "title": "Inside the Heart",
+    "content": "<div style=\"display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;font-family:sans-serif;padding:12px;box-sizing:border-box;\">\n  <svg viewBox=\"0 0 320 260\" style=\"width:100%;max-width:340px;height:auto;\">\n    <!-- Outer heart shape -->\n    <rect x=\"20\" y=\"20\" width=\"280\" height=\"220\" rx=\"28\" fill=\"#ffe4e6\" stroke=\"#e11d48\" stroke-width=\"4\"/>\n    <!-- Center wall (septum) -->\n    <line x1=\"160\" y1=\"20\" x2=\"160\" y2=\"240\" stroke=\"#e11d48\" stroke-width=\"6\"/>\n    <!-- Horizontal floor between top & bottom rooms -->\n    <line x1=\"20\" y1=\"125\" x2=\"300\" y2=\"125\" stroke=\"#e11d48\" stroke-width=\"3\" stroke-dasharray=\"6,4\"/>\n    <!-- Top Right (viewer's left) -->\n    <rect x=\"30\" y=\"30\" width=\"120\" height=\"85\" rx=\"14\" fill=\"#dbeafe\"/>\n    <text x=\"90\" y=\"68\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"bold\" fill=\"#1e3a8a\">Top Right Room</text>\n    <text x=\"90\" y=\"88\" text-anchor=\"middle\" font-size=\"11\" fill=\"#1e40af\">(Right Atrium)</text>\n    <!-- Bottom Right (viewer's left) -->\n    <rect x=\"30\" y=\"135\" width=\"120\" height=\"95\" rx=\"14\" fill=\"#bfdbfe\"/>\n    <text x=\"90\" y=\"178\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"bold\" fill=\"#1e3a8a\">Bottom Right Room</text>\n    <text x=\"90\" y=\"198\" text-anchor=\"middle\" font-size=\"11\" fill=\"#1e40af\">(Right Ventricle)</text>\n    <!-- Top Left (viewer's right) -->\n    <rect x=\"170\" y=\"30\" width=\"120\" height=\"85\" rx=\"14\" fill=\"#fecdd3\"/>\n    <text x=\"230\" y=\"68\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"bold\" fill=\"#881337\">Top Left Room</text>\n    <text x=\"230\" y=\"88\" text-anchor=\"middle\" font-size=\"11\" fill=\"#9f1239\">(Left Atrium)</text>\n    <!-- Bottom Left (viewer's right) -->\n    <rect x=\"170\" y=\"135\" width=\"120\" height=\"95\" rx=\"14\" fill=\"#fda4af\"/>\n    <text x=\"230\" y=\"178\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"bold\" fill=\"#881337\">Bottom Left Room</text>\n    <text x=\"230\" y=\"198\" text-anchor=\"middle\" font-size=\"11\" fill=\"#9f1239\">(Left Ventricle)</text>\n    <!-- Arrows -->\n    <path d=\"M90 115 L90 135\" stroke=\"#1e3a8a\" stroke-width=\"3\" marker-end=\"url(#arrow)\"/>\n    <path d=\"M230 115 L230 135\" stroke=\"#881337\" stroke-width=\"3\"/>\n  </svg>\n  <div style=\"font-size:13px;color:#334155;margin-top:8px;text-align:center;\">\n    <b>Blue</b> = blood needing oxygen &nbsp;|&nbsp; <b>Red</b> = blood with fresh oxygen\n  </div>\n</div>"
+  }
+}

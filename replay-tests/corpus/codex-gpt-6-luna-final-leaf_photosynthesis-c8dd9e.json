@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "c8dd9e7d4bbbaf57",
+  "knownModelFaults": [],
+  "box": {
+    "id": "leaf_photosynthesis",
+    "title": "Leaf kitchen: sunlight, water, and air become food",
+    "content": "<style>\n.wrap{font-family:system-ui,sans-serif;color:var(--foreground);height:100%;display:flex;align-items:center;justify-content:center}\nsvg{width:100%;height:100%;max-height:560px}\n.label{font: bold 18px system-ui;fill:var(--foreground)}\n.small{font:16px system-ui;fill:var(--foreground)}\n</style>\n<div class=\"wrap\"><svg viewBox=\"0 0 900 520\" role=\"img\" aria-label=\"A leaf uses sunlight, water, and carbon dioxide to make sugar and oxygen\">\n<defs><marker id=\"arr\" markerWidth=\"10\" markerHeight=\"10\" refX=\"8\" refY=\"5\" orient=\"auto\"><path d=\"M0 0L10 5L0 10Z\" fill=\"#39966d\"/></marker></defs>\n<circle cx=\"130\" cy=\"115\" r=\"52\" fill=\"#ffd45a\"/><g stroke=\"#ffd45a\" stroke-width=\"7\"><path d=\"M130 35V10M130 220v-25M50 115H25M235 115h-25M73 58 55 40M205 190l-18-18M73 172l-18 18M205 40l-18 18\"/></g>\n<text x=\"75\" y=\"255\" class=\"label\">Sunlight</text>\n<path d=\"M195 125 C280 105 300 145 350 190\" stroke=\"#e9ab22\" stroke-width=\"5\" fill=\"none\" marker-end=\"url(#arr)\"/>\n<path d=\"M365 270 C445 95 650 95 760 225 C650 355 445 355 365 270Z\" fill=\"#77c96c\" stroke=\"#277b4c\" stroke-width=\"7\"/>\n<path d=\"M375 270 Q550 265 730 225M515 265l-35-85m90 82 30-100m-60 106 40 92\" fill=\"none\" stroke=\"#277b4c\" stroke-width=\"5\"/>\n<text x=\"492\" y=\"255\" class=\"label\">Leaf</text>\n<text x=\"405\" y=\"298\" class=\"small\">chlorophyll catches light</text>\n<path d=\"M140 420 C240 420 290 370 390 330\" stroke=\"#39966d\" stroke-width=\"5\" fill=\"none\" marker-end=\"url(#arr)\"/>\n<text x=\"42\" y=\"455\" class=\"label\">Water from roots</text>\n<path d=\"M770 125 C710 145 690 165 665 190\" stroke=\"#39966d\" stroke-width=\"5\" fill=\"none\" marker-end=\"url(#arr)\"/>\n<text x=\"730\" y=\"90\" class=\"label\">Air in:</text><text x=\"730\" y=\"115\" class=\"small\">carbon dioxide</text>\n<path d=\"M650 285 C740 335 770 365 795 390\" stroke=\"#39966d\" stroke-width=\"5\" fill=\"none\" marker-end=\"url(#arr)\"/>\n<text x=\"720\" y=\"430\" class=\"label\">Oxygen out</text>\n<path d=\"M470 355 C455 405 430 420 405 430\" stroke=\"#39966d\" stroke-width=\"5\" fill=\"none\" marker-end=\"url(#arr)\"/>\n<text x=\"470\" y=\"465\" class=\"label\">Sugar (food) made</text>\n</svg></div>"
+  }
+}

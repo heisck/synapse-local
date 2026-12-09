@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "aba2805bf8b4f7ff",
+  "knownModelFaults": [],
+  "box": {
+    "id": "three_quarters_demo",
+    "title": "Three Quarters (3/4)",
+    "content": "<style>\n  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 14px; color: var(--foreground); }\n  .pizza-wrap { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; justify-content: center; }\n  svg { width: 200px; height: 200px; cursor: pointer; }\n  .slice { transition: fill 0.2s, transform 0.2s; stroke: var(--background, #fff); stroke-width: 3; }\n  .slice:hover { opacity: 0.9; }\n  .info { display: flex; flex-direction: column; align-items: center; gap: 8px; }\n  .fraction { font-size: 42px; font-weight: 700; line-height: 1.1; display: flex; flex-direction: column; align-items: center; }\n  .bar { width: 44px; height: 4px; background: var(--foreground); margin: 4px 0; border-radius: 2px; }\n  .label { font-size: 16px; color: var(--muted-foreground); text-align: center; }\n</style>\n<div class=\"pizza-wrap\">\n  <svg viewBox=\"-110 -110 220 220\" id=\"pizza\"></svg>\n  <div class=\"info\">\n    <div class=\"fraction\">\n      <span id=\"num\">3</span>\n      <div class=\"bar\"></div>\n      <span>4</span>\n    </div>\n    <div class=\"label\" id=\"desc\">3 out of 4 equal slices</div>\n  </div>\n</div>\n<div class=\"status\" id=\"status\">Tap any slice to change how many quarters are shaded.</div>\n<script>\n  const slices = [true, true, true, false];\n  const svg = document.getElementById('pizza');\n  const numEl = document.getElementById('num');\n  const descEl = document.getElementById('desc');\n  const statusEl = document.getElementById('status');\n\n  const paths = [\n    'M 0 0 L 0 -100 A 100 100 0 0 1 100 0 Z',\n    'M 0 0 L 100 0 A 100 100 0 0 1 0 100 Z',\n    'M 0 0 L 0 100 A 100 100 0 0 1 -100 0 Z',\n    'M 0 0 L -100 0 A 100 100 0 0 1 0 -100 Z'\n  ];\n\n  function render() {\n    svg.innerHTML = '';\n    slices.forEach((on, i) => {\n      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');\n      p.setAttribute('d', paths[i]);\n      p.setAttribute('class', 'slice');\n      p.setAttribute('fill', on ? 'var(--chart-1, #f59e0b)' : 'var(--muted, #e5e7eb)');\n      p.onclick = () => {\n        slices[i] = !slices[i];\n        render();\n        const count = slices.filter(Boolean).length;\n        statusEl.textContent = count === 3 ? 'That is three quarters (3/4)!' : `Now ${count} out of 4 slices are shaded.`;\n      };\n      svg.appendChild(p);\n    });\n    const count = slices.filter(Boolean).length;\n    numEl.textContent = count;\n    descEl.textContent = `${count} out of 4 equal slices`;\n  }\n  render();\n</script>"
+  }
+}

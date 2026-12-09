@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "1b244b4aabb3ff67",
+  "knownModelFaults": [],
+  "box": {
+    "id": "fall_lab",
+    "title": "Two balls, one fall",
+    "content": "<style>body{font-family:sans-serif;margin:0;padding:8px}#bar{display:flex;gap:12px;align-items:center;font-size:15px;margin-bottom:8px}button{padding:8px 14px;font-size:15px;cursor:pointer}canvas{width:100%;max-width:600px;display:block;background:#f5f7fb;border-radius:8px}</style><div id='bar'><button id='drop'>Drop both balls</button><span id='status'>Press the button to drop them together.</span></div><canvas id='c' width='600' height='260'></canvas><script>const c=document.getElementById('c');const x=c.getContext('2d');const G=300;const floorY=230;const startY=30;const balls=[{name:'Light ball (1 kg)',r:14,color:'#3b82f6',cx:200},{name:'Heavy ball (10 kg)',r:26,color:'#ef4444',cx:420}];let t0=0;let running=false;function draw(t){x.clearRect(0,0,600,260);x.fillStyle='#888';x.fillRect(0,floorY,600,4);balls.forEach(b=>{let y=startY+0.5*G*t*t;let landed=false;if(y>=floorY-b.r){y=floorY-b.r;landed=true;}if(landed&&b.landed===undefined){b.landed=t;}x.beginPath();x.arc(b.cx,y,b.r,0,Math.PI*2);x.fillStyle=b.color;x.fill();x.fillStyle='#222';x.font='13px sans-serif';x.textAlign='center';x.fillText(b.name,b.cx,floorY+24);});}function frame(now){const t=(now-t0)/1000;draw(t);if(balls.every(b=>b.landed!==undefined)){running=false;document.getElementById('status').textContent='Light ball landed at '+balls[0].landed.toFixed(2)+' s. Heavy ball landed at '+balls[1].landed.toFixed(2)+' s. Same time!';}else{requestAnimationFrame(frame);}}document.getElementById('drop').onclick=()=>{if(running)return;balls.forEach(b=>delete b.landed);running=true;document.getElementById('status').textContent='Falling...';t0=performance.now();requestAnimationFrame(frame);};draw(0);</script>"
+  }
+}

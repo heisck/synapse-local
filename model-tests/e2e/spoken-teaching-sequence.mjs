@@ -2,7 +2,7 @@
 // which medium to use; the checks only look at what it chose. Screenshots are kept so the result can be judged by eye.
 //
 // Needs: an app (an isolated copy on :3001 is best; see PROGRESS chunk 11) with its dev output in DEV_LOG, the voice
-// helper on :18230, a workstation id in WS that is active in that app, and Playwright (PLAYWRIGHT_MODULE).
+// helper on :18230, a workstation id in WS that is active in that app.
 // Usage: node model-tests/e2e/spoken-teaching-sequence.mjs <provider> <model> [step,step]
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -11,7 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isTypingOnlyWidget, measure, scoreLayoutInPage } from "./measure-canvas-in-page.mjs";
 import { shareVoiceHelper } from "./share-voice-helper.mjs";
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? "playwright");
+import { chromium } from "playwright";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.OUT_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), "synapse-teach-"));
 const DEV_LOG = process.env.DEV_LOG ?? "dev.log";

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "f7abae73d6265539",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pyth",
+    "title": "Why a² + b² = c²",
+    "content": "<div style='font-family:sans-serif;text-align:center'>\n<svg id='pic' viewBox='-0.5 -0.5 8 8' style='width:100%;height:280px'></svg>\n<div><button id='btn' onclick='flip()' style='font-size:16px;padding:6px 14px'>Rearrange the pieces</button></div>\n<div id='msg' style='font-size:17px;margin-top:6px'></div>\n</div>\n<script>\nvar st=0;\nvar TRI1=[[[0,0],[4,0],[0,3]],[[4,0],[7,0],[7,4]],[[7,4],[7,7],[3,7]],[[3,7],[0,7],[0,3]]];\nvar TRI2=[[[3,0],[7,0],[7,3]],[[3,0],[3,3],[7,3]],[[0,3],[3,3],[3,7]],[[0,3],[0,7],[3,7]]];\nfunction poly(p,f){return `<polygon points='${p.map(function(q){return q.join(',')}).join(' ')}' fill='${f}' stroke='#333' stroke-width='0.06'/>`;}\nfunction txt(x,y,t){return `<text x='${x}' y='${y}' font-size='0.6' text-anchor='middle' dominant-baseline='middle'>${t}</text>`;}\nfunction draw(){\n var s='';\n if(st===0){\n  TRI1.forEach(function(p){s+=poly(p,'#fed7aa');});\n  s+=poly([[4,0],[7,4],[3,7],[0,3]],'#fde68a');\n  s+=txt(3.5,3.5,'c² = 25');\n  document.getElementById('msg').textContent='Four copies of the triangle fill the big square. The tilted middle square is c².';\n  document.getElementById('btn').textContent='Rearrange the pieces';\n } else {\n  s+=poly([[0,0],[3,0],[3,3],[0,3]],'#bfdbfe');\n  s+=poly([[3,3],[7,3],[7,7],[3,7]],'#bbf7d0');\n  TRI2.forEach(function(p){s+=poly(p,'#fed7aa');});\n  s+=txt(1.5,1.5,'a² = 9')+txt(5,5,'b² = 16');\n  document.getElementById('msg').textContent='Same pieces, same big square: 9 + 16 = 25. So a² + b² = c².';\n  document.getElementById('btn').textContent='Back';\n }\n document.getElementById('pic').innerHTML=`<rect x='0' y='0' width='7' height='7' fill='none' stroke='#111' stroke-width='0.08'/>`+s;\n}\nfunction flip(){st=1-st;draw();}\ndraw();\n</script>"
+  }
+}

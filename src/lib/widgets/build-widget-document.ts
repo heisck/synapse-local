@@ -62,7 +62,22 @@ const RUNTIME = `(() => {
   addEventListener("pagehide", () => post({ type: "leaving" }));
   const report = (message) => post({ type: "error", message: String(message).slice(0, 300) });
   // "ResizeObserver loop …" is the browser noting a resize caused another layout pass: harmless, and no fault of the widget.
-  addEventListener("error", (e) => { if (!/^ResizeObserver loop/.test(e.message || "")) report((e.message || "Script error") + (e.lineno ? " (line " + e.lineno + ")" : "")); });
+  // A script whose top-level let/const/class clashes with a window name or another script's (\`const g = 9.8, top = 20\`)
+  // never runs at all, so running it once more inside its own block can't repeat anything. While the page is parsing,
+  // the last script in the document is the one that failed. See scopeScriptsThatRedeclareWindowNames for the plain cases.
+  const rerunInBlock = (e) => {
+    if (!/Identifier '[^']+' has already been declared/.test(e.message || "") || document.readyState !== "loading") return false;
+    const failed = document.scripts[document.scripts.length - 1];
+    if (!failed || failed.src || failed.dataset.synapseScoped) return false;
+    const again = document.createElement("script");
+    again.dataset.synapseScoped = "rerun";
+    again.textContent = "{\\n" + failed.textContent + "\\n}";
+    failed.after(again);
+    e.preventDefault?.();
+    console.warn("[Widget] re-ran a script in its own block after: " + e.message);
+    return true;
+  };
+  addEventListener("error", (e) => { if (!/^ResizeObserver loop/.test(e.message || "") && !rerunInBlock(e)) report((e.message || "Script error") + (e.lineno ? " (line " + e.lineno + ")" : "")); });
   addEventListener("unhandledrejection", (e) => report("Unhandled rejection: " + ((e.reason && e.reason.message) || e.reason)));
   addEventListener("securitypolicyviolation", (e) => report("Blocked by the widget sandbox: " + e.effectiveDirective + " " + (e.blockedURI || "")));
   const memory = new Map();
@@ -166,7 +181,9 @@ const DECLARES_FIXED_NAME = new RegExp(`\\b(?:let|const|class|var)\\s+(?:${FIXED
 /**
  * Gives a script that declares one of those names its own block, where its `let`/`const` no longer clash with the
  * window's (a `var` of such a name becomes `let`). Function declarations in a block still become globals in a classic
- * script, so `onclick="draw()"` keeps working. Other scripts are left exactly as written.
+ * script, so `onclick="draw()"` keeps working. Other scripts are left exactly as written. This catches the plain forms
+ * before they run, `var top` included, which never throws; the runtime re-runs in a block any other script that fails
+ * with a clash (a declaration list, a destructuring, two scripts declaring the same name).
  */
 export function scopeScriptsThatRedeclareWindowNames(html: string): string {
   return html.replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (whole, attrs: string, code: string) => {

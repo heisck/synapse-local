@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "06-fractions",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "eed1bb1e08755f03",
+  "knownModelFaults": [],
+  "box": {
+    "id": "quarters",
+    "title": "Three quarters of a pie",
+    "content": "<style>body{font-family:sans-serif;text-align:center;margin:0} path{stroke:#333;stroke-width:2;cursor:pointer} .on{fill:#f59e0b} .off{fill:#fff} #fr{font-size:26px;margin:8px 0} #msg{font-size:16px;color:#555}</style><svg viewBox='0 0 200 200' width='260' height='260'><path d='M100,100 L100,10 A90,90 0 0 1 190,100 Z'/><path d='M100,100 L190,100 A90,90 0 0 1 100,190 Z'/><path d='M100,100 L100,190 A90,90 0 0 1 10,100 Z'/><path d='M100,100 L10,100 A90,90 0 0 1 100,10 Z'/></svg><div id='fr'></div><div id='msg'></div><script>const on=[true,true,true,false];const paths=document.querySelectorAll('path');function draw(){paths.forEach((p,i)=>p.setAttribute('class',on[i]?'on':'off'));const n=on.filter(Boolean).length;document.getElementById('fr').innerHTML=n+' of 4 equal slices shaded = <b>'+n+'/4</b>';document.getElementById('msg').textContent=n===3?'Three quarters: 3 of the 4 equal parts. Tap a slice to change it.':'Tap a slice to shade or unshade it.';}paths.forEach((p,i)=>p.addEventListener('click',()=>{on[i]=!on[i];draw();}));draw();</script>"
+  }
+}

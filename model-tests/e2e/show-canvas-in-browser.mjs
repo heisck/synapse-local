@@ -1,14 +1,14 @@
 // Shows a canvas in the real app, with no model: loads it (PUT /api/workspace/canvas), opens voice mode in both themes,
 // runs a few clicks, and saves screenshots plus the page's own measurement (widget errors, broken media, state).
 //
-// Needs `npm run dev`, a test workstation id in WS (only this browser treats it as active), and Playwright (PLAYWRIGHT_MODULE).
+// Needs `npm run dev`, a test workstation id in WS (only this browser treats it as active).
 // Usage: node model-tests/e2e/show-canvas-in-browser.mjs <canvas.json> [steps.json]
 //   steps.json: [{"click": "Push 4"}, {"tab": "Cost"}, {"clickIn": "stack_demo", "text": "Pop"}, {"wait": 500}, {"shot": "after-push"}]
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { treatAsActiveWorkstation } from "./treat-as-active-workstation.mjs";
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? "playwright");
+import { chromium } from "playwright";
 const BASE = process.env.BASE ?? "http://127.0.0.1:3000", WS = process.env.WS, H = { "content-type": "application/json", origin: BASE };
 const OUT = process.env.OUT_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), "synapse-canvas-"));
 const [, , canvasFile, stepsFile] = process.argv;

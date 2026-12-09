@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "03-pythagoras",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "99156bb87f1b1026",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pyth_lab",
+    "title": "Four copies of one triangle, one big square",
+    "content": "<style>body{font-family:sans-serif;margin:0;padding:8px;color:#222;font-size:16px}.row{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}label{display:block;margin:8px 0}.stats{line-height:1.8}</style><div class=\"row\"><canvas id=\"c\" width=\"460\" height=\"460\"></canvas><div><label>Leg a: <span id=\"av\">3</span><br><input type=\"range\" id=\"a\" min=\"1\" max=\"8\" value=\"3\"></label><label>Leg b: <span id=\"bv\">4</span><br><input type=\"range\" id=\"b\" min=\"1\" max=\"8\" value=\"4\"></label><div class=\"stats\" id=\"st\"></div></div></div><script>const cv=document.getElementById('c'),g=cv.getContext('2d');const A=document.getElementById('a'),B=document.getElementById('b');function poly(pts,col){g.beginPath();g.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)g.lineTo(pts[i][0],pts[i][1]);g.closePath();g.fillStyle=col;g.fill();g.strokeStyle='#333';g.lineWidth=1.5;g.stroke();}function draw(){const a=+A.value,b=+B.value;document.getElementById('av').textContent=a;document.getElementById('bv').textContent=b;const c=Math.sqrt(a*a+b*b);const x0=10,y0=10,S=440/(a+b),L=(a+b)*S,aS=a*S,bS=b*S;g.clearRect(0,0,460,460);const P1=[x0+aS,y0],P2=[x0+L,y0+aS],P3=[x0+bS,y0+L],P4=[x0,y0+bS];poly([[x0,y0],P1,P4],'#8ecae6');poly([[x0+L,y0],P1,P2],'#8ecae6');poly([[x0+L,y0+L],P3,P2],'#8ecae6');poly([[x0,y0+L],[x0+bS,y0+L],P4],'#8ecae6');poly([P1,P2,P3,P4],'#f4c27a');g.fillStyle='#222';g.font='bold 22px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('c²',(P1[0]+P3[0])/2,(P1[1]+P3[1])/2);const total=(a+b)*(a+b),tri=2*a*b,inner=total-tri;document.getElementById('st').innerHTML='Big square (a+b)² = '+total+'<br>4 blue triangles: 4 × ½ab = '+tri+'<br>Orange square = big − triangles = '+inner+'<br><b>a² + b² = '+(a*a+b*b)+'</b><br>So c² = '+inner+', c = '+c.toFixed(2);}A.addEventListener('input',draw);B.addEventListener('input',draw);draw();</script>"
+  }
+}

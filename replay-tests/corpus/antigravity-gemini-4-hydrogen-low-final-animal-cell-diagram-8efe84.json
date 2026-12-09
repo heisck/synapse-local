@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "8efe84d5669b298c",
+  "knownModelFaults": [],
+  "box": {
+    "id": "animal-cell-diagram",
+    "title": "Inside an Animal Cell",
+    "content": "<!DOCTYPE html>\n<html>\n<head>\n<style>\n  body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }\n  svg { width: 92%; max-width: 520px; height: auto; }\n  .label { font-size: 15px; font-weight: 600; fill: #f8fafc; }\n  .sub { font-size: 12px; fill: #94a3b8; }\n</style>\n</head>\n<body>\n  <svg viewBox=\"0 0 500 340\">\n    <!-- Outer cell membrane -->\n    <ellipse cx=\"250\" cy=\"175\" rx=\"190\" ry=\"130\" fill=\"#1e293b\" stroke=\"#38bdf8\" stroke-width=\"6\"/>\n    <!-- Cytoplasm -->\n    <ellipse cx=\"250\" cy=\"175\" rx=\"182\" ry=\"122\" fill=\"#0ea5e9\" fill-opacity=\"0.15\"/>\n    <!-- Nucleus -->\n    <circle cx=\"230\" cy=\"165\" r=\"52\" fill=\"#8b5cf6\" fill-opacity=\"0.35\" stroke=\"#a78bfa\" stroke-width=\"4\"/>\n    <circle cx=\"230\" cy=\"165\" r=\"18\" fill=\"#a78bfa\" fill-opacity=\"0.7\"/>\n\n    <!-- Labels -->\n    <!-- Cell Membrane -->\n    <line x1=\"95\" y1=\"85\" x2=\"45\" y2=\"50\" stroke=\"#38bdf8\" stroke-width=\"2\"/>\n    <text x=\"15\" y=\"38\" class=\"label\">Cell Membrane</text>\n    <text x=\"15\" y=\"53\" class=\"sub\">(the outer gate)</text>\n\n    <!-- Cytoplasm -->\n    <line x1=\"350\" y1=\"220\" x2=\"400\" y2=\"260\" stroke=\"#38bdf8\" stroke-width=\"2\"/>\n    <text x=\"345\" y=\"280\" class=\"label\">Cytoplasm</text>\n    <text x=\"345\" y=\"295\" class=\"sub\">(the jelly filling)</text>\n\n    <!-- Nucleus -->\n    <line x1=\"230\" y1=\"113\" x2=\"290\" y2=\"55\" stroke=\"#a78bfa\" stroke-width=\"2\"/>\n    <text x=\"295\" y=\"50\" class=\"label\">Nucleus</text>\n    <text x=\"295\" y=\"65\" class=\"sub\">(the control center)</text>\n  </svg>\n</body>\n</html>"
+  }
+}

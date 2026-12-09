@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "6a0ea885372252cb",
+  "knownModelFaults": [],
+  "box": {
+    "id": "heart_inside",
+    "title": "Inside the heart: four rooms",
+    "content": "<div style=\"font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:10px;\"><div style=\"display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;width:min(70vh,520px);height:min(70vh,520px);border:6px solid #8b1e2d;border-radius:45% 45% 40% 40%;overflow:hidden;\"><div style=\"background:#8fb8f0;display:flex;flex-direction:column;align-items:center;justify-content:center;border:3px solid #fff;\"><b style=\"font-size:20px;\">Right atrium</b><span style=\"font-size:15px;\">top room, receives blue blood</span></div><div style=\"background:#f29a9a;display:flex;flex-direction:column;align-items:center;justify-content:center;border:3px solid #fff;\"><b style=\"font-size:20px;\">Left atrium</b><span style=\"font-size:15px;\">top room, receives red blood</span></div><div style=\"background:#5f8fd9;display:flex;flex-direction:column;align-items:center;justify-content:center;border:3px solid #fff;\"><b style=\"font-size:20px;\">Right ventricle</b><span style=\"font-size:15px;\">pumps blue blood to lungs</span></div><div style=\"background:#d94d4d;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;border:3px solid #fff;\"><b style=\"font-size:20px;\">Left ventricle</b><span style=\"font-size:15px;\">thickest wall, pumps red blood to body</span></div></div><div style=\"font-size:15px;\">Blue = low oxygen &nbsp;|&nbsp; Red = oxygen-rich &nbsp;|&nbsp; Viewed from the front</div></div>"
+  }
+}

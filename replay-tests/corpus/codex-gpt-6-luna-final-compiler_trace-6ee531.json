@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "6ee531e9f707debf",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_trace",
+    "title": "Watch the code change",
+    "content": "<style>\n.wrap{font:16px system-ui;color:var(--foreground);padding:16px}\n.row{display:flex;gap:12px;align-items:center;margin:12px 0;flex-wrap:wrap}\n.chip{border:1px solid var(--border);border-radius:10px;padding:10px 14px;background:var(--card)}\n.arrow{color:var(--primary);font-size:22px}\n.status{margin-top:14px}\nbutton{margin-right:8px}\n</style>\n<div class=\"wrap\">\n<div class=\"row\" id=\"stage\"></div>\n<div class=\"row\"><button id=\"next\">Next step</button><button id=\"reset\">Start again</button></div>\n<div class=\"status\" id=\"status\"></div>\n</div>\n<script>\nconst stages=[\n{label:\"Your code\",parts:[\"total = 2 + 3\"],status:\"You write a clear instruction for the job.\"},\n{label:\"Word pieces\",parts:[\"total\",\"=\",\"2\",\"+\",\"3\"],status:\"The compiler splits the instruction into small pieces it can recognize.\"},\n{label:\"Instruction map\",parts:[\"store\",\"add\",\"2\",\"and\",\"3\"],status:\"It organizes the pieces by their job: add the numbers, then store the result.\"},\n{label:\"Machine steps\",parts:[\"LOAD 2\",\"ADD 3\",\"SAVE total\"],status:\"It makes simple steps the computer can run.\"},\n{label:\"Running result\",parts:[\"total = 5\"],status:\"The computer follows those steps and gets 5.\"}\n];\nlet i=0;\nfunction draw(){const s=stages[i];document.getElementById(\"stage\").innerHTML='<strong>'+s.label+':</strong> '+s.parts.map((p,j)=>'<span class=\"chip\">'+p+'</span>').join('<span class=\"arrow\">→</span>');document.getElementById(\"status\").textContent=s.status;document.getElementById(\"next\").disabled=i===stages.length-1;}\ndocument.getElementById(\"next\").onclick=()=>{if(i<stages.length-1)i++;draw();synapse.send(\"Advanced to \"+stages[i].label);};\ndocument.getElementById(\"reset\").onclick=()=>{i=0;draw();synapse.send(\"Restarted compiler example\");};\ndraw();\n</script>"
+  }
+}

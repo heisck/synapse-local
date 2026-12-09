@@ -32,15 +32,15 @@ Nothing is written twice. A chunk is one idea a reviewer can hold in their head:
 
 ## 3. Code layout and names
 
-- App code in `src/`. All tests in `tests/`, mirroring `src/` (`src/lib/voice/speech-chunker.ts` → `tests/lib/voice/speech-chunker.test.ts`).
+- App code in `src/`. All tests in `tests/`, mirroring `src/` (`src/lib/speech/split-reply-into-speech-chunks.ts` → `tests/lib/speech/split-reply-into-speech-chunks.test.ts`).
 - Tests that call a real AI model, CLI provider or the TTS engine live in `model-tests/`. They cost money and time, so `npx vitest run` skips them; run them with `npm run test:models`.
-- Every name says what the thing does: `split-reply-into-speech-chunks.ts`, not `utils.ts`; `startPocketTtsStream`, not `handle`. Files and folders in kebab-case.
+- Every name says what the thing does: `split-reply-into-speech-chunks.ts`, not `utils.ts`; `startLocalMicVad`, not `handle`. Files and folders in kebab-case.
 
 ## 4. The build loop
 
 1. **Build a chunk** with the smallest change that works.
 2. **Test it.** Unit, integration boundary, and failure/edge cases (empty, huge, malformed, network/storage errors). Test names state the behaviour: `it("rejects a corrupt zip header with a clear error")`.
-3. **Gates:** `npx vitest run`, `npx tsc --noEmit`, `npm run lint` all clean. Then add the `PROGRESS.md` entry and move on.
+3. **Gates:** `npx vitest run`, `npx tsc --noEmit`, `npm run lint`, `npm run check:docs` all clean; after touching widgets, the canvas fit or the teaching prompt, also `npm run test:replay`. Then add the `PROGRESS.md` entry and move on. What each test layer catches: [docs/TESTING.md](docs/TESTING.md).
 4. **One review after the whole phase**: one fresh agent runs `code-review` (high) and `security-review` over the range. `sonnet`, or `opus` for technical ranges (auth, secrets, concurrency, process spawning).
 5. **Fix every real finding** with a regression test, re-run the gates, then commit. If the reviewer stops on a usage limit, resume that same agent.
 

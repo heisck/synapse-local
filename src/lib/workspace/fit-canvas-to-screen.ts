@@ -137,7 +137,10 @@ export function widgetFitScript(limits: { min: number; max: number } = FIT_SCALE
     const size = innerWidth + "x" + innerHeight;
     if (size !== frame) { frame = size; ceiling = Infinity; before = null; }
     for (let step = 0; step < 12; step += 1) {
-      const height = body.getBoundingClientRect().height / scale;
+      // The body's own margins are zoomed with it but sit outside its box (2026-12-09 replay: \`body{margin:8px}\` left a
+      // widget 8 px too tall for a 300 px frame at 1.527x).
+      const style = getComputedStyle(body);
+      const height = body.getBoundingClientRect().height / scale + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
       const wide = body.scrollWidth > body.clientWidth + 1;
       const reflowed = before !== null && height > before.height * 1.02 + 1;
       if ((wide || reflowed) && before !== null) { ceiling = Math.min(ceiling, scale); const back = before.scale; before = null; apply(back); continue; }

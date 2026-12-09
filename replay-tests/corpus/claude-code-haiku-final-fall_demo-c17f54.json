@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "c17f547be97592ba",
+  "knownModelFaults": [],
+  "box": {
+    "id": "fall_demo",
+    "title": "Heavy ball vs light ball",
+    "content": "<div style=\"font-family:sans-serif;text-align:center\"><canvas id=\"c\" width=\"420\" height=\"300\" style=\"background:#f5f7fa;border-radius:8px;max-width:100%\"></canvas><p id=\"info\" style=\"font-size:16px\">Press Drop. Both balls start from the same height.</p><button id=\"drop\" style=\"font-size:16px;padding:6px 14px\">Drop both balls</button></div><script>const c=document.getElementById('c'),x=c.getContext('2d'),info=document.getElementById('info');const g=9.8,k=5,top=20,floor=258;let start=null,busy=false;function ball(cx,r,col,label,y){x.beginPath();x.arc(cx,y,r,0,Math.PI*2);x.fillStyle=col;x.fill();x.fillStyle='#333';x.font='14px sans-serif';x.textAlign='center';x.fillText(label,cx,y-r-8);}function draw(t){x.clearRect(0,0,420,300);x.fillStyle='#999';x.fillRect(0,280,420,20);const s=0.5*g*t*t*k;const y=Math.min(top+s,floor);ball(130,30,'#c0392b','Heavy 10 kg',y);ball(290,12,'#2980b9','Light 1 kg',y);return y;}function frame(now){if(start===null)start=now;const t=(now-start)/1000;const y=draw(t);const landed=y>=floor;const v=(g*Math.min(t,Math.sqrt(2*(floor-top)/(g*k)))).toFixed(1);info.textContent='Time '+Math.min(t,3.1).toFixed(1)+' s. Speed of BOTH balls: '+v+' m/s (speed rises by 9.8 every second).';if(!landed){requestAnimationFrame(frame);}else{busy=false;info.textContent+=' Both land together.';}}document.getElementById('drop').onclick=function(){if(busy)return;busy=true;start=null;draw(0);requestAnimationFrame(frame);};draw(0);</script>"
+  }
+}

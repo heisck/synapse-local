@@ -13,8 +13,7 @@ changes the canvas through its tools. After every step it checks the saved canva
 undo, table, scroll, web search) and measures the page (overlaps, clipped boxes). Start `npm run dev` with its
 output in a file first. It is a plain script, not a vitest file, because it needs a running app and Playwright:
 
-    WS=<workstation id> DEV_LOG=/path/to/dev.log PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs \
-      node model-tests/e2e/spoken-canvas-sequence.mjs claude-code haiku
+    WS=<workstation id> DEV_LOG=/path/to/dev.log node model-tests/e2e/spoken-canvas-sequence.mjs claude-code haiku
 
 Each WAV starts with 8 s of silence: the mic opens with voice mode, so the clip starts playing before the talk
 button is ready. With 5 s, a slow page load on a busy machine sometimes lost a whole request. Delete cached
@@ -29,6 +28,6 @@ workstation list, so it never touches the owner's canvases:
 
     SYNAPSE_WORKSTATIONS_PATH=$PWD/.eval/workstations.json node scripts/dev-with-voice-helper.mjs --port 3001
     HELPER_ORIGIN=http://127.0.0.1:3001 BASE=http://127.0.0.1:3001 WS=<workstation id> DEV_LOG=<that app's log> \
-      PLAYWRIGHT_MODULE=/path/to/playwright/index.mjs node model-tests/e2e/spoken-teaching-sequence.mjs claude-code haiku
+      node model-tests/e2e/spoken-teaching-sequence.mjs claude-code haiku
 
 Turns are injected through `window.synapseTestTurn` (the reply is still spoken); `SPOKEN=1` uses the fake microphone.
