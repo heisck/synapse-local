@@ -1,0 +1,28 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "d529ae62e781a130",
+  "box": {
+    "id": "heart_diagram",
+    "kind": "image",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Image",
+          "props": {
+            "alt": "Labelled diagram of the inside of the human heart showing the four chambers and blood vessels",
+            "caption": "Blue = blood without oxygen; Red = blood with oxygen",
+            "credit": "Wikimedia Commons: ZooFari, CC BY-SA 3.0",
+            "fit": "contain",
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e0/Heart_diagram-en.svg/960px-Heart_diagram-en.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

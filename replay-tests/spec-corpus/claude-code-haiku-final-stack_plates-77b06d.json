@@ -1,0 +1,108 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "77b06d6274ca82d1",
+  "box": {
+    "id": "stack_plates",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "view",
+            "size",
+            "row"
+          ]
+        },
+        "view": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/stack"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ]
+          },
+          "children": []
+        },
+        "size": {
+          "type": "Stat",
+          "props": {
+            "label": "Plates in the pile",
+            "value": {
+              "$computed": "count",
+              "args": {
+                "of": {
+                  "$state": "/stack"
+                }
+              }
+            }
+          },
+          "children": []
+        },
+        "row": {
+          "type": "Row",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "push",
+            "pop"
+          ]
+        },
+        "push": {
+          "type": "Button",
+          "props": {
+            "label": "Add a plate on top (push 4)",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/stack",
+                "value": 4
+              }
+            }
+          },
+          "children": []
+        },
+        "pop": {
+          "type": "Button",
+          "props": {
+            "label": "Take the top plate (pop)",
+            "variant": "secondary"
+          },
+          "on": {
+            "press": {
+              "action": "popState",
+              "params": {
+                "statePath": "/stack"
+              }
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "stack": [
+          3,
+          7
+        ]
+      }
+    }
+  }
+}

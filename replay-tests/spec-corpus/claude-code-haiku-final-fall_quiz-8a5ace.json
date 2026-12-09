@@ -1,0 +1,35 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "8a5aceec985f291a",
+  "box": {
+    "id": "fall_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "questions": [
+              {
+                "question": "A heavy ball and a light ball are dropped from the same height, with no air in the way. Which one lands first?",
+                "options": [
+                  "The heavy ball",
+                  "The light ball",
+                  "They land at the same time"
+                ],
+                "answer": 2,
+                "explanation": "Gravity speeds both balls up by the same amount each second, so they land together."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

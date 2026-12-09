@@ -1,0 +1,91 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "3eb82f9ca4475416",
+  "box": {
+    "id": "compiler_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "gap": "sm",
+          "children": [
+            "heading",
+            "source",
+            "step",
+            "output",
+            "next"
+          ],
+          "props": {}
+        },
+        "heading": {
+          "type": "Heading",
+          "props": {
+            "text": "Kofi adds two numbers",
+            "level": 2
+          },
+          "children": []
+        },
+        "source": {
+          "type": "Code",
+          "props": {
+            "language": "js",
+            "code": "let total = 2 + 3;"
+          },
+          "children": []
+        },
+        "step": {
+          "type": "Steps",
+          "props": {
+            "steps": [
+              "Code: let total = 2 + 3",
+              "Tokens: let · total · = · 2 · + · 3",
+              "Meaning: store the result of 2 + 3 in total",
+              "Machine steps: load 2; add 3; save 5",
+              "Run: total holds 5"
+            ],
+            "current": {
+              "$bindState": "/stage"
+            }
+          },
+          "children": []
+        },
+        "output": {
+          "type": "Text",
+          "props": {
+            "tone": "info",
+            "text": {
+              "$template": "Step ${/stage} of 4"
+            }
+          },
+          "children": []
+        },
+        "next": {
+          "type": "Button",
+          "props": {
+            "label": "Next step",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "incrementState",
+              "params": {
+                "statePath": "/stage",
+                "by": 1
+              }
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "stage": 0
+      }
+    }
+  }
+}

@@ -8,7 +8,7 @@ layer that can hold it, so it is never found twice the slow way.
 | Unit | `npx vitest run` | `tests/`, seconds, no network | Logic, parsers, prompts, the layout maths; fakes the browser where needed | Real browser layout, real scripts, real models |
 | Gates | `npx tsc --noEmit`, `npm run lint`, `npm run check:docs` | seconds | Type errors, lint, docs that lie (see below) | Behaviour |
 | CLI streams | part of `npx vitest run` | `tests/fixtures/*-stream/*.jsonl` | How each provider CLI's recorded JSON events become text, tool calls and errors | A CLI update that changes its output (refresh the fixtures; see Planned) |
-| Replay | `npm run test:replay` | `replay-tests/`, real Chromium, about 35 s, no model | Every widget a real model ever made, run in our widget runtime at three box sizes | Anything the model has not made yet |
+| Replay | `npm run test:replay` | `replay-tests/`, real Chromium, about 35 s, no model | Every widget a real model ever made, run in our widget runtime at three box sizes; every spec it sent for our components, run through today's checker | Anything the model has not made yet |
 | Model tests | `npm run test:models` | `model-tests/`, real CLIs and TTS, minutes, costs usage | Our calls to the real CLIs and Pocket TTS still work end to end | The whole app in a browser |
 | Evals | `node model-tests/e2e/spoken-teaching-sequence.mjs <provider> <model>` | Real app, real browser, real model; see [model-tests/README.md](../model-tests/README.md) | Whether the model picks the right medium and the screen ends up right, with a raw trace and a log audit of every step | Faults in boxes it did not happen to make this run |
 
@@ -32,6 +32,11 @@ grown widget was 8 px too tall for a quarter box.
 After every eval run: `node scripts/harvest-replay-boxes.mjs <OUT_DIR>`, then `npm run test:replay`. A failure is
 our bug until a browser replay proves the model wrote broken code. Then, and only then, add it to that file's
 `knownModelFaults` with what the model did wrong.
+
+The same harvest copies every spec a model sent for our own components (ui, chart, quiz, diagram, image, video)
+into `replay-tests/spec-corpus/`. `replay-tests/widget-specs.replay.test.ts` runs each through today's spec checker.
+Each one was drawn when it was harvested, so a refusal now means a catalogue change would refuse what models really
+write, and the checker must not drop a prop the model sent. Dropping `bar` from the chart types fails 6 of the 66.
 
 ## Evals: read the trace, not the score
 

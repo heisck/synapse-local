@@ -1,0 +1,27 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "4a1f720512b5a21e",
+  "box": {
+    "id": "animal_cell_img",
+    "kind": "image",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Image",
+          "props": {
+            "alt": "Simple labelled diagram of an animal cell with numbers 1 to 4",
+            "credit": "Wikimedia Commons: domdomegg, CC BY 4.0",
+            "fit": "contain",
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Simple_diagram_of_animal_cell_%28numbers%29.svg/960px-Simple_diagram_of_animal_cell_%28numbers%29.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

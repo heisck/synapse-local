@@ -1,0 +1,103 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "1a7bc019fc171643",
+  "box": {
+    "id": "stack_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "view",
+            "question",
+            "yes",
+            "no",
+            "feedback"
+          ]
+        },
+        "view": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/stack"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ],
+            "label": "Plates in order"
+          },
+          "children": []
+        },
+        "question": {
+          "type": "Text",
+          "props": {
+            "text": "Kofi takes one plate. Which color comes off first?"
+          },
+          "children": []
+        },
+        "yes": {
+          "type": "Button",
+          "props": {
+            "label": "Green"
+          },
+          "on": {
+            "press": {
+              "action": "setState",
+              "params": {
+                "statePath": "/answer",
+                "value": "green"
+              }
+            }
+          },
+          "children": []
+        },
+        "no": {
+          "type": "Button",
+          "props": {
+            "label": "Blue"
+          },
+          "on": {
+            "press": {
+              "action": "setState",
+              "params": {
+                "statePath": "/answer",
+                "value": "blue"
+              }
+            }
+          },
+          "children": []
+        },
+        "feedback": {
+          "type": "Text",
+          "props": {
+            "text": {
+              "$template": "${/answer} is ${/answer}."
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "stack": [
+          "blue plate",
+          "red plate",
+          "green plate"
+        ],
+        "answer": null
+      }
+    }
+  }
+}

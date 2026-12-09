@@ -115,6 +115,20 @@ describe("logAntigravityToolActivity", () => {
     vi.restoreAllMocks();
   });
 
+  it("warns about a failed tool step with its argument shape, from a step that ended in ERROR", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    logAntigravityToolActivity(step("ERROR", { columns: 1, elements: [] }), { model: "m" });
+    expect(warn).toHaveBeenCalledWith("[AntigravityReply] tool failed", { model: "m", tool: "put_elements", durationMs: 690, argShape: { columns: "number", elements: [] } });
+    vi.restoreAllMocks();
+  });
+
+  it("warns about each failed built-in tool in a recorded stream", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const line of fixture("tool-attempts-refused.jsonl")) logAntigravityToolActivity(line, {});
+    expect(warn.mock.calls.map(([, fields]) => (fields as { tool: string }).tool)).toEqual(["run_command", "write_file"]);
+    vi.restoreAllMocks();
+  });
+
   it("ignores a tool step still running, text and other events", () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
     logAntigravityToolActivity(step("ACTIVE", {}), {});

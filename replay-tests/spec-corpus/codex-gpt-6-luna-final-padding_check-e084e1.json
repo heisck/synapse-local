@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "e084e1e59af0e176",
+  "box": {
+    "id": "padding_check",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "What does padding change?",
+                "options": [
+                  "Space inside the cell, around its content",
+                  "Space between neighboring cells",
+                  "The text size"
+                ],
+                "answer": 0,
+                "explanation": "Padding is the space inside the border, around the content."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

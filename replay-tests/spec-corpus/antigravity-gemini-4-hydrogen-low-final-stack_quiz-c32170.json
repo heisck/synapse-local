@@ -1,0 +1,55 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "c321700b0985a51b",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "questions": [
+              {
+                "question": "You push 10, then 20, then 30 onto an empty stack. Which number comes off first when you pop?",
+                "options": [
+                  "10",
+                  "20",
+                  "30"
+                ],
+                "answer": 2,
+                "explanation": "A stack works like a pile of plates: the last one put on top (30) is the first one taken off."
+              },
+              {
+                "question": "What does 'pop' do to a stack?",
+                "options": [
+                  "Adds a new item to the bottom",
+                  "Removes the top item",
+                  "Sorts all items in order"
+                ],
+                "answer": 1,
+                "explanation": "Pop always removes the item currently sitting on top of the stack."
+              },
+              {
+                "question": "Which real-life example works like a stack?",
+                "options": [
+                  "A line of people at a bus stop",
+                  "A pile of plates",
+                  "A phone book"
+                ],
+                "answer": 1,
+                "explanation": "With a pile of plates, you add to the top and take from the top."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

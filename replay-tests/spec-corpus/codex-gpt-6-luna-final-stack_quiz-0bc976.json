@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "0bc9768560557fcc",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Kofi’s plate stack",
+            "questions": [
+              {
+                "question": "Kofi has plates A, then B, then C, with C on top. Which plate comes off first?",
+                "options": [
+                  "A, the bottom plate",
+                  "C, the top plate",
+                  "Any plate he chooses"
+                ],
+                "answer": 1,
+                "explanation": "A stack removes the top item first."
+              },
+              {
+                "question": "Kofi puts plate D on top of A, B, C. What is now on top?",
+                "options": [
+                  "A",
+                  "C",
+                  "D"
+                ],
+                "answer": 2,
+                "explanation": "Adding to a stack puts the new item on top."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

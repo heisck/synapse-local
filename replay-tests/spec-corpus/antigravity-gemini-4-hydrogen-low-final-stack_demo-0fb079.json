@@ -1,0 +1,118 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "0fb079fad45f445d",
+  "box": {
+    "id": "stack_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "controls": {
+          "children": [
+            "push",
+            "pop"
+          ],
+          "props": {
+            "gap": "sm"
+          },
+          "type": "Row"
+        },
+        "main": {
+          "children": [
+            "view",
+            "stats",
+            "controls"
+          ],
+          "props": {
+            "gap": "md"
+          },
+          "type": "Stack"
+        },
+        "pop": {
+          "on": {
+            "press": {
+              "action": "popState",
+              "params": {
+                "statePath": "/stack"
+              }
+            }
+          },
+          "props": {
+            "label": "Pop (take top)",
+            "variant": "secondary"
+          },
+          "type": "Button",
+          "children": []
+        },
+        "push": {
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/stack",
+                "value": "Plate 4"
+              }
+            }
+          },
+          "props": {
+            "label": "Push (add Plate 4)",
+            "variant": "primary"
+          },
+          "type": "Button",
+          "children": []
+        },
+        "size": {
+          "props": {
+            "label": "Plates in stack",
+            "value": {
+              "$computed": "count",
+              "args": {
+                "of": {
+                  "$state": "/stack"
+                }
+              }
+            }
+          },
+          "type": "Stat",
+          "children": []
+        },
+        "stats": {
+          "children": [
+            "size"
+          ],
+          "props": {
+            "gap": "md"
+          },
+          "type": "Row"
+        },
+        "view": {
+          "props": {
+            "items": {
+              "$state": "/stack"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ]
+          },
+          "type": "ArrayView",
+          "children": []
+        }
+      },
+      "state": {
+        "stack": [
+          "Plate 1",
+          "Plate 2",
+          "Plate 3"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,356 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "b21c982b9e9049ed",
+  "box": {
+    "id": "compiler_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "progress",
+            "s0",
+            "s1",
+            "s2",
+            "s3",
+            "s4",
+            "s5",
+            "nav"
+          ]
+        },
+        "progress": {
+          "type": "Progress",
+          "props": {
+            "value": {
+              "$state": "/step"
+            },
+            "max": 5,
+            "label": "Stage"
+          },
+          "children": []
+        },
+        "s0": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "h0",
+            "t0",
+            "c0"
+          ],
+          "visible": {
+            "$state": "/step",
+            "eq": 0
+          }
+        },
+        "h0": {
+          "type": "Heading",
+          "props": {
+            "text": "1. Your code: the words you typed",
+            "level": 2
+          },
+          "children": []
+        },
+        "t0": {
+          "type": "Text",
+          "props": {
+            "text": "The compiler starts with plain text, like a sentence in a book."
+          },
+          "children": []
+        },
+        "c0": {
+          "type": "Code",
+          "props": {
+            "language": "text",
+            "code": "total = 2 + 3"
+          },
+          "children": []
+        },
+        "s1": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "h1",
+            "t1",
+            "r1"
+          ],
+          "visible": {
+            "$state": "/step",
+            "eq": 1
+          }
+        },
+        "h1": {
+          "type": "Heading",
+          "props": {
+            "text": "2. Tokens: cut into word pieces",
+            "level": 2
+          },
+          "children": []
+        },
+        "t1": {
+          "type": "Text",
+          "props": {
+            "text": "Like cutting a sentence into single words. Each piece is a token."
+          },
+          "children": []
+        },
+        "r1": {
+          "type": "Row",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "k1",
+            "k2",
+            "k3",
+            "k4",
+            "k5"
+          ]
+        },
+        "k1": {
+          "type": "Badge",
+          "props": {
+            "text": "total",
+            "tone": "info"
+          },
+          "children": []
+        },
+        "k2": {
+          "type": "Badge",
+          "props": {
+            "text": "=",
+            "tone": "info"
+          },
+          "children": []
+        },
+        "k3": {
+          "type": "Badge",
+          "props": {
+            "text": "2",
+            "tone": "info"
+          },
+          "children": []
+        },
+        "k4": {
+          "type": "Badge",
+          "props": {
+            "text": "+",
+            "tone": "info"
+          },
+          "children": []
+        },
+        "k5": {
+          "type": "Badge",
+          "props": {
+            "text": "3",
+            "tone": "info"
+          },
+          "children": []
+        },
+        "s2": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "h2",
+            "t2",
+            "c2"
+          ],
+          "visible": {
+            "$state": "/step",
+            "eq": 2
+          }
+        },
+        "h2": {
+          "type": "Heading",
+          "props": {
+            "text": "3. Tree: who groups with whom",
+            "level": 2
+          },
+          "children": []
+        },
+        "t2": {
+          "type": "Text",
+          "props": {
+            "text": "The parser arranges tokens in a tree. The + groups 2 and 3."
+          },
+          "children": []
+        },
+        "c2": {
+          "type": "Code",
+          "props": {
+            "language": "text",
+            "code": "=\n├─ total\n└─ +\n   ├─ 2\n   └─ 3"
+          },
+          "children": []
+        },
+        "s3": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "h3",
+            "t3",
+            "c3"
+          ],
+          "visible": {
+            "$state": "/step",
+            "eq": 3
+          }
+        },
+        "h3": {
+          "type": "Heading",
+          "props": {
+            "text": "4. Machine steps: simple commands",
+            "level": 2
+          },
+          "children": []
+        },
+        "t3": {
+          "type": "Text",
+          "props": {
+            "text": "The code generator turns the tree into commands the processor knows."
+          },
+          "children": []
+        },
+        "c3": {
+          "type": "Code",
+          "props": {
+            "language": "text",
+            "code": "LOAD 2\nADD 3\nSTORE total"
+          },
+          "children": []
+        },
+        "s4": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "h4",
+            "t4",
+            "v4"
+          ],
+          "visible": {
+            "$state": "/step",
+            "eq": 4
+          }
+        },
+        "h4": {
+          "type": "Heading",
+          "props": {
+            "text": "5. Result: the program runs",
+            "level": 2
+          },
+          "children": []
+        },
+        "t4": {
+          "type": "Text",
+          "props": {
+            "text": "The processor runs the commands. The answer is stored in total."
+          },
+          "children": []
+        },
+        "v4": {
+          "type": "Stat",
+          "props": {
+            "label": "total",
+            "value": 5,
+            "tone": "success"
+          },
+          "children": []
+        },
+        "s5": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "h5",
+            "t5"
+          ],
+          "visible": {
+            "$state": "/step",
+            "eq": 5
+          }
+        },
+        "h5": {
+          "type": "Heading",
+          "props": {
+            "text": "Done",
+            "level": 2
+          },
+          "children": []
+        },
+        "t5": {
+          "type": "Text",
+          "props": {
+            "text": "Code went in, commands came out, and the computer got 5. Press Start over to see it again."
+          },
+          "children": []
+        },
+        "nav": {
+          "type": "Row",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "next",
+            "again"
+          ]
+        },
+        "next": {
+          "type": "Button",
+          "props": {
+            "label": "Next stage",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "incrementState",
+              "params": {
+                "statePath": "/step",
+                "by": 1
+              }
+            }
+          },
+          "children": []
+        },
+        "again": {
+          "type": "Button",
+          "props": {
+            "label": "Start over",
+            "variant": "outline"
+          },
+          "on": {
+            "press": {
+              "action": "setState",
+              "params": {
+                "statePath": "/step",
+                "value": 0
+              }
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "step": 0
+      }
+    }
+  }
+}

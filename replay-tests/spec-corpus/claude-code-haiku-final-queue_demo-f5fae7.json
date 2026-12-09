@@ -1,0 +1,153 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "f5fae73ff5debf7d",
+  "box": {
+    "id": "queue_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "lg"
+          },
+          "children": [
+            "count",
+            "view",
+            "join",
+            "serve",
+            "status"
+          ]
+        },
+        "count": {
+          "type": "Stat",
+          "props": {
+            "label": "People waiting",
+            "value": {
+              "$computed": "count",
+              "args": {
+                "of": {
+                  "$state": "/line"
+                }
+              }
+            }
+          },
+          "children": []
+        },
+        "view": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/line"
+            },
+            "layout": "row",
+            "pointers": [
+              {
+                "index": 0,
+                "label": "front (served next)"
+              },
+              {
+                "index": -1,
+                "label": "back (joins here)"
+              }
+            ]
+          },
+          "children": []
+        },
+        "join": {
+          "type": "Row",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "joinAma",
+            "joinKofi",
+            "joinEfua"
+          ]
+        },
+        "joinAma": {
+          "type": "Button",
+          "props": {
+            "label": "Ama joins the back"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/line",
+                "value": "Ama"
+              }
+            }
+          },
+          "children": []
+        },
+        "joinKofi": {
+          "type": "Button",
+          "props": {
+            "label": "Kofi joins the back"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/line",
+                "value": "Kofi"
+              }
+            }
+          },
+          "children": []
+        },
+        "joinEfua": {
+          "type": "Button",
+          "props": {
+            "label": "Efua joins the back"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/line",
+                "value": "Efua"
+              }
+            }
+          },
+          "children": []
+        },
+        "serve": {
+          "type": "Button",
+          "props": {
+            "label": "Serve the front person",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "shiftState",
+              "params": {
+                "statePath": "/line"
+              }
+            }
+          },
+          "children": []
+        },
+        "status": {
+          "type": "Text",
+          "props": {
+            "text": "Add someone to the back, or serve the person at the front. Nobody can jump the line."
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "line": [
+          "Ama",
+          "Kofi"
+        ]
+      }
+    }
+  }
+}

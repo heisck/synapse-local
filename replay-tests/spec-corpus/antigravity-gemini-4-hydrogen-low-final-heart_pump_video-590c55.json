@@ -1,0 +1,26 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "590c55d874d3e9bc",
+  "box": {
+    "id": "heart_pump_video",
+    "kind": "video",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Video",
+          "props": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/91/Schematic_3D_illustration_of_blood_flow_through_the_heart.ogv/Schematic_3D_illustration_of_blood_flow_through_the_heart.ogv.480p.vp9.webm",
+            "title": "Blood Flow Through the Heart",
+            "caption": "Right side (blue) pumps to the lungs; left side (red) pumps to the body."
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

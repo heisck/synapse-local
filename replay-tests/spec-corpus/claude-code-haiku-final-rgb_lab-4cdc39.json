@@ -1,0 +1,101 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "4cdc39ba3130b4e6",
+  "box": {
+    "id": "rgb_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Row",
+          "props": {
+            "gap": "lg",
+            "align": "start"
+          },
+          "children": [
+            "swatch",
+            "controls"
+          ]
+        },
+        "swatch": {
+          "type": "Preview",
+          "props": {
+            "html": "<div class='box'></div>",
+            "css": {
+              "$template": ".box{width:260px;height:260px;border-radius:16px;border:2px solid #888;background:rgb(${/r}, ${/g}, ${/b})}"
+            }
+          },
+          "children": []
+        },
+        "controls": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "r",
+            "g",
+            "b",
+            "code"
+          ]
+        },
+        "r": {
+          "type": "Slider",
+          "props": {
+            "label": "Red (R)",
+            "value": {
+              "$bindState": "/r"
+            },
+            "min": 0,
+            "max": 255
+          },
+          "children": []
+        },
+        "g": {
+          "type": "Slider",
+          "props": {
+            "label": "Green (G)",
+            "value": {
+              "$bindState": "/g"
+            },
+            "min": 0,
+            "max": 255
+          },
+          "children": []
+        },
+        "b": {
+          "type": "Slider",
+          "props": {
+            "label": "Blue (B)",
+            "value": {
+              "$bindState": "/b"
+            },
+            "min": 0,
+            "max": 255
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "color: rgb(${/r}, ${/g}, ${/b});"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "r": 200,
+        "g": 100,
+        "b": 50
+      }
+    }
+  }
+}

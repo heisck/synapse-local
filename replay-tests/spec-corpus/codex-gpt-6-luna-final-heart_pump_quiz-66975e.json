@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "66975e16f0978228",
+  "box": {
+    "id": "heart_pump_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "What keeps blood from flowing backward?",
+                "options": [
+                  "Valves that close",
+                  "The lungs",
+                  "The heart's outer wall"
+                ],
+                "answer": 0,
+                "explanation": "Valves act like one-way doors: they open for forward flow and close against backflow."
+              },
+              {
+                "question": "Which chamber sends blood to the lungs?",
+                "options": [
+                  "Right ventricle",
+                  "Left atrium",
+                  "Left ventricle"
+                ],
+                "answer": 0,
+                "explanation": "The right ventricle squeezes blood toward the lungs to pick up oxygen."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

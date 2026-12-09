@@ -1,0 +1,44 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "2316d7b0e4186595",
+  "box": {
+    "id": "countries_chart",
+    "kind": "chart",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Chart",
+          "props": {
+            "type": "bar",
+            "labels": [
+              "India",
+              "China",
+              "United States",
+              "Indonesia",
+              "Pakistan"
+            ],
+            "series": [
+              {
+                "name": "Population (millions)",
+                "values": [
+                  1477,
+                  1412,
+                  349,
+                  288,
+                  259
+                ]
+              }
+            ],
+            "yLabel": "Millions of people"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

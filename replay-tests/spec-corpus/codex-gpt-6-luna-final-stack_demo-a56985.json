@@ -1,0 +1,163 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "a56985c2a05a2ec3",
+  "box": {
+    "id": "stack_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md",
+            "align": "center"
+          },
+          "children": [
+            "heading",
+            "plates",
+            "controls",
+            "status",
+            "count"
+          ]
+        },
+        "heading": {
+          "type": "Heading",
+          "props": {
+            "text": "Add and remove from the top",
+            "level": 2
+          },
+          "children": []
+        },
+        "plates": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/items"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ],
+            "label": "Kofi’s stack"
+          },
+          "children": []
+        },
+        "controls": {
+          "type": "Row",
+          "props": {
+            "gap": "md",
+            "align": "center",
+            "wrap": true
+          },
+          "children": [
+            "push1",
+            "push2",
+            "push3",
+            "pop"
+          ]
+        },
+        "push1": {
+          "type": "Button",
+          "props": {
+            "label": "Push 1"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/items",
+                "value": 1
+              }
+            }
+          },
+          "children": []
+        },
+        "push2": {
+          "type": "Button",
+          "props": {
+            "label": "Push 2"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/items",
+                "value": 2
+              }
+            }
+          },
+          "children": []
+        },
+        "push3": {
+          "type": "Button",
+          "props": {
+            "label": "Push 3"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/items",
+                "value": 3
+              }
+            }
+          },
+          "children": []
+        },
+        "pop": {
+          "type": "Button",
+          "props": {
+            "label": "Pop"
+          },
+          "on": {
+            "press": {
+              "action": "popState",
+              "params": {
+                "statePath": "/items"
+              }
+            }
+          },
+          "children": []
+        },
+        "status": {
+          "type": "Text",
+          "props": {
+            "text": {
+              "$state": "/status"
+            },
+            "tone": "info"
+          },
+          "children": []
+        },
+        "count": {
+          "type": "Stat",
+          "props": {
+            "label": "Items in the stack",
+            "value": {
+              "$computed": "count",
+              "args": {
+                "of": {
+                  "$state": "/items"
+                }
+              }
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "items": [],
+        "status": "The stack is empty.",
+        "count": 0
+      }
+    }
+  }
+}

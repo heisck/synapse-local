@@ -376,6 +376,41 @@ describe("canvas tools", () => {
     expect(result.result.error).toContain("put_elements(elements: [{id, kind?, title?, content?, column?, row?, columnSpan?, rowSpan?, hidden?, data?, textSize?}]");
   });
 
+  it("takes boxes and other object arguments sent as JSON text, and checks them like real lists (antigravity-cli#1529)", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const checkYouTube = vi.fn(async () => ({ ok: false as const, error: "YouTube video aaaaaaaaaaa does not exist." }));
+    const { session, deps } = canvasDeps({ checkYouTube });
+    const clip = await executeWorkspaceTool("put_elements", { elements: JSON.stringify([{ id: "clip", kind: "video", data: { url: "https://youtu.be/aaaaaaaaaaa" } }]) }, deps);
+    expect(clip.result.error).toContain("does not exist");
+    const put = await executeWorkspaceTool("put_elements", { elements: JSON.stringify([{ id: "a", kind: "text", content: "x" }]) }, deps);
+    expect(put.ok).toBe(true);
+    expect(session.getState("s1").canvas?.elements.map((e) => e.id)).toEqual(["a"]);
+    for (const elements of ["not json", "{\"id\":\"a\"}"]) {
+      const refused = await executeWorkspaceTool("put_elements", { elements }, deps);
+      expect(refused.result.error).toMatch(/^elements must be a non-empty list/);
+    }
+  });
+
+  it("mends picture links in image boxes and ui Image components, tells the model, and leaves the rest as sent", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const correctImageUrl = (url: string) => url.replace("/bad/", "/good/");
+    const { session, deps } = canvasDeps({ correctImageUrl });
+    const spec = { root: "pic", elements: { pic: { type: "Image", props: { url: "https://x.org/bad/b.png", alt: "b" }, children: [] } } };
+    const sent = [
+      { id: "photo", kind: "image", data: { url: "https://x.org/bad/a.png", alt: "a" } },
+      { id: "lab", kind: "ui", data: spec },
+      { id: "fine", kind: "image", data: { url: "https://x.org/ok.png", alt: "c" } },
+    ];
+    const result = await executeWorkspaceTool("put_elements", { columns: 3, elements: sent }, deps);
+    expect(result.ok).toBe(true);
+    expect(JSON.stringify(result.result)).toContain("The Wikimedia link in photo, lab pointed at the wrong folder");
+    const shown = Object.fromEntries((session.getState("s1").canvas?.elements ?? []).map((e) => [e.id, JSON.stringify(e.data)]));
+    expect(shown.photo).toContain("/good/a.png");
+    expect(shown.lab).toContain("/good/b.png");
+    expect(shown.fine).toContain("https://x.org/ok.png");
+    expect(spec.elements.pic.props.url).toBe("https://x.org/bad/b.png");
+  });
+
   it("refuses a YouTube video that YouTube says is missing, before changing anything", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const checkYouTube = vi.fn(async () => ({ ok: false as const, error: "YouTube video aaaaaaaaaaa does not exist or is private; search again and use a real video link." }));
@@ -739,6 +774,13 @@ describe("describeToolsForGenericCaller", () => {
     expect(text).toContain('{"$bindState":"/path"}');
     expect(text).toContain("A lab (slider, live page and live code)");
     expect(text).toContain("call_mcp_tool on synapse_workspace");
+  });
+
+  it("tells it to send lists and objects as JSON text, in an example that is itself valid JSON", () => {
+    const line = describeToolsForGenericCaller().split("\n").find((text) => text.includes("one JSON string"))!;
+    const example = JSON.parse(line.match(/(\{"elements": .*?\}\]"\})/)![1]) as { elements: string };
+    expect(JSON.parse(example.elements.replace("...", "\"title\":\"t\""))).toEqual([{ id: "stack_demo", kind: "ui", title: "t" }]);
+    expect(JSON.parse(JSON.parse(line.match(/(\{"set": .*?\})(?=\.)/)![1]).set)).toEqual({ "/step": 2 });
   });
 });
 

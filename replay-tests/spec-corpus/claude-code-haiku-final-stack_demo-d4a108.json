@@ -1,0 +1,116 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "d4a108da00c8f06f",
+  "box": {
+    "id": "stack_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "intro",
+            "view",
+            "row",
+            "count"
+          ]
+        },
+        "intro": {
+          "type": "Text",
+          "props": {
+            "text": "A stack is like a pile of plates. You can only add or take off the top plate."
+          },
+          "children": []
+        },
+        "view": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/stack"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ]
+          },
+          "children": []
+        },
+        "row": {
+          "type": "Row",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "push",
+            "pop"
+          ]
+        },
+        "push": {
+          "type": "Button",
+          "props": {
+            "label": "Push 4 on top"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/stack",
+                "value": 4
+              }
+            }
+          },
+          "children": []
+        },
+        "pop": {
+          "type": "Button",
+          "props": {
+            "label": "Pop the top plate",
+            "variant": "secondary"
+          },
+          "on": {
+            "press": {
+              "action": "popState",
+              "params": {
+                "statePath": "/stack"
+              }
+            }
+          },
+          "children": []
+        },
+        "count": {
+          "type": "Stat",
+          "props": {
+            "label": "Plates in the pile",
+            "value": {
+              "$computed": "count",
+              "args": {
+                "of": {
+                  "$state": "/stack"
+                }
+              }
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "stack": [
+          1,
+          2,
+          3
+        ]
+      }
+    }
+  }
+}

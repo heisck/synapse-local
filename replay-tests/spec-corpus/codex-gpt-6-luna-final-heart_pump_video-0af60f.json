@@ -1,0 +1,26 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "0af60ff48c22f0bd",
+  "box": {
+    "id": "heart_pump_video",
+    "kind": "video",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Video",
+          "props": {
+            "url": "https://www.youtube.com/watch?v=7XaftdE_h60",
+            "title": "Flow through the heart — Khan Academy",
+            "caption": "Blood enters the upper rooms, moves to the lower rooms, then is squeezed to the lungs and body."
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

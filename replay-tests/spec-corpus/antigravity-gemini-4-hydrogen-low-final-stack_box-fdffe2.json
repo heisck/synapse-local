@@ -1,0 +1,53 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "fdffe2199923b32b",
+  "box": {
+    "id": "stack_box",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "children": [
+            "view"
+          ],
+          "props": {
+            "gap": "md"
+          },
+          "type": "Stack"
+        },
+        "view": {
+          "props": {
+            "highlight": {
+              "$state": "/highlight"
+            },
+            "items": {
+              "$state": "/stack"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ]
+          },
+          "type": "ArrayView",
+          "children": []
+        }
+      },
+      "state": {
+        "highlight": null,
+        "stack": [
+          10,
+          20,
+          30
+        ]
+      }
+    }
+  }
+}

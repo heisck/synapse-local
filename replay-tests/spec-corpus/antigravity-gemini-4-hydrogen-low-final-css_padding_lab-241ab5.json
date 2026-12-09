@@ -1,0 +1,63 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "241ab5454caa0c1e",
+  "box": {
+    "id": "css_padding_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "code": {
+          "props": {
+            "code": {
+              "$template": "th, td {\n  padding: ${/pad}px;\n}"
+            },
+            "language": "css"
+          },
+          "type": "Code",
+          "children": []
+        },
+        "main": {
+          "children": [
+            "page",
+            "pad",
+            "code"
+          ],
+          "props": {
+            "gap": "md"
+          },
+          "type": "Stack"
+        },
+        "pad": {
+          "props": {
+            "label": "Cell padding (px)",
+            "max": 40,
+            "min": 0,
+            "value": {
+              "$bindState": "/pad"
+            }
+          },
+          "type": "Slider",
+          "children": []
+        },
+        "page": {
+          "props": {
+            "css": {
+              "$template": "table{border-collapse:collapse;font-family:sans-serif}th,td{border:1px solid #333;padding:${/pad}px}"
+            },
+            "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>21</td></tr><tr><td>Ama</td><td>19</td></tr></table>"
+          },
+          "type": "Preview",
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 15
+      }
+    }
+  }
+}

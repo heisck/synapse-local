@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "7e2a6a2c6c583204",
+  "box": {
+    "id": "heart_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "questions": [
+              {
+                "question": "Which room of the heart pumps blood to the whole body?",
+                "options": [
+                  "Right atrium",
+                  "Right ventricle",
+                  "Left ventricle",
+                  "Left atrium"
+                ],
+                "answer": 2,
+                "explanation": "The left ventricle has the thickest wall because it pushes blood all round the body."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

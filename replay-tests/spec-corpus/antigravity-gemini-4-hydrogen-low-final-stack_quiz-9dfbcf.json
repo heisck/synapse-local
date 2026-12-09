@@ -1,0 +1,56 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "9dfbcf2ea424a931",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "questions": [
+              {
+                "answer": 1,
+                "explanation": "A stack works like a pile of plates: the last plate you put on top is the first one you take off.",
+                "options": [
+                  "The first item you put in",
+                  "The last item you put in",
+                  "The smallest item"
+                ],
+                "question": "When you pop from a stack, which item comes off?"
+              },
+              {
+                "answer": 0,
+                "explanation": "Push adds a new item to the top of the stack.",
+                "options": [
+                  "Push",
+                  "Pop",
+                  "Peek"
+                ],
+                "question": "Which action adds a new plate to the top of the stack?"
+              },
+              {
+                "answer": 2,
+                "explanation": "Popping removes the top item (3), leaving 1 and 2, so 2 is now on top.",
+                "options": [
+                  "1",
+                  "3",
+                  "2"
+                ],
+                "question": "You push 1, then 2, then 3 onto a stack, and then pop once. What is on top now?"
+              }
+            ],
+            "title": "Stack Check"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

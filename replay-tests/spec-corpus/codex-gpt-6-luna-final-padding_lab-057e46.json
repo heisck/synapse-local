@@ -1,0 +1,73 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "057e46f06a7eacfd",
+  "box": {
+    "id": "padding_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "heading",
+            "demo",
+            "slider",
+            "code"
+          ]
+        },
+        "heading": {
+          "type": "Heading",
+          "props": {
+            "text": "Padding adds space inside each cell",
+            "level": 2
+          },
+          "children": []
+        },
+        "demo": {
+          "type": "Preview",
+          "props": {
+            "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>12</td></tr><tr><td>Ama</td><td>11</td></tr></table>",
+            "css": {
+              "$template": "table{border-collapse:collapse} th,td{border:1px solid #64748b;padding:${/pad}px}"
+            }
+          },
+          "children": []
+        },
+        "slider": {
+          "type": "Slider",
+          "props": {
+            "label": "Cell padding (px)",
+            "value": {
+              "$bindState": "/pad"
+            },
+            "min": 0,
+            "max": 32,
+            "step": 2
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "th, td {\\n  padding: ${/pad}px;\\n}"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 12
+      }
+    }
+  }
+}

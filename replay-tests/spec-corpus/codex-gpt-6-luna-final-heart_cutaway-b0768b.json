@@ -1,0 +1,26 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "b0768b1e27b2a477",
+  "box": {
+    "id": "heart_cutaway",
+    "kind": "image",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Image",
+          "props": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/65/Human_heart_%28scheme%29_%2A_Coraz%C3%B3n_humano_%28esquema%29.svg/960px-Human_heart_%28scheme%29_%2A_Coraz%C3%B3n_humano_%28esquema%29.svg.png",
+            "alt": "Color diagram showing the four chambers and valves inside a human heart.",
+            "credit": "Ss181292 and Indolences, CC BY-SA 3.0"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

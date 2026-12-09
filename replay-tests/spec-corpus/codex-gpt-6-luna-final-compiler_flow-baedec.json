@@ -1,0 +1,84 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "baedec8336c738fd",
+  "box": {
+    "id": "compiler_flow",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "example",
+            "stages",
+            "step",
+            "status"
+          ]
+        },
+        "example": {
+          "type": "Code",
+          "props": {
+            "title": "Our code",
+            "language": "python",
+            "code": "total = 2 + 3"
+          },
+          "children": []
+        },
+        "stages": {
+          "type": "Steps",
+          "props": {
+            "steps": [
+              "Read the code: total = 2 + 3",
+              "Split it into pieces: total, =, 2, +, 3",
+              "Show the meaning: put the result of 2 + 3 in total",
+              "Make computer steps: LOAD 2; ADD 3; STORE total",
+              "Run the steps: total becomes 5"
+            ],
+            "current": {
+              "$state": "/step"
+            }
+          },
+          "children": []
+        },
+        "step": {
+          "type": "Button",
+          "props": {
+            "label": "Next step",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "incrementState",
+              "params": {
+                "statePath": "/step",
+                "by": 1
+              }
+            }
+          },
+          "children": []
+        },
+        "status": {
+          "type": "Text",
+          "props": {
+            "text": {
+              "$template": "Stage ${/step} of 4 · A compiler translates code into steps the computer can run."
+            },
+            "tone": "info"
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "step": 0
+      }
+    }
+  }
+}

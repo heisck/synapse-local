@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "fe9264b6b4d70ae8",
+  "knownModelFaults": [],
+  "box": {
+    "id": "fractions_three_quarters",
+    "title": "Three Quarters (3/4)",
+    "content": "<style>\n  .wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 16px; font-family: system-ui, sans-serif; color: var(--foreground); }\n  .pie-row { display: flex; align-items: center; gap: 36px; flex-wrap: wrap; justify-content: center; }\n  svg { width: 220px; height: 220px; cursor: pointer; }\n  .slice { transition: fill 0.2s, transform 0.2s; stroke: var(--card); stroke-width: 3; }\n  .slice:hover { opacity: 0.9; }\n  .info { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }\n  .frac { font-size: 48px; font-weight: 700; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }\n  .frac .bar { width: 44px; height: 4px; background: var(--foreground); margin: 4px 0; border-radius: 2px; }\n  .frac .num { color: var(--primary); }\n  .label { font-size: 18px; color: var(--muted-foreground); }\n</style>\n<div class=\"wrap\">\n  <div class=\"pie-row\">\n    <svg viewBox=\"-110 -110 220 220\" id=\"pie\">\n      <path class=\"slice\" data-idx=\"0\" d=\"M 0 0 L 0 -100 A 100 100 0 0 1 100 0 Z\" />\n      <path class=\"slice\" data-idx=\"1\" d=\"M 0 0 L 100 0 A 100 100 0 0 1 0 100 Z\" />\n      <path class=\"slice\" data-idx=\"2\" d=\"M 0 0 L 0 100 A 100 100 0 0 1 -100 0 Z\" />\n      <path class=\"slice\" data-idx=\"3\" d=\"M 0 0 L -100 0 A 100 100 0 0 1 0 -100 Z\" />\n    </svg>\n    <div class=\"info\">\n      <div class=\"frac\">\n        <span class=\"num\" id=\"num\">3</span>\n        <span class=\"bar\"></span>\n        <span>4</span>\n      </div>\n      <div class=\"label\" id=\"desc\">3 out of 4 equal slices</div>\n      <div class=\"muted\" style=\"font-size:14px;\">Click any slice to toggle it</div>\n    </div>\n  </div>\n</div>\n<script>\n  const active = [true, true, true, false];\n  const slices = document.querySelectorAll('.slice');\n  const numEl = document.getElementById('num');\n  const descEl = document.getElementById('desc');\n\n  function render() {\n    let count = 0;\n    slices.forEach((s, i) => {\n      if (active[i]) {\n        s.setAttribute('fill', 'var(--primary)');\n        count++;\n      } else {\n        s.setAttribute('fill', 'var(--border)');\n      }\n    });\n    numEl.textContent = count;\n    descEl.textContent = count + ' out of 4 equal slices';\n  }\n\n  slices.forEach((s, i) => {\n    s.addEventListener('click', () => {\n      active[i] = !active[i];\n      render();\n    });\n  });\n\n  render();\n</script>"
+  }
+}

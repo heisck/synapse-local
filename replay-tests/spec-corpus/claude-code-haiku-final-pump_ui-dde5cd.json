@@ -1,0 +1,192 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "dde5cdd791672f5c",
+  "box": {
+    "id": "pump_ui",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "head",
+            "count",
+            "s0",
+            "s1",
+            "s2",
+            "s3",
+            "s4",
+            "s5",
+            "s6",
+            "controls"
+          ]
+        },
+        "head": {
+          "type": "Text",
+          "props": {
+            "text": "Each press moves the drop one stop along the route.",
+            "tone": "muted"
+          },
+          "children": []
+        },
+        "count": {
+          "type": "Stat",
+          "props": {
+            "label": "Stops so far (of 6)",
+            "value": {
+              "$state": "/step"
+            },
+            "tone": "info"
+          },
+          "children": []
+        },
+        "s0": {
+          "type": "Callout",
+          "props": {
+            "title": "1. Top right room",
+            "text": "Blood low in oxygen comes back from the body into the right atrium.",
+            "tone": "info"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 0
+          },
+          "children": []
+        },
+        "s1": {
+          "type": "Callout",
+          "props": {
+            "title": "2. Right atrium squeezes",
+            "text": "It pushes the blood down into the bottom right room, the right ventricle.",
+            "tone": "info"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 1
+          },
+          "children": []
+        },
+        "s2": {
+          "type": "Callout",
+          "props": {
+            "title": "3. Right ventricle pushes",
+            "text": "It squeezes hard and sends the blood up to the lungs to pick up oxygen.",
+            "tone": "info"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 2
+          },
+          "children": []
+        },
+        "s3": {
+          "type": "Callout",
+          "props": {
+            "title": "4. Top left room",
+            "text": "Oxygen-rich blood returns from the lungs into the left atrium.",
+            "tone": "success"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 3
+          },
+          "children": []
+        },
+        "s4": {
+          "type": "Callout",
+          "props": {
+            "title": "5. Left atrium squeezes",
+            "text": "It pushes the blood down into the bottom left room, the left ventricle.",
+            "tone": "success"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 4
+          },
+          "children": []
+        },
+        "s5": {
+          "type": "Callout",
+          "props": {
+            "title": "6. Left ventricle pushes hardest",
+            "text": "Its wall is the thickest, so it pushes the blood out to the whole body.",
+            "tone": "success"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 5
+          },
+          "children": []
+        },
+        "s6": {
+          "type": "Callout",
+          "props": {
+            "title": "Then it starts again",
+            "text": "The drop is back in the right atrium, and the loop repeats about 70 times a minute.",
+            "tone": "warning"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 6
+          },
+          "children": []
+        },
+        "controls": {
+          "type": "Row",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "next",
+            "restart"
+          ]
+        },
+        "next": {
+          "type": "Button",
+          "props": {
+            "label": "Next step",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "incrementState",
+              "params": {
+                "statePath": "/step",
+                "by": 1
+              }
+            }
+          },
+          "children": []
+        },
+        "restart": {
+          "type": "Button",
+          "props": {
+            "label": "Start again",
+            "variant": "outline"
+          },
+          "on": {
+            "press": {
+              "action": "setState",
+              "params": {
+                "statePath": "/step",
+                "value": 0
+              }
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "step": 0
+      }
+    }
+  }
+}

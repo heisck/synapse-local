@@ -1,0 +1,45 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "e44c8edc7945fbb6",
+  "box": {
+    "id": "populous_countries_chart",
+    "kind": "chart",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Chart",
+          "props": {
+            "labels": [
+              "India",
+              "China",
+              "United States",
+              "Indonesia",
+              "Pakistan"
+            ],
+            "series": [
+              {
+                "name": "Population (millions)",
+                "values": [
+                  1480,
+                  1410,
+                  349,
+                  288,
+                  259
+                ]
+              }
+            ],
+            "type": "bar",
+            "xLabel": "Country",
+            "yLabel": "Population (millions)"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

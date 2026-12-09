@@ -1,0 +1,43 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "2cd7a73b99a774bd",
+  "box": {
+    "id": "queue_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "questions": [
+              {
+                "question": "The shop line is Ama, Kofi, Efua. Who is served next?",
+                "options": [
+                  "Efua",
+                  "Kofi",
+                  "Ama"
+                ],
+                "answer": 2
+              },
+              {
+                "question": "Where does a new person join a queue?",
+                "options": [
+                  "At the front",
+                  "At the back",
+                  "In the middle"
+                ],
+                "answer": 1
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

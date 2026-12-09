@@ -1,0 +1,174 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "97338bc621f43328",
+  "box": {
+    "id": "stack_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "stats",
+            "view",
+            "controls",
+            "status"
+          ]
+        },
+        "stats": {
+          "type": "Row",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "size_stat",
+            "top_stat"
+          ]
+        },
+        "size_stat": {
+          "type": "Stat",
+          "props": {
+            "label": "Plates in stack",
+            "value": {
+              "$computed": "count",
+              "args": {
+                "of": {
+                  "$state": "/stack"
+                }
+              }
+            }
+          },
+          "children": []
+        },
+        "top_stat": {
+          "type": "Stat",
+          "props": {
+            "label": "Top plate",
+            "value": {
+              "$computed": "last",
+              "args": {
+                "of": {
+                  "$state": "/stack"
+                }
+              }
+            }
+          },
+          "children": []
+        },
+        "view": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/stack"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ]
+          },
+          "children": []
+        },
+        "controls": {
+          "type": "Row",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "push_btn",
+            "pop_btn"
+          ]
+        },
+        "push_btn": {
+          "type": "Button",
+          "props": {
+            "label": "Push (add to top)",
+            "variant": "primary"
+          },
+          "on": {
+            "press": [
+              {
+                "action": "pushState",
+                "params": {
+                  "statePath": "/stack",
+                  "value": {
+                    "$template": "Plate ${/next}"
+                  }
+                }
+              },
+              {
+                "action": "incrementState",
+                "params": {
+                  "statePath": "/next",
+                  "by": 1
+                }
+              },
+              {
+                "action": "setState",
+                "params": {
+                  "statePath": "/lastAction",
+                  "value": "Pushed a new plate onto the top."
+                }
+              }
+            ]
+          },
+          "children": []
+        },
+        "pop_btn": {
+          "type": "Button",
+          "props": {
+            "label": "Pop (take from top)",
+            "variant": "secondary"
+          },
+          "on": {
+            "press": [
+              {
+                "action": "popState",
+                "params": {
+                  "statePath": "/stack"
+                }
+              },
+              {
+                "action": "setState",
+                "params": {
+                  "statePath": "/lastAction",
+                  "value": "Popped the top plate off."
+                }
+              }
+            ]
+          },
+          "children": []
+        },
+        "status": {
+          "type": "Text",
+          "props": {
+            "text": {
+              "$state": "/lastAction"
+            },
+            "tone": "info"
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "stack": [
+          "Plate 1",
+          "Plate 2",
+          "Plate 3"
+        ],
+        "next": 4,
+        "lastAction": "Started with 3 plates in the pile."
+      }
+    }
+  }
+}

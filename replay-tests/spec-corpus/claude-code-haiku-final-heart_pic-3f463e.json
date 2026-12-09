@@ -1,0 +1,26 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "3f463ebed6b01be0",
+  "box": {
+    "id": "heart_pic",
+    "kind": "image",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Image",
+          "props": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Diagram_of_the_human_heart_%28clean%29.svg/960px-Diagram_of_the_human_heart_%28clean%29.svg.png",
+            "alt": "Cut-away diagram of the human heart showing four chambers, with arrows for blood flow",
+            "credit": "Wikimedia Commons: Wnauta, CC BY-SA 3.0"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

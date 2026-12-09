@@ -1,0 +1,195 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "80627e180a4800d2",
+  "box": {
+    "id": "pump_steps",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "counter",
+            "g1",
+            "g2",
+            "g3",
+            "g4"
+          ]
+        },
+        "counter": {
+          "type": "Stat",
+          "props": {
+            "label": "Step",
+            "value": {
+              "$template": "${/step} of 4"
+            }
+          },
+          "children": []
+        },
+        "g1": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 1
+          },
+          "children": [
+            "t1",
+            "b1"
+          ]
+        },
+        "t1": {
+          "type": "Text",
+          "props": {
+            "text": "Blue blood comes back from the body into the **right atrium**, the top right room (the waiting room)."
+          },
+          "children": []
+        },
+        "b1": {
+          "type": "Button",
+          "props": {
+            "label": "Next",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "incrementState",
+              "params": {
+                "statePath": "/step",
+                "by": 1
+              }
+            }
+          },
+          "children": []
+        },
+        "g2": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 2
+          },
+          "children": [
+            "t2",
+            "b2"
+          ]
+        },
+        "t2": {
+          "type": "Text",
+          "props": {
+            "text": "The right atrium squeezes it down to the **right ventricle**, which pumps it to the **lungs** to pick up oxygen."
+          },
+          "children": []
+        },
+        "b2": {
+          "type": "Button",
+          "props": {
+            "label": "Next",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "incrementState",
+              "params": {
+                "statePath": "/step",
+                "by": 1
+              }
+            }
+          },
+          "children": []
+        },
+        "g3": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 3
+          },
+          "children": [
+            "t3",
+            "b3"
+          ]
+        },
+        "t3": {
+          "type": "Text",
+          "props": {
+            "text": "Now red blood comes back from the lungs into the **left atrium**, then down into the **left ventricle**."
+          },
+          "children": []
+        },
+        "b3": {
+          "type": "Button",
+          "props": {
+            "label": "Next",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "incrementState",
+              "params": {
+                "statePath": "/step",
+                "by": 1
+              }
+            }
+          },
+          "children": []
+        },
+        "g4": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 4
+          },
+          "children": [
+            "t4",
+            "b4"
+          ]
+        },
+        "t4": {
+          "type": "Text",
+          "props": {
+            "text": "The left ventricle has the thickest wall. It squeezes hard and pushes red blood out to the **whole body**. Then the loop starts again."
+          },
+          "children": []
+        },
+        "b4": {
+          "type": "Button",
+          "props": {
+            "label": "Start again",
+            "variant": "secondary"
+          },
+          "on": {
+            "press": {
+              "action": "setState",
+              "params": {
+                "statePath": "/step",
+                "value": 1
+              }
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "step": 1
+      }
+    }
+  }
+}

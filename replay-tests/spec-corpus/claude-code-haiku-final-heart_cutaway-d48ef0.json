@@ -1,0 +1,26 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "d48ef017a2d60592",
+  "box": {
+    "id": "heart_cutaway",
+    "kind": "image",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Image",
+          "props": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/40/Diagram_of_the_human_heart_%28multilingual%29.svg/960px-Diagram_of_the_human_heart_%28multilingual%29.svg.png",
+            "alt": "Cut-away diagram of the human heart showing four chambers, valves and major vessels, numbered 1 to 13",
+            "credit": "Wikimedia Commons: MesserWoland, CC BY-SA 3.0"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

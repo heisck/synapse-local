@@ -1,0 +1,110 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "a137fe9dbd2b38fe",
+  "box": {
+    "id": "stack_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "buttons": {
+          "children": [
+            "push_btn",
+            "pop_btn"
+          ],
+          "props": {
+            "gap": "md"
+          },
+          "type": "Row"
+        },
+        "count": {
+          "props": {
+            "label": "Plates in stack",
+            "value": {
+              "$computed": "count",
+              "args": {
+                "of": {
+                  "$state": "/stack"
+                }
+              }
+            }
+          },
+          "type": "Stat",
+          "children": []
+        },
+        "main": {
+          "children": [
+            "view",
+            "count",
+            "buttons"
+          ],
+          "props": {
+            "align": "center",
+            "gap": "md"
+          },
+          "type": "Stack"
+        },
+        "pop_btn": {
+          "on": {
+            "press": {
+              "action": "popState",
+              "params": {
+                "statePath": "/stack"
+              }
+            }
+          },
+          "props": {
+            "label": "Pop (take top plate)",
+            "variant": "secondary"
+          },
+          "type": "Button",
+          "children": []
+        },
+        "push_btn": {
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/stack",
+                "value": "Plate 4"
+              }
+            }
+          },
+          "props": {
+            "label": "Push Plate 4",
+            "variant": "primary"
+          },
+          "type": "Button",
+          "children": []
+        },
+        "view": {
+          "props": {
+            "items": {
+              "$state": "/stack"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ]
+          },
+          "type": "ArrayView",
+          "children": []
+        }
+      },
+      "state": {
+        "stack": [
+          "Plate 1",
+          "Plate 2",
+          "Plate 3"
+        ]
+      }
+    }
+  }
+}

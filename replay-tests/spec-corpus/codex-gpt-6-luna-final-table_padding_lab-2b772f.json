@@ -1,0 +1,103 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "2b772f2c69968710",
+  "box": {
+    "id": "table_padding_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "gap": "md",
+          "children": [
+            "pad",
+            "preview",
+            "parts",
+            "code"
+          ],
+          "props": {}
+        },
+        "pad": {
+          "type": "Slider",
+          "props": {
+            "label": "Space inside each cell (px)",
+            "value": {
+              "$bindState": "/pad"
+            },
+            "min": 0,
+            "max": 32,
+            "step": 4
+          },
+          "children": []
+        },
+        "preview": {
+          "type": "Preview",
+          "props": {
+            "height": 180,
+            "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>12</td></tr><tr><td>Ama</td><td>11</td></tr></table>",
+            "css": {
+              "$template": "table{border-collapse:collapse} th,td{border:1px solid #777;padding:${/pad}px}"
+            }
+          },
+          "children": []
+        },
+        "parts": {
+          "type": "Row",
+          "props": {
+            "gap": "md",
+            "wrap": true
+          },
+          "children": [
+            "property",
+            "meaning",
+            "value"
+          ]
+        },
+        "property": {
+          "type": "Stat",
+          "props": {
+            "label": "CSS property",
+            "value": "padding"
+          },
+          "children": []
+        },
+        "meaning": {
+          "type": "Stat",
+          "props": {
+            "label": "Means",
+            "value": "inside space"
+          },
+          "children": []
+        },
+        "value": {
+          "type": "Stat",
+          "props": {
+            "label": "Current",
+            "value": {
+              "$template": "${/pad}px"
+            }
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "th, td {\\n  padding: ${/pad}px;\\n}"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 12
+      }
+    }
+  }
+}

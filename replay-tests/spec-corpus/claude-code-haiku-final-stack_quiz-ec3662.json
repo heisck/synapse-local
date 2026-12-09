@@ -1,0 +1,45 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "ec366244a807e430",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "questions": [
+              {
+                "question": "Plates are added to a stack one at a time. Which plate can you take off first?",
+                "options": [
+                  "The bottom plate",
+                  "The top plate, the last one added",
+                  "The plate in the middle"
+                ],
+                "answer": 1,
+                "explanation": "A stack is last in, first out: the plate placed last comes off first."
+              },
+              {
+                "question": "You push 2, then push 3 onto a stack. What does one pop give you?",
+                "options": [
+                  "2",
+                  "3",
+                  "Nothing, the stack is empty"
+                ],
+                "answer": 1,
+                "explanation": "Pop removes the top item. The top item is 3, the last one pushed."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

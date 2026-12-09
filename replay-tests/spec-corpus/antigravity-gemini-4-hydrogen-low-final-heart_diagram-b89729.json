@@ -1,0 +1,26 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "b897291a23c5b400",
+  "box": {
+    "id": "heart_diagram",
+    "kind": "image",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Image",
+          "props": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/40/Diagram_of_the_human_heart_%28multilingual%29.svg/960px-Diagram_of_the_human_heart_%28multilingual%29.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            "alt": "Cross-section diagram of the human heart with numbered parts 1 to 13",
+            "credit": "Wikimedia Commons: MesserWoland, CC BY-SA 3.0"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

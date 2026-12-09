@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "85623cfcd6c2714c",
+  "box": {
+    "id": "heart_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "The heart’s pump",
+            "questions": [
+              {
+                "question": "What pushes blood out of the lower rooms?",
+                "options": [
+                  "They squeeze",
+                  "They fill with air",
+                  "The valves pull it"
+                ],
+                "answer": 0,
+                "explanation": "The lower rooms are muscular and squeeze blood into the arteries."
+              },
+              {
+                "question": "What do valves do?",
+                "options": [
+                  "Keep blood moving one way",
+                  "Make blood",
+                  "Add oxygen"
+                ],
+                "answer": 0,
+                "explanation": "Valves act like one-way doors."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

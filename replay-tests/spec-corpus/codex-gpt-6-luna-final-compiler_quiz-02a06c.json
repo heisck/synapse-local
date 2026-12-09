@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "02a06c08b6ab248d",
+  "box": {
+    "id": "compiler_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "What does the compiler do first in our example?",
+                "options": [
+                  "Splits the code into recognizable pieces",
+                  "Runs the answer 5 immediately",
+                  "Turns the screen off"
+                ],
+                "answer": 0,
+                "explanation": "It first recognizes the pieces in `total = 2 + 3`."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

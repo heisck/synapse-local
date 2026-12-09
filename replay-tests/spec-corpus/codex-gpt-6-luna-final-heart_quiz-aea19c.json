@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "aea19c576d8dee4a",
+  "box": {
+    "id": "heart_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "What do the valves do?",
+                "options": [
+                  "Keep blood moving one way",
+                  "Add oxygen to blood",
+                  "Make blood"
+                ],
+                "answer": 0,
+                "explanation": "Valves open to let blood pass, then close to stop it flowing backward."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

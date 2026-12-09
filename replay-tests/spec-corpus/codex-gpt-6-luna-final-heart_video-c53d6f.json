@@ -1,0 +1,26 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "c53d6f8209f71108",
+  "box": {
+    "id": "heart_video",
+    "kind": "video",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Video",
+          "props": {
+            "url": "https://www.youtube.com/watch?v=7XaftdE_h60",
+            "title": "Flow through the heart | Khan Academy",
+            "caption": "See how valves guide blood one way as the chambers squeeze."
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

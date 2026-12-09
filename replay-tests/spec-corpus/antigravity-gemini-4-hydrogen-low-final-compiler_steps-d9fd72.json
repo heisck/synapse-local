@@ -1,0 +1,287 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "d9fd728110ef616f",
+  "box": {
+    "id": "compiler_steps",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "steps",
+            "stage0",
+            "stage1",
+            "stage2",
+            "stage3",
+            "stage4",
+            "controls"
+          ]
+        },
+        "steps": {
+          "type": "Steps",
+          "props": {
+            "steps": [
+              "Your Code",
+              "1. Split into tokens",
+              "2. Build a tree",
+              "3. Machine instructions",
+              "4. Computer runs it"
+            ],
+            "current": {
+              "$state": "/step"
+            }
+          },
+          "children": []
+        },
+        "stage0": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 0
+          },
+          "children": [
+            "s0_code",
+            "s0_note"
+          ]
+        },
+        "s0_code": {
+          "type": "Code",
+          "props": {
+            "language": "python",
+            "code": "total = 2 + 3"
+          },
+          "children": []
+        },
+        "s0_note": {
+          "type": "Text",
+          "props": {
+            "text": "You write this line. The computer cannot read English words or plus signs directly."
+          },
+          "children": []
+        },
+        "stage1": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 1
+          },
+          "children": [
+            "s1_tokens",
+            "s1_note"
+          ]
+        },
+        "s1_tokens": {
+          "type": "ArrayView",
+          "props": {
+            "layout": "row",
+            "label": "Tokens (pieces)",
+            "items": [
+              "total",
+              "=",
+              "2",
+              "+",
+              "3"
+            ]
+          },
+          "children": []
+        },
+        "s1_note": {
+          "type": "Text",
+          "props": {
+            "text": "First, the compiler chops your line into individual pieces, like words in a sentence."
+          },
+          "children": []
+        },
+        "stage2": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 2
+          },
+          "children": [
+            "s2_tree",
+            "s2_note"
+          ]
+        },
+        "s2_tree": {
+          "type": "Diagram",
+          "props": {
+            "direction": "down",
+            "nodes": [
+              {
+                "id": "eq",
+                "label": "="
+              },
+              {
+                "id": "tot",
+                "label": "total"
+              },
+              {
+                "id": "plus",
+                "label": "+"
+              },
+              {
+                "id": "n2",
+                "label": "2"
+              },
+              {
+                "id": "n3",
+                "label": "3"
+              }
+            ],
+            "edges": [
+              {
+                "from": "eq",
+                "to": "tot"
+              },
+              {
+                "from": "eq",
+                "to": "plus"
+              },
+              {
+                "from": "plus",
+                "to": "n2"
+              },
+              {
+                "from": "plus",
+                "to": "n3"
+              }
+            ]
+          },
+          "children": []
+        },
+        "s2_note": {
+          "type": "Text",
+          "props": {
+            "text": "Next, it groups the pieces into a tree so it knows to add 2 and 3 before saving into total."
+          },
+          "children": []
+        },
+        "stage3": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 3
+          },
+          "children": [
+            "s3_code",
+            "s3_note"
+          ]
+        },
+        "s3_code": {
+          "type": "Code",
+          "props": {
+            "language": "bash",
+            "code": "LOAD 2\nADD 3\nSTORE total"
+          },
+          "children": []
+        },
+        "s3_note": {
+          "type": "Text",
+          "props": {
+            "text": "Then it translates that tree into tiny, step-by-step instructions for the processor."
+          },
+          "children": []
+        },
+        "stage4": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 4
+          },
+          "children": [
+            "s4_stat",
+            "s4_note"
+          ]
+        },
+        "s4_stat": {
+          "type": "Stat",
+          "props": {
+            "label": "total",
+            "value": 5,
+            "tone": "success"
+          },
+          "children": []
+        },
+        "s4_note": {
+          "type": "Text",
+          "props": {
+            "text": "Finally, the computer runs those instructions and gets 5."
+          },
+          "children": []
+        },
+        "controls": {
+          "type": "Row",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "next_btn",
+            "reset_btn"
+          ]
+        },
+        "next_btn": {
+          "type": "Button",
+          "props": {
+            "label": "Next Step",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "incrementState",
+              "params": {
+                "statePath": "/step",
+                "by": 1
+              }
+            }
+          },
+          "children": []
+        },
+        "reset_btn": {
+          "type": "Button",
+          "props": {
+            "label": "Start Over",
+            "variant": "outline"
+          },
+          "on": {
+            "press": {
+              "action": "setState",
+              "params": {
+                "statePath": "/step",
+                "value": 0
+              }
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "step": 0
+      }
+    }
+  }
+}

@@ -5,6 +5,7 @@ import { getSharedWorkstationStore } from "@/lib/workstations/workstation-store"
 import { getSharedWorkspaceSessionStore } from "./workspace-session-store";
 import type { ToolExecutionDeps } from "./workspace-tools";
 import { checkYouTubeVideo } from "@/lib/widgets/check-youtube-video";
+import { correctCommonsImageFolder } from "@/lib/widgets/correct-commons-image-folder";
 import { fetchThumbnailDataUrl, findCommonsImages } from "@/lib/widgets/find-commons-images";
 import { findCommonsVideos } from "@/lib/widgets/find-commons-videos";
 
@@ -32,6 +33,7 @@ export function createServerToolExecutionDeps(sessionKey: string, signal?: Abort
     getUiState: () => sessionStore.getState(sessionKey),
     applyCommand: (command) => sessionStore.applyCommand(sessionKey, command),
     checkYouTube: (id) => checkYouTubeVideo(id),
+    correctImageUrl: correctCommonsImageFolder,
     findImages: (query) => findCommonsImages(query),
     findVideos: (query) => findCommonsVideos(query),
     fetchThumbnail: (url) => fetchThumbnailDataUrl(url),

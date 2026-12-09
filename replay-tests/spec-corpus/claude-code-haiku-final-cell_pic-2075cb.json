@@ -1,0 +1,26 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "2075cbc2d892c83b",
+  "box": {
+    "id": "cell_pic",
+    "kind": "image",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Image",
+          "props": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Animal_Cell.svg/960px-Animal_Cell.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            "alt": "Labelled diagram of an animal cell with numbered parts 1 to 14",
+            "credit": "Wikimedia Commons: Kelvinsong, CC0"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "f0d7c8d83b5f6bc6",
+  "box": {
+    "id": "heart_flow_video",
+    "kind": "video",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Video",
+          "props": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/91/Schematic_3D_illustration_of_blood_flow_through_the_heart.ogv/Schematic_3D_illustration_of_blood_flow_through_the_heart.ogv.480p.vp9.webm",
+            "title": "Schematic 3D illustration of blood flow through the heart",
+            "caption": "Red is oxygen-poor blood going out to the lungs. Blue is oxygen-rich blood going out to the body. Credit: About Medicine, CC BY-SA 4.0"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

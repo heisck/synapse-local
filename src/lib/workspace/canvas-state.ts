@@ -73,29 +73,20 @@ const CELL_FIELDS = ["column", "row", "columnSpan", "rowSpan"] as const;
 /** More prose lines than this in a text box earns a note (the teaching rule is three short lines; tables don't count). */
 const TEXT_BOX_LINES = 4;
 
-function parseJsonList(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-}
-
 /** Create or update elements by id. Fields left out keep their value; a new element without a cell takes the first free one. */
 const rewrites = (item: Record<string, unknown>) => ["kind", "title", "content", "data"].some((key) => item[key] !== undefined);
 
 export function putCanvasElements(canvas: CanvasState, rawItems: unknown, columns?: unknown, rows?: unknown): CanvasChange {
   const grid = readGrid(canvas.grid, columns, rows);
   if (typeof grid === "string") return { ok: false, error: grid };
-  // Free-form tool calls (agy's call_mcp_tool) sometimes send the list as JSON text.
-  if (typeof rawItems === "string") rawItems = parseJsonList(rawItems);
-  if (!Array.isArray(rawItems) || rawItems.length === 0) return { ok: false, error: "elements must be a non-empty list of {id, kind, title, content, column, row, columnSpan, rowSpan, hidden}." };
+  // An empty list is what Antigravity's call_mcp_tool makes of boxes it can't carry (antigravity-cli#1529).
+  if (!Array.isArray(rawItems) || rawItems.length === 0) return { ok: false, error: "elements must be a non-empty list of {id, kind, title, content, column, row, columnSpan, rowSpan, hidden}. If you did write boxes, they were lost on the way: send elements as one JSON string instead." };
   const elements = [...canvas.elements];
   const priority: string[] = [];
   const notes: string[] = [];
   for (const [n, raw] of rawItems.entries()) {
     // "Got null" for the id made hydrogen-low resend the same empty box four times (2026-12-09): name the real fault.
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: `Box ${n + 1} in elements arrived empty (${raw === null ? "null" : Array.isArray(raw) ? "a list" : typeof raw}), not a box: write each box out in full as an object, e.g. {"id":"stack_demo","kind":"ui","title":"Stack","data":{"root":"main","elements":{…}}}.` };
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: `Box ${n + 1} in elements arrived empty (${raw === null ? "null" : Array.isArray(raw) ? "a list" : typeof raw}), not a box: if you wrote it in full, it was lost on the way, so send elements as one JSON string; e.g. {"id":"stack_demo","kind":"ui","title":"Stack","data":{"root":"main","elements":{…}}}.` };
     const item = raw as Record<string, unknown>;
     if (typeof item.id !== "string" || !ID_PATTERN.test(item.id)) return { ok: false, error: `Each element needs an id of letters, digits, _ or - (max 40), e.g. "quadratic_formula". Got ${JSON.stringify(item.id ?? null)}.` };
     if (item.kind !== undefined && !CANVAS_ELEMENT_KINDS.includes(item.kind as CanvasElementKind)) return { ok: false, error: `kind must be one of ${CANVAS_ELEMENT_KINDS.join(", ")}.` };

@@ -1,0 +1,83 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "127da28b3c53488b",
+  "box": {
+    "id": "heart",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "nodes": [
+              {
+                "id": "body",
+                "label": "Body"
+              },
+              {
+                "id": "ra",
+                "label": "Right atrium"
+              },
+              {
+                "id": "rv",
+                "label": "Right ventricle"
+              },
+              {
+                "id": "lungs",
+                "label": "Lungs"
+              },
+              {
+                "id": "la",
+                "label": "Left atrium"
+              },
+              {
+                "id": "lv",
+                "label": "Left ventricle"
+              }
+            ],
+            "edges": [
+              {
+                "from": "body",
+                "to": "ra",
+                "label": "returns"
+              },
+              {
+                "from": "ra",
+                "to": "rv",
+                "label": "valve opens"
+              },
+              {
+                "from": "rv",
+                "to": "lungs",
+                "label": "squeeze"
+              },
+              {
+                "from": "lungs",
+                "to": "la",
+                "label": "oxygen added"
+              },
+              {
+                "from": "la",
+                "to": "lv",
+                "label": "valve opens"
+              },
+              {
+                "from": "lv",
+                "to": "body",
+                "label": "squeeze"
+              }
+            ],
+            "direction": "down",
+            "directed": true
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

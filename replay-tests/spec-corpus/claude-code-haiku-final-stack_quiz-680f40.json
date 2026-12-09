@@ -1,0 +1,45 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "680f4034c4d5cfd1",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "questions": [
+              {
+                "question": "Ama has a stack of plates. She adds a new plate. Where does it go?",
+                "options": [
+                  "On the top",
+                  "On the bottom",
+                  "In the middle"
+                ],
+                "answer": 0,
+                "explanation": "A stack adds and removes at the top, like plates."
+              },
+              {
+                "question": "The stack is red, blue, then green on top. Which plate comes off first?",
+                "options": [
+                  "Red",
+                  "Blue",
+                  "Green"
+                ],
+                "answer": 2,
+                "explanation": "The last plate put on is the first one taken off."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

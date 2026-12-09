@@ -39,11 +39,10 @@ describe("putCanvasElements", () => {
     }
   });
 
-  it("takes a list of boxes sent as JSON text, and refuses text that is not a list", () => {
-    expect(ok(putCanvasElements(EMPTY_CANVAS, JSON.stringify([{ id: "a", content: "x" }]))).elements.map((e) => e.id)).toEqual(["a"]);
-    for (const text of ["not json", "{\"id\":\"a\"}", "[]"]) {
-      const change = putCanvasElements(EMPTY_CANVAS, text);
-      expect(change.ok ? "" : change.error).toMatch(/^elements must be a non-empty list/);
+  it("refuses an empty or missing list and says the boxes may have been lost on the way", () => {
+    for (const raw of [[], "[{\"id\":\"a\"}]", undefined]) {
+      const change = putCanvasElements(EMPTY_CANVAS, raw);
+      expect(change.ok ? "" : change.error).toMatch(/^elements must be a non-empty list.*send elements as one JSON string instead\.$/);
     }
   });
 

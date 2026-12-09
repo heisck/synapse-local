@@ -1,0 +1,92 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "5b26a828c00fc8d5",
+  "box": {
+    "id": "rgb_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "b": {
+          "props": {
+            "label": "Blue (0 - 255)",
+            "max": 255,
+            "min": 0,
+            "value": {
+              "$bindState": "/b"
+            }
+          },
+          "type": "Slider",
+          "children": []
+        },
+        "code": {
+          "props": {
+            "code": {
+              "$template": ".box {\n  background-color: rgb(${/r}, ${/g}, ${/b});\n}"
+            },
+            "language": "css"
+          },
+          "type": "Code",
+          "children": []
+        },
+        "g": {
+          "props": {
+            "label": "Green (0 - 255)",
+            "max": 255,
+            "min": 0,
+            "value": {
+              "$bindState": "/g"
+            }
+          },
+          "type": "Slider",
+          "children": []
+        },
+        "main": {
+          "children": [
+            "preview",
+            "r",
+            "g",
+            "b",
+            "code"
+          ],
+          "props": {
+            "gap": "md"
+          },
+          "type": "Stack"
+        },
+        "preview": {
+          "props": {
+            "css": {
+              "$template": "body { margin: 0; display: flex; justify-content: center; align-items: center; height: 100%; } .swatch { width: 100%; height: 110px; border-radius: 10px; background-color: rgb(${/r}, ${/g}, ${/b}); }"
+            },
+            "height": 120,
+            "html": "<div class=\"swatch\"></div>"
+          },
+          "type": "Preview",
+          "children": []
+        },
+        "r": {
+          "props": {
+            "label": "Red (0 - 255)",
+            "max": 255,
+            "min": 0,
+            "value": {
+              "$bindState": "/r"
+            }
+          },
+          "type": "Slider",
+          "children": []
+        }
+      },
+      "state": {
+        "b": 219,
+        "g": 152,
+        "r": 52
+      }
+    }
+  }
+}

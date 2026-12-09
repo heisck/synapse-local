@@ -1,0 +1,89 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "01-colours",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "fbc9ad4033c44b43",
+  "box": {
+    "id": "rgb_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {},
+          "children": [
+            "sw",
+            "r",
+            "g",
+            "b",
+            "code"
+          ]
+        },
+        "sw": {
+          "type": "Preview",
+          "props": {
+            "html": "<div class=\"box\"></div>",
+            "css": {
+              "$template": ".box{width:240px;height:140px;border-radius:12px;border:1px solid #888;background:rgb(${/r}, ${/g}, ${/b})}"
+            }
+          },
+          "children": []
+        },
+        "r": {
+          "type": "Slider",
+          "props": {
+            "label": "Red (R): how much red light",
+            "value": {
+              "$bindState": "/r"
+            },
+            "min": 0,
+            "max": 255
+          },
+          "children": []
+        },
+        "g": {
+          "type": "Slider",
+          "props": {
+            "label": "Green (G): how much green light",
+            "value": {
+              "$bindState": "/g"
+            },
+            "min": 0,
+            "max": 255
+          },
+          "children": []
+        },
+        "b": {
+          "type": "Slider",
+          "props": {
+            "label": "Blue (B): how much blue light",
+            "value": {
+              "$bindState": "/b"
+            },
+            "min": 0,
+            "max": 255
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "color: rgb(${/r}, ${/g}, ${/b});"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "r": 255,
+        "g": 0,
+        "b": 0
+      }
+    }
+  }
+}

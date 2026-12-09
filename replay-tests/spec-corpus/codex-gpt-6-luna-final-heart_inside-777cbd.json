@@ -1,0 +1,26 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "777cbdd7cacf2a15",
+  "box": {
+    "id": "heart_inside",
+    "kind": "image",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Image",
+          "props": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/8/8e/Diagram_of_the_human_heart_%28cropped%29.svg",
+            "alt": "Cutaway diagram of the human heart showing chambers, valves, and vessels",
+            "credit": "Wikimedia Commons"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

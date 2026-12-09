@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "c3f71dd2ec7a22ad",
+  "box": {
+    "id": "stack_check",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stack check",
+            "questions": [
+              {
+                "question": "The stack has [Kofi, Ama, Jo], with Jo on top. If we remove one plate, who comes off?",
+                "options": [
+                  "Kofi",
+                  "Ama",
+                  "Jo"
+                ],
+                "answer": 2,
+                "explanation": "A stack removes the top item first, so Jo comes off."
+              },
+              {
+                "question": "After removing Jo, which person is on top?",
+                "options": [
+                  "Kofi",
+                  "Ama",
+                  "No one"
+                ],
+                "answer": 1,
+                "explanation": "Ama is now the top item."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

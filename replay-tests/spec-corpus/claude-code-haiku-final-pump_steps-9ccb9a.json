@@ -1,0 +1,236 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "9ccb9aeb1c459abc",
+  "box": {
+    "id": "pump_steps",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "prog",
+            "s0",
+            "s1",
+            "s2",
+            "s3",
+            "s4",
+            "s5",
+            "btns"
+          ]
+        },
+        "prog": {
+          "type": "Progress",
+          "props": {
+            "value": {
+              "$state": "/step"
+            },
+            "max": 5,
+            "label": "Stage (0 = start)"
+          },
+          "children": []
+        },
+        "s0": {
+          "type": "Callout",
+          "props": {
+            "title": "1. Blood arrives",
+            "text": "Blood from the body, low in oxygen, enters the **right atrium** (top right room). An atrium is a room that receives blood."
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 0
+          },
+          "children": []
+        },
+        "s1": {
+          "type": "Callout",
+          "props": {
+            "title": "2. Right pump squeezes",
+            "text": "The right atrium squeezes. Blood passes a one-way valve (a door that opens one way) into the **right ventricle** (bottom right room)."
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 1
+          },
+          "children": []
+        },
+        "s2": {
+          "type": "Callout",
+          "props": {
+            "title": "3. Sent to the lungs",
+            "text": "The right ventricle squeezes blood up to the **lungs**, where it picks up fresh oxygen."
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 2
+          },
+          "children": []
+        },
+        "s3": {
+          "type": "Callout",
+          "props": {
+            "title": "4. Blood comes back",
+            "text": "Oxygen-rich blood returns to the **left atrium** (top left room)."
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 3
+          },
+          "children": []
+        },
+        "s4": {
+          "type": "Callout",
+          "props": {
+            "title": "5. Left pump fills",
+            "text": "The left atrium squeezes blood down into the **left ventricle** (bottom left room), the strongest room."
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 4
+          },
+          "children": []
+        },
+        "s5": {
+          "type": "Callout",
+          "props": {
+            "title": "6. Sent to the whole body",
+            "text": "The left ventricle squeezes hard. Blood leaves through the **aorta**, the biggest artery, and travels to the body. Then the cycle repeats."
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 5
+          },
+          "children": []
+        },
+        "btns": {
+          "type": "Row",
+          "props": {
+            "gap": "sm",
+            "wrap": true
+          },
+          "children": [
+            "b0",
+            "b1",
+            "b2",
+            "b3",
+            "b4",
+            "b5"
+          ]
+        },
+        "b0": {
+          "type": "Button",
+          "props": {
+            "label": "1",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "setState",
+              "params": {
+                "statePath": "/step",
+                "value": 0
+              }
+            }
+          },
+          "children": []
+        },
+        "b1": {
+          "type": "Button",
+          "props": {
+            "label": "2",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "setState",
+              "params": {
+                "statePath": "/step",
+                "value": 1
+              }
+            }
+          },
+          "children": []
+        },
+        "b2": {
+          "type": "Button",
+          "props": {
+            "label": "3",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "setState",
+              "params": {
+                "statePath": "/step",
+                "value": 2
+              }
+            }
+          },
+          "children": []
+        },
+        "b3": {
+          "type": "Button",
+          "props": {
+            "label": "4",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "setState",
+              "params": {
+                "statePath": "/step",
+                "value": 3
+              }
+            }
+          },
+          "children": []
+        },
+        "b4": {
+          "type": "Button",
+          "props": {
+            "label": "5",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "setState",
+              "params": {
+                "statePath": "/step",
+                "value": 4
+              }
+            }
+          },
+          "children": []
+        },
+        "b5": {
+          "type": "Button",
+          "props": {
+            "label": "6",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "setState",
+              "params": {
+                "statePath": "/step",
+                "value": 5
+              }
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "step": 0
+      }
+    }
+  }
+}

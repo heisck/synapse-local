@@ -349,6 +349,8 @@ export interface ToolExecutionDeps {
   fetchThumbnail?: (url: string) => Promise<string | null>;
   /** Asks YouTube whether a video exists and may be embedded. Without it (tests), YouTube links are not checked. */
   checkYouTube?: (id: string) => Promise<YouTubeCheck>;
+  /** A picture URL with any fixable fault mended (a Wikimedia Commons file in the wrong folder); server only. */
+  correctImageUrl?: (url: string) => string;
 }
 
 export interface ToolExecutionResult {
@@ -388,7 +390,10 @@ function computeFocusViewport(element: DocumentElement): {
  */
 export function describeToolsForGenericCaller(): string {
   return [
-    "Use call_mcp_tool on synapse_workspace directly, with exactly these arguments (? means optional). The tools:",
+    "Use call_mcp_tool on synapse_workspace directly, with exactly these arguments (? means optional).",
+    // google-antigravity/antigravity-cli#1529: nested objects in Arguments arrive as null or [] (hydrogen-low, 2026-12-09).
+    'call_mcp_tool loses objects nested inside Arguments (they arrive as null or []), so send every list or object argument as one JSON string: {"elements": "[{\\"id\\":\\"stack_demo\\",\\"kind\\":\\"ui\\",...}]"}, {"set": "{\\"/step\\": 2}"}. Plain text, numbers and true/false go as they are.',
+    "The tools:",
     ...WORKSPACE_TOOLS.map((tool) => `- ${describeToolSignature(tool)}: ${tool.description}`),
   ].join("\n");
 }
@@ -408,6 +413,27 @@ export function describeToolSignature(tool: CanonicalToolSpec): string {
   return `${tool.name}(${args.join(", ")})`;
 }
 
+/**
+ * Object and list arguments sent as JSON text, decoded, so every check below sees the real value. Antigravity's
+ * call_mcp_tool turns nested objects whose keys aren't plain names ("$state", "/step") into null or [] on Gemini
+ * models (google-antigravity/antigravity-cli#1529); text survives, so its models are told to send these as text.
+ * Text that doesn't decode to the declared type stays as it was and is refused with that argument's own error.
+ */
+function decodeJsonTextArguments(spec: CanonicalToolSpec, args: Record<string, unknown>): Record<string, unknown> {
+  const decoded = { ...args };
+  for (const [name, value] of Object.entries(args)) {
+    const type = (spec.parameters.properties[name] as { type?: string } | undefined)?.type;
+    if (typeof value !== "string" || (type !== "array" && type !== "object")) continue;
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (type === "array" ? Array.isArray(parsed) : isRecordLike(parsed)) decoded[name] = parsed;
+    } catch {
+      // Not JSON: left as text, so the tool's own check names the argument.
+    }
+  }
+  return decoded;
+}
+
 function asRecord(raw: unknown): Record<string, unknown> {
   return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
 }
@@ -424,6 +450,36 @@ export function findVideoUrls(rawItems: unknown): string[] {
     if (item.kind === "video" || (item.kind === undefined && typeof data.url === "string")) return typeof data.url === "string" ? [data.url] : [];
     return videoElements(data).map((element) => asRecord(element.props).url).filter((url): url is string => typeof url === "string");
   });
+}
+
+/** Boxes with each picture URL passed through `correct`, new objects only where a URL changed, and the ids changed. */
+function correctImageUrls(rawItems: unknown, correct: (url: string) => string): { items: unknown; ids: string[] } {
+  if (!Array.isArray(rawItems)) return { items: rawItems, ids: [] };
+  const ids: string[] = [];
+  const mend = (record: Record<string, unknown>) => {
+    if (typeof record.url !== "string") return record;
+    const url = correct(record.url);
+    return url === record.url ? record : { ...record, url };
+  };
+  const items = rawItems.map((raw) => {
+    const item = asRecord(raw);
+    const data = asRecord(item.data);
+    let next: Record<string, unknown> = data;
+    if (item.kind === "image" || (item.kind === undefined && !isRecordLike(data.elements))) next = mend(data);
+    else if (isRecordLike(data.elements)) {
+      const elements = Object.fromEntries(Object.entries(asRecord(data.elements)).map(([key, raw]) => {
+        const element = asRecord(raw);
+        if (element.type !== "Image") return [key, raw];
+        const props = mend(asRecord(element.props));
+        return [key, props === element.props ? raw : { ...element, props }];
+      }));
+      if (Object.entries(elements).some(([key, value]) => value !== asRecord(data.elements)[key])) next = { ...data, elements };
+    }
+    if (next === data) return raw;
+    ids.push(String(item.id));
+    return { ...item, data: next };
+  });
+  return { items, ids };
 }
 
 const videoElements = (data: Record<string, unknown>) => Object.values(asRecord(data.elements)).map(asRecord).filter((element) => element.type === "Video");
@@ -451,9 +507,9 @@ export async function executeWorkspaceTool(
   rawArgs: unknown,
   deps: ToolExecutionDeps,
 ): Promise<ToolExecutionResult> {
-  const args = asRecord(rawArgs);
   // A misnamed argument used to be ignored silently, so a model asking for page 21 got page 1 again and looped.
   const spec = WORKSPACE_TOOLS.find((tool) => tool.name === toolName);
+  const args = spec ? decodeJsonTextArguments(spec, asRecord(rawArgs)) : asRecord(rawArgs);
   const unknownArgs = spec ? Object.keys(args).filter((key) => !Object.hasOwn(spec.parameters.properties, key)) : [];
   if (spec && unknownArgs.length) {
     console.warn("[WorkspaceTools] refused unknown arguments", { toolName, unknownArgs });
@@ -470,6 +526,11 @@ export async function executeWorkspaceTool(
   }
 
   if (toolName === "put_elements" || toolName === "arrange_elements" || toolName === "remove_elements") {
+    const mended = toolName === "put_elements" && deps.correctImageUrl ? correctImageUrls(args.elements, deps.correctImageUrl) : { items: args.elements, ids: [] };
+    if (mended.ids.length) {
+      console.info("[WorkspaceTools] corrected picture links", { ids: mended.ids });
+      args.elements = mended.items;
+    }
     // Await first: state read after an await could be overwritten by a tool call running alongside.
     if (toolName === "put_elements" && hasComputedVideoUrl(args.elements)) {
       return { ok: false, result: { error: "A Video url must be a plain https link, not a state expression: each video is checked before it is shown." } };
@@ -491,6 +552,9 @@ export async function executeWorkspaceTool(
     let change: CanvasChange;
     if (toolName === "put_elements") {
       change = checkWidgetPages(putCanvasElements(canvas, args.elements, args.columns, args.rows), args.elements);
+      if (change.ok && mended.ids.length) {
+        change = { ...change, notes: [...(change.notes ?? []), `The Wikimedia link in ${mended.ids.join(", ")} pointed at the wrong folder for its file name, so it was corrected.`] };
+      }
       if (change.ok) {
         const justPut = new Set(Array.isArray(args.elements) ? args.elements.map((item) => String(asRecord(item).id)) : []);
         const cleared = clearScreenForBiggerText(canvas, change.canvas, justPut);

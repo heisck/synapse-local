@@ -60,14 +60,17 @@ type AntigravityToolStep = { state?: string; step_type?: string; tool_name?: str
 /**
  * Logs each tool step the model finished, which the text stream never shows (AGENTS.md §5). agy sends every MCP call
  * through one `call_mcp_tool` whose Arguments the model writes freely, so the arguments' shape is logged too (no
- * content): hydrogen-low sent `elements: [null]` four times in one turn (2026-12-09).
+ * content): hydrogen-low sent `elements: [null]` four times in one turn (2026-12-09). A step that ended in ERROR is
+ * logged as a warning.
  */
 export function logAntigravityToolActivity(line: string, context: Record<string, unknown>): void {
-  if (!line.includes('"step_type":"tool"') || !line.includes('"state":"DONE"')) return;
+  if (!line.includes('"step_type":"tool"') || !/"state":"(DONE|ERROR)"/.test(line)) return;
   const step = (JSON.parse(line) as { step_update?: AntigravityToolStep }).step_update;
-  if (step?.step_type !== "tool" || step.state !== "DONE") return;
+  if (step?.step_type !== "tool" || (step.state !== "DONE" && step.state !== "ERROR")) return;
   const parameters = step.tool_info?.parameters;
-  console.info("[AntigravityReply] tool use", {
+  // A failed step is the one worth reading: hydrogen's refused `elements: []` call left no DONE step (2026-12-09).
+  const log = step.state === "ERROR" ? console.warn : console.info;
+  log(step.state === "ERROR" ? "[AntigravityReply] tool failed" : "[AntigravityReply] tool use", {
     ...context,
     tool: typeof parameters?.ToolName === "string" ? parameters.ToolName : step.tool_name,
     durationMs: typeof step.duration_seconds === "number" ? Math.round(step.duration_seconds * 1000) : null,
