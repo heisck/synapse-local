@@ -1,0 +1,66 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "9204a370fc0bb58d",
+  "box": {
+    "id": "table_padding_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "demo",
+            "slider",
+            "code"
+          ]
+        },
+        "demo": {
+          "type": "Preview",
+          "props": {
+            "height": 220,
+            "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>21</td></tr><tr><td>Ama</td><td>19</td></tr></table>",
+            "css": {
+              "$template": "table { border-collapse: collapse; } th, td { border: 1px solid #555; padding: ${/pad}px; }"
+            }
+          },
+          "children": []
+        },
+        "slider": {
+          "type": "Slider",
+          "props": {
+            "label": "Padding (pixels)",
+            "value": {
+              "$bindState": "/pad"
+            },
+            "min": 0,
+            "max": 40,
+            "step": 2
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "title": "CSS",
+            "code": {
+              "$template": "th, td {\n  padding: ${/pad}px;\n}"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 16
+      }
+    }
+  }
+}

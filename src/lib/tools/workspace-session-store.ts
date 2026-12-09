@@ -82,14 +82,23 @@ export class WorkspaceSessionStore {
 
   deleteSession(sessionKey: string): void {
     this.states.delete(sessionKey);
+    this.changeCounts.delete(sessionKey);
     this.loadedCanvases.delete(sessionKey);
     void this.canvasFiles?.save(sessionKey, null);
     this.listeners.delete(sessionKey);
   }
 
+  private changeCounts = new Map<string, number>();
+
+  /** How many screen changes this session has had, so a turn can tell whether its tools changed anything. */
+  countScreenChanges(sessionKey: string): number {
+    return this.changeCounts.get(sessionKey) ?? 0;
+  }
+
   applyCommand(sessionKey: string, command: WorkspaceUiCommand): WorkspaceUiState {
     const cur = this.getState(sessionKey);
     let next: WorkspaceUiState;
+    if (command.type !== "inspect_scene") this.changeCounts.set(sessionKey, this.countScreenChanges(sessionKey) + 1);
     switch (command.type) {
       case "inspect_scene": return cur;
       case "show_page":
@@ -166,6 +175,13 @@ export function getSharedWorkspaceSessionStore(): WorkspaceSessionStore {
   let store = g[GLOBAL_WS_SESSION_KEY] as WorkspaceSessionStore | undefined;
   if (!store) {
     store = new WorkspaceSessionStore(new CanvasFileStore());
+    g[GLOBAL_WS_SESSION_KEY] = store;
+  } else if (!(store instanceof WorkspaceSessionStore)) {
+    // `next dev` re-ran this module after an edit, but the store kept on globalThis came from the old class and lacks
+    // every method added since ("countScreenChanges is not a function" failed every turn). A new instance takes over
+    // the old one's maps (sessions, canvases, open browser streams, pending measurements), so nothing is lost.
+    console.info("[WorkspaceSessionStore] moved the shared store to the reloaded class");
+    store = Object.assign(new WorkspaceSessionStore(new CanvasFileStore()), store);
     g[GLOBAL_WS_SESSION_KEY] = store;
   }
   return store;

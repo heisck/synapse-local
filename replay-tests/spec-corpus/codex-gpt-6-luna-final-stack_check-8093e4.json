@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "8093e4db72170ec1",
+  "box": {
+    "id": "stack_check",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stack check",
+            "questions": [
+              {
+                "question": "A stack is like a pile of plates. If you put a new plate on top, which plate comes off first?",
+                "options": [
+                  "The newest plate on top",
+                  "The oldest plate at the bottom",
+                  "Any plate you choose"
+                ],
+                "answer": 0,
+                "explanation": "A stack uses last in, first out: the last item added is the first one removed."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

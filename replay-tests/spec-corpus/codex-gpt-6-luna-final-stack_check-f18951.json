@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "f18951b0054d4b10",
+  "box": {
+    "id": "stack_check",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stack check",
+            "questions": [
+              {
+                "question": "A stack has plates A, then B, then C, with C on top. Which plate comes off first?",
+                "options": [
+                  "A",
+                  "B",
+                  "C"
+                ],
+                "answer": 2,
+                "explanation": "A stack removes the top item first, so C comes off first."
+              },
+              {
+                "question": "After popping C, which plate is now on top?",
+                "options": [
+                  "A",
+                  "B",
+                  "C"
+                ],
+                "answer": 1,
+                "explanation": "B is now the top plate."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

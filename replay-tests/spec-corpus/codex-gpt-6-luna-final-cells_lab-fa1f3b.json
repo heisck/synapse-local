@@ -1,0 +1,64 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "fa1f3b6d03550a92",
+  "box": {
+    "id": "cells_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "preview",
+            "slider",
+            "code"
+          ]
+        },
+        "preview": {
+          "type": "Preview",
+          "props": {
+            "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>21</td></tr></table>",
+            "css": {
+              "$template": "table{border-collapse:collapse}th,td{border:1px solid #555;padding:${/pad}px}"
+            }
+          },
+          "children": []
+        },
+        "slider": {
+          "type": "Slider",
+          "props": {
+            "label": "Padding (pixels)",
+            "min": 0,
+            "max": 30,
+            "step": 2,
+            "value": {
+              "$bindState": "/pad"
+            }
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "th, td {\\n  padding: ${/pad}px;\\n}"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 12
+      }
+    }
+  }
+}

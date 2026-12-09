@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "19bb297337b45155",
+  "box": {
+    "id": "padding_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "Which property adds space inside a cell?",
+                "options": [
+                  "margin",
+                  "padding",
+                  "border"
+                ],
+                "answer": 1,
+                "explanation": "Padding is the space between content and the cell edge."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

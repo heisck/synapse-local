@@ -479,3 +479,44 @@ One Opus agent ran the code and security review over the uncommitted range. All 
 - **Error texts:** a bad box kind or text size now says what was sent (`got "hologram"`); `set` sent as JSON text works in control_element.
 - **Canvas check, model-free ([docs/TESTING.md](../../TESTING.md#canvas-check-our-layout-no-model)):** `show-canvas-in-browser.mjs` prints the eval's layout score and exits 1 on a box cut off or showing NaN; `VIEWPORT` and a `resize` step. New fixture `model-tests/e2e/canvases/pictures-and-video.json` (pinned picture, video file, YouTube). Its first run over all six fixtures found:
   - **Widgets flagged cut off while they fit (4 of 6 runs of `custom-widget`):** the widget posted its height (659 px) at a 659 px frame, the frame settled to 623 px, and the page compared the old height with the new frame on arrival. The widget never re-reported, because its body did not change size. The flag also goes into the model's board measurement, so models were told a fitting widget was cut off. The widget now sends its own visible size with its content size, read in the same moment, and re-reports when its window resizes: 0 of 6 runs flagged, all six fixtures clean twice at 1440x900. Regression test fails on the old frame.
+- **Round 4, luna set 1 rerun (luna-s1e, no src edits during the run):** 8/11, covered 99%, cut off in 0 (2, 2 and 7 in earlier luna runs, before the widget-frame fix). Failed: padding and quiz, where luna spoke and ended its turn with no tool ("let's change it live so you can see the effect"; "tell me in your own words and I'll check"), and quizclick, which needs that quiz. Our Codex reader ends a turn only on Codex's own `turn/completed`, and that came with status completed, so luna chose to stop. Measured on those two steps alone, 8 runs at effort low: padding 3/8, quiz 3/8. In every logged failure Codex marked a short message `commentary` and the announcing one `final_answer`, so luna itself declared the turn finished; twice it drew only text or code boxes instead of a lab or quiz.
+- **Our context line spoken aloud:** 3 of 141 round 4 replies, all luna, started with our own `[Now: …]` line ("[Now: Active document: “Eval test page”; canvas empty.] CSS padding…"). The prompt now says the line is for the model only, and `dropEchoedNowMarker` drops it from the start of a reply and logs it. Text is held only while it could still be that marker, so other replies are not delayed.
+- **Logs that couldn't answer:** a refused put_elements now logs each box's id and kind (luna's refused second slide box couldn't be told from its others), and a failed thumbnail names the file and Node's hidden network cause (luna's failed video still downloaded fine when fetched again). Each Codex message logs its phase and length (`[CodexReply] message done`), since OpenAI's Codex guide ties early stops to message phases.
+- **Luna's early stops, measured one change at a time** (padding and quiz only, 8 runs each, fresh thread per step; built = the step's check passed):
+
+  | Setting | Padding | Quiz | First speech, median |
+  | --- | --- | --- | --- |
+  | Effort low | 3/8 | 3/8 | 5.1 s / 4.6 s |
+  | Effort medium (decision 27) | 4/8 | 5/8 | 5.1 s / 6.0 s |
+  | + "the first sentence is a promise the same turn keeps" | 4/8 | 6/8 | 4.9 s / 6.1 s |
+  | + teaching prompt as Codex `baseInstructions` (decision 28) | 7/8 | 2/8 | 4.8 s / 6.4 s |
+  | + `CODEX_BOARD_TURN_RULES` (after the reboot) | 7/8 | 5/8 | 7.8 s / 9.2 s |
+  | Control, same hour: Codex's own prompt again | 1/4 | 2/4 | 6.0 s / 6.8 s |
+  | + follow-up turn when a promise is unkept (decision 29) | 8/8 | 8/8 | 11.9 s / 9.5 s |
+
+  The padding failures under Codex's own prompt made no tool call at all: luna answered as a coding assistant, code in the reply ("For example, td, th { pa…"), once saying "try moving the slider" with nothing drawn. Replacing that prompt fixed padding but dropped Codex's persistence rule, and luna then announced the quiz and stopped; `CODEX_BOARD_TURN_RULES` puts a persistence rule back. After the reboot Codex took longer before the model started ("prompt accepted" medians 5.5 s with our prompt, 4.1 s for the control, 2.7–3.5 s before the reboot), so part of the slower first speech is the machine, and part (about 1.4 s, 16 vs 8 turns) may be the longer base prompt; not settled. The 3 quiz failures left were each a single `final_answer` with no tool call ("Sure, try this quick check about stacks.").
+- **Trap: a reboot wipes the scratchpad** (all round 4 traces went with it), and the test server must be restarted with the eval workstation store, or it serves the owner's own workstations; the eval's active-workstation guard stopped that run before any step.
+
+## Follow-up turn for unkept screen promises (decision 29), 2026-12-09
+
+- `askAgainWhenScreenPromiseUnkept` wraps every board turn: when the reply promised something on screen ("try this quick check", "I'll show") and the session's screen-change count did not move, the same conversation is asked once more; the learner hears one reply. `WorkspaceSessionStore.countScreenChanges` counts every command except `inspect_scene` (a listener would have broken `inspectScene`'s "no browser listening" check).
+- Luna, 8 runs: padding 8/8, quiz 8/8. The follow-up ran twice, both in quiz turns, and both drew the quiz.
+- First speech was slower (medians 11.9 s and 9.5 s), and the time is Codex's: on a warm worker it took 4.4–17.8 s to accept the prompt, and the model answered 1.5–11 s after that. `[CodexReply] conversation ready` now splits thread setup from the turn's start.
+- Trap: adding a method to `WorkspaceSessionStore` broke every turn on the running dev server ("countScreenChanges is not a function"). `next dev` reloads the module, but the store kept on `globalThis` is the old class's object. `getSharedWorkspaceSessionStore` now moves such a store onto the reloaded class and keeps its maps. Three routes each did this once after the edit, then it held. Run one eval and read it before looping.
+- Luna set 1, one run with the follow-up on: 11/11. The follow-up rescued the compiler step: the first reply promised a diagram and drew nothing.
+
+## Where Codex's first-speech time goes; spare conversations (decision 30), 2026-12-09
+
+- The new `conversation ready` log split the wait. With the app, Codex had the thread in about 0.5 s, then took 7–17 s more to accept the prompt. A follow-up on the same open thread was accepted in 82 ms.
+- Measured outside the app with the owner's own CLI and our exact arguments (scratch driver):
+  - a new thread's first turn was accepted in 2.1–4.3 s;
+  - our 13,217-character prompt and 14 tools added nothing;
+  - 10 threads in a row in one process did not slow down;
+  - two processes side by side did not slow down;
+  - the old build (0.174.0-alpha.17) was no faster than the new one.
+- Codex's debug log shows why: each new thread connects a WebSocket to OpenAI and sends a warm-up request (`startup_prewarm`) before its first turn can start. That is network time, and an eval loads Commons pictures and video at the same moment.
+- Trap: the `codex` launcher runs the newest VS Code extension's binary, and the extension updated itself at 12:55, after the reboot. Since then evals run on Codex 0.176.0-alpha.10, not 0.174. Note the CLI version with every timing table.
+- Sets 1 and 2 start a new conversation at every step (only set 3 carries one over), so their first-speech times include this cost every step; a learner pays it only on a new conversation.
+- Built: decision 30 (spare conversation). Tests pass; not yet measured live, because the owner's Codex usage limit ran out at about 14:00 (it resets at 17:50).
+- Harvested the 9 runs: replay 270 boxes, all pass.
+

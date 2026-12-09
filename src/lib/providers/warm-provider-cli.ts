@@ -26,6 +26,13 @@ export interface WarmCliWorker {
   readonly child: ChildProcessWithoutNullStreams;
   readonly sendToStdin: (text: string) => void;
   sessionId: string | null;
+  /**
+   * A conversation the CLI opened ahead of time and nobody has used yet (Codex can hold several in one process). The
+   * next turn that starts a new conversation takes it, instead of a fresh process that connects to the provider first.
+   */
+  spareSessionId: string | null;
+  /** The spare was asked for and its id has not arrived yet. */
+  spareRequested: boolean;
   nextRequestId: number;
   busy: boolean;
   dead: boolean;
@@ -51,7 +58,8 @@ export interface WarmCliTurnSpec {
   initialStdin: string;
   reuseStdin: (worker: WarmCliWorker) => string;
   parseLine: (line: string) => ProviderCliStreamLine | null;
-  onRawLine?: (line: string, worker: WarmCliWorker, abortTurn: () => void) => void;
+  /** Sees every line first; returning true means the line is not this turn's (e.g. about another conversation) and is skipped. */
+  onRawLine?: (line: string, worker: WarmCliWorker, abortTurn: () => void) => boolean | void;
   signal?: AbortSignal;
   logContext?: Record<string, unknown>;
   inactivityTimeoutMs?: number;
@@ -171,6 +179,8 @@ function spawnWarmWorker(
       if (!child.stdin.writableEnded && !worker.dead) child.stdin.write(text);
     },
     sessionId: spec.sessionId ?? null,
+    spareSessionId: null,
+    spareRequested: false,
     nextRequestId: 3,
     busy: true,
     dead: false,
@@ -230,12 +240,10 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
   const log = { command: spec.command, ...spec.logContext };
 
   const existing = pool.get(slotKey);
-  const canReuse =
-    existing !== undefined &&
-    !existing.dead &&
-    !existing.busy &&
-    spec.sessionId !== undefined &&
-    existing.sessionId === spec.sessionId;
+  const idle = existing !== undefined && !existing.dead && !existing.busy;
+  // A new conversation takes the spare the CLI opened ahead, if it has one.
+  const takesSpare = idle && spec.sessionId === undefined && existing.spareSessionId !== null;
+  const canReuse = idle && (takesSpare || (spec.sessionId !== undefined && existing.sessionId === spec.sessionId));
 
   let worker: WarmCliWorker;
   let ownsPoolSlot = true;
@@ -249,7 +257,11 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
       worker.idleTimer = null;
     }
     worker.busy = true;
-    console.info(`${tag} reused warm CLI`, { ...log, sessionId: worker.sessionId });
+    if (takesSpare) {
+      worker.sessionId = worker.spareSessionId;
+      worker.spareSessionId = null;
+    }
+    console.info(`${tag} reused warm CLI`, { ...log, sessionId: worker.sessionId, ...(takesSpare ? { spare: true } : {}) });
     worker.sendToStdin(spec.reuseStdin(worker));
   } else {
     if (existing && !existing.busy) {
@@ -319,7 +331,7 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
 
       if (spec.onRawLine) {
         try {
-          spec.onRawLine(line, worker, killTurnWorker);
+          if (spec.onRawLine(line, worker, killTurnWorker) === true) continue;
         } catch (error) {
           console.warn(`${tag} skipped unreadable stream line`, { ...log, error: (error as Error).message });
           continue;

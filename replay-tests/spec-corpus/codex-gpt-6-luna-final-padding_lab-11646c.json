@@ -1,0 +1,73 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "11646c3077ff1565",
+  "box": {
+    "id": "padding_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "explain",
+            "preview",
+            "slider",
+            "code"
+          ]
+        },
+        "explain": {
+          "type": "Text",
+          "props": {
+            "text": "Padding is the inner cushion around cell content."
+          },
+          "children": []
+        },
+        "preview": {
+          "type": "Preview",
+          "props": {
+            "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>21</td></tr><tr><td>Ama</td><td>19</td></tr></table>",
+            "height": 250,
+            "css": {
+              "$template": "table{border-collapse:collapse;font:18px sans-serif} th,td{border:2px solid #52627a;padding:${/pad}px} th{background:#dbeafe} td{background:#f8fafc}"
+            }
+          },
+          "children": []
+        },
+        "slider": {
+          "type": "Slider",
+          "props": {
+            "label": "Padding (pixels)",
+            "value": {
+              "$bindState": "/pad"
+            },
+            "min": 0,
+            "max": 32,
+            "step": 2
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "th, td {\\n  padding: ${/pad}px;\\n}"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 12
+      }
+    }
+  }
+}

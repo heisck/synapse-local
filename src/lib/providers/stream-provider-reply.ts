@@ -10,6 +10,8 @@ import { streamCodexReply } from "./codex/stream-codex-reply";
 import { findProviderCli, resolveProviderCommand, type ProviderId } from "./detect-installed-provider-clis";
 import { getProviderWorkingDirectory } from "./get-provider-working-directory";
 import { describeAvailableModels, listProviderModels } from "./list-provider-models";
+import { askAgainWhenScreenPromiseUnkept } from "./ask-again-when-screen-promise-unkept";
+import { dropEchoedNowMarker } from "./drop-echoed-now-marker";
 import { ProviderReplyError, type ProviderReplyEvent, type ProviderReplyRequest } from "./provider-reply-stream-types";
 
 import type { WorkspaceUiState } from "../tools/workspace-tools";
@@ -59,10 +61,10 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
   }
 
   let enrichedRequest: ProviderReplyRequest = { ...request };
+  const sessionStore = getSharedWorkspaceSessionStore();
+  const sessionKey = request.workspaceSessionKey || "default";
   if (request.workspaceTools) {
     const wsStore = getSharedWorkstationStore();
-    const sessionStore = getSharedWorkspaceSessionStore();
-    const sessionKey = request.workspaceSessionKey || "default";
     const activeWs = await wsStore.getActive();
     if (workspaceView && activeWs?.id !== workspaceView.workstationId) throw new ProviderReplyError("The active workstation changed. Reopen the document to continue.");
     await sessionStore.ensureCanvasLoaded(sessionKey);
@@ -97,7 +99,13 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
     };
   }
 
-  return yield* runAdapter(enrichedRequest);
+  if (!request.workspaceTools) return yield* runAdapter(enrichedRequest);
+  const boardRequest = enrichedRequest;
+  return yield* askAgainWhenScreenPromiseUnkept(
+    (followUp) => runAdapter(followUp ? { ...boardRequest, ...followUp } : boardRequest),
+    () => sessionStore.countScreenChanges(sessionKey),
+    { providerId, model: request.model },
+  );
 
   async function* runAdapter(finalRequest: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
     let sentText = false;
@@ -105,7 +113,7 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
       const workingDirectory = cli!.id === "antigravity" && finalRequest.mcpServers
         ? await antigravityWorkspaceDirectory(request.workspaceSessionKey || "default", finalRequest.mcpServers)
         : await getProviderWorkingDirectory();
-      for await (const event of adapter!({ ...finalRequest, command, workingDirectory })) {
+      for await (const event of dropEchoedNowMarker(adapter!({ ...finalRequest, command, workingDirectory }), { providerId, model: request.model })) {
         if (event.type === "text-delta") sentText = true;
         yield event;
       }

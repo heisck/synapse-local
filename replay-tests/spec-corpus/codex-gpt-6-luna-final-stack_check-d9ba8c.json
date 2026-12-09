@@ -1,0 +1,56 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "d9ba8cbeae15ba22",
+  "box": {
+    "id": "stack_check",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stacks: quick check",
+            "questions": [
+              {
+                "question": "A stack is like a pile of plates. Where do you add a new plate?",
+                "options": [
+                  "On top",
+                  "At the bottom",
+                  "In the middle"
+                ],
+                "answer": 0,
+                "explanation": "Right: a stack adds new items at the top."
+              },
+              {
+                "question": "The top item is Kofi, and Ama is just below. If you remove the top item, who comes out?",
+                "options": [
+                  "Ama",
+                  "Kofi",
+                  "Both"
+                ],
+                "answer": 1,
+                "explanation": "Right: removing the top item takes Kofi out first. This is called pop."
+              },
+              {
+                "question": "You add 2, then 5, then 8 to an empty stack. Which item comes out first?",
+                "options": [
+                  "2",
+                  "5",
+                  "8"
+                ],
+                "answer": 2,
+                "explanation": "Right: 8 was added last, so it is on top and comes out first."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

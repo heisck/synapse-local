@@ -1,0 +1,26 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "7604b70ae9b45b8b",
+  "box": {
+    "id": "pump_video",
+    "kind": "video",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Video",
+          "props": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/d/d5/Mechanistic-Target-of-Rapamycin-%28Mtor%29-Is-Essential-for-Murine-Embryonic-Heart-Development-and-pone.0054221.s006.ogv/Mechanistic-Target-of-Rapamycin-%28Mtor%29-Is-Essential-for-Murine-Embryonic-Heart-Development-and-pone.0054221.s006.ogv.480p.vp9.webm",
+            "title": "A fetal heart contracting",
+            "caption": "Ultrasound shows the heart squeezing and relaxing. Wikimedia Commons, CC BY 2.5."
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

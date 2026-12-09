@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "f4f5baf1bfe2d28e",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stacks: quick check",
+            "questions": [
+              {
+                "question": "A stack is like a pile of plates. Which plate do you take off first?",
+                "options": [
+                  "The top plate",
+                  "The bottom plate",
+                  "Any plate"
+                ],
+                "answer": 0,
+                "explanation": "A stack removes its newest item first, just like taking the top plate."
+              },
+              {
+                "question": "You push 4, then push 7 onto an empty stack. What is on top?",
+                "options": [
+                  "4",
+                  "7",
+                  "Both"
+                ],
+                "answer": 1,
+                "explanation": "7 was added last, so it sits on top and comes off first."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

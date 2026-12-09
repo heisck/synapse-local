@@ -1,0 +1,102 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "16d345aa35122aaf",
+  "box": {
+    "id": "stack_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "view",
+            "controls",
+            "status"
+          ]
+        },
+        "view": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/plates"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ]
+          },
+          "children": []
+        },
+        "controls": {
+          "type": "Row",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "add",
+            "take"
+          ]
+        },
+        "add": {
+          "type": "Button",
+          "props": {
+            "label": "Add Plate C"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/plates",
+                "value": "Plate C"
+              }
+            }
+          },
+          "children": []
+        },
+        "take": {
+          "type": "Button",
+          "props": {
+            "label": "Take top plate"
+          },
+          "on": {
+            "press": {
+              "action": "popState",
+              "params": {
+                "statePath": "/plates"
+              }
+            }
+          },
+          "children": []
+        },
+        "status": {
+          "type": "Text",
+          "props": {
+            "text": {
+              "$state": "/status"
+            },
+            "tone": "info"
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "plates": [
+          "Plate A",
+          "Plate B"
+        ],
+        "status": "Plate B is on top."
+      }
+    }
+  }
+}

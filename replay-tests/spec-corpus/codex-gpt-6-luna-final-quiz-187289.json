@@ -1,0 +1,45 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "187289cf3a499010",
+  "box": {
+    "id": "quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "What keeps blood moving forward through the heart?",
+                "options": [
+                  "One-way valves",
+                  "The lungs pulling it",
+                  "The bones around it"
+                ],
+                "answer": 0,
+                "explanation": "Valves open for forward flow and close to stop backward flow."
+              },
+              {
+                "question": "Which side sends blood to the lungs?",
+                "options": [
+                  "Right side",
+                  "Left side"
+                ],
+                "answer": 0,
+                "explanation": "The right side pumps blood to the lungs for oxygen."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "de08a550569c2fa5",
+  "box": {
+    "id": "compile_trace",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "stages",
+            "step",
+            "status"
+          ]
+        },
+        "stages": {
+          "type": "Steps",
+          "props": {
+            "steps": [
+              "Code: total = 2 + 3",
+              "Tokens: total · = · 2 · + · 3",
+              "Tree: = joins total to 2 + 3",
+              "Machine steps: load 2; add 3; save 5",
+              "Run: total holds 5"
+            ],
+            "current": {
+              "$state": "/step"
+            }
+          },
+          "children": []
+        },
+        "step": {
+          "type": "Button",
+          "props": {
+            "label": "Next step",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "incrementState",
+              "params": {
+                "statePath": "/step",
+                "by": 1
+              }
+            }
+          },
+          "children": []
+        },
+        "status": {
+          "type": "Text",
+          "props": {
+            "text": {
+              "$template": "Stage ${/step}: the same example is being rewritten."
+            },
+            "tone": "info"
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "step": 0
+      }
+    }
+  }
+}

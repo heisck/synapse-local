@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "a8654a5633de58af",
+  "box": {
+    "id": "stack_check",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stack check",
+            "questions": [
+              {
+                "question": "A stack is like a pile of plates. Which plate do you usually take off first?",
+                "options": [
+                  "The top plate",
+                  "The bottom plate",
+                  "Any plate in the middle"
+                ],
+                "answer": 0,
+                "explanation": "A stack follows last in, first out: the newest item on top comes off first."
+              },
+              {
+                "question": "You put a blue plate on top of a red plate. What comes off first?",
+                "options": [
+                  "Red, because it was there first",
+                  "Blue, because it was added last",
+                  "Both at once"
+                ],
+                "answer": 1,
+                "explanation": "The blue plate was added last, so it is the first one removed."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

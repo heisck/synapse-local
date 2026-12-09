@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "02f68d5782d4fe78",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stacks: quick check",
+            "questions": [
+              {
+                "question": "A stack is like a pile of plates. If Kofi puts plate A down, then plate B on top, which plate comes off first?",
+                "options": [
+                  "Plate A",
+                  "Plate B",
+                  "Both together"
+                ],
+                "answer": 1,
+                "explanation": "The newest plate is on top, so B comes off first."
+              },
+              {
+                "question": "A stack has [A, B, C], with C on top. What does pop do?",
+                "options": [
+                  "Adds D on top",
+                  "Removes C from the top",
+                  "Removes A from the bottom"
+                ],
+                "answer": 1,
+                "explanation": "Pop removes the top item, C."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

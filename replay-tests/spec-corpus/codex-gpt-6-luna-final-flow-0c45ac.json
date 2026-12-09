@@ -1,0 +1,65 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "0c45ac15b2ddf5e4",
+  "box": {
+    "id": "flow",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "direction": "right",
+            "directed": true,
+            "nodes": [
+              {
+                "id": "body",
+                "label": "Body: blood returns"
+              },
+              {
+                "id": "right",
+                "label": "Right side sends it to lungs"
+              },
+              {
+                "id": "lungs",
+                "label": "Lungs: collect oxygen"
+              },
+              {
+                "id": "left",
+                "label": "Left side sends it out"
+              },
+              {
+                "id": "body2",
+                "label": "Body"
+              }
+            ],
+            "edges": [
+              {
+                "from": "body",
+                "to": "right"
+              },
+              {
+                "from": "right",
+                "to": "lungs"
+              },
+              {
+                "from": "lungs",
+                "to": "left"
+              },
+              {
+                "from": "left",
+                "to": "body2"
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

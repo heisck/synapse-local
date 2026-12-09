@@ -75,7 +75,10 @@ export async function fetchThumbnailDataUrl(url: string, fetchImpl: typeof fetch
       }
       return await onWhite(bytes, type);
     } catch (error) {
-      console.warn("[FindImages] thumbnail fetch failed", { error: error instanceof Error ? error.message : String(error) });
+      // Node's fetch says only "fetch failed"; the cause holds the network error (ECONNRESET, a timeout...), which tells a
+      // passing failure from a broken address (2026-12-09: one of luna's three video stills, fine when fetched again).
+      const cause = error instanceof Error ? (error.cause as { code?: string; message?: string } | undefined) : undefined;
+      console.warn("[FindImages] thumbnail fetch failed", { file: decodeURIComponent(candidate.split("?")[0].split("/").pop() ?? "").slice(0, 100), error: error instanceof Error ? error.message : String(error), ...(cause ? { cause: cause.code ?? cause.message } : {}) });
     }
   }
   return null;

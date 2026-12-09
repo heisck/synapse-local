@@ -1,6 +1,6 @@
 import { toCodexDynamicTools } from "../../tools/provider-tool-adapters";
 import type { ProviderReplyEvent, ProviderReplyRequest } from "../provider-reply-stream-types";
-import { fingerprintWarmWorkerSetup, runWarmProviderCliTurn } from "../warm-provider-cli";
+import { fingerprintWarmWorkerSetup, runWarmProviderCliTurn, type WarmCliWorker } from "../warm-provider-cli";
 import { parseCodexStreamLine } from "./parse-codex-stream-line";
 
 // The model keeps its built-in web search, image viewing and image generation. Off, because each can read any local
@@ -19,6 +19,16 @@ const CODEX_DISABLED_FEATURES = [
   "remote_plugin",
   "skill_search",
 ] as const;
+
+/**
+ * Leads a board turn's base instructions. Codex's own prompt, which those replace, carried its persistence rule; without
+ * it gpt-6-luna said "try this quick check" and ended the turn in 6 of 8 quiz runs. Wording after OpenAI's Codex guide.
+ */
+export const CODEX_BOARD_TURN_RULES = [
+  "You are a tutor in a live voice teaching app with a screen of boxes, not a coding assistant: a question about code is taught on the screen like any other.",
+  "Persist until the learner's request is fully handled within the current turn. When your words say something is or will be on screen (a lab, a picture, a quiz), the tool call that puts it there comes before you finish; never end a turn on a promise.",
+  "Checking what the learner knows is a quiz box (put_elements, kind quiz), never a question asked only in words.",
+].join(" ");
 
 /**
  * Starts `codex app-server --stdio` in read-only mode with the shell, browsers, computer use and the user's hooks,
@@ -80,7 +90,8 @@ export function buildCodexTurnStartLine(
     params: {
       threadId,
       model,
-      ...(workspaceTools ? { effort: "low" } : {}),
+      // Board turns at medium (decision 27): at low, gpt-6-luna more often said it would show something and ended the turn.
+      ...(workspaceTools ? { effort: "medium" } : {}),
       input: [{ type: "text", text: prompt }],
     },
   })}\n`;
@@ -108,6 +119,67 @@ export function buildPicturesSteerLine(callId: number | string, threadId: string
       ],
     },
   })}\n`;
+}
+
+/** What `thread/start` (no session) or `thread/resume` (with one) sends; a spare thread uses the same as a new one. */
+export function buildCodexThreadParams(
+  request: Pick<ProviderReplyRequest, "model" | "sessionId" | "systemPrompt" | "workingDirectory" | "workspaceTools">,
+): Record<string, unknown> {
+  const includeInstructions = Boolean(request.systemPrompt && (!request.sessionId || request.workspaceTools));
+  return {
+    ...(request.sessionId ? { threadId: request.sessionId } : {}),
+    ...(request.workingDirectory ? { cwd: request.workingDirectory } : {}),
+    model: request.model,
+    sandbox: "read-only",
+    approvalPolicy: "untrusted",
+    // Board turns replace Codex's own coding-agent prompt (decision 28): under it, gpt-6-luna answered "how do I
+    // add padding in CSS?" as a coding question, code in the reply and nothing drawn, in 4 of 8 runs.
+    ...(includeInstructions
+      ? request.workspaceTools
+        ? { baseInstructions: `${CODEX_BOARD_TURN_RULES}\n\n${request.systemPrompt}` }
+        : { developerInstructions: request.systemPrompt }
+      : {}),
+    ...(request.workspaceTools && !request.sessionId ? { dynamicTools: toCodexDynamicTools() } : {}),
+  };
+}
+
+const SPARE_THREAD_ID = "synapse-spare-thread";
+
+/**
+ * Keeps one new conversation open ahead in a warm Codex process (decision 30). Codex connects to OpenAI and warms the
+ * model up when a thread starts, and the first turn waits for that: 2.1–4.3 s alone, 4.4–17.8 s during evals, against
+ * 30–80 ms for a turn on a thread already open (2026-12-09). So once this turn's prompt is accepted, the same process
+ * opens a spare thread with this key's settings; the next new conversation takes it (`runWarmProviderCliTurn`).
+ * Returns true for lines about the spare, which are not this turn's and must not reach its handler or parser: an error
+ * while the spare warms up must not end the learner's turn.
+ */
+export function keepCodexSpareThread(
+  line: string,
+  worker: Pick<WarmCliWorker, "sessionId" | "spareSessionId" | "spareRequested" | "sendToStdin">,
+  request: Parameters<typeof buildCodexThreadParams>[0],
+): boolean {
+  if (line.includes(`"${SPARE_THREAD_ID}"`)) {
+    worker.spareRequested = false;
+    let msg: { result?: { thread?: { id?: unknown } }; error?: { message?: unknown } } = {};
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      // A line that only quotes the id in some text; not the reply.
+    }
+    const id = msg.result?.thread?.id;
+    if (typeof id === "string") worker.spareSessionId = id;
+    else console.warn("[CodexReply] could not open a spare conversation", { model: request.model, error: String(msg.error?.message ?? line.slice(0, 200)) });
+    return true;
+  }
+  const threadId = /"threadId":"([^"]+)"/.exec(line)?.[1];
+  if (threadId && worker.sessionId && threadId !== worker.sessionId) return true;
+  const accepted = line.includes('"method":"item/started"') && line.includes('"type":"userMessage"');
+  if (accepted && !worker.spareSessionId && !worker.spareRequested) {
+    worker.spareRequested = true;
+    const params = buildCodexThreadParams({ ...request, sessionId: undefined });
+    worker.sendToStdin(`${JSON.stringify({ jsonrpc: "2.0", id: SPARE_THREAD_ID, method: "thread/start", params })}\n`);
+  }
+  return false;
 }
 
 export function createCodexAppServerHandler(
@@ -178,17 +250,7 @@ export function createCodexAppServerHandler(
 
     if (msg.id === 1) {
       const threadMethod = request.sessionId ? "thread/resume" : "thread/start";
-      const includeInstructions = Boolean(request.systemPrompt && (!request.sessionId || request.workspaceTools));
-      const threadParams = {
-        ...(request.sessionId ? { threadId: request.sessionId } : {}),
-        ...(request.workingDirectory ? { cwd: request.workingDirectory } : {}),
-        model: request.model,
-        sandbox: "read-only",
-        approvalPolicy: "untrusted",
-        ...(includeInstructions ? { developerInstructions: request.systemPrompt } : {}),
-        ...(request.workspaceTools && !request.sessionId ? { dynamicTools: toCodexDynamicTools() } : {}),
-      };
-      sendToStdin(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: threadMethod, params: threadParams })}\n`);
+      sendToStdin(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: threadMethod, params: buildCodexThreadParams(request) })}\n`);
       return;
     }
 
@@ -205,15 +267,23 @@ export function createCodexAppServerHandler(
 }
 
 /**
- * Logs when Codex accepts the prompt and when the model first answers (AGENTS.md §5). A turn that goes silent then
- * shows whether Codex itself hung (no "prompt accepted", e.g. its model refresh timing out) or the model did.
+ * Logs when Codex has the conversation ready, when it accepts the prompt and when the model first answers (AGENTS.md
+ * §5). A turn that goes silent then shows whether Codex itself hung (no "prompt accepted", e.g. its model refresh
+ * timing out) or the model did. After the 2026-12-09 reboot a warm worker took 4.4–17.8 s to accept the prompt;
+ * "conversation ready" splits that into setting up the thread and starting the turn.
  */
 export function createCodexProgressLogger(context: Record<string, unknown>, now = Date.now): (line: string) => void {
   const startedAt = now();
+  let ready = false;
   let accepted = false;
   let answered = false;
   return (line) => {
     if (answered) return;
+    if (!ready && line.includes('"thread"') && /"id":2[,}]/.test(line) && line.includes('"result"')) {
+      ready = true;
+      console.info("[CodexReply] conversation ready", { ...context, afterMs: now() - startedAt });
+      return;
+    }
     const isItem = line.includes('"method":"item/started"');
     if (!isItem && !line.includes('"method":"turn/moderationMetadata"')) return;
     if (isItem && line.includes('"type":"userMessage"')) {
@@ -224,6 +294,22 @@ export function createCodexProgressLogger(context: Record<string, unknown>, now 
     answered = true;
     console.info("[CodexReply] model started answering", { ...context, afterMs: now() - startedAt });
   };
+}
+
+/**
+ * Logs each finished model message with its phase ("commentary": more is coming, "final_answer": the turn ends) and
+ * its length. Luna sometimes said "let's change it live", then ended the turn with no tool call (2026-12-09 round 4),
+ * and OpenAI's Codex guide ties early stops to how messages are phased; this shows which phase the model gave.
+ */
+export function logCodexMessageDone(line: string, context: Record<string, unknown>): void {
+  if (!line.includes('"method":"item/completed"') || !line.includes('"type":"agentMessage"')) return;
+  let item: { text?: unknown; phase?: unknown } | undefined;
+  try {
+    item = (JSON.parse(line) as { params?: { item?: { text?: unknown; phase?: unknown } } }).params?.item;
+  } catch {
+    return;
+  }
+  console.info("[CodexReply] message done", { ...context, phase: typeof item?.phase === "string" ? item.phase : "none", chars: typeof item?.text === "string" ? item.text.length : 0 });
 }
 
 /** Streams word-by-word replies from Codex via `app-server --stdio`, keeping the worker warm across turns. */
@@ -244,7 +330,9 @@ export function streamCodexReply(request: ProviderReplyRequest): AsyncGenerator<
     reuseStdin: (worker) =>
       buildCodexTurnStartLine(worker.nextRequestId++, worker.sessionId ?? request.sessionId, request.model, request.prompt, request.workspaceTools),
     onRawLine: (line, worker, abortTurn) => {
+      if (keepCodexSpareThread(line, worker, request)) return true;
       logProgress(line);
+      logCodexMessageDone(line, { provider: "codex", model: request.model });
       handler(line, worker.sendToStdin, abortTurn);
     },
     signal: request.signal,

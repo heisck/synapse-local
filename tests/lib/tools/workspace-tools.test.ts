@@ -449,7 +449,7 @@ describe("canvas tools", () => {
     expect(result.ok).toBe(false);
     expect(result.result.error).toMatch(/child "r".*Nothing changed on screen: fix this and call put_elements again now/s);
     expect(session.getState("s1").canvas).toBeUndefined();
-    expect(warn).toHaveBeenCalledWith("[WorkspaceTools] canvas change refused", expect.objectContaining({ specKeys: { rgb_lab: ["main"] } }));
+    expect(warn).toHaveBeenCalledWith("[WorkspaceTools] canvas change refused", expect.objectContaining({ boxes: ["rgb_lab:ui"], specKeys: { rgb_lab: ["main"] } }));
     warn.mockRestore();
   });
 
@@ -695,6 +695,14 @@ describe("canvas tool review regressions", () => {
     const prompt = buildWorkspaceSystemPrompt();
     expect(prompt).toContain("speech-to-text, which can mishear");
     expect(prompt).toContain('"4 I see" or "for a see" is 4ac');
+  });
+
+  it("tells the model the [Now] line is not to be repeated, and that a spoken promise to show something is kept in the same turn", () => {
+    const prompt = buildWorkspaceSystemPrompt();
+    expect(prompt).toContain("It is for you only: never say it or write it in your reply.");
+    expect(prompt).toContain("That first sentence is a promise the same turn keeps");
+    expect(prompt).toContain("Never end a turn that teaches with nothing new on screen.");
+    expect(buildTalkerSystemPrompt()).toContain("It is for you only: never say it or write it in your reply.");
   });
 
   it("tells the model it can search the web itself and where the findings go", () => {

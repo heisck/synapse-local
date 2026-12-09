@@ -203,4 +203,12 @@ describe("thumbnails for the model", () => {
     expect(warn).toHaveBeenCalledTimes(4);
     warn.mockRestore();
   });
+
+  it("names the file and the network cause when a thumbnail fetch fails, which Node's own message hides", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const failed = Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
+    expect(await fetchThumbnailDataUrl(thumb, vi.fn(async () => { throw failed; }) as unknown as typeof fetch)).toBeNull();
+    expect(warn).toHaveBeenCalledWith("[FindImages] thumbnail fetch failed", { file: "330px-Heart.svg.png", error: "fetch failed", cause: "ECONNRESET" });
+    warn.mockRestore();
+  });
 });

@@ -1,0 +1,73 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "15bcc9d630762900",
+  "box": {
+    "id": "padding_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "preview",
+            "slider",
+            "code",
+            "note"
+          ]
+        },
+        "preview": {
+          "type": "Preview",
+          "props": {
+            "height": 220,
+            "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>21</td></tr><tr><td>Ama</td><td>19</td></tr></table>",
+            "css": {
+              "$template": "table{border-collapse:collapse} th,td{border:1px solid #777;padding:${/pad}px}"
+            }
+          },
+          "children": []
+        },
+        "slider": {
+          "type": "Slider",
+          "props": {
+            "label": "Padding (space inside each cell)",
+            "value": {
+              "$bindState": "/pad"
+            },
+            "min": 0,
+            "max": 32,
+            "step": 2
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "th, td { padding: ${/pad}px; }"
+            }
+          },
+          "children": []
+        },
+        "note": {
+          "type": "Text",
+          "props": {
+            "text": "padding = inner space • 12px = space on each side"
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 12
+      }
+    }
+  }
+}

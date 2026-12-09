@@ -1,0 +1,26 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "a914a279d1228ec8",
+  "box": {
+    "id": "heart_inside",
+    "kind": "image",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Image",
+          "props": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Heart_diagram-en.svg",
+            "alt": "Cross-section diagram of the human heart showing four chambers and valves",
+            "credit": "Wikimedia Commons"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "b2584ffd041cc986",
+  "box": {
+    "id": "css_pad_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "explain",
+            "layout",
+            "slider",
+            "code"
+          ]
+        },
+        "explain": {
+          "type": "Text",
+          "props": {
+            "text": "Padding is the space inside a cell, between its text and its border."
+          },
+          "children": []
+        },
+        "layout": {
+          "type": "Preview",
+          "props": {
+            "height": 240,
+            "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>21</td></tr><tr><td>Ama</td><td>19</td></tr></table>",
+            "css": {
+              "$template": "table{border-collapse:collapse}th,td{border:2px solid #567;padding:${/pad}px}"
+            }
+          },
+          "children": []
+        },
+        "slider": {
+          "type": "Slider",
+          "props": {
+            "label": "Cell padding (px)",
+            "value": {
+              "$bindState": "/pad"
+            },
+            "min": 0,
+            "max": 32,
+            "step": 1
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "td, th { padding: ${/pad}px; }"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 12
+      }
+    }
+  }
+}

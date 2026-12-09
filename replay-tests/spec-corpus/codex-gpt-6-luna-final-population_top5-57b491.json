@@ -1,0 +1,45 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "57b491dfca223a2d",
+  "box": {
+    "id": "population_top5",
+    "kind": "chart",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Chart",
+          "props": {
+            "type": "bar",
+            "labels": [
+              "India",
+              "China",
+              "United States",
+              "Indonesia",
+              "Pakistan"
+            ],
+            "series": [
+              {
+                "name": "Population (billions)",
+                "values": [
+                  1.464,
+                  1.416,
+                  0.347,
+                  0.286,
+                  0.255
+                ]
+              }
+            ],
+            "xLabel": "Country",
+            "yLabel": "People (billions)"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

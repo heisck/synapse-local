@@ -319,6 +319,30 @@ describe("streamProviderReply with the live workspace view", () => {
     expect(request.prompt).toMatch(/^\[Now: Active document: "Worksheet"[^\]]*Canvas[^\]]*\]\n\nWhat is a queue\?$/);
   });
 
+  it("continues a board turn once, in the same session, when its reply promised something on screen and nothing changed", async () => {
+    streamClaudeCodeReplyMock.mockClear();
+    delete (globalThis as Record<string, unknown>).__synapseLocalEphemeralMcpDir__;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const store = getSharedWorkspaceSessionStore();
+    streamClaudeCodeReplyMock
+      .mockImplementationOnce(async function* () {
+        yield { type: "text-delta", text: "Sure, try this quick check about stacks." };
+        yield { type: "done", sessionId: "s-9", durationMs: 4 };
+      })
+      .mockImplementationOnce(async function* () {
+        store.applyCommand("promise-a", { type: "hide_page" });
+        yield { type: "done", sessionId: "s-9", durationMs: 3 };
+      });
+    const events = await turn("promise-a");
+    const requests = streamClaudeCodeReplyMock.mock.calls.map(([request]) => request as { prompt: string; sessionId?: string; mcpConfigPath?: string });
+    expect(requests).toHaveLength(2);
+    expect(requests[1]).toMatchObject({ sessionId: "s-9", prompt: expect.stringContaining("no tool ran, so the screen did not change") });
+    expect(requests[1].mcpConfigPath).toBe(requests[0].mcpConfigPath);
+    expect(events.filter((e) => e.type === "done")).toEqual([{ type: "done", sessionId: "s-9", durationMs: 7 }]);
+    vi.restoreAllMocks();
+  });
+
   it("sends the screen as it is now with every turn's message, so a reused CLI process never works from an old screen", async () => {
     streamClaudeCodeReplyMock.mockClear();
     delete (globalThis as Record<string, unknown>).__synapseLocalEphemeralMcpDir__;

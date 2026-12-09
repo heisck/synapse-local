@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "f235c1abc667946d",
+  "box": {
+    "id": "quick_check",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "What does padding change?",
+            "questions": [
+              {
+                "question": "In the table, what does padding change?",
+                "options": [
+                  "Space inside the cells",
+                  "Space between the table and page",
+                  "The text color"
+                ],
+                "answer": 0,
+                "explanation": "Padding is the inner space between a cell’s border and its content."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

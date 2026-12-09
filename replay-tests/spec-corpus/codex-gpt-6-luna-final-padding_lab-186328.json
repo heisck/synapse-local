@@ -1,0 +1,65 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "1863284aed70b9b3",
+  "box": {
+    "id": "padding_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "slider",
+            "preview",
+            "code"
+          ]
+        },
+        "slider": {
+          "type": "Slider",
+          "props": {
+            "label": "Padding (px)",
+            "min": 0,
+            "max": 32,
+            "step": 2,
+            "value": {
+              "$bindState": "/pad"
+            }
+          },
+          "children": []
+        },
+        "preview": {
+          "type": "Preview",
+          "props": {
+            "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>21</td></tr></table>",
+            "css": {
+              "$template": "td,th{border:1px solid #777;padding:${/pad}px}table{border-collapse:collapse}"
+            },
+            "height": 220
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "td, th { padding: ${/pad}px; }"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 12
+      }
+    }
+  }
+}

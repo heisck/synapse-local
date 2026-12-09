@@ -1,0 +1,103 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "ca1d710862e5d90e",
+  "box": {
+    "id": "stack_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "view",
+            "controls",
+            "status"
+          ]
+        },
+        "view": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/items"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ]
+          },
+          "children": []
+        },
+        "controls": {
+          "type": "Row",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "add",
+            "take"
+          ]
+        },
+        "add": {
+          "type": "Button",
+          "props": {
+            "label": "Add plate"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/items",
+                "value": "new plate"
+              }
+            }
+          },
+          "children": []
+        },
+        "take": {
+          "type": "Button",
+          "props": {
+            "label": "Take top plate"
+          },
+          "on": {
+            "press": {
+              "action": "popState",
+              "params": {
+                "statePath": "/items"
+              }
+            }
+          },
+          "children": []
+        },
+        "status": {
+          "type": "Text",
+          "props": {
+            "text": {
+              "$state": "/status"
+            },
+            "tone": "info"
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "items": [
+          "plate 1",
+          "plate 2",
+          "plate 3"
+        ],
+        "status": "Three plates are stacked; plate 3 is on top."
+      }
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "01-stack",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "c9def74a4b979310",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "A stack has Plate A, then Plate B on top. Which plate comes off first?",
+                "options": [
+                  "Plate A",
+                  "Plate B",
+                  "Both together"
+                ],
+                "answer": 1,
+                "explanation": "The newest plate is on top, so Plate B comes off first."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

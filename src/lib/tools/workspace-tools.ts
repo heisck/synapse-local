@@ -581,7 +581,9 @@ export async function executeWorkspaceTool(
       const specKeys = toolName === "put_elements" && Array.isArray(args.elements)
         ? Object.fromEntries(args.elements.map(asRecord).filter((item) => isRecordLike(asRecord(item.data).elements)).map((item) => [String(item.id), Object.keys(asRecord(asRecord(item.data).elements))]))
         : undefined;
-      console.warn("[WorkspaceTools] canvas change refused", { toolName, error: change.error, argShape: describeArgShape(args), ...(specKeys && Object.keys(specKeys).length ? { specKeys } : {}) });
+      // Each box's id and kind too: names the model chose, not content (2026-12-09: luna's refused slide box could not be told apart from its other boxes).
+      const boxes = toolName === "put_elements" && Array.isArray(args.elements) ? args.elements.slice(0, 12).map((item) => `${String(asRecord(item).id).slice(0, 40)}:${String(asRecord(item).kind).slice(0, 12)}`) : undefined;
+      console.warn("[WorkspaceTools] canvas change refused", { toolName, error: change.error, argShape: describeArgShape(args), ...(boxes ? { boxes } : {}), ...(specKeys && Object.keys(specKeys).length ? { specKeys } : {}) });
       // Models sometimes stop after a refusal and only talk: say plainly that the screen did not change.
       return { ok: false, result: { error: `${change.error} Nothing changed on screen: fix this and call ${toolName} again now, before you finish your reply.` } };
     }
@@ -934,7 +936,7 @@ export function buildTalkerSystemPrompt(teaching: TeachingOptions = { quizAfterT
   return [
     buildTalkerPrompt(teaching),
     "The learner's words reach you through speech-to-text, which can mishear: take them by their meaning.",
-    "Each message starts with [Now: …], the document and what is on screen at that moment; it is newer than anything earlier in the conversation.",
+    "Each message starts with [Now: …], the document and what is on screen at that moment; it is newer than anything earlier in the conversation. It is for you only: never say it or write it in your reply.",
   ].join("\n");
 }
 
@@ -986,7 +988,7 @@ export function buildWorkspaceSystemPrompt(teaching: TeachingOptions = { quizAft
     "You are answering through a live streaming voice interface.",
     "The user's words reach you through speech-to-text, which can mishear: take them by their meaning, not letter for letter. In maths, \"4 I see\" or \"for a see\" is 4ac, and \"x squared\" is x^2.",
     "Speak in natural, concise conversational sentences. Never read raw JSON, bounding-box coordinates, tool names, or Markdown syntax aloud.",
-    "Each message starts with [Now: …], the document and what is on screen at that moment; it is newer than anything earlier in the conversation.",
+    "Each message starts with [Now: …], the document and what is on screen at that moment; it is newer than anything earlier in the conversation. It is for you only: never say it or write it in your reply.",
     "To lay content out on screen (formulas, examples, steps, tables, code, search results, side by side), use put_elements to create named boxes on a grid; the app keeps boxes from overlapping and fits them all on one screen, which never scrolls. Keep one idea per box and update a box by its id instead of recreating it. Use arrange_elements to resize the grid, swap two boxes or undo the last screen change (restore: true); set_viewport only moves the page inside the slide box.",
     "You can search the web with your own built-in search tool: search when accuracy or current facts matter, to find a video, or when asked (then put a short summary in a box); ground what you say in what you found. For pictures use find_images.",
     "Do not read out cells, coordinates, sizes or overlap checks; talk about the idea, not the boxes.",

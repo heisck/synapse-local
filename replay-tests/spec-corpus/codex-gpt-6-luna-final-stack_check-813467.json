@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "813467d17c4a80bd",
+  "box": {
+    "id": "stack_check",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "A stack is like a pile of plates",
+            "questions": [
+              {
+                "question": "Kofi puts plate 1 down, then plate 2 on top. Which plate comes off first?",
+                "options": [
+                  "Plate 2",
+                  "Plate 1",
+                  "Either one"
+                ],
+                "answer": 0,
+                "explanation": "A stack removes the top item first: plate 2 is on top."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

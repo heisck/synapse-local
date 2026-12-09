@@ -1,0 +1,73 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "97ee3b2cce82e7fa",
+  "box": {
+    "id": "cell_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "gap": "md",
+          "children": [
+            "preview",
+            "slider",
+            "code",
+            "parts"
+          ],
+          "props": {}
+        },
+        "preview": {
+          "type": "Preview",
+          "props": {
+            "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>12</td></tr><tr><td>Ama</td><td>10</td></tr></table>",
+            "css": {
+              "$template": "table{border-collapse:collapse}th,td{border:1px solid #555;padding:${/pad}px;text-align:left}"
+            },
+            "height": 220
+          },
+          "children": []
+        },
+        "slider": {
+          "type": "Slider",
+          "props": {
+            "label": "Padding (inside each cell)",
+            "value": {
+              "$bindState": "/pad"
+            },
+            "min": 0,
+            "max": 30,
+            "step": 1
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "th, td {\\n  padding: ${/pad}px;\\n}"
+            },
+            "title": "CSS"
+          },
+          "children": []
+        },
+        "parts": {
+          "type": "Text",
+          "props": {
+            "text": "padding = space between a cell’s text and its border. Try 0, then increase it."
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 12
+      }
+    }
+  }
+}

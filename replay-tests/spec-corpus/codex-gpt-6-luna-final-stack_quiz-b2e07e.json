@@ -1,0 +1,44 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "b2e07e2ab3aed4e9",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stack check",
+            "questions": [
+              {
+                "question": "You put a blue plate on top of a red plate. Which plate comes off first?",
+                "options": [
+                  "Blue, the last one added",
+                  "Red, the first one added"
+                ],
+                "answer": 0,
+                "explanation": "A stack removes the most recently added item first—like taking the top plate from a pile."
+              },
+              {
+                "question": "After taking the blue plate off, which plate is now on top?",
+                "options": [
+                  "Red",
+                  "Blue"
+                ],
+                "answer": 0,
+                "explanation": "The red plate is now at the top, so it comes off next."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}
