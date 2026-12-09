@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LabelList, Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
-import { MarkerType, ReactFlow, type Edge, type Node } from "@xyflow/react";
+import { MarkerType, ReactFlow, type Edge, type Node, type ReactFlowInstance } from "@xyflow/react";
 import { Button } from "@/components/ui/button";
 import { useTellTutor } from "@/components/widgets/tell-tutor-context";
 import { InlineText } from "@/components/workspace/teaching-blocks";
 import { readVideoSource } from "@/lib/widgets/check-media-url";
-import { DIAGRAM_NODE_WIDTH, layoutDiagram } from "@/lib/widgets/layout-diagram";
+import { DIAGRAM_NODE_WIDTH, layoutDiagram, pickDiagramLayout } from "@/lib/widgets/layout-diagram";
 import { asList } from "@/lib/widgets/widget-catalog";
 import { cn } from "@/lib/utils";
 
@@ -142,9 +142,29 @@ type DiagramProps = {
 };
 
 /** A tree or graph, laid out in layers; highlighted nodes (e.g. visited in BFS) take the primary colour. */
-export function DiagramWidget({ nodes, edges = [], direction = "down", directed = true, highlight }: DiagramProps) {
+export function DiagramWidget({ nodes, edges = [], direction: asked, directed = true, highlight }: DiagramProps) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const flowRef = useRef<ReactFlowInstance | null>(null);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  // fitView only fits once; boxes grow into free cells and animate, so fit again whenever the box changes size.
+  useEffect(() => {
+    const element = boxRef.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      setBox((last) => {
+        const next = { width: Math.round(element.clientWidth), height: Math.round(element.clientHeight) };
+        return next.width === last.width && next.height === last.height ? last : next;
+      });
+      void flowRef.current?.fitView();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const picked = useMemo(() => (asked ? { direction: asked, rows: 1 } : pickDiagramLayout(nodes, edges, box)), [asked, nodes, edges, box]);
+  const { direction, rows } = picked;
+  useEffect(() => { void flowRef.current?.fitView(); }, [direction, rows]);
   const flow = useMemo(() => {
-    const positions = layoutDiagram(nodes, edges, direction);
+    const positions = layoutDiagram(nodes, edges, direction, rows);
     const [source, target] = direction === "down" ? (["bottom", "top"] as const) : (["right", "left"] as const);
     const flowNodes: Node[] = nodes.map((node) => ({
       id: node.id, position: positions.get(node.id)!, data: { label: node.label ?? node.id },
@@ -160,11 +180,11 @@ export function DiagramWidget({ nodes, edges = [], direction = "down", directed 
       ...(directed ? { markerEnd: { type: MarkerType.ArrowClosed, color: "var(--muted-foreground)" } } : {}),
     }));
     return { flowNodes, flowEdges };
-  }, [nodes, edges, direction, directed, highlight]);
+  }, [nodes, edges, direction, rows, directed, highlight]);
   return (
     // Read-only diagram: React Flow's connection handles are made invisible through its own colour variables.
-    <div data-diagram="" className="h-full min-h-72 w-full" style={{ ["--xy-handle-background-color" as string]: "transparent", ["--xy-handle-border-color" as string]: "transparent" }}>
-      <ReactFlow nodes={flow.flowNodes} edges={flow.flowEdges} fitView nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} zoomOnScroll={false} preventScrolling={false}
+    <div ref={boxRef} data-diagram="" data-direction={direction} className="h-full min-h-72 w-full" style={{ ["--xy-handle-background-color" as string]: "transparent", ["--xy-handle-border-color" as string]: "transparent" }}>
+      <ReactFlow nodes={flow.flowNodes} edges={flow.flowEdges} fitView onInit={(instance) => { flowRef.current = instance; }} nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} zoomOnScroll={false} preventScrolling={false}
         className="!bg-transparent" />
     </div>
   );

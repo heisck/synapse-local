@@ -5,7 +5,9 @@ import {
   arrangeCanvas,
   describeCanvas,
   isCanvasActive,
+  makeRoomOnScreen,
   putCanvasElements,
+  SCREEN_ROWS,
   readSavedCanvas,
   removeCanvasElements,
   syncSlideElement,
@@ -334,5 +336,32 @@ describe("widget boxes", () => {
   it("still holds text boxes to the shorter limit", () => {
     const long = putCanvasElements(EMPTY_CANVAS, [{ id: "t", content: "x".repeat(CANVAS_LIMITS.contentChars + 1) }]);
     expect(!long.ok && long.error).toContain("split it into more elements");
+  });
+});
+
+describe("makeRoomOnScreen", () => {
+  const rowsOf = (ids: string[]) => ids.map((id, index) => ({ id, kind: id === "slide" ? "slide" : "text", content: id, column: 1, row: index + 1 }));
+
+  it("hides the oldest boxes until the shown ones fit the screen's rows, keeping the ones just put", () => {
+    // 2026-12-09 round 4: five full-width boxes in five rows, every one cut off.
+    const canvas = ok(putCanvasElements(EMPTY_CANVAS, rowsOf(["stack", "padding", "check", "compiler", "chart"]), 1, 5));
+    const room = makeRoomOnScreen(canvas, new Set(["chart"]));
+    expect(room.hidden).toEqual(["stack", "padding"]);
+    expect(room.canvas.elements.filter((e) => !e.hidden).map((e) => e.id)).toEqual(["check", "compiler", "chart"]);
+    expect(room.canvas.elements.find((e) => e.id === "stack")?.content).toBe("stack");
+    expect(SCREEN_ROWS).toBe(3);
+  });
+
+  it("never hides the document's slide or a box the call put, even when they alone need more rows", () => {
+    const canvas = ok(putCanvasElements(EMPTY_CANVAS, rowsOf(["slide", "a", "b", "c"]), 1, 4));
+    expect(makeRoomOnScreen(canvas, new Set(["a", "b", "c"])).hidden).toEqual([]);
+    expect(makeRoomOnScreen(canvas, new Set(["c"])).hidden).toEqual(["a"]);
+  });
+
+  it("leaves a screen that fits, or boxes side by side in few rows, as it was", () => {
+    const sideBySide = ok(putCanvasElements(EMPTY_CANVAS, ["a", "b", "c", "d", "e", "f"].map((id, i) => ({ id, kind: "text", content: id, column: (i % 3) + 1, row: Math.floor(i / 3) + 1 })), 3, 2));
+    const room = makeRoomOnScreen(sideBySide, new Set());
+    expect(room.hidden).toEqual([]);
+    expect(room.canvas).toBe(sideBySide);
   });
 });

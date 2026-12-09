@@ -16,7 +16,9 @@ import {
   arrangeCanvas,
   describeCanvas,
   isCanvasActive,
+  makeRoomOnScreen,
   putCanvasElements,
+  SCREEN_ROWS,
   removeCanvasElements,
   syncSlideElement,
   type CanvasChange,
@@ -473,7 +475,17 @@ export async function executeWorkspaceTool(
       return { ok: false, result: { error: `scrollTo must be a shown box id. Ids: ${canvas.elements.filter((e) => !e.hidden).map((e) => e.id).join(", ") || "none"}.` } };
     }
     let change: CanvasChange;
-    if (toolName === "put_elements") change = checkWidgetPages(putCanvasElements(canvas, args.elements, args.columns, args.rows), args.elements);
+    if (toolName === "put_elements") {
+      change = checkWidgetPages(putCanvasElements(canvas, args.elements, args.columns, args.rows), args.elements);
+      if (change.ok) {
+        const justPut = new Set(Array.isArray(args.elements) ? args.elements.map((item) => String(asRecord(item).id)) : []);
+        const room = makeRoomOnScreen(change.canvas, justPut);
+        if (room.hidden.length) {
+          console.info("[WorkspaceTools] hid older boxes to make room", { hidden: room.hidden });
+          change = { ok: true, canvas: room.canvas, notes: [...(change.notes ?? []), `The screen holds ${SCREEN_ROWS} rows of boxes, so the oldest were hidden to make room: ${room.hidden.join(", ")}. Show one again with hidden: false (hide another first), and keep to ${SCREEN_ROWS} rows.`] };
+        }
+      }
+    }
     else if (toolName === "remove_elements") change = removeCanvasElements(canvas, args.ids);
     else if (args.restore !== undefined && args.restore !== true && args.restore !== false) change = { ok: false, error: "restore must be true or false." };
     else if (args.restore === true) {

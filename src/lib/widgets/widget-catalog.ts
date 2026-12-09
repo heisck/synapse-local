@@ -118,7 +118,7 @@ export const WIDGET_COMPONENTS = {
     description: "A YouTube link or a direct https .mp4/.webm file; start in seconds. Use a link from your search, preferably an educational channel (Khan Academy, CrashCourse, 3Blue1Brown, TED-Ed): music videos often refuse to play outside YouTube.",
   },
   Chart: { props: chartProps, description: "A chart: one value per label in every series; pie takes one series, scatter needs numeric labels (x)." },
-  Diagram: { props: diagramProps, description: "A graph or tree (laid out for you, top-down or left-right); highlight lists node ids, e.g. visited nodes in BFS." },
+  Diagram: { props: diagramProps, description: "A graph or tree, laid out for you to fill its box (leave direction unset unless it must read top-down or left-right); highlight lists node ids, e.g. visited nodes in BFS." },
   Quiz: { props: quizProps, description: "Multiple-choice questions one at a time, with instant feedback and a score; answer is the 0-based right option. You hear the result when the learner finishes." },
 } as const;
 

@@ -413,3 +413,12 @@ One Opus agent ran the code and security review over the uncommitted range. All 
   - **Item 4:** `describeCanvas` keeps the cells the model set. Those are what it addresses in its calls. `describeBoard` says boxes grow into empty cells, and the measured layout gives the real pixel boxes. If grown cells were reported, free cells would look taken, and the model would stop adding boxes.
   - **Item 9:** the widget fit script zooms the body, so content sized to 100% of the body stays at scale 1. The existing 100vh note already says this. Extra `--frame-w`/`--frame-h` variables would add nothing a widget can't read.
   - **Item 12:** the talker gets the same `[Now: …]` line as the builder, with the board's size and shape. Placing boxes is the builder's job, so the talker needs no free-cell list.
+- **Round 4 fixes (part of chunk 23): room on screen, and diagrams that fill their box.**
+  - **Room on screen:** Luna's set 1 run piled boxes into 5 full-width rows, which cut off 7 steps. Now `makeRoomOnScreen` (canvas-state.ts) hides the oldest boxes once a put needs more than `SCREEN_ROWS` = 3 packed rows. It never hides a slide or a box from the same put. The tool result names the boxes it hid. The streamed preview does the same, so the screen does not jump when the call ends.
+  - **Diagrams:** a seven-step heart chain with no `direction` ran down the middle of a wide box, small and cut off at the bottom. There were two causes:
+    - React Flow's `fitView` fits only once, on mount. DiagramWidget now fits again from a ResizeObserver.
+    - With `direction` unset, `pickDiagramLayout` tries top-down, then left-to-right in 1 to 6 rows that read like text, and keeps the layout that draws largest. It caps zoom at 1.5, and a new layout has to be 10% larger to win.
+  - **Measured (screenshots of the same chain):**
+    - Full-width box: 4 + 3 nodes in two rows, words about 1.5× bigger.
+    - Half-width box: 3 + 3 + 1, in place of a thin column.
+  - **Trap:** don't use iterator helpers (`map.values().map`) in widget code. tsc accepts them, but older Safari does not have them.

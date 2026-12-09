@@ -1,4 +1,5 @@
 import { describeBoxAsText } from "./describe-box-as-text";
+import { packUsedRows } from "./fit-canvas-to-screen";
 import { WIDGET_HTML_MAX_CHARS } from "../widgets/build-widget-document";
 import { checkWidgetSpec, shorthandSpec } from "../widgets/check-widget-spec";
 import { MAX_GRID_COLUMNS, placeElementsInGrid, swapElementCells, type GridCell, type GridSize } from "./place-elements-in-grid";
@@ -148,6 +149,26 @@ export function arrangeCanvas(canvas: CanvasState, args: { columns?: unknown; ro
     priority = args.swap as string[];
   }
   return { ok: true, canvas: settle(grid, elements, priority) };
+}
+
+/** Rows of boxes the screen holds before each gets too short to read (the teaching prompt asks for one to three). */
+export const SCREEN_ROWS = 3;
+
+/**
+ * Hides the oldest shown boxes, never the ones just put or the document's slide, until the rest fit in SCREEN_ROWS rows
+ * (2026-12-09 round 4: luna stacked five full-width boxes, and every one shrank to its smallest and was still cut off).
+ * Hidden boxes keep their content; the note names them so the model can show one again.
+ */
+export function makeRoomOnScreen(canvas: CanvasState, justPut: ReadonlySet<string>): { canvas: CanvasState; hidden: string[] } {
+  const hidden: string[] = [];
+  const rowsUsed = () => packUsedRows(new Map(canvas.elements.filter((e) => !e.hidden && !hidden.includes(e.id)).map((e) => [e.id, e.cell]))).rows;
+  // Oldest first: an updated box keeps its place in the list and a new one goes at the end.
+  for (const element of canvas.elements) {
+    if (rowsUsed() <= SCREEN_ROWS) break;
+    if (!element.hidden && !justPut.has(element.id) && element.kind !== "slide") hidden.push(element.id);
+  }
+  if (!hidden.length) return { canvas, hidden };
+  return { canvas: { ...canvas, elements: canvas.elements.map((e) => (hidden.includes(e.id) ? { ...e, hidden: true } : e)) }, hidden };
 }
 
 export function removeCanvasElements(canvas: CanvasState, ids: unknown): CanvasChange {

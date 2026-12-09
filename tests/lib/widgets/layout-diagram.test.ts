@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DIAGRAM_NODE_WIDTH, DIAGRAM_SPACING, layoutDiagram } from "@/lib/widgets/layout-diagram";
+import { DIAGRAM_NODE_WIDTH, DIAGRAM_SPACING, layoutDiagram, pickDiagramLayout } from "@/lib/widgets/layout-diagram";
 
 const nodes = (...ids: string[]) => ids.map((id) => ({ id }));
 const edge = (from: string, to: string) => ({ from, to });
@@ -44,5 +44,38 @@ describe("layoutDiagram", () => {
     const ids = Array.from({ length: 40 }, (_, i) => `n${i}`);
     const at = layoutDiagram(nodes(...ids), ids.slice(1).map((id, i) => edge(ids[i], id)));
     expect(at.get("n39")?.y).toBe(39 * DIAGRAM_SPACING.along);
+  });
+});
+
+describe("pickDiagramLayout", () => {
+  const chain = Array.from({ length: 7 }, (_, i) => ({ id: `n${i}` }));
+  const links = chain.slice(1).map((node, i) => ({ from: `n${i}`, to: node.id, label: "pumped out" }));
+
+  it("wraps a long labelled chain into rows that read like text in a wide box, and stacks it in a tall one", () => {
+    // 2026-12-09 round 4: seven heart steps ran down the middle of a wide box, small and cut off.
+    const wide = pickDiagramLayout(chain, links, { width: 1170, height: 520 });
+    expect(wide.direction).toBe("right");
+    expect(wide.rows).toBeGreaterThan(1);
+    const placed = layoutDiagram(chain, links, "right", wide.rows);
+    expect(placed.get("n1")!.y).toBe(placed.get("n0")!.y);
+    expect(placed.get("n1")!.x).toBeGreaterThan(placed.get("n0")!.x);
+    expect(placed.get("n6")!.y).toBeGreaterThan(placed.get("n0")!.y);
+    expect(pickDiagramLayout(chain, links, { width: 400, height: 900 })).toEqual({ direction: "down", rows: 1 });
+  });
+
+  it("keeps a wide, shallow tree top-down in a wide box", () => {
+    const tree = [{ id: "root" }, ...Array.from({ length: 6 }, (_, i) => ({ id: `c${i}` }))];
+    expect(pickDiagramLayout(tree, tree.slice(1).map((node) => ({ from: "root", to: node.id })), { width: 1300, height: 560 })).toEqual({ direction: "down", rows: 1 });
+  });
+
+  it("wraps rows without overlapping boxes, even for a branching graph", () => {
+    const graph = [...chain, { id: "side" }];
+    const placed = [...layoutDiagram(graph, [...links, { from: "n2", to: "side" }], "right", 3).values()].map((p) => `${p.x},${p.y}`);
+    expect(new Set(placed).size).toBe(graph.length);
+  });
+
+  it("falls back to top-down before the box is measured or with no nodes", () => {
+    expect(pickDiagramLayout(chain, links, { width: 0, height: 0 })).toEqual({ direction: "down", rows: 1 });
+    expect(pickDiagramLayout([], [], { width: 900, height: 300 })).toEqual({ direction: "down", rows: 1 });
   });
 });

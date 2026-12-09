@@ -1,6 +1,6 @@
 import type { ProviderReplyEvent } from "@/lib/providers/provider-reply-stream-types";
 import { readFinishedJsonParts } from "@/lib/tools/read-finished-json-parts";
-import { putCanvasElements, type CanvasState } from "./canvas-state";
+import { makeRoomOnScreen, putCanvasElements, type CanvasState } from "./canvas-state";
 
 export type StreamedToolEvent = Extract<ProviderReplyEvent, { type: "tool-input" | "tool-finished" }>;
 export type CanvasPreviewCommand = { type: "preview_canvas"; canvas: CanvasState | null };
@@ -51,6 +51,8 @@ export function createStreamedCanvasPreviewer(getCanvas: () => CanvasState, logC
     previewing = true;
     previews += 1;
     if (previews === 1) console.info("[CanvasPreview] first box shown", { ...logContext, msAfterCallStart: Date.now() - startedAt });
-    return { type: "preview_canvas", canvas: change.canvas };
+    // The same room-making as the real call, so boxes don't jump when it lands.
+    const justPut = new Set(elements.map((item) => String((item as { id?: unknown } | null)?.id)));
+    return { type: "preview_canvas", canvas: makeRoomOnScreen(change.canvas, justPut).canvas };
   };
 }

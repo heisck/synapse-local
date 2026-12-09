@@ -317,6 +317,16 @@ describe("canvas tools", () => {
     expect(result.result.notes).toEqual([expect.stringMatching(/^quizlet: the learner has to type into it/)]);
   });
 
+  it("hides the oldest boxes when a put would need more than three rows, and says which", async () => {
+    const { session, deps } = canvasDeps();
+    const box = (id: string, row: number) => ({ id, kind: "text", content: id, column: 1, row });
+    await executeWorkspaceTool("put_elements", { columns: 1, rows: 3, elements: [box("one", 1), box("two", 2), box("three", 3)] }, deps);
+    const result = await executeWorkspaceTool("put_elements", { columns: 1, rows: 5, elements: [box("four", 4), box("five", 5)] }, deps);
+    expect(result.ok).toBe(true);
+    expect(result.result.notes).toEqual([expect.stringContaining("oldest were hidden to make room: one, two.")]);
+    expect(session.getState("s1").canvas?.elements.filter((e) => !e.hidden).map((e) => e.id)).toEqual(["three", "four", "five"]);
+  });
+
   it("works with no document open", async () => {
     const { deps } = canvasDeps({ getActiveWorkstation: vi.fn(async () => null) });
     expect((await executeWorkspaceTool("put_elements", grid, deps)).ok).toBe(true);
