@@ -58,7 +58,7 @@ let fakeProcess: FakeClaudeProcess;
 const spawnMock = vi.fn<(command: string, args: string[], options: object) => FakeClaudeProcess>(() => fakeProcess);
 vi.mock("node:child_process", () => ({ spawn: spawnMock }));
 
-const { streamClaudeCodeReply, buildClaudeCodeArgs, buildClaudeCodeStdinMessage } = await import(
+const { streamClaudeCodeReply, buildClaudeCodeArgs, buildClaudeCodeStdinMessage, claudeCodeWarmWorkerKey } = await import(
   "@/lib/providers/claude-code/stream-claude-code-reply"
 );
 const { disposeWarmProviderClis } = await import("@/lib/providers/warm-provider-cli");
@@ -91,9 +91,28 @@ describe("buildClaudeCodeArgs", () => {
     ]);
   });
 
+  it("asks for low effort only on turns with the workspace tools, so the first word isn't held up by long thinking", () => {
+    expect(buildClaudeCodeArgs({ model: "haiku", mcpConfigPath: "/tmp/mcp.json" }).join(" ")).toContain("--effort low");
+    expect(buildClaudeCodeArgs({ model: "haiku" })).not.toContain("--effort");
+  });
+
   it("adds --resume and --system-prompt only when given", () => {
     const args = buildClaudeCodeArgs({ model: "haiku", sessionId: SESSION_ID, systemPrompt: "You are speaking aloud." });
     expect(args.slice(-4)).toEqual(["--resume", SESSION_ID, "--system-prompt", "You are speaking aloud."]);
+  });
+});
+
+describe("claudeCodeWarmWorkerKey", () => {
+  const base = { model: "haiku", systemPrompt: "Teach.", mcpConfigPath: "/tmp/mcp.json", workingDirectory: "/w" };
+  it("is the same for the same setup, whatever session is resumed", () => {
+    expect(claudeCodeWarmWorkerKey("claude", base)).toBe(claudeCodeWarmWorkerKey("claude", { ...base }));
+  });
+  it("changes with anything that changes the worker's flags or folder", () => {
+    const key = claudeCodeWarmWorkerKey("claude", base);
+    for (const changed of [{ model: "sonnet" }, { systemPrompt: "Teach. Quiz on." }, { mcpConfigPath: undefined }, { workingDirectory: "/x" }]) {
+      expect(claudeCodeWarmWorkerKey("claude", { ...base, ...changed })).not.toBe(key);
+    }
+    expect(claudeCodeWarmWorkerKey("/opt/claude", base)).not.toBe(key);
   });
 });
 

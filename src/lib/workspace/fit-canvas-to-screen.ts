@@ -120,29 +120,37 @@ export function nextFitScale(
 /**
  * The script a widget page runs to fill its frame the way other boxes do: the body is zoomed so its content fits the
  * frame's height (0.7× to 2×). A widget lays itself out in its own frame, so the board's scaling can't reach it
- * (2026-12-08 eval: a blood-flow widget used the top half of its box). Content that doesn't narrow with the frame
- * (a canvas drawn at a fixed width) overflows sideways when grown; the scale where it did is remembered and never
- * reached again until the frame changes size, so growing and shrinking can't take turns forever.
+ * (2026-12-08 eval: a blood-flow widget used the top half of its box). Growing only magnifies: a scale where the content
+ * spills sideways or re-flows (its unzoomed height rises, e.g. a wrapping flex row puts a list's last cell on a second
+ * line, 2026-12-09 eval) becomes a ceiling, and growth after that goes halfway to it at most, so it settles on the
+ * largest scale that keeps the layout as drawn. The ceiling is forgotten when the frame changes size.
  */
 export function widgetFitScript(limits: { min: number; max: number } = FIT_SCALE_LIMITS): string {
   return `(() => {
   const nextFitScale = ${nextFitScale.toString()};
   const limits = ${JSON.stringify(limits)};
-  let scale = 1, ceiling = Infinity, frame = "";
+  let scale = 1, ceiling = Infinity, frame = "", before = null;
+  const apply = (next) => { scale = next; document.body.style.zoom = String(next); document.body.dataset.fitScale = String(next); };
   const fit = () => {
     const body = document.body;
     if (!body) return;
     const size = innerWidth + "x" + innerHeight;
-    if (size !== frame) { frame = size; ceiling = Infinity; }
-    for (let step = 0; step < 8; step += 1) {
+    if (size !== frame) { frame = size; ceiling = Infinity; before = null; }
+    for (let step = 0; step < 12; step += 1) {
+      const height = body.getBoundingClientRect().height / scale;
       const wide = body.scrollWidth > body.clientWidth + 1;
+      const reflowed = before !== null && height > before.height * 1.02 + 1;
+      if ((wide || reflowed) && before !== null) { ceiling = Math.min(ceiling, scale); const back = before.scale; before = null; apply(back); continue; }
       if (wide) ceiling = Math.min(ceiling, scale);
-      let next = nextFitScale({ boxWidth: innerWidth, boxHeight: innerHeight, contentWidth: body.scrollWidth, contentHeight: body.getBoundingClientRect().height / scale, scale }, limits);
-      if (next > scale && next >= ceiling) next = scale;
+      before = null;
+      let next = nextFitScale({ boxWidth: innerWidth, boxHeight: innerHeight, contentWidth: body.scrollWidth, contentHeight: height, scale }, limits);
+      if (next > scale && next >= ceiling) {
+        next = Math.round(((scale + ceiling) / 2) * 1000) / 1000;
+        if ((next - scale) / scale < 0.03) next = scale;
+      }
       if (next === scale) return;
-      scale = next;
-      body.style.zoom = String(scale);
-      body.dataset.fitScale = String(scale);
+      if (next > scale) before = { scale, height };
+      apply(next);
     }
   };
   addEventListener("load", () => { fit(); new ResizeObserver(fit).observe(document.body); addEventListener("resize", fit); });

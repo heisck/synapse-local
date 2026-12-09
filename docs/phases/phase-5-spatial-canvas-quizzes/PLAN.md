@@ -123,6 +123,8 @@
     - **Keep a front, not one score.** Pass rate, first speech, and screen covered or cut off are reported side by side, and a change that wins one but loses another is noted, not taken.
     - **Not done:** an automatic proposer loop. The CLIs run on the owner's own subscription and every eval run costs real turns, so a person still starts each round.
     Related work, abstracts only: ADAS (arXiv 2408.08435), Darwin Gödel Machine (2505.22954), GEPA (2507.19457), AFlow (2410.10762), SICA (2504.15228).
+25. **Claude Code runs board turns at `--effort low`**, as Codex already does (`effort: "low"`). A documented flag of the stock CLI. Measured on held-out set 2, haiku, same four steps: first speech 6.4 → 3.8 s, 18.3 → 10.0 s, 33.7 → 23.1 s and 3.1 → 2.3 s, pass rate 4/4 both. Haiku still thinks about 20 s before a widget-heavy answer; the two-model fast turn (decision 16, chunk 15) is the answer to that, not turning thinking off. A warm worker's key is built from all its flags, so a flag change never reuses a worker started without it.
+26. **Replay tests: real model output against our runtime** (`npm run test:replay`, [docs/TESTING.md](../../TESTING.md)). Every widget a model made in an eval is kept in `replay-tests/corpus/` and replayed in Chromium at real box sizes. Unit tests use widgets we wrote, and evals cost real turns; neither caught our fit script re-flowing a real widget.
 
 ### Research 2026-12-09 (OpenUI, generative UI, layout)
 

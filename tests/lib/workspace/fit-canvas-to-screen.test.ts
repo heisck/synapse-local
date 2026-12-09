@@ -141,5 +141,39 @@ describe("widgetFitScript", () => {
     ];
     for (const measurement of cases) expect(copied(measurement, FIT_SCALE_LIMITS)).toBe(nextFitScale(measurement, FIT_SCALE_LIMITS));
   });
+
+  /** Runs the real script on a fake page whose unzoomed size at each zoom comes from `layout`, and returns the zoom it settles on. */
+  function settle(layout: (zoom: number) => { height: number; width: number }, frame = { width: 1335, height: 623 }) {
+    const body = {
+      style: { zoom: "" }, dataset: {} as Record<string, string>,
+      get zoomNow() { return Number(this.style.zoom || 1); },
+      getBoundingClientRect() { return { height: layout(this.zoomNow).height * this.zoomNow }; },
+      get scrollWidth() { return Math.max(this.clientWidth, layout(this.zoomNow).width); },
+      get clientWidth() { return Math.floor(frame.width / this.zoomNow); },
+    };
+    const listeners: Record<string, () => void> = {};
+    class FakeResizeObserver { observe() {} }
+    new Function("addEventListener", "innerWidth", "innerHeight", "document", "ResizeObserver", widgetFitScript())(
+      (name: string, run: () => void) => { listeners[name] = run; }, frame.width, frame.height, { body }, FakeResizeObserver);
+    listeners.load();
+    listeners.resize();
+    return body.zoomNow;
+  }
+
+  it("stops growing a widget before its wrapping row puts the last cell on a second line", () => {
+    // 2026-12-09 eval: ten 70px cells in a wrapping row fit across up to about 1.7x; past that the 10th cell wrapped.
+    const zoom = settle((z) => ({ height: z * 772 > 1335 ? 400 : 300, width: 700 }));
+    expect(zoom).toBeLessThanOrEqual(1335 / 772);
+    expect(zoom).toBeGreaterThan(1.5);
+  });
+
+  it("still grows a widget that only magnifies to fill its box", () => {
+    expect(settle(() => ({ height: 300, width: 600 }))).toBeGreaterThan(1.9);
+  });
+
+  it("shrinks a widget wider than its frame until it fits across", () => {
+    const zoom = settle(() => ({ height: 200, width: 1600 }));
+    expect(zoom * 1600).toBeLessThanOrEqual(1335 + 1);
+  });
 });
 

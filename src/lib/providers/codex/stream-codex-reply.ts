@@ -1,6 +1,6 @@
 import { toCodexDynamicTools } from "../../tools/provider-tool-adapters";
 import type { ProviderReplyEvent, ProviderReplyRequest } from "../provider-reply-stream-types";
-import { fingerprintSystemPrompt, runWarmProviderCliTurn } from "../warm-provider-cli";
+import { fingerprintWarmWorkerSetup, runWarmProviderCliTurn } from "../warm-provider-cli";
 import { parseCodexStreamLine } from "./parse-codex-stream-line";
 
 // The model keeps its built-in web search, image viewing and image generation. Off, because each can read any local
@@ -237,7 +237,7 @@ export function streamCodexReply(request: ProviderReplyRequest): AsyncGenerator<
     logPrefix: "CodexReply",
     command,
     args: buildCodexArgs(),
-    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}\0${request.workspaceTools ? "tools" : ""}\0${fingerprintSystemPrompt(request.systemPrompt)}`,
+    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}\0${request.workspaceTools ? "tools" : ""}\0${fingerprintWarmWorkerSetup(request.systemPrompt)}`,
     workingDirectory: request.workingDirectory,
     sessionId: request.sessionId,
     initialStdin: buildCodexInitializeLine(Boolean(request.workspaceTools)),

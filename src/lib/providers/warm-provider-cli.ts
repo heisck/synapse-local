@@ -12,11 +12,12 @@ const WARM_IDLE_TTL_MS = 10 * 60_000;
 const MAX_WARM_WORKERS = 4;
 
 /**
- * A short fingerprint of a system prompt for a warm-worker key. A worker keeps the instructions it started with, so a
- * changed prompt (the learner turned a setting on or off) must start a new worker rather than reuse the old one.
+ * A short fingerprint of what a CLI worker was started with (its system prompt, or its whole flag list), for a
+ * warm-worker key. A worker keeps the setup it started with, so a changed prompt (the learner turned a setting on or
+ * off) or a changed flag must start a new worker rather than reuse the old one.
  */
-export function fingerprintSystemPrompt(systemPrompt: string | undefined): string {
-  return systemPrompt ? createHash("sha256").update(systemPrompt).digest("hex").slice(0, 12) : "";
+export function fingerprintWarmWorkerSetup(setup: string | undefined): string {
+  return setup ? createHash("sha256").update(setup).digest("hex").slice(0, 12) : "";
 }
 
 export interface WarmCliWorker {

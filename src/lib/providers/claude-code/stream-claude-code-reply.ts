@@ -1,5 +1,5 @@
 import type { ProviderReplyEvent, ProviderReplyRequest } from "../provider-reply-stream-types";
-import { fingerprintSystemPrompt, runWarmProviderCliTurn } from "../warm-provider-cli";
+import { fingerprintWarmWorkerSetup, runWarmProviderCliTurn } from "../warm-provider-cli";
 import { parseClaudeCodeStreamLine } from "./parse-claude-code-stream-line";
 
 export function buildClaudeCodeArgs(
@@ -16,6 +16,9 @@ export function buildClaudeCodeArgs(
     // (shell, file writes) is declined by Claude Code itself, since nobody can answer a prompt mid-voice-turn.
     "--allowedTools", "WebSearch", "WebFetch",
     ...(request.mcpConfigPath ? ["mcp__synapse_workspace__*", "--mcp-config", request.mcpConfigPath] : []),
+    // Voice turns with the board, like Codex's: at the default effort haiku thought for up to 33 s before its first
+    // word (2026-12-09 eval). A documented flag of the stock CLI.
+    ...(request.mcpConfigPath ? ["--effort", "low"] : []),
     "--strict-mcp-config",
     "--setting-sources", "", // ignore the user's own hooks, CLAUDE.md and settings
     ...(request.sessionId ? ["--resume", request.sessionId] : []),
@@ -57,6 +60,15 @@ export function logClaudeCodeToolActivity(line: string, context: Record<string, 
   }
 }
 
+/**
+ * Which warm worker a turn may reuse: same command, folder, env and every flag but the session to resume. Built from
+ * the flags themselves, so a flag added later (2026-12-09: `--effort low`) can never reuse a worker started without it.
+ */
+export function claudeCodeWarmWorkerKey(command: string, request: Pick<ProviderReplyRequest, "model" | "systemPrompt" | "mcpConfigPath" | "workingDirectory">): string {
+  const args = buildClaudeCodeArgs({ model: request.model, systemPrompt: request.systemPrompt, mcpConfigPath: request.mcpConfigPath });
+  return `${command}\0${request.workingDirectory ?? ""}\0${fingerprintWarmWorkerSetup(JSON.stringify([args, CLAUDE_CODE_ENV]))}`;
+}
+
 /** Streams a reply from Claude Code, keeping the stream-json worker warm across matching follow-up turns. */
 export function streamClaudeCodeReply(request: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
   const command = request.command ?? "claude";
@@ -69,7 +81,7 @@ export function streamClaudeCodeReply(request: ProviderReplyRequest): AsyncGener
     env: CLAUDE_CODE_ENV,
     // The API's first streamed event comes within ~3 s (Opus included); its status lines come before the request.
     isModelResponse: (line) => line.startsWith('{"type":"stream_event"') || line.startsWith('{"type":"assistant"'),
-    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}\0${request.mcpConfigPath ?? ""}\0${fingerprintSystemPrompt(request.systemPrompt)}`,
+    key: claudeCodeWarmWorkerKey(command, request),
     workingDirectory: request.workingDirectory,
     sessionId: request.sessionId,
     initialStdin: buildClaudeCodeStdinMessage(request.prompt, request.sessionId),
