@@ -409,3 +409,7 @@ One Opus agent ran the code and security review over the uncommitted range. All 
 - **Reviewer items 5 and 11.**
   - **Item 5 (fixed):** Chart and Diagram no longer take a `height`. The box sets it. A sent `height` is dropped with the usual unknown-prop note, and the catalogue line no longer offers it.
   - **Item 11 (no change needed):** the Antigravity tool list is not a duplicate. Its models call our tools through `call_mcp_tool` and never see the schemas (phase 4 trap). The tool list (10,642 characters) and the system prompt (11,227 characters) share no sentence of 40 or more characters.
+- **Reviewer items 4, 9 and 12 (closed without change, with reasons).**
+  - **Item 4:** `describeCanvas` keeps the cells the model set. Those are what it addresses in its calls. `describeBoard` says boxes grow into empty cells, and the measured layout gives the real pixel boxes. If grown cells were reported, free cells would look taken, and the model would stop adding boxes.
+  - **Item 9:** the widget fit script zooms the body, so content sized to 100% of the body stays at scale 1. The existing 100vh note already says this. Extra `--frame-w`/`--frame-h` variables would add nothing a widget can't read.
+  - **Item 12:** the talker gets the same `[Now: …]` line as the builder, with the board's size and shape. Placing boxes is the builder's job, so the talker needs no free-cell list.
