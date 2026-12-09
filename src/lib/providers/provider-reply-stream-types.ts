@@ -12,6 +12,8 @@ export interface ProviderReplyRequest {
   systemPrompt?: string;
   /** Enable Synapse workspace tools for this turn. */
   workspaceTools?: boolean;
+  /** The fast voice of a two-model turn (decision 16): it speaks first and builds nothing, so it asks for low effort. */
+  talker?: boolean;
   /** Workspace session key for live UI command routing. */
   workspaceSessionKey?: string;
   /** Ephemeral MCP config path for Claude Code when workspaceTools is enabled. */

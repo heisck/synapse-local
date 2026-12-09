@@ -1,0 +1,43 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "2556159f43fbfa80",
+  "box": {
+    "id": "quiz_top",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "questions": [
+              {
+                "question": "You put a plate on top of the pile, then take one off. Which plate comes off first?",
+                "options": [
+                  "The plate you just put on top",
+                  "The plate at the bottom"
+                ],
+                "answer": 0,
+                "explanation": "A stack is last in, first out. The top plate leaves first."
+              },
+              {
+                "question": "You want the bottom plate. What must happen first?",
+                "options": [
+                  "Take off every plate above it first",
+                  "Lift the whole pile at once"
+                ],
+                "answer": 0,
+                "explanation": "You can only reach the bottom plate after all the plates above it are removed."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "9b5d11fe029ce1b2",
+  "box": {
+    "id": "heart_video",
+    "kind": "video",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Video",
+          "props": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/91/Schematic_3D_illustration_of_blood_flow_through_the_heart.ogv/Schematic_3D_illustration_of_blood_flow_through_the_heart.ogv.480p.vp9.webm",
+            "title": "Blood flow through the heart",
+            "caption": "Upper rooms fill, then the strong lower rooms squeeze blood out. Valves stop it flowing back."
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

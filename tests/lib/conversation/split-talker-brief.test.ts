@@ -31,6 +31,10 @@ describe("createTalkerBriefSplitter", () => {
     expect(run(["Four."]).brief).toBeNull();
     expect(run(["Hi! <brief>nothing to build</brief>"]).brief).toBeNull();
     expect(run(["Hi! <brief>  </brief>"]).brief).toBeNull();
+    expect(run(["Paris. <brief>medium: nothing to build.</brief>"]).brief).toBeNull();
+    expect(run(["Hi. <brief>Medium: none</brief>"]).brief).toBeNull();
+    // haiku, 2026-12-09: "nothing to build" followed by a real change; dropping it would leave the text small.
+    expect(run(["Sure. <brief>nothing to build. Enlarge the text in stack_steps.</brief>"]).brief).toBe("nothing to build. Enlarge the text in stack_steps.");
   });
 
   it("keeps an unclosed brief and warns", () => {

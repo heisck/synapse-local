@@ -9,17 +9,19 @@ export interface TeachingOptions {
  */
 export const MEDIUM_BY_CONTENT = [
   ["levels or a hierarchy", "tree or ladder"],
-  ["a process or steps", "step-through"],
+  ["a process or steps in an idea (a stack, sorting, a loop)", "step-through"],
   ["values that change", "live view"],
-  ["a setting and its effect (cause and effect)", "slider lab"],
+  // The talker reads only this table: without the how-to case it judged "add space inside table cells" a plain fact.
+  ["a setting and its effect (cause and effect), and any 'how do I ... in CSS or HTML' question", "slider lab"],
   ["ideas that get confused", "side by side"],
   ["code that runs", "code trace"],
   ["maths", "worked example"],
   ["how something looks, or its parts", "labelled picture from find_images"],
-  ["a real thing moving (the heart pumping, an engine, a bird flying)", "video from find_videos, else an animated widget"],
+  // haiku's talker chose a step-through for "how does the heart pump" twice (2026-12-09): the movement row must win.
+  ["a real thing moving (the heart pumping, an engine, a bird flying), even when it has steps", "video from find_videos, else an animated widget"],
   ["sizes to compare", "chart"],
   ["checking what was just taught", "quiz"],
-  ["a plain fact", "one sentence"],
+  ["a single quick fact (one number, one name), a greeting or small talk", "nothing to build"],
 ] as const;
 const MEDIUM_LIST = MEDIUM_BY_CONTENT.map(([content, medium]) => `${content}: ${medium}`).join("; ");
 

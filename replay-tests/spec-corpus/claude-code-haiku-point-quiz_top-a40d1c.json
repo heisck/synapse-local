@@ -1,0 +1,35 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "02-point",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "a40d1c853e67e3c6",
+  "box": {
+    "id": "quiz_top",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "questions": [
+              {
+                "question": "Plates are pushed on in this order: A, then B, then C. Which plate is taken off first?",
+                "options": [
+                  "A",
+                  "B",
+                  "C"
+                ],
+                "answer": 2,
+                "explanation": "C was put on last, so it is the top plate and the first one taken."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

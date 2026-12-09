@@ -6,8 +6,11 @@
  */
 const OPEN = "<brief>";
 const CLOSE = "</brief>";
-/** Words the talker writes when nothing should be built (small talk, a quick fact). */
-const NOTHING_TO_BUILD = /^\s*(nothing( to build)?|none)\.?\s*$/i;
+/**
+ * Words the talker writes when nothing should be built (small talk, a quick fact): the whole brief, bare or as its
+ * medium. A brief that says "nothing to build" and then asks for a change (bigger text) still goes to the builder.
+ */
+const NOTHING_TO_BUILD = /^\s*(medium\s*:\s*)?(nothing( to build)?|none)\.?\s*$/i;
 
 export interface TalkerBriefSplitter {
   /** Feed one streamed chunk; returns the text that can be spoken now (may be empty). */

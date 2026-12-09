@@ -312,8 +312,9 @@ describe("streamProviderReply with the live workspace view", () => {
     streamClaudeCodeReplyMock.mockClear();
     await collect(streamProviderReply(
       { providerId: "claude-code", model: "haiku", prompt: "What is a queue?", workspaceTools: true, workspaceSessionKey: "talker-a", role: "talker" }, settingsPath));
-    const request = streamClaudeCodeReplyMock.mock.calls[0][0] as { workspaceTools?: boolean; mcpConfigPath?: string; systemPrompt: string; prompt: string };
+    const request = streamClaudeCodeReplyMock.mock.calls[0][0] as { workspaceTools?: boolean; talker?: boolean; mcpConfigPath?: string; systemPrompt: string; prompt: string };
     expect(request.workspaceTools).toBe(false);
+    expect(request.talker).toBe(true);
     expect(request.mcpConfigPath).toBeUndefined();
     expect(request.systemPrompt).toContain("you cannot build anything yourself");
     expect(request.prompt).toMatch(/^\[Now: Active document: "Worksheet"[^\]]*Canvas[^\]]*\]\n\nWhat is a queue\?$/);

@@ -1,0 +1,259 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "762f8a34c1fed76e",
+  "box": {
+    "id": "compiler_steps",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "status",
+            "s1",
+            "s2",
+            "s3",
+            "s4",
+            "s5",
+            "controls"
+          ]
+        },
+        "status": {
+          "type": "Text",
+          "props": {
+            "text": {
+              "$template": "Step ${/stage} of 5"
+            },
+            "tone": "info"
+          },
+          "children": []
+        },
+        "s1": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "t1",
+            "c1"
+          ],
+          "visible": {
+            "$state": "/stage",
+            "eq": 1
+          }
+        },
+        "t1": {
+          "type": "Text",
+          "props": {
+            "text": "Step 1: your code is just text. The computer cannot run it yet."
+          },
+          "children": []
+        },
+        "c1": {
+          "type": "Code",
+          "props": {
+            "language": "python",
+            "code": "total = 2 + 3"
+          },
+          "children": []
+        },
+        "s2": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "t2",
+            "tok"
+          ],
+          "visible": {
+            "$state": "/stage",
+            "eq": 2
+          }
+        },
+        "t2": {
+          "type": "Text",
+          "props": {
+            "text": "Step 2: split the code into tokens, small labelled pieces like words in a sentence."
+          },
+          "children": []
+        },
+        "tok": {
+          "type": "Table",
+          "props": {
+            "columns": [
+              "Piece",
+              "Kind"
+            ],
+            "rows": [
+              [
+                "total",
+                "name"
+              ],
+              [
+                "=",
+                "assign"
+              ],
+              [
+                "2",
+                "number"
+              ],
+              [
+                "+",
+                "plus"
+              ],
+              [
+                "3",
+                "number"
+              ]
+            ]
+          },
+          "children": []
+        },
+        "s3": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "t3",
+            "tree"
+          ],
+          "visible": {
+            "$state": "/stage",
+            "eq": 3
+          }
+        },
+        "t3": {
+          "type": "Text",
+          "props": {
+            "text": "Step 3: check the grammar by building a tree of what adds to what."
+          },
+          "children": []
+        },
+        "tree": {
+          "type": "Code",
+          "props": {
+            "language": "text",
+            "code": "=\n├─ total\n└─ +\n   ├─ 2\n   └─ 3"
+          },
+          "children": []
+        },
+        "s4": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "t4",
+            "asm"
+          ],
+          "visible": {
+            "$state": "/stage",
+            "eq": 4
+          }
+        },
+        "t4": {
+          "type": "Text",
+          "props": {
+            "text": "Step 4: write simple instructions the chip can run, one small step each."
+          },
+          "children": []
+        },
+        "asm": {
+          "type": "Code",
+          "props": {
+            "language": "text",
+            "code": "LOAD 2\nADD 3\nSTORE total"
+          },
+          "children": []
+        },
+        "s5": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "t5",
+            "res"
+          ],
+          "visible": {
+            "$state": "/stage",
+            "eq": 5
+          }
+        },
+        "t5": {
+          "type": "Text",
+          "props": {
+            "text": "Step 5: the chip runs the instructions and gets the answer."
+          },
+          "children": []
+        },
+        "res": {
+          "type": "Stat",
+          "props": {
+            "label": "total",
+            "value": 5,
+            "tone": "success"
+          },
+          "children": []
+        },
+        "controls": {
+          "type": "Row",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "next",
+            "restart"
+          ]
+        },
+        "next": {
+          "type": "Button",
+          "props": {
+            "label": "Next step",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "incrementState",
+              "params": {
+                "statePath": "/stage",
+                "by": 1
+              }
+            }
+          },
+          "children": []
+        },
+        "restart": {
+          "type": "Button",
+          "props": {
+            "label": "Start over",
+            "variant": "outline"
+          },
+          "on": {
+            "press": {
+              "action": "setState",
+              "params": {
+                "statePath": "/stage",
+                "value": 1
+              }
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "stage": 1
+      }
+    }
+  }
+}

@@ -536,3 +536,16 @@ One Opus agent ran the code and security review over the uncommitted range. All 
 - Haiku set 1 after the row change (haiku-rows-1): 11/11 passed, nothing cut off, no NaN, screen covered 99% on average. First speech 2.7–5.8 s, and 17.4 s on the compiler step.
 - The quiz refusal's new error text named the cause: haiku sent `answerIndex` (keys `question, options, answerIndex, explanation`), though the catalogue line says `answer`. 2 of 31 quiz runs today were refused for it. The checker now reads `answerIndex`, `correct`, `correctAnswer` and the like as `answer`, only when `answer` is missing and exactly one of them is given. The spec replay doesn't count those names as dropped inside a quiz question. Gates: vitest 927, replay 302.
 - Hydrogen set 3 (hydrogen-set3-1, with the follow-up turn): 5/5 passed, nothing cut off, screen covered 99%. First speech 2.6–8.5 s. The follow-up didn't hurt. One refused call in `gotit`: elements came as a 596-character string that didn't decode, and the model got "they were lost on the way", which was wrong. It sent the boxes again and succeeded. Argument text that isn't JSON is now refused with the parser's reason and the text around the break, and logged in full (`[WorkspaceTools] argument text is not the declared JSON`). The next such case will show whether the model or the CLI broke it. `describeBadJson` moved to `src/lib/tools/` and is shared with the Claude Code reader.
+- **Fast replies, re-run (chunk 15), haiku set 1** (decision 34):
+  - **haiku-fast-1:** 9/11. First speech had a median of 4.7 s, against 4.3 s for one model. Three causes:
+    - The talker ran without `--effort low`, which was given only to turns with the MCP config.
+    - The talker's medium table lacked the how-to case, so "add space inside table cells" was answered as a plain fact and nothing was built. The builder then described the old heart boxes.
+    - "How does the heart pump" was built as a step-through, not a video.
+  - **haiku-fast-2,** with the talker at low effort and the table fixed: 10/11.
+    - `video` was again a step-through.
+    - `bigger` left three boxes cut off. The brief said "keep all three where they are. Don't add or hide anything", so the builder saw `fix` and only offered to fix it aloud.
+  - **haiku-fast-3,** with the movement row winning, the screen check above the brief, and "nothing to build" briefs that name a change still built: 11/11, nothing cut off.
+    - First speech had a median of 4.3 s (2.1–9.4 s), the same as one model: with haiku chosen, the talker is the same model.
+    - The talker still thinks 40–520 tokens at low effort. The docs give no way to turn thinking off on haiku.
+    - Fast replies can only help a slower chosen model (luna, hydrogen, or a larger Claude). That is the next measurement.
+  - Also: argument text that isn't JSON now names the parser's reason (hydrogen set 3, above).

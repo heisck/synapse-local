@@ -25,12 +25,18 @@ export function readBriefMedium(brief: string): string | null {
  */
 export function describeBuilderTask(learnerWords: string, talkerSaid: string, brief: string): string {
   const medium = readBriefMedium(brief);
+  // haiku's talker wrote "nothing to build. Enlarge the text …" with no medium: label (2026-12-09).
+  const nothingNew = /^\s*(medium\s*:\s*)?nothing to build\b/i.test(brief);
   return [
     learnerWords,
     "",
     `[Synapse's voice already answered aloud: "${talkerSaid.trim()}"]`,
     `[Its brief for you: ${brief}]`,
-    ...(medium ? [`[Medium: ${medium}. Build it as the teaching rules say for that medium.]`] : []),
-    "Build what the brief asks now. Then, once the boxes are on screen, say one to three short sentences about what they show, pointing with control_element where it helps. Don't repeat what the voice said, and don't greet.",
+    ...(nothingNew
+      ? ["[Nothing new to build: make only the changes the brief names (text size, moving or hiding boxes), or none. Then say at most one short sentence, about what changed.]"]
+      : medium ? [`[Medium: ${medium}. Build it as the teaching rules say for that medium.]`] : []),
+    "Build what the brief asks now. The screen check outranks the brief: when put_elements says fix, fix it (move, resize or hide a box) even if the brief said to keep boxes as they are.",
+    ...(nothingNew ? [] : ["Then, once the boxes are on screen, say one to three short sentences about what they show, pointing with control_element where it helps."]),
+    "Don't repeat what the voice said, and don't greet.",
   ].join("\n");
 }

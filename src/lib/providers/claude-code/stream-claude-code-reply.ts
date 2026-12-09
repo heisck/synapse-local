@@ -4,7 +4,7 @@ import { describeBadJson } from "../../tools/describe-bad-json";
 import { parseClaudeCodeStreamLine } from "./parse-claude-code-stream-line";
 
 export function buildClaudeCodeArgs(
-  request: Pick<ProviderReplyRequest, "model" | "sessionId" | "systemPrompt" | "mcpConfigPath">,
+  request: Pick<ProviderReplyRequest, "model" | "sessionId" | "systemPrompt" | "mcpConfigPath" | "talker">,
 ): string[] {
   return [
     "--print",
@@ -17,9 +17,9 @@ export function buildClaudeCodeArgs(
     // (shell, file writes) is declined by Claude Code itself, since nobody can answer a prompt mid-voice-turn.
     "--allowedTools", "WebSearch", "WebFetch",
     ...(request.mcpConfigPath ? ["mcp__synapse_workspace__*", "--mcp-config", request.mcpConfigPath] : []),
-    // Voice turns with the board, like Codex's: at the default effort haiku thought for up to 33 s before its first
-    // word (2026-12-09 eval). A documented flag of the stock CLI.
-    ...(request.mcpConfigPath ? ["--effort", "low"] : []),
+    // Voice turns with the board, and the talker of a two-model turn: at the default effort haiku thought for up to 33 s
+    // before its first word (2026-12-09 eval), and the talker without it was no faster than one model. A documented flag.
+    ...(request.mcpConfigPath || request.talker ? ["--effort", "low"] : []),
     "--strict-mcp-config",
     "--setting-sources", "", // ignore the user's own hooks, CLAUDE.md and settings
     ...(request.sessionId ? ["--resume", request.sessionId] : []),

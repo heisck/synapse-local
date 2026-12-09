@@ -91,8 +91,10 @@ describe("buildClaudeCodeArgs", () => {
     ]);
   });
 
-  it("asks for low effort only on turns with the workspace tools, so the first word isn't held up by long thinking", () => {
+  it("asks for low effort on turns with the workspace tools and on the talker, so the first word isn't held up by long thinking", () => {
     expect(buildClaudeCodeArgs({ model: "haiku", mcpConfigPath: "/tmp/mcp.json" }).join(" ")).toContain("--effort low");
+    expect(buildClaudeCodeArgs({ model: "haiku", talker: true }).join(" ")).toContain("--effort low");
+    expect(buildClaudeCodeArgs({ model: "haiku", talker: true })).not.toContain("--mcp-config");
     expect(buildClaudeCodeArgs({ model: "haiku" })).not.toContain("--effort");
   });
 

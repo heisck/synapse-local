@@ -23,6 +23,21 @@ describe("describeBuilderTask", () => {
   it("passes on the medium the voice chose at the start of its brief", () => {
     const task = describeBuilderTask("How does a for loop run?", "Let me show you.", "medium: Code trace. Step through i from 0 to 2.");
     expect(task).toContain("[Medium: code trace. Build it as the teaching rules say for that medium.]");
+    expect(task).toContain("say one to three short sentences about what they show");
+  });
+
+  it("puts the screen check above a brief that says to keep boxes as they are", () => {
+    const task = describeBuilderTask("The writing is too small.", "Let me make it bigger.", "Enlarge the text and keep all three where they are.");
+    expect(task).toContain("The screen check outranks the brief: when put_elements says fix, fix it");
+  });
+
+  it("asks only for the named changes and one sentence when the brief has nothing new to build", () => {
+    for (const brief of ["nothing to build. Enlarge the text in stack_steps.", "medium: nothing to build. Hide the quiz."]) {
+      const task = describeBuilderTask("Too small.", "Sure.", brief);
+      expect(task).toContain("[Nothing new to build: make only the changes the brief names");
+      expect(task).not.toContain("[Medium:");
+      expect(task).not.toContain("one to three short sentences");
+    }
   });
 });
 

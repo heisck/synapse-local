@@ -79,7 +79,7 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
     enrichedRequest = { ...enrichedRequest, prompt: `${describeWorkspaceNow(activeWs, uiState, board)}\n\n${request.prompt}` };
     if (role === "talker") {
       const talkerPrompt = [buildTalkerSystemPrompt(teaching), request.systemPrompt].filter(Boolean).join("\n\n");
-      return yield* runAdapter({ ...enrichedRequest, workspaceTools: false, systemPrompt: talkerPrompt });
+      return yield* runAdapter({ ...enrichedRequest, workspaceTools: false, talker: true, systemPrompt: talkerPrompt });
     }
     const systemPrompt = [buildWorkspaceSystemPrompt(teaching), request.systemPrompt].filter(Boolean).join("\n\n");
     const baseUrl = apiBaseUrl || "http://127.0.0.1:3000";

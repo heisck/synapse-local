@@ -83,7 +83,7 @@ let fakeProcess: FakeCodexAppServer;
 const spawnMock = vi.fn<(command: string, args: string[], options: object) => FakeCodexAppServer>(() => fakeProcess);
 vi.mock("node:child_process", () => ({ spawn: spawnMock }));
 
-const { buildCodexArgs, createCodexAppServerHandler, createCodexProgressLogger, keepCodexSpareThread, logCodexMessageDone, CODEX_BOARD_TURN_RULES, streamCodexReply } = await import(
+const { buildCodexArgs, buildCodexTurnStartLine, codexTurnEffort, createCodexAppServerHandler, createCodexProgressLogger, keepCodexSpareThread, logCodexMessageDone, CODEX_BOARD_TURN_RULES, streamCodexReply } = await import(
   "@/lib/providers/codex/stream-codex-reply"
 );
 const { disposeWarmProviderClis } = await import("@/lib/providers/warm-provider-cli");
@@ -123,6 +123,17 @@ describe("buildCodexArgs", () => {
     const joined = args.join(" ");
     expect(joined).not.toContain("danger-full-access");
     expect(joined).not.toContain("workspace-write");
+  });
+});
+
+describe("codexTurnEffort", () => {
+  it("runs board turns at medium, the talker at low, and leaves other turns at the CLI's default", () => {
+    expect(codexTurnEffort({ workspaceTools: true })).toBe("medium");
+    expect(codexTurnEffort({ talker: true })).toBe("low");
+    expect(codexTurnEffort({})).toBeUndefined();
+    const line = (effort?: "low" | "medium") => JSON.parse(buildCodexTurnStartLine(4, "t-1", "gpt-6-luna", "hi", effort)).params;
+    expect(line("low").effort).toBe("low");
+    expect(line()).not.toHaveProperty("effort");
   });
 });
 

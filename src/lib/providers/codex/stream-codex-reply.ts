@@ -81,7 +81,7 @@ export function buildCodexTurnStartLine(
   threadId: string | undefined,
   model: string,
   prompt: string,
-  workspaceTools = false,
+  effort?: "low" | "medium",
 ): string {
   return `${JSON.stringify({
     jsonrpc: "2.0",
@@ -90,11 +90,19 @@ export function buildCodexTurnStartLine(
     params: {
       threadId,
       model,
-      // Board turns at medium (decision 27): at low, gpt-6-luna more often said it would show something and ended the turn.
-      ...(workspaceTools ? { effort: "medium" } : {}),
+      ...(effort ? { effort } : {}),
       input: [{ type: "text", text: prompt }],
     },
   })}\n`;
+}
+
+/**
+ * Board turns at medium (decision 27): at low, gpt-6-luna more often said it would show something and ended the turn.
+ * The talker builds nothing, so it speaks at low; other turns keep the CLI's default.
+ */
+export function codexTurnEffort(request: Pick<ProviderReplyRequest, "workspaceTools" | "talker">): "low" | "medium" | undefined {
+  if (request.workspaceTools) return "medium";
+  return request.talker ? "low" : undefined;
 }
 
 const PICTURES_STEER_ID = "synapse-pictures-";
@@ -185,7 +193,7 @@ export function keepCodexSpareThread(
 export function createCodexAppServerHandler(
   request: Pick<
     ProviderReplyRequest,
-    "model" | "prompt" | "sessionId" | "systemPrompt" | "workingDirectory" | "workspaceTools" | "onToolCall"
+    "model" | "prompt" | "sessionId" | "systemPrompt" | "workingDirectory" | "workspaceTools" | "talker" | "onToolCall"
   >,
   keepWarm = false,
 ): (line: string, sendToStdin: (text: string) => void, closeStdin: () => void) => void {
@@ -256,7 +264,7 @@ export function createCodexAppServerHandler(
 
     if (msg.id === 2) {
       const threadId = typeof msg.result?.thread?.id === "string" ? msg.result.thread.id : request.sessionId;
-      sendToStdin(buildCodexTurnStartLine(3, threadId, request.model, request.prompt, request.workspaceTools));
+      sendToStdin(buildCodexTurnStartLine(3, threadId, request.model, request.prompt, codexTurnEffort(request)));
       return;
     }
 
@@ -328,7 +336,7 @@ export function streamCodexReply(request: ProviderReplyRequest): AsyncGenerator<
     sessionId: request.sessionId,
     initialStdin: buildCodexInitializeLine(Boolean(request.workspaceTools)),
     reuseStdin: (worker) =>
-      buildCodexTurnStartLine(worker.nextRequestId++, worker.sessionId ?? request.sessionId, request.model, request.prompt, request.workspaceTools),
+      buildCodexTurnStartLine(worker.nextRequestId++, worker.sessionId ?? request.sessionId, request.model, request.prompt, codexTurnEffort(request)),
     onRawLine: (line, worker, abortTurn) => {
       if (keepCodexSpareThread(line, worker, request)) return true;
       logProgress(line);
