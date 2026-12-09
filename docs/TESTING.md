@@ -9,6 +9,7 @@ layer that can hold it, so it is never found twice the slow way.
 | Gates | `npx tsc --noEmit`, `npm run lint`, `npm run check:docs` | seconds | Type errors, lint, docs that lie (see below) | Behaviour |
 | CLI streams | part of `npx vitest run` | `tests/fixtures/*-stream/*.jsonl` | How each provider CLI's recorded JSON events become text, tool calls and errors | A CLI update that changes its output (refresh the fixtures; see Planned) |
 | Replay | `npm run test:replay` | `replay-tests/`, real Chromium, about 35 s, no model | Every widget a real model ever made, run in our widget runtime at three box sizes; every spec it sent for our components, run through today's checker | Anything the model has not made yet |
+| Canvas check | `node model-tests/e2e/show-canvas-in-browser.mjs <canvas.json> [steps.json]` | The real app in Chromium, a hand-made canvas, no model; needs a dev server | Our layout of a whole board: boxes cut off or showing NaN, in both themes, at a set screen size and after the board shrinks | What a model would draw |
 | Model tests | `npm run test:models` | `model-tests/`, real CLIs and TTS, minutes, costs usage | Our calls to the real CLIs and Pocket TTS still work end to end | The whole app in a browser |
 | Evals | `node model-tests/e2e/spoken-teaching-sequence.mjs <provider> <model>` | Real app, real browser, real model; see [model-tests/README.md](../model-tests/README.md) | Whether the model picks the right medium and the screen ends up right, with a raw trace and a log audit of every step | Faults in boxes it did not happen to make this run |
 
@@ -44,6 +45,20 @@ Each eval step writes `traces/<provider>-<model>/<nn>-<step>/` under `OUT_DIR`: 
 said, the tools called, the saved canvas and the page measurements. When a step fails, read its trace first, then
 replay its boxes in a browser, before changing a prompt. Run the smallest and the slowest model per provider, never
 on the owner's app on :3001 unless the eval workstation is the active one.
+
+A step whose page dropped the reply says so in its row: `failure` names a turn cut off because the dev server
+recompiled (src was edited during the run; that step says nothing about the model) or dropped for another reason, and
+`recompiled: true` marks any step that recompiled. A step that failed its check with no other reason quotes the check.
+
+## Canvas check: our layout, no model
+
+A box cut off in an eval may be the model's fault or ours. `model-tests/e2e/show-canvas-in-browser.mjs` loads a saved
+canvas into the real app and prints the eval's own layout score for it, so it is ours when it still fails here. It
+exits 1 when any box is cut off or shows NaN, in either theme or any `shot`. `VIEWPORT=1440x900` matches the eval's
+screen; a `{"resize": "1440x700"}` step shrinks the board after the boxes are drawn, as when the reply panel opens.
+Give it an eval trace's `canvas.json` to replay a failed step, or a fixture from `model-tests/e2e/canvases/`: run them
+all after touching the canvas fit, media or the widget frame. It found a widget flagged cut off while it fit: the
+frame shrank between the widget measuring itself and the page reading the message.
 
 ## Log audit: what the screen doesn't show
 

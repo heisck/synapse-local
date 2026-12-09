@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { auditDevLog, logEntries, readLogSince, toolsCalledInLog } from "../../../model-tests/e2e/read-dev-log.mjs";
+import { auditDevLog, logEntries, readLogSince, recompiledDuring, toolsCalledInLog, turnInterruption } from "../../../model-tests/e2e/read-dev-log.mjs";
 
 // As Node prints them: a long object wraps across lines, a short one stays on the first.
 const STEP_LOG = `[WorkspaceTools] canvas changed {
@@ -29,6 +29,15 @@ const STEP_LOG = `[WorkspaceTools] canvas changed {
 `;
 
 describe("read-dev-log", () => {
+  it("blames a turn cut short by a mid-run recompile on our side, not the model (2026-12-09 luna stack step)", () => {
+    const killed = "[CodexReply] first text {\n  reused: false\n}\n POST /api/conversation/stream 200 in 8.3s\n[ConversationStreamRoute] client disconnected, stopping reply { providerId: 'codex' }\n✓ Compiled in 101ms\n";
+    expect(turnInterruption(killed)).toMatch(/recompiled during this turn/);
+    expect(turnInterruption(killed.replace("✓ Compiled in 101ms\n", ""))).toBe("the page dropped the reply before it finished");
+    expect(turnInterruption("✓ Compiled in 90ms\n[CodexReply] done {\n}\n")).toBe("");
+    expect(recompiledDuring("✓ Compiled in 90ms\n")).toBe(true);
+    expect(recompiledDuring("[CodexReply] done {\n}\n")).toBe(false);
+  });
+
   it("finds a tool call whether Node printed its entry on one line or wrapped it across several (2026-12-09 eval: wrapped calls went missing)", () => {
     expect(toolsCalledInLog(STEP_LOG)).toEqual(["put_elements", "control_element", "find_images"]);
   });

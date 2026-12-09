@@ -167,4 +167,6 @@
    row was cut off at the bottom with empty space either side). Size containment needs the definite height of a fill box. */
 [data-fill-box] [data-video-frame] { container-type: size; flex: 1 1 0; min-height: 0; display: grid; place-items: center; }
 [data-fill-box] [data-video-frame] > iframe { width: min(100cqw, calc(100cqh * 16 / 9)); }
-[data-fill-box] [data-video-frame] > video { width: auto; max-width: 100%; max-height: 100%; }
+/* A video file fits the frame both ways at its own shape (--video-ratio, read from its metadata). Percent sizes resolved against nothing in the
+   grid's auto row, so a 480p file drew at full size over its caption and was cut off (2026-12-09 luna, round 4). */
+[data-fill-box] [data-video-frame] > video { width: min(100cqw, calc(100cqh * var(--video-ratio, 16 / 9))); height: auto; max-height: 100cqh; }

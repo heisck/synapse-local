@@ -670,7 +670,8 @@ export async function executeWorkspaceTool(
       if (args.command.length > CONTROL_LIMITS.commandChars || jsonSize(args.args) > CONTROL_LIMITS.jsonChars) return fail(`command is at most ${CONTROL_LIMITS.commandChars} characters and args at most ${CONTROL_LIMITS.jsonChars}.`);
       command = { type: "control_element", id: element.id, command: { name: args.command.trim(), ...(args.args !== undefined ? { args: args.args } : {}) } };
     } else {
-      return fail(`${element.id} is a ${element.kind} box, which has nothing to control. Boxes you can control: ${shown.join(", ") || "none"}.`);
+      const picture = element.kind === "image" ? " To point at parts of a picture, draw it as a ui box: an Image with marks and highlight bound to $state." : "";
+      return fail(`${element.id} is ${/^[aeiou]/.test(element.kind) ? "an" : "a"} ${element.kind} box, which has nothing to control.${picture} Boxes you can control: ${shown.join(", ") || "none"}.`);
     }
     deps.applyCommand(command);
     console.info("[WorkspaceTools] control held for speech", { id: element.id, kind: element.kind });

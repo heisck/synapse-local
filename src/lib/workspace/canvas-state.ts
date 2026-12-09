@@ -73,6 +73,9 @@ const CELL_FIELDS = ["column", "row", "columnSpan", "rowSpan"] as const;
 /** More prose lines than this in a text box earns a note (the teaching rule is three short lines; tables don't count). */
 const TEXT_BOX_LINES = 4;
 
+/** A refused value as the model sent it, short: the model and the log both need to see what was wrong. */
+const sent = (value: unknown) => (JSON.stringify(value) ?? String(value)).slice(0, 40);
+
 /** Create or update elements by id. Fields left out keep their value; a new element without a cell takes the first free one. */
 const rewrites = (item: Record<string, unknown>) => ["kind", "title", "content", "data"].some((key) => item[key] !== undefined);
 
@@ -89,11 +92,11 @@ export function putCanvasElements(canvas: CanvasState, rawItems: unknown, column
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: `Box ${n + 1} in elements arrived empty (${raw === null ? "null" : Array.isArray(raw) ? "a list" : typeof raw}), not a box: if you wrote it in full, it was lost on the way, so send elements as one JSON string; e.g. {"id":"stack_demo","kind":"ui","title":"Stack","data":{"root":"main","elements":{…}}}.` };
     const item = raw as Record<string, unknown>;
     if (typeof item.id !== "string" || !ID_PATTERN.test(item.id)) return { ok: false, error: `Each element needs an id of letters, digits, _ or - (max 40), e.g. "quadratic_formula". Got ${JSON.stringify(item.id ?? null)}.` };
-    if (item.kind !== undefined && !CANVAS_ELEMENT_KINDS.includes(item.kind as CanvasElementKind)) return { ok: false, error: `kind must be one of ${CANVAS_ELEMENT_KINDS.join(", ")}.` };
+    if (item.kind !== undefined && !CANVAS_ELEMENT_KINDS.includes(item.kind as CanvasElementKind)) return { ok: false, error: `kind must be one of ${CANVAS_ELEMENT_KINDS.join(", ")} (${item.id} got ${sent(item.kind)}).` };
     if (item.title !== undefined && typeof item.title !== "string") return { ok: false, error: `title of ${item.id} must be text.` };
     if (item.content !== undefined && typeof item.content !== "string") return { ok: false, error: `content of ${item.id} must be text.` };
     if (item.hidden !== undefined && typeof item.hidden !== "boolean") return { ok: false, error: `hidden of ${item.id} must be true or false.` };
-    if (item.textSize !== undefined && !TEXT_SIZES.includes(item.textSize as TextSize)) return { ok: false, error: `textSize of ${item.id} must be one of ${TEXT_SIZES.join(", ")}.` };
+    if (item.textSize !== undefined && !TEXT_SIZES.includes(item.textSize as TextSize)) return { ok: false, error: `textSize of ${item.id} must be one of ${TEXT_SIZES.join(", ")} (got ${sent(item.textSize)}).` };
     for (const field of CELL_FIELDS) {
       const value = item[field];
       if (value !== undefined && (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > CANVAS_LIMITS.cellIndex)) return { ok: false, error: `${field} of ${item.id} must be a whole number from 1 to ${CANVAS_LIMITS.cellIndex} (cells count from the top left).` };

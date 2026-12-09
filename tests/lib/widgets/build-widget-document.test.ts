@@ -54,13 +54,13 @@ describe("readWidgetMessage", () => {
     expect(readWidgetMessage({ synapseWidget: 1, type: "send", text: " pushed 4 " })).toEqual({ synapseWidget: 1, type: "send", text: "pushed 4" });
     expect(readWidgetMessage({ synapseWidget: 1, type: "error", message: "x".repeat(500) })).toMatchObject({ message: "x".repeat(300) });
     expect(readWidgetMessage({ synapseWidget: 1, type: "commands", names: ["highlight", 5, "x".repeat(60)] })).toEqual({ synapseWidget: 1, type: "commands", names: ["highlight", "x".repeat(40)] });
-    expect(readWidgetMessage({ synapseWidget: 1, type: "size", height: 300, width: 200 })).toMatchObject({ height: 300 });
+    expect(readWidgetMessage({ synapseWidget: 1, type: "size", height: 300, width: 200, viewHeight: 280, viewWidth: 200 })).toMatchObject({ height: 300, viewHeight: 280 });
     expect(readWidgetMessage({ synapseWidget: 1, type: "broken", values: ['NaN in "a"', 3, "b", "c", "d"] })).toEqual({ synapseWidget: 1, type: "broken", values: ['NaN in "a"', "b", "c"] });
     expect(readWidgetMessage({ synapseWidget: 1, type: "broken", values: "NaN" })).toBeNull();
   });
 
   it("ignores untagged, unknown, empty and malformed messages", () => {
-    for (const data of [null, "hi", { type: "send", text: "x" }, { synapseWidget: 1, type: "launch" }, { synapseWidget: 1, type: "send", text: "  " }, { synapseWidget: 1, type: "size", height: "big", width: 1 }, { synapseWidget: 1, type: "commands", names: "a" }]) {
+    for (const data of [null, "hi", { type: "send", text: "x" }, { synapseWidget: 1, type: "launch" }, { synapseWidget: 1, type: "send", text: "  " }, { synapseWidget: 1, type: "size", height: "big", width: 1 }, { synapseWidget: 1, type: "size", height: 300, width: 200 }, { synapseWidget: 1, type: "commands", names: "a" }]) {
       expect(readWidgetMessage(data)).toBeNull();
     }
   });

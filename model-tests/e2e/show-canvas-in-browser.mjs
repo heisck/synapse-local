@@ -1,12 +1,15 @@
 // Shows a canvas in the real app, with no model: loads it (PUT /api/workspace/canvas), opens voice mode in both themes,
 // runs a few clicks, and saves screenshots plus the page's own measurement (widget errors, broken media, state).
 //
-// Needs `npm run dev`, a test workstation id in WS (only this browser treats it as active).
+// Needs `npm run dev`, a test workstation id in WS (only this browser treats it as active); VIEWPORT=<w>x<h> optional.
 // Usage: node model-tests/e2e/show-canvas-in-browser.mjs <canvas.json> [steps.json]
-//   steps.json: [{"click": "Push 4"}, {"tab": "Cost"}, {"clickIn": "stack_demo", "text": "Pop"}, {"wait": 500}, {"shot": "after-push"}]
+// Exits 1 when any box is cut off or shows NaN, in either theme or any shot: no model is involved, so that is our layout's fault.
+//   steps.json: [{"click": "Push 4"}, {"tab": "Cost"}, {"clickIn": "stack_demo", "text": "Pop"}, {"wait": 500}, {"shot": "after-push"},
+//                {"resize": "1440x700"} (the board shrinking after boxes are drawn, as when the reply panel opens)]
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { scoreLayoutInPage } from "./measure-canvas-in-page.mjs";
 import { treatAsActiveWorkstation } from "./treat-as-active-workstation.mjs";
 import { chromium } from "playwright";
 const BASE = process.env.BASE ?? "http://127.0.0.1:3000", WS = process.env.WS, H = { "content-type": "application/json", origin: BASE };
@@ -16,12 +19,16 @@ if (!WS || !canvasFile) throw new Error("Set WS=<workstation id> and pass <canva
 const canvas = JSON.parse(fs.readFileSync(canvasFile, "utf-8"));
 const steps = stepsFile ? JSON.parse(fs.readFileSync(stepsFile, "utf-8")) : [];
 const name = path.basename(canvasFile, ".json");
+// VIEWPORT=1440x900 matches the teaching eval's screen.
+const [viewWidth, viewHeight] = (process.env.VIEWPORT ?? "1280x800").split("x").map(Number);
 
+const layoutFaults = [];
+const noteLayout = (theme, label, layout) => { if (layout.cutOff.length || layout.nanShown.length) layoutFaults.push({ theme, label, cutOff: layout.cutOff, nanShown: layout.nanShown }); };
 const browser = await chromium.launch();
 for (const theme of ["dark", "light"]) {
   const put = await fetch(`${BASE}/api/workspace/canvas?session=${WS}`, { method: "PUT", headers: H, body: JSON.stringify({ canvas }) });
   const kept = (await put.json()).canvas?.elements?.length;
-  const page = await browser.newPage({ colorScheme: theme, viewport: { width: 1280, height: 800 } });
+  const page = await browser.newPage({ colorScheme: theme, viewport: { width: viewWidth, height: viewHeight } });
   await treatAsActiveWorkstation(page, WS, BASE);
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e).slice(0, 300)));
@@ -51,13 +58,26 @@ for (const theme of ["dark", "light"]) {
     if (step.click) await page.getByRole("button", { name: step.click, exact: true }).first().click();
     if (step.tab) await page.getByRole("tab", { name: step.tab, exact: true }).first().click();
     if (step.clickIn) await page.frameLocator(`[data-canvas-element="${step.clickIn}"] iframe`).getByText(step.text, { exact: true }).first().click();
+    if (step.resize) { const [width, height] = step.resize.split("x").map(Number); await page.setViewportSize({ width, height }); }
     if (step.wait) await page.waitForTimeout(step.wait);
-    if (step.shot) await shot(step.shot);
+    if (step.shot) {
+      await shot(step.shot);
+      const layout = await page.evaluate(scoreLayoutInPage);
+      noteLayout(theme, step.shot, layout);
+      console.log(JSON.stringify({ theme, shot: step.shot, layout }));
+    }
     if (step.read) console.log(JSON.stringify({ theme, [step.read]: await page.locator(step.read).first().innerText().catch(() => null) }));
   }
   const problems = await page.evaluate(() => [...document.querySelectorAll("[data-widget-error], [data-media-error]")].map((n) => n.getAttribute("data-widget-error") ?? n.getAttribute("data-media-error")));
-  console.log(JSON.stringify({ theme, sent: canvas.elements.length, kept, problems, ...(reply ? { prompts, timeline } : {}), pageErrors: errors.slice(0, 5) }));
+  // The eval's own layout score: a box cut off here is our layout's fault, since no model is involved.
+  const layout = await page.evaluate(scoreLayoutInPage);
+  noteLayout(theme, "end", layout);
+  console.log(JSON.stringify({ theme, sent: canvas.elements.length, kept, problems, layout, ...(reply ? { prompts, timeline } : {}), pageErrors: [...new Set(errors)].slice(0, 8) }));
   await page.close();
 }
 await browser.close();
 console.log(`Screenshots in ${OUT}`);
+if (layoutFaults.length) {
+  console.error(`Layout faults: ${JSON.stringify(layoutFaults)}`);
+  process.exitCode = 1;
+}

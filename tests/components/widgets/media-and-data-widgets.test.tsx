@@ -71,6 +71,50 @@ describe("ImageWidget", () => {
   });
 });
 
+describe("ImageWidget marks", () => {
+  const marks = [{ x: 30, y: 40, label: "Left atrium" }, { x: 70, y: 70, label: "Right ventricle" }];
+  /** jsdom has no layout: give every img a 400x400 frame showing an 800x400 picture, so contain letterboxes it. */
+  function withPictureSize() {
+    const sizes = { clientWidth: 400, clientHeight: 400, naturalWidth: 800, naturalHeight: 400, offsetLeft: 0, offsetTop: 0 };
+    const restore = Object.entries(sizes).map(([key, value]) => vi.spyOn(HTMLImageElement.prototype, key as "clientWidth", "get").mockReturnValue(value));
+    return () => restore.forEach((spy) => spy.mockRestore());
+  }
+
+  it("pins numbered marks onto the drawn picture, not its letterbox, with a key", () => {
+    const restore = withPictureSize();
+    try {
+      const { container } = render(<ImageWidget url="https://upload.wikimedia.org/heart.svg" alt="Heart" marks={marks} />);
+      const layer = container.querySelector<HTMLElement>("[data-picture-marks]")!;
+      expect(layer.style).toMatchObject({ left: "0px", top: "0px", width: "400px", height: "400px" });
+      const pins = [...container.querySelectorAll<HTMLElement>("[data-mark]")];
+      expect(pins.map((pin) => [pin.textContent, pin.style.left, pin.style.top])).toEqual([["1", "120px", "180px"], ["2", "280px", "240px"]]);
+      expect([...container.querySelectorAll("[data-mark-key] li")].map((item) => item.textContent)).toEqual(["1Left atrium", "2Right ventricle"]);
+    } finally {
+      restore();
+    }
+  });
+
+  it("shows the highlighted mark's label on the picture and stresses it in the key", () => {
+    const restore = withPictureSize();
+    try {
+      const { container } = render(<ImageWidget url="https://upload.wikimedia.org/heart.svg" alt="Heart" marks={marks} highlight={1} />);
+      expect(container.querySelector("[data-mark='1']")!.textContent).toBe("2Right ventricle");
+      expect(container.querySelector("[data-mark='0']")!.textContent).toBe("1");
+      expect(container.querySelectorAll("[data-mark-key] li")[1].className).toContain("font-semibold");
+    } finally {
+      restore();
+    }
+  });
+
+  it("draws no pins until the picture has a size, and none without marks", () => {
+    const { container } = render(<ImageWidget url="https://upload.wikimedia.org/heart.svg" alt="Heart" marks={marks} />);
+    expect(container.querySelector("[data-picture-marks]")).toBeNull();
+    expect(container.querySelectorAll("[data-mark-key] li")).toHaveLength(2);
+    const plain = render(<ImageWidget url="https://upload.wikimedia.org/heart.svg" alt="Heart" />);
+    expect(plain.container.querySelector("[data-mark-key]")).toBeNull();
+  });
+});
+
 describe("VideoWidget", () => {
   it("embeds YouTube from the no-cookie domain inside a sandbox", () => {
     const { container } = render(<VideoWidget url="https://www.youtube.com/watch?v=dQw4w9WgXcQ" start={30} />);

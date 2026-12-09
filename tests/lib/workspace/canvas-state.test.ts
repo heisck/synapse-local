@@ -116,7 +116,7 @@ describe("putCanvasElements", () => {
   it.each([
     [[], "non-empty list"],
     [[{ id: "has space" }], "needs an id"],
-    [[{ id: "a", kind: "hologram" }], "kind must be one of"],
+    [[{ id: "a", kind: "hologram" }], "kind must be one of text, equation, code, slide, ui, image, video, chart, diagram, quiz, widget (a got \"hologram\")."],
     [[{ id: "a", column: 0 }], "column of a must be a whole number"],
     [[{ id: "a", row: 1.5 }], "row of a must be a whole number"],
     [[{ id: "a", content: 42 }], "content of a must be text"],
@@ -293,7 +293,7 @@ describe("ui boxes and textSize", () => {
     expect(ok(putCanvasElements(big, [{ id: "notes", content: "bye" }])).elements[0].textSize).toBe("large");
     expect(ok(putCanvasElements(big, [{ id: "notes", textSize: "normal" }])).elements[0].textSize).toBeUndefined();
     const bad = putCanvasElements(EMPTY_CANVAS, [{ id: "n", textSize: "huge" }]);
-    expect(!bad.ok && bad.error).toContain("textSize of n must be one of small, normal, large, xlarge");
+    expect(!bad.ok && bad.error).toContain("textSize of n must be one of small, normal, large, xlarge (got \"huge\").");
   });
 
   it("restores a saved ui box and drops a saved one whose spec no longer checks", () => {

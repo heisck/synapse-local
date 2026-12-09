@@ -513,6 +513,7 @@ describe("control_element", () => {
       { id: "stack", kind: "ui", data: stack },
       { id: "sim", kind: "widget", content: "<script>synapse.on('step', () => {})</script>" },
       { id: "notes", content: "plain text" },
+      { id: "heart", kind: "image", data: { url: "https://upload.wikimedia.org/wikipedia/commons/x/Heart.jpg", alt: "A heart" } },
     ] }, deps);
     deps.applyCommand.mockClear();
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -524,9 +525,11 @@ describe("control_element", () => {
     const before = deps.getUiState().canvas;
     const set = await executeWorkspaceTool("control_element", { id: "stack", set: { "/highlight": 2 } }, deps);
     expect(set).toMatchObject({ ok: true, command: { type: "control_element", id: "stack", set: { "/highlight": 2 } } });
+    const setAsText = await executeWorkspaceTool("control_element", { id: "stack", set: "{\"/highlight\": 2}" }, deps);
+    expect(setAsText.command).toEqual(set.command);
     const sent = await executeWorkspaceTool("control_element", { id: "sim", command: "step", args: { times: 2 } }, deps);
     expect(sent.command).toEqual({ type: "control_element", id: "sim", command: { name: "step", args: { times: 2 } } });
-    expect(deps.applyCommand).toHaveBeenCalledTimes(2);
+    expect(deps.applyCommand).toHaveBeenCalledTimes(3);
     expect(deps.getUiState().canvas).toBe(before);
   });
 
@@ -535,6 +538,7 @@ describe("control_element", () => {
     const error = async (args: unknown) => (await executeWorkspaceTool("control_element", args, deps)).result.error as string;
     expect(await error({ id: "ghost", set: { "/x": 1 } })).toMatch(/Boxes you can control: stack \(ui\), sim \(widget\)/);
     expect(await error({ id: "notes", command: "go" })).toMatch(/text box, which has nothing to control/);
+    expect(await error({ id: "heart", set: { "/part": 1 } })).toMatch(/^heart is an image box, which has nothing to control\. To point at parts of a picture, draw it as a ui box: an Image with marks and highlight bound to \$state\./);
     expect(await error({ id: "stack", command: "step" })).toMatch(/ui box: pass set/);
     expect(await error({ id: "sim", set: { "/x": 1 } })).toMatch(/widget box: pass command/);
     expect(await error({ id: "sim", command: "step", args: [1] })).toMatch(/args must be an object/);

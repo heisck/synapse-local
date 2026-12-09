@@ -128,8 +128,12 @@ export const WIDGET_COMPONENTS = {
     description: "HTML and CSS drawn like a real browser page (white page, no scripts): the result of the code beside it. Make css a $template bound to a Slider or Switch for a live lab.",
   },
   Image: {
-    props: z.object({ url: webUrl, alt: z.string().max(300), caption: z.string().max(300).optional(), credit: z.string().max(120).optional(), source: webUrl.optional(), fit: z.enum(["contain", "cover"]).optional() }),
-    description: "A real picture from the web (https). Prefer upload.wikimedia.org files; source is the page it came from, credit its author or site.",
+    props: z.object({
+      url: webUrl, alt: z.string().max(300), caption: z.string().max(300).optional(), credit: z.string().max(120).optional(), source: webUrl.optional(), fit: z.enum(["contain", "cover"]).optional(),
+      marks: z.array(z.object({ x: z.number().min(0).max(100), y: z.number().min(0).max(100), label: z.string().min(1).max(60) })).max(12).optional(),
+      highlight: z.number().int().min(0).optional(),
+    }),
+    description: "A real picture from the web (https). Prefer upload.wikimedia.org files; source is the page it came from, credit its author or site. marks pins numbered parts on the picture with a key under it: x and y are percent of the picture from its top-left, only where you saw that part in the picture. highlight is the 0-based mark being talked about; bind it to $state and move it with control_element to point at one part after another.",
   },
   Video: {
     props: z.object({ url: checkedUrl(readVideoSource), title: z.string().max(200).optional(), caption: z.string().max(300).optional(), start: z.number().int().min(0).optional() }),

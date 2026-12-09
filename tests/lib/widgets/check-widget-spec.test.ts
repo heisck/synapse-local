@@ -180,6 +180,16 @@ describe("media and data components", () => {
     expect(error("Image", { url: "https://upload.wikimedia.org/x.png" })).toContain("alt");
   });
 
+  it("accepts numbered marks on a picture with a highlight bound to state, and refuses a mark off the picture", () => {
+    const heart = { url: "https://upload.wikimedia.org/x/Heart.jpg", alt: "A human heart" };
+    const marks = [{ x: 32, y: 40, label: "Right atrium" }, { x: 66, y: 72, label: "Left ventricle" }];
+    const spec = { root: "pic", state: { part: 0 }, elements: { pic: { type: "Image", props: { ...heart, marks, highlight: { $state: "/part" } } } } };
+    const checked = checkWidgetSpec(spec);
+    expect(checked.ok && checked.spec.elements.pic.props).toMatchObject({ marks, highlight: { $state: "/part" } });
+    expect(error("Image", { ...heart, marks: [{ x: 120, y: 40, label: "Off the edge" }] })).toContain("marks");
+    expect(error("Image", { ...heart, marks: [{ x: 10, y: 40, label: "" }] })).toContain("label");
+  });
+
   it("accepts YouTube and video files, refuses other pages", () => {
     expect(one("Video", { url: "https://youtu.be/dQw4w9WgXcQ" }).ok).toBe(true);
     expect(error("Video", { url: "https://example.com/watch" })).toContain("YouTube link");

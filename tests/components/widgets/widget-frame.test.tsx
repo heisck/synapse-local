@@ -40,6 +40,20 @@ describe("WidgetFrame", () => {
     expect(marker()).toBeUndefined();
   });
 
+  it("judges overflow by the visible size the widget read with its content, not the frame's size when the message lands", async () => {
+    const { container } = render(<WidgetFrame id="sort" html="<p>x</p>" />);
+    const frame = container.querySelector("iframe")!;
+    const flagged = () => container.querySelector<HTMLElement>("[data-widget-frame]")!.dataset.widgetOverflow;
+    // The frame has already shrunk to 623 px when a reading taken at 659 px arrives: the widget fit then.
+    Object.defineProperty(frame, "clientHeight", { configurable: true, value: 623 });
+    await fromFrame(frame, { synapseWidget: 1, type: "size", height: 659, width: 400, viewHeight: 659, viewWidth: 400 });
+    expect(flagged()).toBeUndefined();
+    await fromFrame(frame, { synapseWidget: 1, type: "size", height: 700, width: 400, viewHeight: 623, viewWidth: 400 });
+    expect(flagged()).toBe("true");
+    await fromFrame(frame, { synapseWidget: 1, type: "size", height: 623, width: 400, viewHeight: 623, viewWidth: 400 });
+    expect(flagged()).toBeUndefined();
+  });
+
   it("ignores the same messages from any other window", async () => {
     const onSend = vi.fn();
     const { container } = render(<WidgetFrame id="other" html="" onSend={onSend} />);

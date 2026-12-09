@@ -26,7 +26,8 @@ export type WidgetMessage =
   | { synapseWidget: 1; type: "error"; message: string }
   | { synapseWidget: 1; type: "send"; text: string }
   | { synapseWidget: 1; type: "commands"; names: string[] }
-  | { synapseWidget: 1; type: "size"; height: number; width: number }
+  /** Content size and the widget's own visible size, read in the same moment inside the widget. */
+  | { synapseWidget: 1; type: "size"; height: number; width: number; viewHeight: number; viewWidth: number }
   | { synapseWidget: 1; type: "broken"; values: string[] }
   | { synapseWidget: 1; type: "ready" }
   | { synapseWidget: 1; type: "leaving" };
@@ -96,8 +97,11 @@ const RUNTIME = `(() => {
     if (!fn) return report('No handler for command "' + data.name + '"; registered: ' + (Array.from(handlers.keys()).join(", ") || "none"));
     try { const result = fn(data.args); if (result && typeof result.catch === "function") result.catch(report); } catch (err) { report((err && err.message) || err); }
   });
-  const size = () => post({ type: "size", height: document.documentElement.scrollHeight, width: document.documentElement.scrollWidth });
-  addEventListener("load", () => { post({ type: "ready" }); size(); new ResizeObserver(size).observe(document.body); });
+  // The visible size is read here with the content size, not by the page when the message lands: the frame can change
+  // size in between, and a widget that fit was flagged cut off (2026-12-09: 659 px read at a 659 px frame, compared on
+  // arrival with the frame's new 623 px). Resizing the frame re-reports, since the body may not change size with it.
+  const size = () => { const root = document.documentElement; post({ type: "size", height: root.scrollHeight, width: root.scrollWidth, viewHeight: root.clientHeight, viewWidth: root.clientWidth }); };
+  addEventListener("load", () => { post({ type: "ready" }); size(); new ResizeObserver(size).observe(document.body); addEventListener("resize", size); });
 })();`;
 
 /**
@@ -221,7 +225,10 @@ export function readWidgetMessage(data: unknown): WidgetMessage | null {
     case "error": return text(message.message) === null ? null : { synapseWidget: 1, type: "error", message: text(message.message)! };
     case "send": return text(message.text)?.trim() ? { synapseWidget: 1, type: "send", text: text(message.text)!.trim() } : null;
     case "commands": return Array.isArray(message.names) ? { synapseWidget: 1, type: "commands", names: message.names.filter((n): n is string => typeof n === "string").slice(0, 30).map((n) => n.slice(0, 40)) } : null;
-    case "size": return Number.isFinite(message.height) && Number.isFinite(message.width) ? { synapseWidget: 1, type: "size", height: Number(message.height), width: Number(message.width) } : null;
+    case "size": {
+      const [height, width, viewHeight, viewWidth] = [message.height, message.width, message.viewHeight, message.viewWidth];
+      return [height, width, viewHeight, viewWidth].every(Number.isFinite) ? { synapseWidget: 1, type: "size", height: Number(height), width: Number(width), viewHeight: Number(viewHeight), viewWidth: Number(viewWidth) } : null;
+    }
     case "broken": return Array.isArray(message.values) ? { synapseWidget: 1, type: "broken", values: message.values.map(text).filter((v): v is string => v !== null).slice(0, 3) } : null;
     case "ready": return { synapseWidget: 1, type: "ready" };
     case "leaving": return { synapseWidget: 1, type: "leaving" };

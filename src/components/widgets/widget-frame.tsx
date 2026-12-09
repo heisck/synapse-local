@@ -88,7 +88,7 @@ export function WidgetFrame({ id, html, onSend }: { id: string; html: string; on
         addError(message.message);
       } else if (message.type === "commands") live.commands = message.names;
       else if (message.type === "broken") setBroken({ doc: srcDoc, values: message.values });
-      else if (message.type === "size") setOverflow(message.height > (frame.clientHeight || Infinity) + 1);
+      else if (message.type === "size") setOverflow(message.height > message.viewHeight + 1);
       else if (message.type === "send") sendRef.current?.(id, message.text);
     };
     window.addEventListener("message", onMessage);

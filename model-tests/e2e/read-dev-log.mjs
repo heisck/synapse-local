@@ -37,6 +37,21 @@ export function toolsCalledInLog(log) {
   return tools;
 }
 
+/**
+ * Why a turn was cut short by our side rather than by the model, or "" (2026-12-09: an edit under src/ hot-reloaded
+ * the page mid-turn and the step was nearly blamed on the model). A recompile alone is not a failure, but it means
+ * the code changed during the run: see `recompiledDuring`.
+ */
+export function turnInterruption(log) {
+  if (!/\[ConversationStreamRoute\] client disconnected, stopping reply/.test(log)) return "";
+  return recompiledDuring(log)
+    ? "the dev server recompiled during this turn (src changed while the eval ran) and the page dropped the reply"
+    : "the page dropped the reply before it finished";
+}
+
+/** Next.js rebuilt the app during this slice of the log: the step ran partly on different code. */
+export const recompiledDuring = (log) => /✓ Compiled\b/.test(log);
+
 // Problem lines that are expected in the eval's headless browser and say nothing about the app.
 const EXPECTED_IN_EVAL = [
   /\[voice-mode\] Silero VAD failed to start: NotSupportedError/, // headless Chrome has no real microphone

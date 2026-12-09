@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { LabelList, Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 import { MarkerType, ReactFlow, type Edge, type Node, type ReactFlowInstance } from "@xyflow/react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { useTellTutor } from "@/components/widgets/tell-tutor-context";
 import { InlineText } from "@/components/workspace/teaching-blocks";
 import { readVideoSource } from "@/lib/widgets/check-media-url";
 import { DIAGRAM_NODE_WIDTH, layoutDiagram, pickDiagramLayout } from "@/lib/widgets/layout-diagram";
+import { placePictureMarks, type PictureMark } from "@/lib/widgets/place-picture-marks";
 import { asList } from "@/lib/widgets/widget-catalog";
 import { cn } from "@/lib/utils";
 
@@ -26,11 +27,61 @@ const Credit = ({ caption, credit, source }: { caption?: string; credit?: string
 /** How long a failed picture waits before its one retry: image hosts briefly refuse bursts of requests. */
 export const IMAGE_RETRY_MS = 1500;
 
+/** The img's frame inside its padding and the picture's own size, re-read whenever either changes. */
+function usePictureFrame(img: HTMLImageElement | null) {
+  const [frame, setFrame] = useState({ left: 0, top: 0, width: 0, height: 0, naturalWidth: 0, naturalHeight: 0 });
+  useEffect(() => {
+    if (!img) return;
+    const read = () => {
+      const style = getComputedStyle(img);
+      const [left, right, top, bottom] = [style.paddingLeft, style.paddingRight, style.paddingTop, style.paddingBottom].map((value) => parseFloat(value) || 0);
+      const next = { left: img.offsetLeft + left, top: img.offsetTop + top, width: img.clientWidth - left - right, height: img.clientHeight - top - bottom, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight };
+      setFrame((last) => (Object.keys(next) as (keyof typeof next)[]).every((key) => Math.round(last[key]) === Math.round(next[key])) ? last : next);
+    };
+    read();
+    img.addEventListener("load", read);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(read);
+    observer?.observe(img);
+    return () => {
+      img.removeEventListener("load", read);
+      observer?.disconnect();
+    };
+  }, [img]);
+  return frame;
+}
+
+/**
+ * Numbered pins on parts of a picture, with a key under it. The highlighted pin (the part being talked about) is
+ * larger and shows its label on the picture, so the tutor can point at one part after another.
+ */
+function PictureMarks({ img, marks, highlight, fit }: { img: HTMLImageElement | null; marks: PictureMark[]; highlight?: number; fit: "contain" | "cover" }) {
+  const frame = usePictureFrame(img);
+  const placed = placePictureMarks(marks, frame, { width: frame.naturalWidth, height: frame.naturalHeight }, fit);
+  if (!frame.width) return null;
+  return (
+    <div aria-hidden className="pointer-events-none absolute overflow-hidden" style={{ left: frame.left, top: frame.top, width: frame.width, height: frame.height }} data-picture-marks={placed.length}>
+      {placed.map((mark) => {
+        const hot = mark.index === highlight;
+        return (
+          <div key={mark.index} className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center" style={{ left: mark.left, top: mark.top, zIndex: hot ? 2 : 1 }} data-mark={mark.index}>
+            <span className={cn("flex items-center justify-center rounded-full border-2 border-white font-semibold tabular-nums text-primary-foreground shadow-md transition-all",
+              hot ? "size-8 bg-primary text-sm ring-4 ring-primary/40" : "size-6 bg-primary/85 text-xs")}>{mark.index + 1}</span>
+            {hot && <span className={cn("absolute whitespace-nowrap rounded-md bg-primary px-2 py-0.5 text-sm font-medium text-primary-foreground shadow-md", mark.x > 60 ? "right-full mr-2" : "left-full ml-2")}>{mark.label}</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /**
  * A web picture, loaded with no referrer (decision 11). A failed load is tried once more after a pause, since hosts
  * such as Wikimedia briefly refuse bursts; a second failure says so in the box and in the measurement.
  */
-export function ImageWidget({ url, alt, caption, credit, source, fit }: { url: string; alt: string; caption?: string; credit?: string; source?: string; fit?: "contain" | "cover" }) {
+export function ImageWidget({ url, alt, caption, credit, source, fit, marks, highlight }: {
+  url: string; alt: string; caption?: string; credit?: string; source?: string; fit?: "contain" | "cover"; marks?: PictureMark[]; highlight?: number;
+}) {
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
   // 0 first try, 1 waiting to retry, 2 retrying, 3 failed. Kept per url so a new url starts again.
   const [load, setLoad] = useState({ url, stage: 0 });
   const stage = load.url === url ? load.stage : 0;
@@ -45,13 +96,25 @@ export function ImageWidget({ url, alt, caption, credit, source, fit }: { url: s
     setLoad({ url, stage: stage === 0 ? 1 : 3 });
   };
   return (
-    <figure className="flex h-full min-h-0 flex-1 flex-col gap-1.5">
+    <figure className="relative flex h-full min-h-0 flex-1 flex-col gap-1.5">
       {stage === 3 ? <MediaError message={`Image could not load: ${url}`} /> : stage === 1 ? <div className="min-h-32 flex-1 animate-pulse rounded-lg bg-muted" data-media-retrying="" /> : (
         // eslint-disable-next-line @next/next/no-img-element -- any public host, so next/image (which needs each host configured) can't be used
-        <img key={stage} src={url} alt={alt} referrerPolicy="no-referrer" onError={onError} data-canvas-media="image"
+        <img key={stage} ref={setImg} src={url} alt={alt} referrerPolicy="no-referrer" onError={onError} data-canvas-media="image"
           // A light backdrop: many web diagrams are transparent with black labels, unreadable on the dark theme.
           className={cn("min-h-0 max-h-[60vh] w-full flex-1 rounded-lg bg-white", fit === "cover" ? "object-cover" : "object-contain p-1")} />
       )}
+      {/* The pins sit over the img, placed from its offset in this figure: a wrapper around the img collapsed it to a
+          thin bar inside a ui box (Chrome sizes an auto-height flex column from the img's zero flex basis). */}
+      {marks?.length && stage !== 3 ? <PictureMarks img={img} marks={marks} highlight={highlight} fit={fit ?? "contain"} /> : null}
+      {marks?.length ? (
+        <ol className="flex shrink-0 flex-wrap gap-x-3 gap-y-1 text-sm" data-mark-key="">
+          {marks.map((mark, i) => (
+            <li key={i} className={cn("flex items-center gap-1.5 rounded-md px-1", i === highlight ? "bg-primary/15 font-semibold text-foreground" : "text-muted-foreground")}>
+              <span className="flex size-5 items-center justify-center rounded-full bg-primary text-[11px] font-semibold tabular-nums text-primary-foreground">{i + 1}</span>{mark.label}
+            </li>
+          ))}
+        </ol>
+      ) : null}
       <Credit caption={caption} credit={credit} source={source} />
     </figure>
   );
@@ -60,6 +123,8 @@ export function ImageWidget({ url, alt, caption, credit, source, fit }: { url: s
 /** YouTube from the no-cookie domain, or a direct video file. The link was checked (and YouTube asked) before saving. */
 export function VideoWidget({ url, title, caption, start }: { url: string; title?: string; caption?: string; start?: number }) {
   const [failed, setFailed] = useState<string | null>(null);
+  // A file's own width / height, so a box it fills sizes the player (and its controls) to the picture.
+  const [ratio, setRatio] = useState<number | null>(null);
   const read = readVideoSource(url);
   if (!read.ok) return <MediaError message={`Video link refused: ${read.error}`} />;
   const source = read.source;
@@ -72,7 +137,9 @@ export function VideoWidget({ url, title, caption, start }: { url: string; title
           allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox" />
       ) : failed === source.url ? <MediaError message={`Video could not load: ${source.url}`} /> : (
-        <video src={`${source.url}${start ? `#t=${start}` : ""}`} controls preload="metadata" onError={() => setFailed(source.url)} data-canvas-media="video" className="w-full rounded-lg" />
+        <video src={`${source.url}${start ? `#t=${start}` : ""}`} controls preload="metadata" onError={() => setFailed(source.url)} data-canvas-media="video" className="w-full rounded-lg"
+          onLoadedMetadata={(event) => { const { videoWidth, videoHeight } = event.currentTarget; if (videoWidth && videoHeight) setRatio(videoWidth / videoHeight); }}
+          style={ratio ? ({ "--video-ratio": ratio } as CSSProperties) : undefined} />
       )}</div>
       <Credit caption={caption ?? title} />
     </figure>

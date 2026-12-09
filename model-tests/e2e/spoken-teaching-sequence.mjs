@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isTypingOnlyWidget, measure, scoreLayoutInPage } from "./measure-canvas-in-page.mjs";
-import { auditDevLog, readLogSince, toolsCalledInLog } from "./read-dev-log.mjs";
+import { auditDevLog, readLogSince, recompiledDuring, toolsCalledInLog, turnInterruption } from "./read-dev-log.mjs";
 import { shareVoiceHelper } from "./share-voice-helper.mjs";
 import { chromium } from "playwright";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -189,9 +189,12 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   const cur = await getCanvas();
   const fresh = added(prev, cur);
   let passed = false;
+  failure ||= turnInterruption(log);
   try { passed = !failure && Boolean(check(fresh, cur, tools, { sent, reply })); } catch (e) { failure ||= String(e); }
+  // A failed check names itself, so the row says what was expected without opening the script.
+  if (!passed && !failure) failure = `check not met: ${String(check).replace(/\s+/g, " ").slice(0, 220)}`;
   const row = { step: name, passed, seconds: Math.round((Date.now() - t0) / 1000), firstSpeechMs: firstSpeechAt && turnStartedAt ? firstSpeechAt - turnStartedAt : null, tools, newBoxes: fresh.map((e) => `${e.id}:${[...new Set(types(e))].join("+")}${e.textSize ? `(${e.textSize})` : ""}`),
-    problems, logProblems: auditDevLog(log), overlaps: m.overlaps?.length ?? null, layout: layout && { ...layout, typingOnly: fresh.filter(isTypingOnlyWidget).map((e) => e.id) }, heard: heard.slice(0, 90), reply: reply.slice(0, 300), errors: errors.filter((e) => !/status of 409/.test(e)).slice(0, 3), failure, ...(heard ? {} : { voiceLog: voiceLog.slice(-8) }) };
+    problems, logProblems: auditDevLog(log), ...(recompiledDuring(log) ? { recompiled: true } : {}), overlaps: m.overlaps?.length ?? null, layout: layout && { ...layout, typingOnly: fresh.filter(isTypingOnlyWidget).map((e) => e.id) }, heard: heard.slice(0, 90), reply: reply.slice(0, 300), errors: errors.filter((e) => !/status of 409/.test(e)).slice(0, 3), failure, ...(heard ? {} : { voiceLog: voiceLog.slice(-8) }) };
   results.push(row);
   console.log(JSON.stringify(row));
   // The raw trace of each step, for whoever fixes the next failure: a summary row alone hides the cause (Meta-Harness,
