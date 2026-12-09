@@ -30,6 +30,8 @@ export function WidgetFrame({ id, html, onSend }: { id: string; html: string; on
   // Errors belong to one document: a corrected widget starts clean.
   const [errorLog, setErrorLog] = useState<{ doc: string; list: string[] }>({ doc: "", list: [] });
   const [overflow, setOverflow] = useState(false);
+  // Shown values a bug wrote (NaN, [object Object]): the latest list from the page, for the measurement only.
+  const [broken, setBroken] = useState<{ doc: string; values: string[] }>({ doc: "", values: [] });
   // Built once per html: a new theme or an unrelated re-render must not restart the widget.
   const srcDoc = useMemo(() => { const { theme, dark } = readTheme(); return buildWidgetDocument(html, theme, dark); }, [html]);
   // Resets after an escape, per document: 0 first run, 1 reset once, 2 stopped.
@@ -85,6 +87,7 @@ export function WidgetFrame({ id, html, onSend }: { id: string; html: string; on
         console.warn("[Widget] custom widget error", { id, message: message.message });
         addError(message.message);
       } else if (message.type === "commands") live.commands = message.names;
+      else if (message.type === "broken") setBroken({ doc: srcDoc, values: message.values });
       else if (message.type === "size") setOverflow(message.height > (frame.clientHeight || Infinity) + 1);
       else if (message.type === "send") sendRef.current?.(id, message.text);
     };
@@ -93,8 +96,9 @@ export function WidgetFrame({ id, html, onSend }: { id: string; html: string; on
   }, [id, srcDoc, resetCount]);
 
   const errors = errorLog.doc === srcDoc ? errorLog.list : [];
+  const brokenValues = broken.doc === srcDoc ? broken.values : [];
   return (
-    <div className="flex h-full min-h-48 flex-col gap-1" data-widget-frame={id} data-widget-overflow={overflow || undefined}>
+    <div className="flex h-full min-h-48 flex-col gap-1" data-widget-frame={id} data-widget-overflow={overflow || undefined} data-widget-broken={brokenValues.length ? JSON.stringify(brokenValues) : undefined}>
       {resetCount < 2 && (
         // A new key per reset: a fresh iframe (and window), so the page it escaped to is gone.
         <iframe key={resetCount} ref={frameRef} title={`Widget ${id.replaceAll("_", " ")}`} sandbox="allow-scripts allow-forms" srcDoc={srcDoc} className="min-h-0 w-full flex-1 rounded-lg border-0 bg-transparent" />

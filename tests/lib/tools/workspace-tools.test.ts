@@ -428,13 +428,18 @@ describe("canvas tools", () => {
     expect(result.result.element).toMatchObject({ id: "steps", content: "1. Find a, b, c" });
   });
 
-  it("lists the canvas, never box content, in the system prompt", async () => {
+  it("lists the canvas with a short quote of each shown box, never its full content, in the prompt", async () => {
     const { session, deps } = canvasDeps();
-    await executeWorkspaceTool("put_elements", grid, deps);
+    const long = `Intro ${"filler words ".repeat(20)}SECRET_TAIL`;
+    await executeWorkspaceTool("put_elements", { ...grid, elements: [...grid.elements, { id: "long", content: long }, { id: "gone", content: "Hidden words", hidden: true }] }, deps);
     const prompt = describeWorkspaceNow(WS, session.getState("s1")) + buildWorkspaceSystemPrompt();
     expect(prompt).toContain("Canvas 3 columns x 2 rows: formula [equation]");
+    expect(prompt).toContain('steps [text] column 3, row 1 says "1. Find a, b, c"');
+    expect(prompt).toContain('long [text]');
+    expect(prompt).toMatch(/says "Intro filler words .{40,}…"/);
+    expect(prompt).not.toContain("SECRET_TAIL");
+    expect(prompt).not.toContain("Hidden words");
     expect(prompt).toContain("put_elements");
-    expect(prompt).not.toContain("Find a, b, c");
   });
 });
 

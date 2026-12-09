@@ -35,6 +35,12 @@ describe("describeScreenLayout", () => {
     ]);
   });
 
+  it("asks for a fix when a box shows a broken value", () => {
+    const layout = describeScreenLayout({ elements: [box("sum", 600, 300, { widget: { brokenValues: ['NaN in "Total: NaN"', 5] } })] });
+    expect(layout.verdict).toBe("fix");
+    expect(layout.problems).toEqual(['sum shows NaN in "Total: NaN". Unless that is meant, a value is missing or wrong: compute what is shown from the state and fix it.']);
+  });
+
   it("advises on a box that looks empty even at the largest size, but not on one still growing", () => {
     const empty = describeScreenLayout({ elements: [box("intro", 1000, 600, { fitScale: 2, contentFill: 0.3 })] });
     expect(empty.verdict).toBe("fine");

@@ -9,6 +9,7 @@ import { widgetRegistry } from "@/components/widgets/widget-registry";
 import { createWidgetActionHandlers } from "@/lib/widgets/widget-actions";
 import { WIDGET_FUNCTIONS } from "@/lib/widgets/widget-functions";
 import { registerLiveWidget } from "@/lib/widgets/live-widgets";
+import { describeSpecAsText } from "@/lib/workspace/describe-box-as-text";
 
 const specKeys = new WeakMap<object, number>();
 let lastSpecKey = 0;
@@ -23,8 +24,9 @@ export function CatalogueBox({ id, spec, onTellTutor, fill = false }: { id: stri
   const tellTutor = useMemo(() => (message: string) => onTellTutor?.(id, message), [id, onTellTutor]);
   const handlers = useMemo(() => createWidgetActionHandlers(store, tellTutor), [store, tellTutor]);
   useEffect(() => registerLiveWidget(id, { store }), [id, store]);
+  const fallbackText = useMemo(() => describeSpecAsText(spec, 600), [spec]);
   return (
-    <WidgetErrorBoundary key={keyOf(spec)} label={`Widget ${id}`}>
+    <WidgetErrorBoundary key={keyOf(spec)} label={`Widget ${id}`} fallbackText={fallbackText}>
       <TellTutorContext.Provider value={tellTutor}>
         <JSONUIProvider registry={widgetRegistry} store={store} handlers={handlers} functions={WIDGET_FUNCTIONS}>
           {/* Centred across, from the top down: a box taller than the screen must still show its content. */}

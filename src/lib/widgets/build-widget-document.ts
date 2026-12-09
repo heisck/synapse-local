@@ -4,6 +4,7 @@
  * enforce every policy). The iframe's sandbox (no allow-same-origin) does the rest: no app DOM, cookies or storage.
  */
 import { widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
+import { brokenValueWatchScript } from "./find-broken-values";
 
 export const WIDGET_CSP = [
   "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", "img-src https: data: blob:",
@@ -26,6 +27,7 @@ export type WidgetMessage =
   | { synapseWidget: 1; type: "send"; text: string }
   | { synapseWidget: 1; type: "commands"; names: string[] }
   | { synapseWidget: 1; type: "size"; height: number; width: number }
+  | { synapseWidget: 1; type: "broken"; values: string[] }
   | { synapseWidget: 1; type: "ready" }
   | { synapseWidget: 1; type: "leaving" };
 
@@ -184,6 +186,7 @@ export function buildWidgetDocument(html: string, theme: Record<string, string> 
     `<script>${RUNTIME}</script>`,
     `<script>${widgetFitScript()}</script>`,
     `<script>${readableTextScript(dark)}</script>`,
+    `<script>${brokenValueWatchScript()}</script>`,
     "</head><body>",
     scopeScriptsThatRedeclareWindowNames(html.slice(0, WIDGET_HTML_MAX_CHARS)),
     "</body></html>",
@@ -201,6 +204,7 @@ export function readWidgetMessage(data: unknown): WidgetMessage | null {
     case "send": return text(message.text)?.trim() ? { synapseWidget: 1, type: "send", text: text(message.text)!.trim() } : null;
     case "commands": return Array.isArray(message.names) ? { synapseWidget: 1, type: "commands", names: message.names.filter((n): n is string => typeof n === "string").slice(0, 30).map((n) => n.slice(0, 40)) } : null;
     case "size": return Number.isFinite(message.height) && Number.isFinite(message.width) ? { synapseWidget: 1, type: "size", height: Number(message.height), width: Number(message.width) } : null;
+    case "broken": return Array.isArray(message.values) ? { synapseWidget: 1, type: "broken", values: message.values.map(text).filter((v): v is string => v !== null).slice(0, 3) } : null;
     case "ready": return { synapseWidget: 1, type: "ready" };
     case "leaving": return { synapseWidget: 1, type: "leaving" };
     default: return null;

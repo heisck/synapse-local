@@ -113,6 +113,14 @@ describe("measureWorkspaceScene canvas", () => {
     expect(scene.canvas.scroll.maxY).toBe(300);
   });
 
+  it("reports broken values: read from a box's text, or as its widget frame reported them", () => {
+    const { formula, steps } = buildCanvas();
+    formula.querySelector("[data-canvas-body]")!.innerHTML = "<div data-canvas-content><p>Total: NaN</p><pre>let x = NaN</pre></div>";
+    steps.querySelector("[data-canvas-body]")!.innerHTML = `<div data-widget-frame="steps" data-widget-broken='["[object Object] in \\"Item [object Object]\\""]'></div>`;
+    const scene = measureWorkspaceScene() as { canvas: { elements: { id: string; widget?: { brokenValues?: string[] } }[] } };
+    expect(scene.canvas.elements.map((e) => e.widget?.brokenValues)).toEqual([['NaN in "Total: NaN"'], ['[object Object] in "Item [object Object]"'], undefined]);
+  });
+
   it("names overlapping boxes", () => {
     const { roots } = buildCanvas();
     placeBox(roots, 400, 100, 300, 100);

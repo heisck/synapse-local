@@ -20,8 +20,9 @@ export type ScreenLayout = {
 
 type MeasuredBox = {
   id: string; kind?: string; width: number; height: number; coverage: number; overflowing: boolean;
-  fitScale?: number; contentFill?: number; errors: string[];
+  fitScale?: number; contentFill?: number; errors: string[]; brokenValues: string[];
 };
+const strings = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
 
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" ? (value as Record<string, unknown>) : {});
 const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
@@ -35,12 +36,12 @@ function shapeOf(width: number, height: number) {
 function readBoxes(canvas: Record<string, unknown>): MeasuredBox[] {
   return (Array.isArray(canvas.elements) ? canvas.elements : []).map(record).filter((box) => typeof box.id === "string").map((box) => {
     const bounds = record(box.bounds);
-    const errors = record(box.widget).errors;
+    const widget = record(box.widget);
     return {
       id: box.id as string, kind: typeof box.kind === "string" ? box.kind : undefined,
       width: num(bounds.width) ?? 0, height: num(bounds.height) ?? 0, coverage: num(box.coverage) ?? 1,
       overflowing: box.overflowing === true, fitScale: num(box.fitScale), contentFill: num(box.contentFill),
-      errors: Array.isArray(errors) ? errors.filter((error): error is string => typeof error === "string") : [],
+      errors: strings(widget.errors), brokenValues: strings(widget.brokenValues),
     };
   });
 }
@@ -55,6 +56,7 @@ export function describeScreenLayout(canvas: unknown): ScreenLayout {
 
   for (const box of boxes) {
     for (const error of box.errors.slice(0, 3)) problems.push(`${box.id} is broken: ${error}. Fix it now.`);
+    if (box.brokenValues.length) problems.push(`${box.id} shows ${box.brokenValues.join("; ")}. Unless that is meant, a value is missing or wrong: compute what is shown from the state and fix it.`);
     if (box.coverage < 0.99) problems.push(`${box.id} is partly off the screen (${Math.round(box.coverage * 100)}% shows): hide older boxes or use fewer rows.`);
     if (box.overflowing) problems.push(`${box.id} is cut off: its content does not fit ${px(box.width, box.height)} even at the smallest text, so the learner must scroll inside it. Give it more columns or rows, hide a box beside it, or split it.`);
     if (box.width && box.height && (box.width < SMALLEST_USEFUL_BOX.width || box.height < SMALLEST_USEFUL_BOX.height))

@@ -325,3 +325,19 @@ One Opus agent ran the code and security review over the uncommitted range. All 
   - a text box over 4 prose lines (table rows don't count).
 
   Named layouts are on hold: growth plus the board size cover the need, so they wait on the round 4 layout score.
+- **Chunk 19: text version of every box, and the number check.**
+  - `describeBoxAsText` builds what a box says from its content, in code:
+    - prose without its Markdown;
+    - a spec's words from the root down, with state values filled in;
+    - a widget's visible words, without its scripts;
+    - a picture's alt and caption.
+  - Where that text is used:
+    - It shows under the error when a catalogue box fails to draw.
+    - `[Now:]` quotes up to 90 characters of each shown box (decision 2 now says so). The talker has no tools, and this way it knows what is on screen.
+    - `get_workspace_state` quotes up to 200.
+  - `findBrokenValues` looks for shown `NaN`, `Infinity` and `[object Object]`, plus `undefined` or `null` where a value goes ("Score: undefined"). It skips code, maths, monospace and hidden text.
+    - **Widget pages:** the page runs the check at load and whenever it changes (at most every 400 ms) and posts the list.
+    - **Other boxes:** the measurement reads them directly.
+    - **The verdict:** a hit turns it to fix.
+  - **Checked in Chromium on :3917.** A widget whose button writes `'Total: ' + (Number('x') + 1)` reported `NaN in "Total: NaN"` after the click and nothing before it. A text box's "Score: undefined" sits in sans-serif text inside `[data-canvas-content]`, where the measurement reads it.
+  - **Trap:** jsdom has no layout, so the hidden-text check uses computed `display` and `visibility` and the `hidden` attribute, not `getClientRects`.

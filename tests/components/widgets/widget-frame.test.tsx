@@ -29,6 +29,17 @@ describe("WidgetFrame", () => {
     vi.restoreAllMocks();
   });
 
+  it("keeps the latest broken values the page reported for the measurement, and clears them when it reports none", async () => {
+    const { container } = render(<WidgetFrame id="sum" html="<p>x</p>" />);
+    const frame = container.querySelector("iframe")!;
+    const marker = () => container.querySelector<HTMLElement>("[data-widget-frame]")!.dataset.widgetBroken;
+    expect(marker()).toBeUndefined();
+    await fromFrame(frame, { synapseWidget: 1, type: "broken", values: ['NaN in "Total: NaN"'] });
+    expect(JSON.parse(marker()!)).toEqual(['NaN in "Total: NaN"']);
+    await fromFrame(frame, { synapseWidget: 1, type: "broken", values: [] });
+    expect(marker()).toBeUndefined();
+  });
+
   it("ignores the same messages from any other window", async () => {
     const onSend = vi.fn();
     const { container } = render(<WidgetFrame id="other" html="" onSend={onSend} />);

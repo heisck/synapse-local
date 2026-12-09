@@ -1,3 +1,4 @@
+import { describeBoxAsText } from "./describe-box-as-text";
 import { WIDGET_HTML_MAX_CHARS } from "../widgets/build-widget-document";
 import { checkWidgetSpec, shorthandSpec } from "../widgets/check-widget-spec";
 import { MAX_GRID_COLUMNS, placeElementsInGrid, swapElementCells, type GridCell, type GridSize } from "./place-elements-in-grid";
@@ -181,12 +182,15 @@ export function syncSlideElement(canvas: CanvasState, viewerVisible: boolean): C
 }
 
 /** One line per element for the system prompt and tool results; content is read back with get_workspace_state(targetId). */
-export function describeCanvas(canvas: CanvasState): string {
+/** `textChars`: also quote what each shown box says, cut to that many characters (`describeBoxAsText`). */
+export function describeCanvas(canvas: CanvasState, textChars?: number): string {
   if (!canvas.elements.length) return "Canvas: empty.";
   const rows = Math.max(canvas.grid.rows, ...canvas.elements.filter((e) => !e.hidden).map((e) => e.cell.row + e.cell.rowSpan - 1));
-  const lines = canvas.elements.map(({ id, kind, title, cell, hidden, textSize }) => {
+  const lines = canvas.elements.map((element) => {
+    const { id, kind, title, cell, hidden, textSize } = element;
     const span = cell.columnSpan > 1 || cell.rowSpan > 1 ? ` spanning ${cell.columnSpan}x${cell.rowSpan}` : "";
-    return `${id} [${kind}]${title ? ` "${title}"` : ""} ${hidden ? "hidden" : `column ${cell.column}, row ${cell.row}${span}`}${textSize ? ` text ${textSize}` : ""}`;
+    const says = textChars && !hidden ? describeBoxAsText(element, textChars) : "";
+    return `${id} [${kind}]${title ? ` "${title}"` : ""} ${hidden ? "hidden" : `column ${cell.column}, row ${cell.row}${span}`}${textSize ? ` text ${textSize}` : ""}${says ? ` says "${says}"` : ""}`;
   });
   return `Canvas ${canvas.grid.columns} columns x ${rows} rows: ${lines.join("; ")}.`;
 }

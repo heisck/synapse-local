@@ -1,3 +1,4 @@
+import { findBrokenValues } from "../widgets/find-broken-values";
 import type { NormalizedBox } from "../documents/document-types";
 import { describeLiveWidget } from "../widgets/live-widgets";
 
@@ -42,6 +43,22 @@ function restingBounds(el: HTMLElement, board: HTMLElement) {
   return rect(b.x + board.clientLeft + el.offsetLeft - board.scrollLeft, b.y + board.clientTop + el.offsetTop - board.scrollTop, el.offsetWidth, el.offsetHeight);
 }
 
+/** A custom widget reports its own (its page is out of reach); any other box is read here. */
+function readBrokenValues(el: HTMLElement): string[] {
+  const frame = el.querySelector<HTMLElement>("[data-widget-frame]");
+  if (!frame) {
+    const body = el.querySelector<HTMLElement>("[data-canvas-content]") ?? el.querySelector<HTMLElement>("[data-canvas-body]");
+    return body ? findBrokenValues(body) : [];
+  }
+  try {
+    const values: unknown = JSON.parse(frame.dataset.widgetBroken ?? "[]");
+    return Array.isArray(values) ? values.filter((value): value is string => typeof value === "string") : [];
+  } catch (error) {
+    console.warn("[WorkspaceScene] unreadable broken-value list on a widget", { error });
+    return [];
+  }
+}
+
 /** The model's boxes: where each sits, how much is on screen, whether its content overflows, and any overlap. */
 function measureCanvas(surface: HTMLElement, viewport: SceneRect) {
   const board = surface.querySelector<HTMLElement>("[data-canvas-board]");
@@ -59,7 +76,8 @@ function measureCanvas(surface: HTMLElement, viewport: SceneRect) {
       ...Array.from(el.querySelectorAll<HTMLImageElement>("img[data-canvas-media]")).filter((img) => img.complete && !img.naturalWidth).map((img) => `Image could not load: ${img.src}`),
       ...Array.from(el.querySelectorAll<HTMLVideoElement>("video[data-canvas-media]")).filter((video) => video.error || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE).map((video) => `Video could not load: ${video.currentSrc || video.src}`),
     ].filter(Boolean);
-    const widget = { ...describeLiveWidget(id), ...(errors.length ? { errors } : {}) };
+    const brokenValues = readBrokenValues(el);
+    const widget = { ...describeLiveWidget(id), ...(errors.length ? { errors } : {}), ...(brokenValues.length ? { brokenValues } : {}) };
     // How large the content is drawn, and how much of the box's height it uses (an empty-looking box is a wasted box).
     const fitScale = Number(body?.dataset.fitScale) || undefined;
     const content = body?.querySelector<HTMLElement>("[data-canvas-content]");

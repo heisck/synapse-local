@@ -444,7 +444,7 @@ export async function executeWorkspaceTool(
     const element = targetId ? canvas.elements.find((item) => item.id === targetId) : undefined;
     const scene = await deps.inspectScene?.(targetId);
     if (!scene) return { ok: false, result: { error: "No connected workspace." } };
-    return { ok: true, result: { ...scene, canvas: describeCanvas(canvas), ...(scene.canvas ? { screen: describeScreenLayout(scene.canvas) } : {}), ...(element ? { element } : {}) } };
+    return { ok: true, result: { ...scene, canvas: describeCanvas(canvas, BOX_TEXT_CHARS.state), ...(scene.canvas ? { screen: describeScreenLayout(scene.canvas) } : {}), ...(element ? { element } : {}) } };
   }
 
   if (toolName === "put_elements" || toolName === "arrange_elements" || toolName === "remove_elements") {
@@ -758,6 +758,9 @@ export async function executeWorkspaceTool(
   return { ok: false, result: { error: `Unknown workspace tool "${toolName}".` } };
 }
 
+/** How much of each box's words the model reads: a full line when it asks for the state, a short quote every turn. */
+const BOX_TEXT_CHARS = { state: 200, now: 90 } as const;
+
 /** Compiles each widget page this call wrote (never runs it): a page that can't run is refused with its line. */
 function checkWidgetPages(change: CanvasChange, rawItems: unknown): CanvasChange {
   if (!change.ok || !Array.isArray(rawItems)) return change;
@@ -791,7 +794,7 @@ export function buildTalkerSystemPrompt(teaching: TeachingOptions = { quizAfterT
  */
 export function describeWorkspaceNow(activeWorkstation: WorkstationRecord | null, uiState: WorkspaceUiState, board?: BoardSize): string {
   const canvas = uiState.canvas ?? EMPTY_CANVAS;
-  return `[Now: ${describeDocument(activeWorkstation, uiState)} ${describeCanvas(canvas)}${board ? ` ${describeBoard(board, canvas)}` : ""}]`;
+  return `[Now: ${describeDocument(activeWorkstation, uiState)} ${describeCanvas(canvas, BOX_TEXT_CHARS.now)}${board ? ` ${describeBoard(board, canvas)}` : ""}]`;
 }
 
 /** The board's size in CSS pixels, as the browser measured it when the turn began. */

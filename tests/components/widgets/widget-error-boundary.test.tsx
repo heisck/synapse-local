@@ -19,6 +19,14 @@ describe("WidgetErrorBoundary", () => {
     error.mockRestore();
   });
 
+  it("shows the box's words under the error, so the learner still has the content", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { container } = render(<WidgetErrorBoundary label="Widget lab" fallbackText="Push and pop · 3 · 7"><Fragile value={-1} /></WidgetErrorBoundary>);
+    expect(container.querySelector("[data-widget-error]")).not.toBeNull();
+    expect(container.querySelector("[data-box-text]")?.textContent).toBe("Push and pop · 3 · 7");
+    error.mockRestore();
+  });
+
   it("keeps the error while the props stay the same", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { container, rerender } = render(<WidgetErrorBoundary label="Chart" resetKey="-1"><Fragile value={-1} /></WidgetErrorBoundary>);

@@ -6,7 +6,7 @@ import { Component, type ReactNode } from "react";
  * Keeps one broken widget (or one broken part of it) from taking the page down. `data-widget-error` carries the cause
  * to the page measurement, so the model hears what broke and can fix it.
  */
-export class WidgetErrorBoundary extends Component<{ label: string; children: ReactNode; resetKey?: string }, { error: string | null }> {
+export class WidgetErrorBoundary extends Component<{ label: string; children: ReactNode; resetKey?: string; fallbackText?: string }, { error: string | null }> {
   state = { error: null as string | null };
   /** New props (learner input or control_element changed the state) get another try instead of a stuck error. */
   componentDidUpdate(previous: { resetKey?: string }) {
@@ -20,7 +20,9 @@ export class WidgetErrorBoundary extends Component<{ label: string; children: Re
   }
   render() {
     if (!this.state.error) return this.props.children;
-    return <WidgetErrorNote cause={`${this.props.label} failed to draw: ${this.state.error.slice(0, 300)}`} />;
+    const note = <WidgetErrorNote cause={`${this.props.label} failed to draw: ${this.state.error.slice(0, 300)}`} />;
+    // The box's words still reach the learner while the model fixes it.
+    return this.props.fallbackText ? <div className="space-y-2">{note}<p data-box-text="" className="text-sm whitespace-pre-wrap">{this.props.fallbackText}</p></div> : note;
   }
 }
 
