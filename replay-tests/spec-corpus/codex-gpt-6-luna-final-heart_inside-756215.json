@@ -1,0 +1,87 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "7562159b6d74b039",
+  "box": {
+    "id": "heart_inside",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "direction": "down",
+            "nodes": [
+              {
+                "id": "body",
+                "label": "Body → lungs → body"
+              },
+              {
+                "id": "ra",
+                "label": "Right atrium\nreceives blood"
+              },
+              {
+                "id": "rv",
+                "label": "Right ventricle\npumps to lungs"
+              },
+              {
+                "id": "la",
+                "label": "Left atrium\nreceives from lungs"
+              },
+              {
+                "id": "lv",
+                "label": "Left ventricle\npumps to body"
+              },
+              {
+                "id": "septum",
+                "label": "Thick wall separates sides"
+              }
+            ],
+            "edges": [
+              {
+                "from": "body",
+                "to": "ra",
+                "label": "from body"
+              },
+              {
+                "from": "ra",
+                "to": "rv",
+                "label": "valve"
+              },
+              {
+                "from": "rv",
+                "to": "body",
+                "label": "to lungs"
+              },
+              {
+                "from": "body",
+                "to": "la",
+                "label": "from lungs"
+              },
+              {
+                "from": "la",
+                "to": "lv",
+                "label": "valve"
+              },
+              {
+                "from": "lv",
+                "to": "body",
+                "label": "to body"
+              },
+              {
+                "from": "ra",
+                "to": "la",
+                "label": "separated by wall"
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

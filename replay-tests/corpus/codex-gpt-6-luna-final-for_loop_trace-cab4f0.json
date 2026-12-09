@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "cab4f03bc58830b8",
+  "knownModelFaults": [],
+  "box": {
+    "id": "for_loop_trace",
+    "title": "For loop: one name at a time",
+    "content": "<div class=\"stack\"><pre id=\"code\">for name in [\"Kofi\", \"Ama\", \"Yaw\"]:\n    print(name)</pre><div class=\"row\"><button id=\"step\">Step</button><button id=\"reset\">Reset</button></div><div class=\"card\"><div class=\"stat\"><b id=\"current\">—</b><span>current name</span></div><div id=\"output\" class=\"status\">Press Step to begin.</div></div></div><script>\nlet i=0; const names=[\"Kofi\",\"Ama\",\"Yaw\"];\nfunction draw(){document.getElementById(\"current\").textContent=i<names.length?names[i]:\"Done\";document.getElementById(\"output\").textContent=i<names.length?\"The loop runs print(name) for \"+names[i]+\".\": \"All three names were handled once.\";}\ndocument.getElementById(\"step\").onclick=()=>{if(i<names.length)i++;draw();};\ndocument.getElementById(\"reset\").onclick=()=>{i=0;draw();};\n</script>"
+  }
+}

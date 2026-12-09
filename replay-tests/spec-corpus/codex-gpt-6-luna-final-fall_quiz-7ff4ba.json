@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "7ff4ba59707f476a",
+  "box": {
+    "id": "fall_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "With air resistance ignored, why do both balls fall together?",
+                "options": [
+                  "Gravity gives them the same acceleration",
+                  "The light ball has more gravity",
+                  "The heavy ball has less mass"
+                ],
+                "answer": 0,
+                "explanation": "Gravity's pull is larger on the heavy ball, but it also takes more force to change its motion. The effects balance, giving the same acceleration."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

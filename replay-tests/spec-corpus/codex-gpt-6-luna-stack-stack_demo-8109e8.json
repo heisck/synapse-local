@@ -1,0 +1,91 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "01-stack",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "8109e84861890cfe",
+  "box": {
+    "id": "stack_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "view",
+            "push",
+            "pop",
+            "status"
+          ]
+        },
+        "view": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/stack"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ],
+            "label": "Plates"
+          },
+          "children": []
+        },
+        "push": {
+          "type": "Button",
+          "props": {
+            "label": "Add a plate (4)"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/stack",
+                "value": 4
+              }
+            }
+          },
+          "children": []
+        },
+        "pop": {
+          "type": "Button",
+          "props": {
+            "label": "Take top plate"
+          },
+          "on": {
+            "press": {
+              "action": "popState",
+              "params": {
+                "statePath": "/stack"
+              }
+            }
+          },
+          "children": []
+        },
+        "status": {
+          "type": "Text",
+          "props": {
+            "text": "The newest plate sits on top."
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "stack": [
+          1,
+          2,
+          3
+        ]
+      }
+    }
+  }
+}

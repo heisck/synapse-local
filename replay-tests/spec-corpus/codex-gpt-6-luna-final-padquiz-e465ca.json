@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "e465ca29d8dd4f8c",
+  "box": {
+    "id": "padquiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Where does padding go?",
+            "questions": [
+              {
+                "question": "What does padding add to a table cell?",
+                "options": [
+                  "Space inside the border, around the text",
+                  "Space between neighboring cells",
+                  "Space outside the table"
+                ],
+                "answer": 0,
+                "explanation": "Padding is inner space: it separates the text from the cell border."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

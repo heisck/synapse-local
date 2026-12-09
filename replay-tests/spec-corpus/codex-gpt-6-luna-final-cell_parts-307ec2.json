@@ -1,0 +1,77 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "307ec2adb7864d42",
+  "box": {
+    "id": "cell_parts",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "nodes": [
+              {
+                "id": "cell",
+                "label": "Cell membrane\nouter boundary"
+              },
+              {
+                "id": "cyto",
+                "label": "Cytoplasm\ngelly-like space"
+              },
+              {
+                "id": "nucleus",
+                "label": "Nucleus\ncontrol center"
+              },
+              {
+                "id": "mito",
+                "label": "Mitochondria\nrelease energy"
+              },
+              {
+                "id": "rib",
+                "label": "Ribosomes\nmake proteins"
+              },
+              {
+                "id": "vacuole",
+                "label": "Small vacuoles\nstore materials"
+              }
+            ],
+            "edges": [
+              {
+                "from": "cell",
+                "to": "cyto",
+                "label": "holds"
+              },
+              {
+                "from": "cyto",
+                "to": "nucleus",
+                "label": "contains"
+              },
+              {
+                "from": "cyto",
+                "to": "mito",
+                "label": "contains"
+              },
+              {
+                "from": "cyto",
+                "to": "rib",
+                "label": "contains"
+              },
+              {
+                "from": "cyto",
+                "to": "vacuole",
+                "label": "contains"
+              }
+            ],
+            "direction": "down"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

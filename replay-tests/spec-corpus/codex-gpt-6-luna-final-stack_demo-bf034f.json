@@ -1,0 +1,94 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "bf034fed4db83b91",
+  "box": {
+    "id": "stack_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "view",
+            "status",
+            "push",
+            "pop"
+          ]
+        },
+        "view": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/pile"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ]
+          },
+          "children": []
+        },
+        "status": {
+          "type": "Text",
+          "props": {
+            "text": {
+              "$state": "/message"
+            },
+            "tone": "info"
+          },
+          "children": []
+        },
+        "push": {
+          "type": "Button",
+          "props": {
+            "label": "Add 4"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/pile",
+                "value": 4
+              }
+            }
+          },
+          "children": []
+        },
+        "pop": {
+          "type": "Button",
+          "props": {
+            "label": "Remove top"
+          },
+          "on": {
+            "press": {
+              "action": "popState",
+              "params": {
+                "statePath": "/pile"
+              }
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pile": [
+          1,
+          2,
+          3
+        ],
+        "message": "Top is 3. Add 4; it becomes the new top."
+      }
+    }
+  }
+}

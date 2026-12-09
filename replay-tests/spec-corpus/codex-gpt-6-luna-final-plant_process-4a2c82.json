@@ -1,0 +1,78 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "4a2c8279f65e4866",
+  "box": {
+    "id": "plant_process",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "direction": "right",
+            "directed": true,
+            "nodes": [
+              {
+                "id": "sun",
+                "label": "Sunlight"
+              },
+              {
+                "id": "leaf",
+                "label": "Leaf"
+              },
+              {
+                "id": "water",
+                "label": "Water from soil"
+              },
+              {
+                "id": "air",
+                "label": "Carbon dioxide from air"
+              },
+              {
+                "id": "sugar",
+                "label": "Sugar (food)"
+              },
+              {
+                "id": "oxygen",
+                "label": "Oxygen released"
+              }
+            ],
+            "edges": [
+              {
+                "from": "sun",
+                "to": "leaf",
+                "label": "energy"
+              },
+              {
+                "from": "water",
+                "to": "leaf",
+                "label": "taken up"
+              },
+              {
+                "from": "air",
+                "to": "leaf",
+                "label": "taken in"
+              },
+              {
+                "from": "leaf",
+                "to": "sugar",
+                "label": "makes"
+              },
+              {
+                "from": "leaf",
+                "to": "oxygen",
+                "label": "releases"
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

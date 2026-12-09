@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "8aec68fcb9c9ba0a",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pythagoras",
+    "title": "Why the squares add up",
+    "content": "<div class=\"card\"><svg viewBox=\"0 0 500 280\" width=\"100%\" aria-label=\"Right triangle with squares on each side\"><polygon points=\"100,220 340,220 100,60\" fill=\"none\" stroke=\"var(--foreground)\" stroke-width=\"3\"/><rect x=\"100\" y=\"220\" width=\"240\" height=\"0\" fill=\"none\"/><polygon points=\"100,220 340,220 340,460 100,460\" fill=\"var(--chart-1)\" opacity=\".45\" stroke=\"var(--foreground)\" stroke-width=\"2\"/><polygon points=\"100,220 100,60 -60,60 -60,220\" fill=\"var(--chart-2)\" opacity=\".45\" stroke=\"var(--foreground)\" stroke-width=\"2\"/><polygon points=\"100,60 340,220 500,-20 260,-180\" fill=\"var(--chart-3)\" opacity=\".45\" stroke=\"var(--foreground)\" stroke-width=\"2\"/><text x=\"205\" y=\"245\" fill=\"var(--foreground)\" font-size=\"20\">a²</text><text x=\"35\" y=\"145\" fill=\"var(--foreground)\" font-size=\"20\">b²</text><text x=\"300\" y=\"75\" fill=\"var(--foreground)\" font-size=\"20\">c²</text><text x=\"112\" y=\"207\" fill=\"var(--foreground)\" font-size=\"18\">90°</text></svg><p>Each square’s area is its side length × itself. The two small square areas together equal the large square’s area.</p></div>"
+  }
+}

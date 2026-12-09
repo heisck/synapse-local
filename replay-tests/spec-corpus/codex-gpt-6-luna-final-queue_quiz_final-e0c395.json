@@ -1,0 +1,44 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "e0c3950da1d7eb67",
+  "box": {
+    "id": "queue_quiz_final",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Who is served first?",
+            "questions": [
+              {
+                "question": "Kofi joins a line before Ama. Who is served first?",
+                "options": [
+                  "Kofi",
+                  "Ama"
+                ],
+                "answer": 0,
+                "explanation": "Queues serve people in arrival order: first in, first out."
+              },
+              {
+                "question": "Where does a new customer join?",
+                "options": [
+                  "At the back",
+                  "At the front"
+                ],
+                "answer": 0,
+                "explanation": "New arrivals join at the back; service happens at the front."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

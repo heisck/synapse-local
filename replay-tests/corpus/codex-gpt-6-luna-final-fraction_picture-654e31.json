@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "654e318a0e9c235e",
+  "knownModelFaults": [],
+  "box": {
+    "id": "fraction_picture",
+    "title": "Three quarters",
+    "content": "<div style=\"font-size:24px;text-align:center;padding:24px\"><p>One whole cut into 4 equal parts</p><div style=\"display:flex;gap:8px;justify-content:center;margin:32px\"><div style=\"background:var(--chart-1);width:70px;height:90px;border:2px solid var(--foreground)\"></div><div style=\"background:var(--chart-1);width:70px;height:90px;border:2px solid var(--foreground)\"></div><div style=\"background:var(--chart-1);width:70px;height:90px;border:2px solid var(--foreground)\"></div><div style=\"width:70px;height:90px;border:2px solid var(--foreground)\"></div></div><p><b>3 of the 4 parts = 3/4</b></p></div>"
+  }
+}

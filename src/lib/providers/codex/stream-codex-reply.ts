@@ -2,11 +2,14 @@ import { toCodexDynamicTools } from "../../tools/provider-tool-adapters";
 import type { ProviderReplyEvent, ProviderReplyRequest } from "../provider-reply-stream-types";
 import { fingerprintWarmWorkerSetup, runWarmProviderCliTurn, type WarmCliWorker } from "../warm-provider-cli";
 import { parseCodexStreamLine } from "./parse-codex-stream-line";
+import { buildCodexMcpServersOffArgs, listCodexMcpServerNames } from "./list-codex-mcp-servers-to-turn-off";
 
 // The model keeps its built-in web search, image viewing and image generation. Off, because each can read any local
 // file, including ~/.codex/auth.json (AGENTS.md §8), whatever the read-only sandbox says: the shell (`cat`), the
 // browsers (`file://`) and computer use (drives the desktop). The rest load the user's own hooks, plugins, apps and
-// skills, which a Synapse session ignores.
+// skills, which a Synapse session ignores. Memories off: Codex's memory jobs read past conversations, Synapse's
+// included, and spend the user's model calls writing them into their own Codex memory, mid-lesson (2026-12-09 debug
+// log: "Phase 1 job" for older threads inside our warm process); and a lesson should not be steered by coding memories.
 const CODEX_DISABLED_FEATURES = [
   "shell_tool",
   "unified_exec",
@@ -18,16 +21,21 @@ const CODEX_DISABLED_FEATURES = [
   "plugins",
   "remote_plugin",
   "skill_search",
+  "memories",
 ] as const;
 
 /**
  * Leads a board turn's base instructions. Codex's own prompt, which those replace, carried its persistence rule; without
  * it gpt-6-luna said "try this quick check" and ended the turn in 6 of 8 quiz runs. Wording after OpenAI's Codex guide.
+ * Codex's catalog gives gpt-6-luna `tool_mode: "code_mode_only"`: it reaches our tools only by writing a script for
+ * `exec`. On 2026-12-09, 56 of luna's scripts failed to parse on an unbalanced bracket (55 of 685 scripts across
+ * models), and 11 conversations never recovered, leaving the board empty (decision 37).
  */
 export const CODEX_BOARD_TURN_RULES = [
   "You are a tutor in a live voice teaching app with a screen of boxes, not a coding assistant: a question about code is taught on the screen like any other.",
   "Persist until the learner's request is fully handled within the current turn. When your words say something is or will be on screen (a lab, a picture, a quiz), the tool call that puts it there comes before you finish; never end a turn on a promise.",
   "Checking what the learner knows is a quiz box (put_elements, kind quiz), never a question asked only in words.",
+  "When you call the tools from a script (exec), build each element as its own const and pass the list: const lab = {...}; const quiz = {...}; text(await tools.put_elements({ columns: 2, rows: 1, elements: [lab, quiz] })). Inside a ui element, build each part as its own const too (const preview = {...}; const red = {...}; then elements: { main, preview, red }). One long nested literal is easy to leave a bracket open in. In script strings a line break is \\n with one backslash; only LaTeX doubles it (\\\\frac). If the script fails with a SyntaxError, find the bracket that is open or extra and rewrite that element; never send the same script again.",
 ].join(" ");
 
 /**
@@ -204,7 +212,7 @@ export function createCodexAppServerHandler(
       method?: unknown;
       error?: unknown;
       result?: { thread?: { id?: unknown } };
-      params?: { willRetry?: unknown; tool?: unknown; arguments?: unknown; threadId?: unknown; turnId?: unknown };
+      params?: { willRetry?: unknown; error?: { message?: unknown; additionalDetails?: unknown }; tool?: unknown; arguments?: unknown; threadId?: unknown; turnId?: unknown };
     };
 
     if (typeof msg.id === "string" && msg.id.startsWith(PICTURES_STEER_ID) && msg.error) {
@@ -268,6 +276,15 @@ export function createCodexAppServerHandler(
       return;
     }
 
+    if (msg.method === "error" && msg.params?.willRetry === true) {
+      // Codex retries its own model call; log it so a slow turn shows why (2026-12-09: a quiz turn went silent 115 s).
+      const message = typeof msg.params.error?.message === "string" ? msg.params.error.message.slice(0, 200) : "none";
+      // The cause, e.g. "stream disconnected before completion: failed to lookup address information" (a DNS failure).
+      const details = typeof msg.params.error?.additionalDetails === "string" ? msg.params.error.additionalDetails.slice(0, 200) : undefined;
+      console.warn("[CodexReply] Codex is retrying the model call", { provider: "codex", model: request.model, message, ...(details ? { details } : {}) });
+      return;
+    }
+
     if ((!keepWarm && msg.method === "turn/completed") || (msg.method === "error" && msg.params?.willRetry === false)) {
       closeStdin();
     }
@@ -320,6 +337,22 @@ export function logCodexMessageDone(line: string, context: Record<string, unknow
   console.info("[CodexReply] message done", { ...context, phase: typeof item?.phase === "string" ? item.phase : "none", chars: typeof item?.text === "string" ? item.text.length : 0 });
 }
 
+/**
+ * Codex's first model output for a turn: reasoning, a message, a tool call or the moderation notice. The user's own
+ * message item is Codex accepting the prompt, not the model. The spare thread never runs a turn, so its lines (which
+ * reach this check before onRawLine skips them) are never model output.
+ */
+export function isCodexModelResponse(line: string): boolean {
+  if (line.includes('"method":"turn/moderationMetadata"') || line.includes('"method":"item/agentMessage/delta"')) return true;
+  return line.includes('"method":"item/started"') && !line.includes('"type":"userMessage"');
+}
+
+/**
+ * A Codex turn with no model output after this long is retried once on a fresh CLI (decision 36). Measured first output
+ * over 26 luna turns: median 7.4 s, p90 23.5 s, max 46.5 s; the page drops a turn at 120 s, so 60 s leaves the retry time.
+ */
+export const CODEX_FIRST_RESPONSE_TIMEOUT_MS = 60_000;
+
 /** Streams word-by-word replies from Codex via `app-server --stdio`, keeping the worker warm across turns. */
 export function streamCodexReply(request: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
   const command = request.command ?? "codex";
@@ -331,12 +364,17 @@ export function streamCodexReply(request: ProviderReplyRequest): AsyncGenerator<
     logPrefix: "CodexReply",
     command,
     args: buildCodexArgs(),
+    argsForNewCli: async () => buildCodexMcpServersOffArgs(await listCodexMcpServerNames(command, request.workingDirectory)),
     key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}\0${request.workspaceTools ? "tools" : ""}\0${fingerprintWarmWorkerSetup(request.systemPrompt)}`,
     workingDirectory: request.workingDirectory,
     sessionId: request.sessionId,
     initialStdin: buildCodexInitializeLine(Boolean(request.workspaceTools)),
     reuseStdin: (worker) =>
       buildCodexTurnStartLine(worker.nextRequestId++, worker.sessionId ?? request.sessionId, request.model, request.prompt, codexTurnEffort(request)),
+    isModelResponse: isCodexModelResponse,
+    firstResponseTimeoutMs: CODEX_FIRST_RESPONSE_TIMEOUT_MS,
+    // Only the spare's own reply is taken while idle; any other late line is left for the next turn to skip or read.
+    onWaitingLine: (line, worker) => line.includes(`"${SPARE_THREAD_ID}"`) && keepCodexSpareThread(line, worker, request),
     onRawLine: (line, worker, abortTurn) => {
       if (keepCodexSpareThread(line, worker, request)) return true;
       logProgress(line);

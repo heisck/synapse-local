@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "03-heart",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "2a5d1da343f43872",
+  "box": {
+    "id": "heart_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "Which chamber sends blood out to the body?",
+                "options": [
+                  "Left ventricle",
+                  "Right atrium",
+                  "Left atrium"
+                ],
+                "answer": 0,
+                "explanation": "The left ventricle is the strong lower chamber that pumps blood to the body."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

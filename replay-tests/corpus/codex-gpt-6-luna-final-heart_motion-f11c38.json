@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "f11c38ccdbc120f9",
+  "knownModelFaults": [],
+  "box": {
+    "id": "heart_motion",
+    "title": "Blood moves with each beat",
+    "content": "<style>\n.wrap{display:grid;place-items:center;gap:14px;height:100%;font:18px system-ui;color:var(--foreground)}\nsvg{width:95%;max-height:260px}.v{fill:#e45d68}.o{fill:#5aa5d8}.flow{stroke:var(--chart-1);stroke-width:6;fill:none;stroke-dasharray:10 8;animation:dash 1s linear infinite}\n@keyframes dash{to{stroke-dashoffset:-18}}\n</style><div class=\"wrap\"><svg viewBox=\"0 0 500 230\"><text x=\"25\" y=\"35\" fill=\"currentColor\">Body (low oxygen)</text><text x=\"345\" y=\"35\" fill=\"currentColor\">Lungs</text><path d=\"M90 60 C170 60 170 95 220 105\" class=\"flow\"/><path d=\"M280 105 C335 95 335 60 405 60\" class=\"flow\"/><path d=\"M90 175 C170 175 175 140 220 130\" class=\"flow\"/><path d=\"M280 130 C335 140 345 175 405 175\" class=\"flow\"/><path d=\"M215 85 Q250 55 285 85 L285 145 Q250 175 215 145Z\" class=\"v\"/><text x=\"226\" y=\"120\" fill=\"white\">HEART</text><circle cx=\"250\" cy=\"115\" r=\"7\" fill=\"white\"/></svg><div>Relax: chambers fill → Squeeze: blood is pushed onward → Relax again</div><div class=\"status\" id=\"status\">One beat: blood travels in a loop.</div></div><script></script>"
+  }
+}

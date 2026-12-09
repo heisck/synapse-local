@@ -1,0 +1,110 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "acc9e619b9929bd0",
+  "box": {
+    "id": "stack_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "intro",
+            "view",
+            "controls",
+            "status"
+          ]
+        },
+        "intro": {
+          "type": "Text",
+          "props": {
+            "text": "Last plate added is first plate removed."
+          },
+          "children": []
+        },
+        "view": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/items"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ],
+            "label": "Stack"
+          },
+          "children": []
+        },
+        "controls": {
+          "type": "Row",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "push",
+            "pop"
+          ]
+        },
+        "push": {
+          "type": "Button",
+          "props": {
+            "label": "Add plate: 4",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/items",
+                "value": 4
+              }
+            }
+          },
+          "children": []
+        },
+        "pop": {
+          "type": "Button",
+          "props": {
+            "label": "Take top plate"
+          },
+          "on": {
+            "press": {
+              "action": "popState",
+              "params": {
+                "statePath": "/items"
+              }
+            }
+          },
+          "children": []
+        },
+        "status": {
+          "type": "Text",
+          "props": {
+            "text": "Plate count: $computed",
+            "tone": "muted"
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "items": [
+          1,
+          2,
+          3
+        ]
+      }
+    }
+  }
+}

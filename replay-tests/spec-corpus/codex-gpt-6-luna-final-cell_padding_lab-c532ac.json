@@ -1,0 +1,65 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "c532acbe930c7051",
+  "box": {
+    "id": "cell_padding_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "pad",
+            "preview",
+            "code"
+          ]
+        },
+        "pad": {
+          "type": "Slider",
+          "props": {
+            "label": "Padding (pixels)",
+            "value": {
+              "$bindState": "/pad"
+            },
+            "min": 0,
+            "max": 24,
+            "step": 2
+          },
+          "children": []
+        },
+        "preview": {
+          "type": "Preview",
+          "props": {
+            "height": 200,
+            "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>12</td></tr><tr><td>Ama</td><td>11</td></tr></table>",
+            "css": {
+              "$template": "table{border-collapse:collapse}th,td{border:1px solid #555;padding:${/pad}px}"
+            }
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "th, td {\n  padding: ${/pad}px;\n}"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 8
+      }
+    }
+  }
+}

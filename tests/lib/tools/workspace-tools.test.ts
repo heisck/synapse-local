@@ -758,6 +758,8 @@ describe("teaching prompt: quizzes and guided solving", () => {
     const on = buildWorkspaceSystemPrompt();
     expect(on).toContain("After each part (one idea taught and shown): a quiz box (kind quiz) of 1 or 2 quick multiple-choice questions");
     expect(on).toContain("when you finish a topic, 2 or 3 on the whole topic");
+    // luna set 3: "Okay, I get queues now." got praise and no quiz.
+    expect(on).toContain('The learner saying they get it ("I get it", "got it", "makes sense") ends that part or topic: the quiz comes in this reply.');
     expect(on).not.toContain("Quiz only when the learner asks");
     const off = buildWorkspaceSystemPrompt({ quizAfterTopic: false });
     expect(off).toContain("Quiz only when the learner asks");
@@ -778,6 +780,8 @@ describe("teaching prompt: quizzes and guided solving", () => {
     expect(prompt).toContain("SOLVING A PROBLEM WITH THE LEARNER");
     expect(prompt).toContain("never the answer");
     expect(prompt).toContain("still stuck after two hints");
+    // luna set 3: a right step was praised aloud and never written into the Working box.
+    expect(prompt).toContain('add it in this same reply to a "Working" box');
   });
 });
 
@@ -792,6 +796,7 @@ describe("talker prompt", () => {
     expect(prompt).toContain("[Now: …]");
     expect(prompt).not.toContain("put_elements");
     expect(prompt).toContain("After each part (one idea taught and shown), ask in your brief for a quiz of 1 or 2");
+    expect(prompt).toContain("The learner saying they get it ends that part or topic.");
     expect(buildTalkerSystemPrompt({ quizAfterTopic: false })).toContain("only when the learner asks to be tested");
   });
 });

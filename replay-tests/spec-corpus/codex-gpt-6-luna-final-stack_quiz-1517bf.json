@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "1517bf66a03f6f5a",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Try once more",
+            "questions": [
+              {
+                "question": "The pile is [1, 2, 3]. Add 4, then remove the top. What is removed?",
+                "options": [
+                  "1",
+                  "3",
+                  "4"
+                ],
+                "answer": 2,
+                "explanation": "4 was added last, so it sits on top and is removed first."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

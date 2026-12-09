@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "e5352ad14f005334",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stack check",
+            "questions": [
+              {
+                "question": "If we add 4, which plate comes off first?",
+                "options": [
+                  "1",
+                  "4",
+                  "2"
+                ],
+                "answer": 1,
+                "explanation": "A stack removes the newest, top item first."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

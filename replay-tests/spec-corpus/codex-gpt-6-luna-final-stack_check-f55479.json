@@ -1,0 +1,45 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "f55479e2c87b8830",
+  "box": {
+    "id": "stack_check",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "A pile of plates",
+            "questions": [
+              {
+                "question": "The stack has plates 1, 2, 3, with 3 on top. Which plate comes off first?",
+                "options": [
+                  "1",
+                  "2",
+                  "3"
+                ],
+                "answer": 2,
+                "explanation": "A stack removes the top item first, so plate 3 comes off."
+              },
+              {
+                "question": "After removing plate 3, which plate is now on top?",
+                "options": [
+                  "1",
+                  "2"
+                ],
+                "answer": 1,
+                "explanation": "Plate 2 is now on top; a stack removes from the top."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "78f506823e674f2b",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "You add A, then B. Which plate comes off first?",
+                "options": [
+                  "A",
+                  "B",
+                  "Both together"
+                ],
+                "answer": 1,
+                "explanation": "B was added last, so it is on top and comes off first."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

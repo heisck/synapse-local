@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "9565c5a1f94dd02e",
+  "box": {
+    "id": "stack_check",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stacks",
+            "questions": [
+              {
+                "question": "A stack is most like which everyday thing?",
+                "options": [
+                  "A pile of plates",
+                  "A line at a shop",
+                  "A bookshelf sorted by title"
+                ],
+                "answer": 0,
+                "explanation": "Right: a stack is like plates piled up. You add or remove from the top."
+              },
+              {
+                "question": "If the stack is [book, notebook] and notebook is on top, what does pop remove?",
+                "options": [
+                  "Book",
+                  "Notebook",
+                  "Both"
+                ],
+                "answer": 1,
+                "explanation": "Right: pop removes the top item, notebook."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

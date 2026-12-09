@@ -1,0 +1,123 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "a3623be3a4faa11c",
+  "box": {
+    "id": "queue_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "line",
+            "count",
+            "status",
+            "enqueue",
+            "dequeue",
+            "quiz"
+          ]
+        },
+        "line": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/queue"
+            },
+            "layout": "row",
+            "label": "People waiting"
+          },
+          "children": []
+        },
+        "count": {
+          "type": "Stat",
+          "props": {
+            "label": "People waiting",
+            "value": {
+              "$computed": "count",
+              "args": {
+                "of": {
+                  "$state": "/queue"
+                }
+              }
+            }
+          },
+          "children": []
+        },
+        "status": {
+          "type": "Text",
+          "props": {
+            "text": {
+              "$state": "/message"
+            },
+            "tone": "info"
+          },
+          "children": []
+        },
+        "enqueue": {
+          "type": "Button",
+          "props": {
+            "label": "Add Ama to the back"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/queue",
+                "value": "Ama"
+              }
+            }
+          },
+          "children": []
+        },
+        "dequeue": {
+          "type": "Button",
+          "props": {
+            "label": "Serve the person at the front"
+          },
+          "on": {
+            "press": {
+              "action": "shiftState",
+              "params": {
+                "statePath": "/queue"
+              }
+            }
+          },
+          "children": []
+        },
+        "quiz": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "If Kofi is first, who gets served first?",
+                "options": [
+                  "Kofi",
+                  "Ama"
+                ],
+                "answer": 0,
+                "explanation": "A queue serves the person at the front first."
+              }
+            ]
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "queue": [
+          "Kofi",
+          "Esi"
+        ],
+        "message": "Kofi is at the front; Esi is next."
+      }
+    }
+  }
+}

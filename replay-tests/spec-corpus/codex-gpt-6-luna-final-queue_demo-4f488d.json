@@ -1,0 +1,99 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "4f488dfdbc598ca1",
+  "box": {
+    "id": "queue_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "line",
+            "actions",
+            "status"
+          ]
+        },
+        "line": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/queue"
+            },
+            "layout": "row",
+            "pointers": [
+              {
+                "index": 0,
+                "label": "front"
+              }
+            ],
+            "label": "Waiting"
+          },
+          "children": []
+        },
+        "actions": {
+          "type": "Row",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "add",
+            "serve"
+          ]
+        },
+        "add": {
+          "type": "Button",
+          "props": {
+            "label": "Add Ama"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/queue",
+                "value": "Ama"
+              }
+            }
+          },
+          "children": []
+        },
+        "serve": {
+          "type": "Button",
+          "props": {
+            "label": "Serve next"
+          },
+          "on": {
+            "press": {
+              "action": "shiftState",
+              "params": {
+                "statePath": "/queue"
+              }
+            }
+          },
+          "children": []
+        },
+        "status": {
+          "type": "Text",
+          "props": {
+            "text": "A queue adds at the back and serves from the front.",
+            "tone": "info"
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "queue": [
+          "Kofi"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "c5ac44867c2b2b86",
+  "box": {
+    "id": "three_quarters_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "A chocolate bar is split into 4 equal pieces. You eat 3. What fraction did you eat?",
+                "options": [
+                  "$\\frac{1}{4}$",
+                  "$\\frac{3}{4}$",
+                  "$\\frac{4}{3}$"
+                ],
+                "answer": 1,
+                "explanation": "Three of the four equal pieces is three quarters."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

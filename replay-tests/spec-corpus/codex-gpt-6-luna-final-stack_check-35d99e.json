@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "35d99e316619391b",
+  "box": {
+    "id": "stack_check",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stack check",
+            "questions": [
+              {
+                "question": "A stack is like a pile of plates. If you put a new plate on top, which plate comes off first?",
+                "options": [
+                  "The newest plate on top",
+                  "The oldest plate at the bottom",
+                  "Any plate"
+                ],
+                "answer": 0,
+                "explanation": "A stack removes the newest item first: last in, first out."
+              },
+              {
+                "question": "The stack has [Kofi, Ama], with Ama on top. What does pop remove?",
+                "options": [
+                  "Kofi",
+                  "Ama",
+                  "Both"
+                ],
+                "answer": 1,
+                "explanation": "Pop removes just the item at the top, so Ama comes off."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

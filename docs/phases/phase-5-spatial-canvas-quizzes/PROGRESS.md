@@ -569,3 +569,47 @@ One Opus agent ran the code and security review over the uncommitted range. All 
     - A widget frame's min height (12rem) can be taller than its body. Measure the title and padding as the box less its body, not less the frame.
     - Round a widget's full need down, or a page that fills its frame ratchets its row up 16 px at a time.
     - Round its smallest need up, and never below its full need.
+
+## Round 4 finished for luna: spares measured, Codex memories and MCP servers off, Codex stall retry (decisions 30, 35, 36), 2026-12-09
+
+- **Decision 30 measured** (luna-spare-1..8): a new conversation took the spare in under 100 ms on 8 turns, against 9.7 s for a new one. Later turns waited 0.9–5.06 s for Codex to accept the prompt; the 5.06 s ones are Codex's `world_state` lookup of chatgpt.com hitting its 5 s limit, because this machine's DNS is slow (below). An unused spare leaves nothing: Codex writes a conversation file only at its first message.
+- **Decision 35:** Codex's debug log showed its memory jobs and the user's own MCP servers (`figma`, `rea`) running inside our warm process. `memories` is now off, and each server is turned off by name (`codex mcp list --json`, about 70 ms per new process).
+  - Trap: `-c mcp_servers={}` merges into config.toml rather than replacing it, so it turned nothing off.
+- **Decision 29 widened:** "let's adjust it and see" and "play with … and watch" now count as promises (luna padding said it and drew nothing). "Let's move on to queues" still doesn't.
+- **Decision 36:** a luna quiz turn had its prompt accepted at 5.1 s and then no model output until the page dropped it at 120 s; only Claude Code had the never-answered retry. Codex now gets it at 60 s (first output over 26 turns: median 7.4 s, p90 23.5 s, max 46.5 s). Codex's own `willRetry` notices are logged.
+  - Trap: the fake Codex server writes on `setImmediate`, which fake timers jump past. Let real I/O run until the line is out before advancing the clock.
+- **This machine's DNS, for the owner:** the current DNS server 10.55.0.1 and 1.1.1.1 both timed out at 5 s for api.openai.com; 8.8.8.8 answered in 2.89 s. Through the system resolver, chatgpt.com took 16.25 s and api.openai.com 155.55 s. During set 2, Codex logged `Reconnecting... waiting for network` 6 times and `Reconnecting... n/5` 11 times, and four turns took 31–48 s to first speech.
+- **luna set 2 (luna-set2):** 5/8 during that network trouble.
+  - binary: said "I'll show the search narrowing…" and drew nothing. The follow-up also drew nothing, with network retries throughout (137 s, then 92 s).
+  - pythagoras: a text-only answer with no promise.
+  - cell: drew a labelled diagram where the check wants a picture.
+- **luna set 3:** 3/5 at first. "Okay, I get queues now" got praise and no quiz, and a right step ("2x equals 8") was praised but not written into the Working box.
+  - The runtime was fine: same warm thread, board effort, prompt delivered.
+  - The teaching prompt now says the learner saying they get it ends a part, so the quiz comes in this reply, and that a right step goes into the Working box in the same reply. The talker prompt says the same.
+  - Re-run (luna-set3b): 5/5.
+
+## Luna's tool scripts, fast replies for luna (decisions 37, 38), 2026-12-09
+- **Decision 37:** gpt-6-luna is `code_mode_only` in Codex's catalog, so every tool call is a JavaScript script for `exec`. Empty boards came from scripts that failed to parse (55 of 365, nearly all an unbalanced bracket in one long literal), not from our tools. Codex reports these calls to us as ordinary `item/tool/call`, so only the rollout shows the script.
+  - After "one `const` per element": 2 of 26 scripts failed (set 1 and set 2 runs below). The one that never recovered (set 2 colours) had left a ui element's outer brace open twice, so the rule now asks for each part of a ui element as its own `const` too.
+  - Trap: `codex app-server` ignores an unknown `-c` key without a word; `codex debug prompt-input -c key=value hi` errors on one, so check keys there. `code_mode` lives under `features.`; `features.code_mode.excluded_tool_namespaces` is accepted, but luna still wrote a script.
+  - Trap: disabling the `code_mode_host` feature stops luna's tool calls entirely.
+- **Set 1 after the rule (r8):** 9/11, cut off in 0. heart and video failed their media checks (heart drew no image; video got no video).
+- **Set 2 after the rule (r8):** 6/8, screen covered 85% on average, cut off in 2 (the quiz in gravity and plants, `three_quarters_quiz`). colours drew nothing (the brace above), and cell drew a diagram where the check wants a picture. Codex logged 37 `Reconnecting` notices during the runs, all "failed to lookup address information": first speech of 48.7 s, 51.2 s and 116.8 s came from the network.
+- **Set 2 again with ui parts as their own consts (r9):** 7/8, cut off in 0, covered 97%. colours drew its lab. 2 of 15 scripts failed and both conversations recovered. cell still drew a diagram where the check wants a picture.
+- **Cut-off quiz was our layout:** replaying the r8 gravity board with no model cut the fractions quiz off too. Its body went 142 ↔ 158 px without end: at 0.7× it needed 143 px, so its row grew; it grew to 0.76× in the room, its least need projected from 0.76× came out 2 px lower, and the row shrank back, until the step limit stopped it overflowing. A box's least need now keeps the height measured at its smallest scale until its width changes (`boxNeedAfterMeasure`). Replayed: nothing cut off; the board scrolls 16 px, as designed when every row is at its least.
+  - Trap: a growth ceiling (as widget pages use) did not help here, because the box's own size changed every round.
+- **Literal `\n` in a text box:** luna's script escaped line breaks like LaTeX (`\\nThree … $\\frac{3}{4}$`), and in JavaScript `\\n` is a backslash and an n. The script rule now says a line break takes one backslash and only LaTeX doubles it. Seen in 1 of 37 text boxes.
+- **Decision 38 (chunk 15) for luna:** 2/4 with fast replies against 3/4 without; first audio was not faster on every step. Fast replies stay off by default.
+- **For the owner:** `~/.codex/AGENTS.md` (your global Codex instructions) is put into every Synapse lesson's prompt (313 of 314 lessons today), and no Codex setting leaves it out. Synapse lessons also show in your Codex history.
+
+## Phase 5 final review fixes, 2026-12-09
+
+One opus review (code-review high + security-review) over the uncommitted range found 6; each is fixed with a regression test.
+
+- **Security:** the MCP listing logged its first 200 characters, which can hold a server's env or headers. It now logs only the error name and output length. A failed listing logs the first line of the message (the command) and its exit details, never stderr. V8's JSON parse message quotes the input, so only its name is logged.
+- **Unwanted follow-up turns:** "Try moving the slider", "let me check" and "let's look at" matched about a lab already on the board. The promise words are now split. Words that promise something new (show, build, quick check) always count. Words that send the learner to a box (use the slider, try moving it, let's look) count only when no visible ui, widget or quiz box is shown.
+- **Cancel:** a cancel during the follow-up turn is passed on, not swallowed. Other follow-up failures log with `console.error`.
+- **Folder:** `codex mcp list` runs in the worker's folder, so a project `.codex/config.toml` lists the same servers the worker loads.
+- **Spare thread:** Codex usually answers the spare `thread/start` after the turn ends, while nothing reads the worker. So the spare id sat in the buffer and the next new conversation started a new process. Before deciding on reuse, an idle worker's waiting lines now go through `onWaitingLine`, which takes only the spare's reply.
+- **Fit:** the smallest-scale measurement is kept only for the same width and the same smallest scale. A text size change forgets it.
+- Gates: vitest 975, tsc, lint, check:docs, test:replay 412, all clean.

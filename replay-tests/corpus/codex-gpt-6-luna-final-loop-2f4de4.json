@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "2f4de40751015dd1",
+  "knownModelFaults": [],
+  "box": {
+    "id": "loop",
+    "title": "Python repeats once per item",
+    "content": "<div class=\"stack\"><pre id=\"code\">for name in [\"Kofi\", \"Ama\", \"Yaw\"]:\\n    print(name)</pre><div class=\"row\"><button id=\"step\">Next step</button><button id=\"reset\">Reset</button></div><div class=\"card\"><b>Current name</b><div id=\"name\">—</div></div><div class=\"status\" id=\"status\">Press Next step to begin.</div></div><script>\nconst names=[\"Kofi\",\"Ama\",\"Yaw\"];let i=0;\nfunction draw(){document.getElementById(\"name\").textContent=i?names[i-1]:\"—\";document.getElementById(\"status\").textContent=i<names.length?(i===0?\"Ready: the loop will take the first name.\":\"Printed \"+names[i-1]+\". Next it takes the next name.\"):\"Done: one pass for each name.\";}\ndocument.getElementById(\"step\").onclick=()=>{if(i<names.length)i++;draw();};\ndocument.getElementById(\"reset\").onclick=()=>{i=0;draw();};draw();\n</script>"
+  }
+}

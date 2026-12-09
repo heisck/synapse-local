@@ -39,6 +39,11 @@ export interface WarmCliWorker {
   stderr: string;
   readonly exited: Promise<{ code: number | null; spawnError?: NodeJS.ErrnoException }>;
   nextLine: () => Promise<string | null>;
+  /**
+   * Hands each line the CLI wrote while no turn was reading to `take`, and keeps the ones it does not take for the next
+   * turn, in order.
+   */
+  takeWaitingLines: (take: (line: string) => boolean) => void;
   destroy: () => void;
   idleTimer: ReturnType<typeof setTimeout> | null;
 }
@@ -49,6 +54,11 @@ export interface WarmCliTurnSpec {
   logPrefix: string;
   command: string;
   args: string[];
+  /**
+   * Arguments looked up only when a new CLI has to start (a reused one already has its own), added after `args`:
+   * e.g. Codex asks for the user's MCP servers to turn off, which costs a process start.
+   */
+  argsForNewCli?: () => Promise<string[]>;
   /** Extra environment for the CLI, on top of the app's own. */
   env?: Record<string, string>;
   /** Cache key matching identical command + model + workingDirectory. */
@@ -60,6 +70,11 @@ export interface WarmCliTurnSpec {
   parseLine: (line: string) => ProviderCliStreamLine | null;
   /** Sees every line first; returning true means the line is not this turn's (e.g. about another conversation) and is skipped. */
   onRawLine?: (line: string, worker: WarmCliWorker, abortTurn: () => void) => boolean | void;
+  /**
+   * Sees the lines an idle CLI wrote before a turn decides whether to reuse it; returning true takes the line. Codex's
+   * spare conversation usually opens after the turn that asked for it ended, so its id waits here until read.
+   */
+  onWaitingLine?: (line: string, worker: WarmCliWorker) => boolean;
   signal?: AbortSignal;
   logContext?: Record<string, unknown>;
   inactivityTimeoutMs?: number;
@@ -191,6 +206,10 @@ function spawnWarmWorker(
       if (worker.dead) return Promise.resolve(null);
       return new Promise((resolve) => lineWaiters.push(resolve));
     },
+    takeWaitingLines: (take) => {
+      const kept = lineBuffer.filter((line) => line === null || !take(line));
+      lineBuffer.splice(0, lineBuffer.length, ...kept);
+    },
     destroy: () => {
       if (worker.idleTimer) {
         clearTimeout(worker.idleTimer);
@@ -239,16 +258,29 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
   const startedAt = Date.now();
   const log = { command: spec.command, ...spec.logContext };
 
-  const existing = pool.get(slotKey);
-  const idle = existing !== undefined && !existing.dead && !existing.busy;
-  // A new conversation takes the spare the CLI opened ahead, if it has one.
-  const takesSpare = idle && spec.sessionId === undefined && existing.spareSessionId !== null;
-  const canReuse = idle && (takesSpare || (spec.sessionId !== undefined && existing.sessionId === spec.sessionId));
+  const findReusable = () => {
+    const found = pool.get(slotKey);
+    const idle = found !== undefined && !found.dead && !found.busy;
+    if (idle && spec.onWaitingLine) found.takeWaitingLines((line) => spec.onWaitingLine!(line, found));
+    // A new conversation takes the spare the CLI opened ahead, if it has one.
+    const spare = idle && spec.sessionId === undefined && found.spareSessionId !== null;
+    const canReuse = idle && (spare || (spec.sessionId !== undefined && found.sessionId === spec.sessionId));
+    return { found, takesSpare: spare, canReuse, reuse: canReuse ? found : undefined };
+  };
+  let reusable = findReusable();
+  let lateArgs: string[] = [];
+  if (!reusable.canReuse && spec.argsForNewCli) {
+    lateArgs = await spec.argsForNewCli();
+    if (spec.signal?.aborted) throw new ProviderReplyError("Reply cancelled before it started");
+    // Another turn may have started or freed a CLI for this slot meanwhile; decide on the pool as it is now.
+    reusable = findReusable();
+  }
+  const { found: existing, takesSpare, canReuse, reuse } = reusable;
 
   let worker: WarmCliWorker;
   let ownsPoolSlot = true;
-  if (canReuse) {
-    worker = existing;
+  if (reuse) {
+    worker = reuse;
     // Refresh LRU order.
     pool.delete(slotKey);
     pool.set(slotKey, worker);
@@ -270,7 +302,7 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
     } else if (existing?.busy) {
       ownsPoolSlot = false;
     }
-    worker = spawnWarmWorker(spec, slotKey, pool);
+    worker = spawnWarmWorker(lateArgs.length ? { ...spec, args: [...spec.args, ...lateArgs] } : spec, slotKey, pool);
     if (ownsPoolSlot) {
       pool.set(slotKey, worker);
       evictOverflow(pool);

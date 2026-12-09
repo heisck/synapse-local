@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "16507d73fb893639",
+  "box": {
+    "id": "stack_check",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stack check",
+            "questions": [
+              {
+                "question": "A stack is like a pile of plates. If you add a plate, where does it go?",
+                "options": [
+                  "On top",
+                  "At the bottom",
+                  "Anywhere in the pile"
+                ],
+                "answer": 0,
+                "explanation": "Right: a new item is added to the top."
+              },
+              {
+                "question": "If the top plate is removed, which one comes off?",
+                "options": [
+                  "The newest top plate",
+                  "The oldest bottom plate",
+                  "All the plates"
+                ],
+                "answer": 0,
+                "explanation": "Right: removing the top item is called pop."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

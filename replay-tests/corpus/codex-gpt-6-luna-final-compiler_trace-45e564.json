@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "45e5646bf0cf3bcc",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_trace",
+    "title": "From code to running instructions",
+    "content": "<style>\n.wrap{font:16px system-ui;color:var(--foreground);display:grid;gap:14px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.chip{padding:9px 12px;border:1px solid var(--border);border-radius:10px;background:var(--card)}.stage{padding:14px;border:1px solid var(--border);border-radius:14px;min-height:110px}.muted{color:var(--muted-foreground)}button{padding:9px 14px}\n</style>\n<div class=\"wrap\">\n<div class=\"muted\">Example program: total = 2 + 3</div>\n<div class=\"stage\" id=\"view\"></div>\n<div class=\"row\"><button id=\"step\">Step</button><button id=\"reset\">Start over</button><span class=\"muted\" id=\"status\"></span></div>\n</div>\n<script>\nlet n=0;const views=[\n'<b>1 · Source code</b><p>total = 2 + 3</p><span class=\"muted\">Human-friendly instructions</span>',\n'<b>2 · Split into tokens</b><p class=\"row\"><span class=\"chip\">total</span><span class=\"chip\">=</span><span class=\"chip\">2</span><span class=\"chip\">+</span><span class=\"chip\">3</span></p>',\n'<b>3 · Arrange the meaning</b><p class=\"row\"><span class=\"chip\">assign to total</span><span class=\"chip\">←</span><span class=\"chip\">add 2 and 3</span></p>',\n'<b>4 · Machine instructions</b><p class=\"row\"><span class=\"chip\">LOAD 2</span><span class=\"chip\">ADD 3</span><span class=\"chip\">STORE total</span></p><span class=\"muted\">Simple made-up example of low-level steps</span>',\n'<b>5 · Run</b><p class=\"row\"><span class=\"chip\">2 + 3</span><span class=\"chip\">→</span><span class=\"chip\">total = 5</span></p>'\n];function draw(){document.getElementById('view').innerHTML=views[n];document.getElementById('status').textContent=n===4?'Finished: the result is 5.':'Step '+(n+1)+' of 5';}document.getElementById('step').onclick=()=>{n=Math.min(4,n+1);draw();synapse.send('Advanced compiler example to step '+(n+1));};document.getElementById('reset').onclick=()=>{n=0;draw();};draw();\n</script>"
+  }
+}

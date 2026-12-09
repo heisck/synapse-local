@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "1c160dba9e849175",
+  "box": {
+    "id": "cell_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "Which part acts like the cell’s outer boundary?",
+                "options": [
+                  "Nucleus",
+                  "Cell membrane",
+                  "Ribosome"
+                ],
+                "answer": 1,
+                "explanation": "The cell membrane surrounds the cell and controls what goes in and out."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

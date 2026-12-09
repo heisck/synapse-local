@@ -1,0 +1,100 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "edfd0ef846a84675",
+  "box": {
+    "id": "rgb_controls",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "red",
+            "green",
+            "blue",
+            "swatch",
+            "code",
+            "note"
+          ]
+        },
+        "red": {
+          "type": "Slider",
+          "props": {
+            "label": "Red",
+            "min": 0,
+            "max": 255,
+            "value": {
+              "$bindState": "/r"
+            }
+          },
+          "children": []
+        },
+        "green": {
+          "type": "Slider",
+          "props": {
+            "label": "Green",
+            "min": 0,
+            "max": 255,
+            "value": {
+              "$bindState": "/g"
+            }
+          },
+          "children": []
+        },
+        "blue": {
+          "type": "Slider",
+          "props": {
+            "label": "Blue",
+            "min": 0,
+            "max": 255,
+            "value": {
+              "$bindState": "/b"
+            }
+          },
+          "children": []
+        },
+        "swatch": {
+          "type": "Preview",
+          "props": {
+            "height": 180,
+            "html": "<div class='swatch'></div>",
+            "css": {
+              "$template": ".swatch{height:130px;border-radius:18px;background:rgb(${/r}, ${/g}, ${/b});}"
+            }
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "color: rgb(${/r}, ${/g}, ${/b});"
+            }
+          },
+          "children": []
+        },
+        "note": {
+          "type": "Text",
+          "props": {
+            "text": "Each channel adds light: 0 means none; 255 means full."
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "r": 220,
+        "g": 60,
+        "b": 60
+      }
+    }
+  }
+}

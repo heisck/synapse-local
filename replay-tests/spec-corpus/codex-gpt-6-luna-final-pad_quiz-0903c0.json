@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "0903c090e038c9bd",
+  "box": {
+    "id": "pad_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Padding check",
+            "questions": [
+              {
+                "question": "Which CSS property adds space inside a table cell?",
+                "options": [
+                  "margin",
+                  "padding",
+                  "border"
+                ],
+                "answer": 1,
+                "explanation": "Padding is inside the border; margin is outside the element."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

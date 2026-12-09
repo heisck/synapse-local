@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "9ec6387c3597dc27",
+  "box": {
+    "id": "stack_check",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stacks",
+            "questions": [
+              {
+                "question": "A stack is most like which everyday thing?",
+                "options": [
+                  "A pile of plates",
+                  "A line at a shop",
+                  "A calendar"
+                ],
+                "answer": 0,
+                "explanation": "A stack is like plates piled up: you add or remove from the top."
+              },
+              {
+                "question": "If Kofi puts a new plate on top of a stack, which plate comes off first?",
+                "options": [
+                  "The new top plate",
+                  "The plate at the bottom",
+                  "Any plate"
+                ],
+                "answer": 0,
+                "explanation": "A stack removes the most recently added item first—the top plate."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

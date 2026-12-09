@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "4d591bae883289d2",
+  "knownModelFaults": [],
+  "box": {
+    "id": "binary_search_demo",
+    "title": "Find 23 in a sorted list",
+    "content": "<div class=\"card\">\n<style>\n.wrap{font:inherit;color:var(--foreground);padding:14px}.cells{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:24px 0}\n.cell{border:1px solid var(--border);border-radius:10px;padding:12px 16px;min-width:38px;text-align:center;background:var(--card)}\n.mid{outline:3px solid var(--chart-1)}.gone{opacity:.25}.target{background:var(--chart-2);color:var(--foreground)}\n.labels{display:flex;justify-content:space-around;color:var(--muted-foreground);gap:8px}.status{margin:14px 0}.controls{display:flex;gap:10px;justify-content:center}\n</style>\n<div class=\"wrap\"><div id=\"explain\">Sorted means the numbers go from smallest to largest.</div>\n<div class=\"cells\" id=\"cells\"></div><div class=\"labels\" id=\"labels\"></div>\n<div class=\"status\" id=\"status\">Start with the whole list.</div>\n<div class=\"controls\"><button id=\"step\">Check middle</button><button id=\"reset\">Start over</button></div></div>\n<script>\nconst vals=[3,8,12,17,23,31,44,58,67], target=23;\nlet lo=0, hi=vals.length-1, found=-1, done=false;\nfunction draw(){\n document.getElementById('cells').innerHTML=vals.map((v,i)=>'<div class=\"cell '+(i<lo||i>hi?'gone ':'')+(i===Math.floor((lo+hi)/2)&&!done?'mid ':'')+(i===found?'target':'')+'\">'+v+'</div>').join('');\n document.getElementById('labels').innerHTML='<span>low: '+(lo<=hi?vals[lo]:'—')+'</span><span>high: '+(lo<=hi?vals[hi]:'—')+'</span>';\n}\ndocument.getElementById('step').onclick=()=>{\n if(done)return;\n if(lo>hi){done=true;document.getElementById('status').textContent='Not found: no numbers remain.';draw();return}\n const m=Math.floor((lo+hi)/2), v=vals[m];\n if(v===target){found=m;done=true;document.getElementById('status').textContent='23 is the middle value checked, so we found it!'}\n else if(v<target){document.getElementById('status').textContent=v+' is too small. Keep only the larger half.';lo=m+1}\n else {document.getElementById('status').textContent=v+' is too large. Keep only the smaller half.';hi=m-1}\n draw();\n};\ndocument.getElementById('reset').onclick=()=>{lo=0;hi=vals.length-1;found=-1;done=false;document.getElementById('status').textContent='Start with the whole list.';draw()};\ndraw();\n</script></div>"
+  }
+}

@@ -15,6 +15,10 @@ import { dropEchoedNowMarker } from "./drop-echoed-now-marker";
 import { ProviderReplyError, type ProviderReplyEvent, type ProviderReplyRequest } from "./provider-reply-stream-types";
 
 import type { WorkspaceUiState } from "../tools/workspace-tools";
+import type { CanvasElementKind } from "../workspace/canvas-state";
+
+/** Boxes the learner works with; a reply sending them to "the slider" may mean one of these (askAgainWhenScreenPromiseUnkept). */
+const INTERACTIVE_KINDS: ReadonlySet<CanvasElementKind> = new Set(["ui", "widget", "quiz"]);
 
 export interface StreamProviderReplyInput extends Omit<ProviderReplyRequest, "command" | "workingDirectory"> {
   providerId: string;
@@ -105,6 +109,10 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
     (followUp) => runAdapter(followUp ? { ...boardRequest, ...followUp } : boardRequest),
     () => sessionStore.countScreenChanges(sessionKey),
     { providerId, model: request.model },
+    {
+      boardHasInteractiveBox: () => (sessionStore.getState(sessionKey).canvas?.elements ?? []).some((element) => !element.hidden && INTERACTIVE_KINDS.has(element.kind)),
+      signal: request.signal,
+    },
   );
 
   async function* runAdapter(finalRequest: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {

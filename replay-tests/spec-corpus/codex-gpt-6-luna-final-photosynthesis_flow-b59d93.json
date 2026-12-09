@@ -1,0 +1,72 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "b59d93fb0f2df913",
+  "box": {
+    "id": "photosynthesis_flow",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "direction": "right",
+            "nodes": [
+              {
+                "id": "sun",
+                "label": "Sunlight"
+              },
+              {
+                "id": "water",
+                "label": "Water from roots"
+              },
+              {
+                "id": "air",
+                "label": "Carbon dioxide from air"
+              },
+              {
+                "id": "leaf",
+                "label": "Leaf uses light + water + carbon dioxide"
+              },
+              {
+                "id": "sugar",
+                "label": "Sugar: plant food"
+              },
+              {
+                "id": "oxygen",
+                "label": "Oxygen released"
+              }
+            ],
+            "edges": [
+              {
+                "from": "sun",
+                "to": "leaf"
+              },
+              {
+                "from": "water",
+                "to": "leaf"
+              },
+              {
+                "from": "air",
+                "to": "leaf"
+              },
+              {
+                "from": "leaf",
+                "to": "sugar"
+              },
+              {
+                "from": "leaf",
+                "to": "oxygen"
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

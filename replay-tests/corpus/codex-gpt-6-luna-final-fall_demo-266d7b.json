@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "266d7b5f5d80d357",
+  "knownModelFaults": [],
+  "box": {
+    "id": "fall_demo",
+    "title": "Two balls falling",
+    "content": "<div class=\"card\"><div style=\"display:flex;gap:28px;align-items:end;height:190px\"><div style=\"text-align:center\"><div id=\"heavy\" style=\"font-size:38px\">⚫</div><b>Heavy</b></div><div style=\"text-align:center\"><div id=\"light\" style=\"font-size:28px\">⚪</div><b>Light</b></div></div><button id=\"drop\">Drop together</button><p id=\"status\" class=\"status\">In a vacuum, both accelerate equally.</p></div><script>\nlet timer=null;\ndocument.getElementById('drop').onclick=()=>{if(timer)clearInterval(timer);let y=0;const h=document.getElementById('heavy'),l=document.getElementById('light'),s=document.getElementById('status');h.style.transform='';l.style.transform='';s.textContent='Both fall together: gravity gives each the same acceleration.';timer=setInterval(()=>{y+=8;h.style.transform='translateY('+y+'px)';l.style.transform='translateY('+y+'px)';if(y>=100){clearInterval(timer);s.textContent='Same fall time (ignoring air resistance).';}},80)};\n</script>"
+  }
+}

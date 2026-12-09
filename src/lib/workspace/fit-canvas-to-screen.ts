@@ -152,6 +152,33 @@ export function shareRowHeights(available: number, needs: ReadonlyArray<RowNeed 
   return heights.map((height, i) => Math.max(height, needs[i]?.least ?? 0));
 }
 
+/** A box's whole height as measured at its smallest scale, with the body width and smallest scale it was measured at. */
+export interface SmallestMeasure {
+  width: number;
+  minScale: number;
+  height: number;
+}
+
+/**
+ * A box's need from one measurement: `chrome` (title and padding) plus the content, whose height at `scale` is
+ * `contentHeight` unscaled. The smallest-scale height is projected from the current scale, but text wraps differently
+ * at each scale, so once the box is measured at its smallest scale that height is a floor until the body's width
+ * or the smallest scale (the learner's text size) changes. 2026-12-09 replay: a fractions quiz needed 143 px at 0.7× but projected 141 px from 0.76×, so its row grew,
+ * the quiz grew into it, the row shrank back, and the step limit stopped it overflowing.
+ */
+export function boxNeedAfterMeasure(
+  { chrome, contentHeight, width, scale, fullScale, minScale }: { chrome: number; contentHeight: number; width: number; scale: number; fullScale: number; minScale: number },
+  smallest: SmallestMeasure | null,
+): BoxNeed & { smallest: SmallestMeasure | null } {
+  const kept = smallest?.width === width && smallest.minScale === minScale ? smallest : null;
+  const now = Math.abs(scale - minScale) < 0.001 ? { width, minScale, height: chrome + contentHeight * minScale } : kept;
+  return {
+    full: chrome + contentHeight * fullScale,
+    least: Math.max(chrome + contentHeight * minScale, now?.height ?? 0),
+    smallest: now,
+  };
+}
+
 /** Content never shrinks below this (it then scrolls inside its box) and never grows past this. */
 export const FIT_SCALE_LIMITS = { min: 0.7, max: 2 } as const;
 

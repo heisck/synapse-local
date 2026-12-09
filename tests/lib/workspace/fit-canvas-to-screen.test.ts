@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIT_SCALE_LIMITS, PICTURE_ROW_MIN_SHARE, growBoxesIntoEmptyCells, measureRowNeeds, nextFitScale, packUsedRows, shareRowHeights, widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
+import { FIT_SCALE_LIMITS, PICTURE_ROW_MIN_SHARE, boxNeedAfterMeasure, growBoxesIntoEmptyCells, measureRowNeeds, nextFitScale, packUsedRows, shareRowHeights, widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
 import { placeElementsInGrid, type GridCell } from "@/lib/workspace/place-elements-in-grid";
 
 const cell = (row: number, rowSpan = 1, column = 1, columnSpan = 1): GridCell => ({ row, rowSpan, column, columnSpan });
@@ -156,6 +156,43 @@ describe("growBoxesIntoEmptyCells", () => {
         cells.slice(i + 1).forEach((other) => expect(overlaps(c, other)).toBe(false));
       });
     }
+  });
+});
+
+describe("boxNeedAfterMeasure", () => {
+  const at = (scale: number, contentHeight: number, width = 600) => ({ chrome: 50, contentHeight, width, scale, fullScale: 1, minScale: 0.7 });
+
+  it("projects the full and smallest heights from the current scale", () => {
+    const need = boxNeedAfterMeasure(at(1, 200), null);
+    expect([need.full, need.least, need.smallest]).toEqual([250, 190, null]);
+  });
+
+  // 2026-12-09 replay: a fractions quiz is 204 px unscaled at 0.7× (143 px shown) but 198 px at 0.76×, so projecting from
+  // 0.76× said 189 px and its row shrank under it again.
+  it("keeps the height measured at the smallest scale as the least, even when measured larger later", () => {
+    const atSmallest = boxNeedAfterMeasure(at(0.7, 204), null);
+    expect(atSmallest.least).toBeCloseTo(192.8);
+    const later = boxNeedAfterMeasure(at(0.76, 198), atSmallest.smallest);
+    expect(later.least).toBeCloseTo(192.8);
+    expect(later.full).toBe(248);
+  });
+
+  it("forgets the smallest measurement when the box's width changes, since the content wraps anew", () => {
+    const atSmallest = boxNeedAfterMeasure(at(0.7, 204), null);
+    const wider = boxNeedAfterMeasure(at(0.76, 150, 900), atSmallest.smallest);
+    expect([wider.least, wider.smallest]).toEqual([155, null]);
+  });
+
+  it("forgets the smallest measurement when the learner's text size changes the smallest scale", () => {
+    const large = boxNeedAfterMeasure({ chrome: 50, contentHeight: 200, width: 600, scale: 1.25, fullScale: 1.25, minScale: 1.25 }, null);
+    expect(large.smallest?.height).toBe(300);
+    const normal = boxNeedAfterMeasure(at(1, 200), large.smallest);
+    expect([normal.least, normal.smallest]).toEqual([190, null]);
+  });
+
+  it("takes the projection when content grew past the smallest measurement (an answered quiz)", () => {
+    const atSmallest = boxNeedAfterMeasure(at(0.7, 204), null);
+    expect(boxNeedAfterMeasure(at(0.76, 260), atSmallest.smallest).least).toBeCloseTo(232);
   });
 });
 

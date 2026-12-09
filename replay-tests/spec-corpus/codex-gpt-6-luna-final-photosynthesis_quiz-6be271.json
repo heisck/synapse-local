@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "6be271d21f7c1d56",
+  "box": {
+    "id": "photosynthesis_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "What does a plant take in from the air to make food?",
+                "options": [
+                  "Carbon dioxide",
+                  "Oxygen",
+                  "Sugar"
+                ],
+                "answer": 0,
+                "explanation": "The leaf takes in carbon dioxide and uses it with water and sunlight to make sugar."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

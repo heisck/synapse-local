@@ -1,0 +1,91 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "cbe4f2af15f15450",
+  "box": {
+    "id": "stack_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md",
+            "align": "center"
+          },
+          "children": [
+            "view",
+            "add",
+            "remove",
+            "status"
+          ]
+        },
+        "view": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/plates"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ],
+            "label": "Plates"
+          },
+          "children": []
+        },
+        "add": {
+          "type": "Button",
+          "props": {
+            "label": "Add plate: C"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/plates",
+                "value": "C"
+              }
+            }
+          },
+          "children": []
+        },
+        "remove": {
+          "type": "Button",
+          "props": {
+            "label": "Take top plate"
+          },
+          "on": {
+            "press": {
+              "action": "popState",
+              "params": {
+                "statePath": "/plates"
+              }
+            }
+          },
+          "children": []
+        },
+        "status": {
+          "type": "Text",
+          "props": {
+            "text": "Add and remove only at the top."
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "plates": [
+          "A",
+          "B"
+        ]
+      }
+    }
+  }
+}

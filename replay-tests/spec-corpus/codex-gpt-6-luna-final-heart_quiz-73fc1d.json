@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "73fc1d30c46341e9",
+  "box": {
+    "id": "heart_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "What does the heart’s squeeze do?",
+                "options": [
+                  "Pushes blood onward",
+                  "Makes blood",
+                  "Stops blood"
+                ],
+                "answer": 0,
+                "explanation": "The heart muscle squeezes to push blood onward."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

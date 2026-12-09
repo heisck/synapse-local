@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "c3724606e76279f9",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stacks: quick check",
+            "questions": [
+              {
+                "question": "A stack is like a pile of plates. If the pile is [A, B, C] with C on top, which item comes off first?",
+                "options": [
+                  "A",
+                  "B",
+                  "C"
+                ],
+                "answer": 2,
+                "explanation": "C is on top, so it comes off first."
+              },
+              {
+                "question": "After taking C off [A, B, C], what is now on top?",
+                "options": [
+                  "A",
+                  "B",
+                  "The stack is empty"
+                ],
+                "answer": 1,
+                "explanation": "B is now the top item."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

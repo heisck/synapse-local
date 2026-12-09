@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "22c08efe7b37c4dc",
+  "box": {
+    "id": "fraction_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "If a chocolate bar has 4 equal pieces and you eat 3, what fraction did you eat?",
+                "options": [
+                  "1/4",
+                  "3/4",
+                  "4/3"
+                ],
+                "answer": 1,
+                "explanation": "Three of the four equal pieces is three quarters."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

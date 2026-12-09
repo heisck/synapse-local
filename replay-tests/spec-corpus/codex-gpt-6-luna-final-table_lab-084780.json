@@ -1,0 +1,65 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "08478077fedd41d4",
+  "box": {
+    "id": "table_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "pad",
+            "preview",
+            "code"
+          ]
+        },
+        "pad": {
+          "type": "Slider",
+          "props": {
+            "label": "Space inside each cell (px)",
+            "value": {
+              "$bindState": "/pad"
+            },
+            "min": 0,
+            "max": 32,
+            "step": 2
+          },
+          "children": []
+        },
+        "preview": {
+          "type": "Preview",
+          "props": {
+            "height": 220,
+            "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Ama</td><td>12</td></tr><tr><td>Kofi</td><td>9</td></tr></table>",
+            "css": {
+              "$template": "table{border-collapse:collapse}th,td{border:1px solid #777;padding:${/pad}px}"
+            }
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "th, td {\\n  padding: ${/pad}px;\\n}"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 10
+      }
+    }
+  }
+}

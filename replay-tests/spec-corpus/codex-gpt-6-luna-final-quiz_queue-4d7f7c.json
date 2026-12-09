@@ -1,0 +1,35 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "4d7f7c9818f796ba",
+  "box": {
+    "id": "quiz_queue",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Who is served next?",
+            "questions": [
+              {
+                "question": "Kofi arrived before Ama. Who leaves first?",
+                "options": [
+                  "Kofi",
+                  "Ama"
+                ],
+                "answer": 0,
+                "explanation": "The earliest arrival is served first."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

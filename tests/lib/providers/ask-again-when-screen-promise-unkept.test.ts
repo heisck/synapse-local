@@ -37,16 +37,51 @@ describe("promisesSomethingOnScreen", () => {
     "I’ll show how padding adds space inside each cell, and let you adjust it live.",
     "Padding adds space inside each cell; let's change it live.",
     "Try moving the slider to see the spacing change.",
+    // luna, 2026-12-09: three words between "let's" and "see", and nothing drawn.
+    "You add space inside table cells with the CSS padding property; let’s adjust it and see the table change.",
+    "Let's play with the padding and watch the cells grow.",
   ])("hears a promise of something on screen in %j", (reply) => {
     expect(promisesSomethingOnScreen(reply)).toBe(true);
   });
 
-  it.each(["Two plus two is four.", "A stack is like a pile of plates: the last one on is the first one off.", ""])("hears none in a reply that only talks: %j", (reply) => {
+  it.each(["Two plus two is four.", "A stack is like a pile of plates: the last one on is the first one off.", "Let's move on to queues next.", "Let's think about why that is.", ""])("hears none in a reply that only talks: %j", (reply) => {
     expect(promisesSomethingOnScreen(reply)).toBe(false);
   });
 });
 
+describe("promisesSomethingOnScreen with a lab or quiz already shown", () => {
+  it.each(["Try moving the slider to see the spacing change.", "Use the slider to make the cells wider.", "Let me check your answer.", "Let's look at the left box."])(
+    "takes %j as pointing at the box already there",
+    (reply) => {
+      expect(promisesSomethingOnScreen(reply, true)).toBe(false);
+    },
+  );
+
+  it.each(["I’ll show how padding adds space inside each cell.", "Sure, try this quick check about stacks.", "Let me build a queue for you."])(
+    "still hears %j as promising something new",
+    (reply) => {
+      expect(promisesSomethingOnScreen(reply, true)).toBe(true);
+    },
+  );
+});
+
 describe("askAgainWhenScreenPromiseUnkept", () => {
+  it("does not ask again when the reply points at a lab already on the board", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fake = fakeTurns([{ events: [text("Try moving the slider to see the spacing change."), done("t-1", 5)] }, { events: [done("t-1", 3)] }]);
+    const out = await collect(askAgainWhenScreenPromiseUnkept(fake.runTurn, fake.count, {}, { boardHasInteractiveBox: () => true }));
+    expect(fake.calls).toEqual([undefined]);
+    expect(out.at(-1)).toEqual(done("t-1", 5));
+  });
+
+  it("passes a cancel during the follow-up on, instead of ending with a normal done", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const controller = new AbortController();
+    controller.abort();
+    const fake = fakeTurns([{ events: [text("I'll show you."), done("t-1", 5)] }, { events: [], fails: true }]);
+    await expect(collect(askAgainWhenScreenPromiseUnkept(fake.runTurn, fake.count, {}, { signal: controller.signal }))).rejects.toThrow("Codex stopped");
+  });
+
   it("asks once more in the same conversation when the reply promised a quiz and nothing changed, and joins both into one reply", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "info").mockImplementation(() => {});
@@ -88,12 +123,13 @@ describe("askAgainWhenScreenPromiseUnkept", () => {
   });
 
   it("keeps the first reply and logs the cause when the follow-up fails", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "info").mockImplementation(() => {});
     const fake = fakeTurns([{ events: [text("I'll show you."), done("t-1", 5)] }, { events: [], fails: true }]);
     const out = await collect(askAgainWhenScreenPromiseUnkept(fake.runTurn, fake.count, {}));
     expect(out).toEqual([text("I'll show you."), done("t-1", 5)]);
-    expect(warn).toHaveBeenCalledWith("[ProviderReply] follow-up turn failed; the first reply stands", { error: "Codex stopped" });
+    expect(error).toHaveBeenCalledWith("[ProviderReply] follow-up turn failed; the first reply stands", { error: "Codex stopped" });
   });
 
   it("passes a first turn's failure straight through, without a done", async () => {

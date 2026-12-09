@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "219abeee0afd76eb",
+  "box": {
+    "id": "stackcheck",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stacks",
+            "questions": [
+              {
+                "question": "A stack is like a pile of plates. If Kofi adds a new plate, where does it go?",
+                "options": [
+                  "On top",
+                  "Under the bottom plate",
+                  "Anywhere in the pile"
+                ],
+                "answer": 0,
+                "explanation": "A stack adds new items at the top."
+              },
+              {
+                "question": "If Kofi removes one plate from a stack, which plate comes off first?",
+                "options": [
+                  "The top plate",
+                  "The bottom plate",
+                  "The oldest plate, wherever it is"
+                ],
+                "answer": 0,
+                "explanation": "A stack removes the top item first; this is called last in, first out."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

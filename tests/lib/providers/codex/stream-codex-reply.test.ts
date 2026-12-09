@@ -13,6 +13,7 @@ class FakeCodexAppServer extends EventEmitter {
   exitCode: number | null = null;
   signalCode: NodeJS.Signals | null = null;
   sentRequests: Array<Record<string, unknown>> = [];
+  written: string[] = [];
   private scripted: string[] = [];
   private index = 0;
 
@@ -57,17 +58,22 @@ class FakeCodexAppServer extends EventEmitter {
 
   private respondTo(req: Record<string, unknown>) {
     if (req.id === 1 && this.scripted[0]) {
-      setImmediate(() => this.stdout.write(`${this.scripted[0]}\n`));
+      setImmediate(() => this.writeLine(this.scripted[0]));
     } else if (req.id === 2 && this.scripted[1]) {
-      setImmediate(() => this.stdout.write(`${this.scripted[1]}\n`));
+      setImmediate(() => this.writeLine(this.scripted[1]));
     } else if (req.id === 3) {
       setImmediate(() => {
         for (let i = 2; i < this.scripted.length; i++) {
-          this.stdout.write(`${this.scripted[i]}\n`);
+          this.writeLine(this.scripted[i]);
         }
       });
     }
     this.index += 1;
+  }
+
+  private writeLine(line: string) {
+    this.written.push(line);
+    this.stdout.write(`${line}\n`);
   }
 
   failToStart(code: string) {
@@ -81,9 +87,13 @@ class FakeCodexAppServer extends EventEmitter {
 
 let fakeProcess: FakeCodexAppServer;
 const spawnMock = vi.fn<(command: string, args: string[], options: object) => FakeCodexAppServer>(() => fakeProcess);
-vi.mock("node:child_process", () => ({ spawn: spawnMock }));
+// `codex mcp list --json`, asked when a new CLI starts so the user's own MCP servers can be turned off.
+const execFileMock = vi.fn((_command: string, _args: string[], _options: object, done: (error: Error | null, stdout: string) => void) =>
+  done(null, JSON.stringify([{ name: "figma", enabled: true }, { name: "rea", enabled: true }])),
+);
+vi.mock("node:child_process", () => ({ spawn: spawnMock, execFile: execFileMock }));
 
-const { buildCodexArgs, buildCodexTurnStartLine, codexTurnEffort, createCodexAppServerHandler, createCodexProgressLogger, keepCodexSpareThread, logCodexMessageDone, CODEX_BOARD_TURN_RULES, streamCodexReply } = await import(
+const { buildCodexArgs, buildCodexTurnStartLine, codexTurnEffort, createCodexAppServerHandler, createCodexProgressLogger, isCodexModelResponse, keepCodexSpareThread, logCodexMessageDone, CODEX_BOARD_TURN_RULES, streamCodexReply } = await import(
   "@/lib/providers/codex/stream-codex-reply"
 );
 const { disposeWarmProviderClis } = await import("@/lib/providers/warm-provider-cli");
@@ -93,6 +103,10 @@ const fixture = (name: string) =>
   readFileSync(path.join(__dirname, "../../../fixtures/codex-stream", name), "utf8").trim().split("\n");
 const SESSION_ID = "00000000-0000-4000-8000-0000000000c1";
 const MODEL = "gpt-6-luna";
+const ACCEPTED_LINE = `{"method":"item/started","params":{"threadId":"${SESSION_ID}","item":{"type":"userMessage","id":"u1"}}}`;
+const REASONING_LINE = `{"method":"item/started","params":{"threadId":"${SESSION_ID}","item":{"type":"reasoning","id":"r1"}}}`;
+const RETRYING_LINE =
+  '{"method":"error","params":{"error":{"message":"Reconnecting... 1/5","additionalDetails":"stream disconnected before completion: failed to lookup address information"},"willRetry":true}}';
 
 async function collect(stream: AsyncGenerator<ProviderReplyEvent>) {
   const events: ProviderReplyEvent[] = [];
@@ -100,22 +114,29 @@ async function collect(stream: AsyncGenerator<ProviderReplyEvent>) {
   return events;
 }
 
+async function untilCodexHas(server: FakeCodexAppServer, line: string) {
+  // The fake writes on setImmediate, which fake timers do not move: let real I/O run until the line is out.
+  for (let i = 0; i < 200 && !server.written.includes(line); i++) await new Promise((resolve) => setImmediate(resolve));
+  expect(server.written).toContain(line);
+}
+
 beforeEach(() => {
   disposeWarmProviderClis();
   fakeProcess = new FakeCodexAppServer();
   spawnMock.mockClear();
+  execFileMock.mockClear();
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 describe("buildCodexArgs", () => {
-  it("starts app-server --stdio read-only with web search and images on, and the shell, browsers, computer use and the user's apps, hooks and plugins off", () => {
+  it("starts app-server --stdio read-only with web search and images on, and the shell, browsers, computer use, memories and the user's apps, hooks and plugins off", () => {
     const args = buildCodexArgs();
 
     expect(args.slice(0, 6)).toEqual(["app-server", "--stdio", "-c", 'sandbox_mode="read-only"', "-c", "mcp_servers={}"]);
     for (const builtIn of ["view_image", "image_generation"]) expect(args).not.toContain(builtIn);
-    for (const disabled of ["shell_tool", "unified_exec", "browser_use", "in_app_browser", "computer_use", "apps", "hooks", "plugins", "remote_plugin", "skill_search"]) {
+    for (const disabled of ["shell_tool", "unified_exec", "browser_use", "in_app_browser", "computer_use", "apps", "hooks", "plugins", "remote_plugin", "skill_search", "memories"]) {
       const idx = args.indexOf(disabled);
       expect(idx).toBeGreaterThan(0);
       expect(args[idx - 1]).toBe("--disable");
@@ -225,6 +246,11 @@ describe("streamCodexReply", () => {
     const startReq = fakeProcess.sentRequests.find((r) => r.method === "thread/start");
     expect(startReq?.params).toMatchObject({ baseInstructions: `${CODEX_BOARD_TURN_RULES}\n\n<teach>` });
     expect(CODEX_BOARD_TURN_RULES).toContain("never end a turn on a promise");
+    // luna can reach tools only through an exec script; one unbalanced bracket in a long literal left boards empty.
+    expect(CODEX_BOARD_TURN_RULES).toContain("build each element as its own const and pass the list");
+    expect(CODEX_BOARD_TURN_RULES).toContain("Inside a ui element, build each part as its own const too");
+    expect(CODEX_BOARD_TURN_RULES).toContain("a line break is \\n with one backslash; only LaTeX doubles it (\\\\frac)");
+    expect(CODEX_BOARD_TURN_RULES).toContain("never send the same script again");
     expect((startReq?.params as Record<string, unknown>).developerInstructions).toBeUndefined();
 
     disposeWarmProviderClis();
@@ -301,6 +327,8 @@ describe("streamCodexReply", () => {
     const second = await collect(streamCodexReply({ prompt: "A new topic", model: MODEL, systemPrompt: "Teach.", workspaceTools: true }));
 
     expect(spawnMock).toHaveBeenCalledTimes(1);
+    // The user's MCP servers are listed for the new CLI only; the reused one already has them off.
+    expect(execFileMock).toHaveBeenCalledTimes(1);
     expect(first).toEqual([{ type: "text-delta", text: "On 000c1." }, { type: "done", sessionId: SESSION_ID, durationMs: expect.any(Number) }]);
     expect(second).toEqual([{ type: "text-delta", text: "On spare." }, { type: "done", sessionId: SPARE, durationMs: expect.any(Number) }]);
     const starts = warm.sentRequests.filter((r) => r.method === "thread/start");
@@ -308,6 +336,104 @@ describe("streamCodexReply", () => {
     expect(starts[1].params).toEqual(starts[0].params);
     expect(starts).toHaveLength(3);
     expect(warm.sentRequests.filter((r) => r.method === "turn/start").map((r) => (r.params as { threadId: string }).threadId)).toEqual([SESSION_ID, SPARE]);
+  });
+
+  it("takes a spare whose id arrived after the turn ended, while no turn was reading, instead of starting a new process", async () => {
+    const SPARE = "00000000-0000-4000-8000-00000000spare";
+    const warm = new (class extends FakeCodexAppServer { override play() {} })();
+    warm.stdin.on("data", () => {
+      const req = warm.sentRequests.at(-1);
+      if (!req) return;
+      const reply = (line: object, ms = 0) => setTimeout(() => warm.stdout.write(`${JSON.stringify(line)}\n`), ms);
+      if (req.id === 1) reply({ id: 1, result: {} });
+      else if (req.id === 2) reply({ id: 2, result: { thread: { id: SESSION_ID } } });
+      // Codex connects to OpenAI before the spare opens: its id comes well after the learner's turn is over.
+      else if (req.method === "thread/start") reply({ id: req.id, result: { thread: { id: SPARE } } }, 60);
+      else if (req.method === "turn/start") {
+        const threadId = (req.params as { threadId: string }).threadId;
+        reply({ method: "item/started", params: { threadId, item: { type: "userMessage" } } });
+        reply({ method: "item/agentMessage/delta", params: { threadId, delta: `On ${threadId.slice(-5)}.` } }, 5);
+        reply({ method: "turn/completed", params: { threadId, turn: { status: "completed", durationMs: 10 } } }, 5);
+      }
+    });
+    fakeProcess = warm;
+
+    await collect(streamCodexReply({ prompt: "Hi", model: MODEL }));
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    const second = await collect(streamCodexReply({ prompt: "A new topic", model: MODEL }));
+
+    expect(spawnMock).toHaveBeenCalledTimes(1);
+    expect(second).toEqual([{ type: "text-delta", text: "On spare." }, { type: "done", sessionId: SPARE, durationMs: expect.any(Number) }]);
+  });
+
+  it("turns the user's own MCP servers off by name when it starts a CLI, as -c mcp_servers={} leaves them on", async () => {
+    fakeProcess.play(fixture("successful-reply.jsonl"));
+    await collect(streamCodexReply({ prompt: "hi", model: MODEL, command: "/opt/tools/codex" }));
+
+    expect(execFileMock.mock.calls[0].slice(0, 2)).toEqual(["/opt/tools/codex", ["mcp", "list", "--json"]]);
+    const args = spawnMock.mock.calls[0][1];
+    expect(args.slice(0, buildCodexArgs().length)).toEqual(buildCodexArgs());
+    expect(args.slice(buildCodexArgs().length)).toEqual(["-c", "mcp_servers.figma.enabled=false", "-c", "mcp_servers.rea.enabled=false"]);
+  });
+
+  it("still answers, with the user's MCP servers on, when they cannot be listed", async () => {
+    execFileMock.mockImplementationOnce((_command, _args, _options, done) => done(new Error("codex mcp list timed out"), ""));
+    fakeProcess.play(fixture("successful-reply.jsonl"));
+
+    const events = await collect(streamCodexReply({ prompt: "hi", model: MODEL }));
+
+    expect(events.at(-1)).toMatchObject({ type: "done" });
+    expect(spawnMock.mock.calls[0][1]).toEqual(buildCodexArgs());
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("could not list the user's MCP servers"), expect.objectContaining({ cause: expect.stringContaining("timed out") }));
+  });
+
+  it("retries once on a fresh CLI when Codex accepts the prompt but the model says nothing for 60 s, and the user gets the retry's reply", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const stalled = fakeProcess;
+      stalled.play([...fixture("successful-reply.jsonl").slice(0, 3), ACCEPTED_LINE]);
+      const fresh = new FakeCodexAppServer();
+      fresh.play(fixture("successful-reply.jsonl"));
+      spawnMock.mockImplementationOnce(() => stalled).mockImplementationOnce(() => fresh);
+
+      const reply = collect(streamCodexReply({ prompt: "hi", model: MODEL }));
+      await untilCodexHas(stalled, ACCEPTED_LINE);
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(spawnMock).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      const events = await reply;
+
+      expect(stalled.kill).toHaveBeenCalled();
+      expect(spawnMock).toHaveBeenCalledTimes(2);
+      expect(events.at(-1)).toMatchObject({ type: "done", sessionId: SESSION_ID });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never retries once the model has started answering, so a tool call cannot run twice", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const lines = fixture("successful-reply.jsonl");
+      fakeProcess.play([...lines.slice(0, 3), ACCEPTED_LINE, REASONING_LINE]);
+      const reply = collect(streamCodexReply({ prompt: "hi", model: MODEL }));
+      await untilCodexHas(fakeProcess, REASONING_LINE);
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(spawnMock).toHaveBeenCalledTimes(1);
+      expect(fakeProcess.kill).not.toHaveBeenCalled();
+      for (const line of lines.slice(3)) fakeProcess.stdout.write(`${line}\n`);
+      expect((await reply).at(-1)).toMatchObject({ type: "done" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("logs Codex retrying its own model call with its cause, and keeps the turn going", async () => {
+    const lines = fixture("successful-reply.jsonl");
+    fakeProcess.play([...lines.slice(0, 3), RETRYING_LINE, ...lines.slice(3)]);
+    const events = await collect(streamCodexReply({ prompt: "hi", model: MODEL }));
+    expect(events.at(-1)).toMatchObject({ type: "done" });
+    expect(console.warn).toHaveBeenCalledWith("[CodexReply] Codex is retrying the model call", expect.objectContaining({ message: "Reconnecting... 1/5", details: expect.stringContaining("failed to lookup address") }));
   });
 
   it("starts the default command 'codex' or the user's command", async () => {
@@ -352,6 +478,19 @@ describe("logCodexMessageDone", () => {
       ["[CodexReply] message done", { model: "gpt-6-luna", phase: "final_answer", chars: 21 }],
       ["[CodexReply] message done", { model: "gpt-6-luna", phase: "none", chars: 2 }],
     ]);
+  });
+});
+
+describe("isCodexModelResponse", () => {
+  it("counts reasoning, message, tool-call and moderation lines as the model answering, and not Codex accepting the prompt", () => {
+    expect(isCodexModelResponse(REASONING_LINE)).toBe(true);
+    expect(isCodexModelResponse('{"method":"item/agentMessage/delta","params":{"delta":"Hi"}}')).toBe(true);
+    expect(isCodexModelResponse('{"method":"item/started","params":{"item":{"type":"mcpToolCall","tool":"show_widget"}}}')).toBe(true);
+    expect(isCodexModelResponse('{"method":"turn/moderationMetadata","params":{}}')).toBe(true);
+    expect(isCodexModelResponse(ACCEPTED_LINE)).toBe(false);
+    expect(isCodexModelResponse('{"id":2,"result":{"thread":{"id":"spare"}}}')).toBe(false);
+    expect(isCodexModelResponse('{"method":"thread/started","params":{"thread":{"id":"spare"}}}')).toBe(false);
+    expect(isCodexModelResponse(RETRYING_LINE)).toBe(false);
   });
 });
 

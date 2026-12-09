@@ -1,0 +1,64 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "8f3cfdc1b1cdc4c0",
+  "box": {
+    "id": "cell_map",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "direction": "right",
+            "nodes": [
+              {
+                "id": "membrane",
+                "label": "Cell membrane\nouter boundary"
+              },
+              {
+                "id": "cytoplasm",
+                "label": "Cytoplasm\ngelly-like inside"
+              },
+              {
+                "id": "nucleus",
+                "label": "Nucleus\ncontrol center"
+              },
+              {
+                "id": "mitochondria",
+                "label": "Mitochondria\nrelease energy"
+              },
+              {
+                "id": "ribosomes",
+                "label": "Ribosomes\nmake proteins"
+              }
+            ],
+            "edges": [
+              {
+                "from": "membrane",
+                "to": "cytoplasm"
+              },
+              {
+                "from": "cytoplasm",
+                "to": "nucleus"
+              },
+              {
+                "from": "cytoplasm",
+                "to": "mitochondria"
+              },
+              {
+                "from": "cytoplasm",
+                "to": "ribosomes"
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

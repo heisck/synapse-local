@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "a5eb9ccba52bf721",
+  "box": {
+    "id": "pythagoras_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "For a right triangle with legs 3 and 4, what does a² + b² equal?",
+                "options": [
+                  "The area of the square on the longest side",
+                  "The triangle’s perimeter",
+                  "The length of the longest side"
+                ],
+                "answer": 0,
+                "explanation": "The two leg-square areas add to the hypotenuse-square area: 3² + 4² = 25."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

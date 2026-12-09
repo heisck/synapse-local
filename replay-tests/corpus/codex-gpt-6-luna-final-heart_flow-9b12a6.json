@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "9b12a6d3a6a18d63",
+  "knownModelFaults": [],
+  "box": {
+    "id": "heart_flow",
+    "title": "Blood’s route through the heart",
+    "content": "<div class=\"card\"><div class=\"status\" id=\"status\">Press Play: blood enters from the body, visits the lungs, then leaves for the body.</div><svg viewBox=\"0 0 700 220\" width=\"100%\" height=\"190\"><defs><marker id=\"a\" markerWidth=\"8\" markerHeight=\"8\" refX=\"5\" refY=\"3\" orient=\"auto\"><path d=\"M0,0 L0,6 L6,3 z\" fill=\"currentColor\"/></marker></defs><g fill=\"none\" stroke=\"var(--border)\" stroke-width=\"3\" marker-end=\"url(#a)\"><path d=\"M90 110H205\"/><path d=\"M275 110H390\"/><path d=\"M460 110H575\"/></g><g fill=\"var(--card)\" stroke=\"var(--primary)\" stroke-width=\"3\"><circle cx=\"70\" cy=\"110\" r=\"32\"/><circle cx=\"240\" cy=\"110\" r=\"32\"/><circle cx=\"425\" cy=\"110\" r=\"32\"/><circle cx=\"605\" cy=\"110\" r=\"32\"/></g><g fill=\"var(--foreground)\" font-size=\"15\" text-anchor=\"middle\"><text x=\"70\" y=\"165\">Body</text><text x=\"240\" y=\"165\">Right heart</text><text x=\"425\" y=\"165\">Lungs</text><text x=\"605\" y=\"165\">Left heart</text></g><circle id=\"dot\" cx=\"70\" cy=\"110\" r=\"10\" fill=\"var(--chart-1)\"/></svg><button id=\"play\">Next beat</button></div><script>let i=0;const pts=[[70,110],[240,110],[425,110],[605,110],[70,110]];const labels=[\"Body → right heart: oxygen-poor blood returns.\",\"Right heart → lungs: the heart sends blood to pick up oxygen.\",\"Lungs → left heart: oxygen-rich blood returns.\",\"Left heart → body: a strong squeeze sends blood out.\",\"Cycle repeats with the next heartbeat.\"];document.querySelector(\"#play\").onclick=()=>{i=(i+1)%5;document.querySelector(\"#dot\").setAttribute(\"cx\",pts[i][0]);document.querySelector(\"#status\").textContent=labels[i]};</script>"
+  }
+}

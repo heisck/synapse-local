@@ -1,0 +1,36 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "d442c6bde0b5afc0",
+  "box": {
+    "id": "plant_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick check",
+            "questions": [
+              {
+                "question": "What does a plant use as its energy source to make sugar?",
+                "options": [
+                  "Sunlight",
+                  "Oxygen",
+                  "Soil"
+                ],
+                "answer": 0,
+                "explanation": "Sunlight provides the energy; water and carbon dioxide are the ingredients."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}
