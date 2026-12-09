@@ -1,0 +1,138 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "fab7694d000f8711",
+  "box": {
+    "id": "queue_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "view",
+            "stats",
+            "controls"
+          ]
+        },
+        "view": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/queue"
+            },
+            "layout": "row",
+            "pointers": [
+              {
+                "index": 0,
+                "label": "front"
+              },
+              {
+                "index": -1,
+                "label": "back"
+              }
+            ]
+          },
+          "children": []
+        },
+        "stats": {
+          "type": "Row",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "count_stat",
+            "front_stat"
+          ]
+        },
+        "count_stat": {
+          "type": "Stat",
+          "props": {
+            "label": "People in line",
+            "value": {
+              "$computed": "count",
+              "args": {
+                "of": {
+                  "$state": "/queue"
+                }
+              }
+            }
+          },
+          "children": []
+        },
+        "front_stat": {
+          "type": "Stat",
+          "props": {
+            "label": "Next to be served",
+            "value": {
+              "$computed": "first",
+              "args": {
+                "of": {
+                  "$state": "/queue"
+                }
+              }
+            }
+          },
+          "children": []
+        },
+        "controls": {
+          "type": "Row",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "join_btn",
+            "serve_btn"
+          ]
+        },
+        "join_btn": {
+          "type": "Button",
+          "props": {
+            "label": "Join back (Yaw)",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/queue",
+                "value": "Yaw"
+              }
+            }
+          },
+          "children": []
+        },
+        "serve_btn": {
+          "type": "Button",
+          "props": {
+            "label": "Serve front",
+            "variant": "outline"
+          },
+          "on": {
+            "press": {
+              "action": "shiftState",
+              "params": {
+                "statePath": "/queue"
+              }
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "queue": [
+          "Kofi",
+          "Ama",
+          "Esi"
+        ]
+      }
+    }
+  }
+}

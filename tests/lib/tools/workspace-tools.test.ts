@@ -385,10 +385,20 @@ describe("canvas tools", () => {
     const put = await executeWorkspaceTool("put_elements", { elements: JSON.stringify([{ id: "a", kind: "text", content: "x" }]) }, deps);
     expect(put.ok).toBe(true);
     expect(session.getState("s1").canvas?.elements.map((e) => e.id)).toEqual(["a"]);
-    for (const elements of ["not json", "{\"id\":\"a\"}"]) {
-      const refused = await executeWorkspaceTool("put_elements", { elements }, deps);
-      expect(refused.result.error).toMatch(/^elements must be a non-empty list/);
-    }
+    const wrongType = await executeWorkspaceTool("put_elements", { elements: "{\"id\":\"a\"}" }, deps);
+    expect(wrongType.result.error).toMatch(/^elements must be a non-empty list/);
+  });
+
+  it("names where boxes sent as text stop being JSON, logs the text, and changes nothing", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { session, deps } = canvasDeps();
+    const broken = '[{"id":"a","kind":"text","content":"x"},{"id":"b" "kind":"text"}]';
+    const refused = await executeWorkspaceTool("put_elements", { elements: broken }, deps);
+    expect(refused.ok).toBe(false);
+    expect(refused.result.error).toMatch(/^elements arrived as text that is not JSON \(.*position 50.*; near ".*\\"b\\" \\"kind.*"\)\. Send elements again as valid JSON\.$/);
+    expect(warn).toHaveBeenCalledWith("[WorkspaceTools] argument text is not the declared JSON", expect.objectContaining({ toolName: "put_elements", argument: "elements", declared: "array", bytes: broken.length, input: broken }));
+    expect(session.getState("s1").canvas?.elements ?? []).toEqual([]);
+    expect((await executeWorkspaceTool("put_elements", { elements: "not json" }, deps)).result.error).toMatch(/^elements arrived as text that is not JSON/);
   });
 
   it("mends picture links in image boxes and ui Image components, tells the model, and leaves the rest as sent", async () => {

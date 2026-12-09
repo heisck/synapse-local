@@ -1,5 +1,6 @@
 import type { ProviderReplyEvent, ProviderReplyRequest } from "../provider-reply-stream-types";
 import { fingerprintWarmWorkerSetup, runWarmProviderCliTurn } from "../warm-provider-cli";
+import { describeBadJson } from "../../tools/describe-bad-json";
 import { parseClaudeCodeStreamLine } from "./parse-claude-code-stream-line";
 
 export function buildClaudeCodeArgs(
@@ -103,18 +104,6 @@ function keepStreamedToolInput(line: string, inputs: StreamedToolInputs): boolea
   const id = inputs.idByIndex.get(event.index);
   if (id !== undefined && typeof event.delta?.partial_json === "string") inputs.byId.set(id, (inputs.byId.get(id) ?? "") + event.delta.partial_json);
   return true;
-}
-
-/** Where a tool input stops being JSON: the parser's reason, the bytes around that spot, and the whole input. */
-export function describeBadJson(input: string): Record<string, unknown> {
-  try {
-    JSON.parse(input);
-    return { bytes: input.length, parses: true, input: input.slice(0, 4000) };
-  } catch (error) {
-    const reason = (error as Error).message;
-    const at = Number(/position (\d+)/.exec(reason)?.[1] ?? input.length);
-    return { bytes: input.length, reason, around: input.slice(Math.max(0, at - 80), at + 80), input: input.slice(0, 4000) };
-  }
 }
 
 /** Tool names by tool_use id, so a failed result can name its tool; a turn has a few dozen calls at most. */

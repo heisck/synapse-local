@@ -1,6 +1,7 @@
 import type { FoundImage } from "../widgets/find-commons-images";
 import type { FoundVideo } from "../widgets/find-commons-videos";
 import { describeArgShape } from "./describe-arg-shape";
+import { describeBadJson } from "./describe-bad-json";
 import { LAB_EXAMPLE, buildTalkerPrompt, buildTeachingPrompt, type TeachingOptions } from "./teaching-prompt";
 import type { DocumentElement, PageAnalysis } from "../documents/document-types";
 import { MASCOT_CORNERS, VISUAL_WIDTH_RANGE, type MascotCorner, type VoiceLayout, type VisualSize } from "../voice/voice-screen";
@@ -417,21 +418,33 @@ export function describeToolSignature(tool: CanonicalToolSpec): string {
  * Object and list arguments sent as JSON text, decoded, so every check below sees the real value. Antigravity's
  * call_mcp_tool turns nested objects whose keys aren't plain names ("$state", "/step") into null or [] on Gemini
  * models (google-antigravity/antigravity-cli#1529); text survives, so its models are told to send these as text.
- * Text that doesn't decode to the declared type stays as it was and is refused with that argument's own error.
+ * Text that isn't JSON is named in `notJson` with the parser's reason, so the model learns where its text broke; JSON
+ * of the wrong type stays as text and is refused with that argument's own error. Both are logged with the text.
  */
-function decodeJsonTextArguments(spec: CanonicalToolSpec, args: Record<string, unknown>): Record<string, unknown> {
+function decodeJsonTextArguments(spec: CanonicalToolSpec, args: Record<string, unknown>): { args: Record<string, unknown>; notJson: string[] } {
   const decoded = { ...args };
+  const notJson: string[] = [];
   for (const [name, value] of Object.entries(args)) {
     const type = (spec.parameters.properties[name] as { type?: string } | undefined)?.type;
     if (typeof value !== "string" || (type !== "array" && type !== "object")) continue;
-    try {
-      const parsed: unknown = JSON.parse(value);
-      if (type === "array" ? Array.isArray(parsed) : isRecordLike(parsed)) decoded[name] = parsed;
-    } catch {
-      // Not JSON: left as text, so the tool's own check names the argument.
+    const parsed = parseJson(value);
+    if (parsed.ok && (type === "array" ? Array.isArray(parsed.value) : isRecordLike(parsed.value))) {
+      decoded[name] = parsed.value;
+      continue;
     }
+    const detail = describeBadJson(value);
+    console.warn("[WorkspaceTools] argument text is not the declared JSON", { toolName: spec.name, argument: name, declared: type, ...detail });
+    if (!parsed.ok) notJson.push(`${name} arrived as text that is not JSON (${detail.reason}; near ${JSON.stringify(detail.around)}). Send ${name} again as valid JSON.`);
   }
-  return decoded;
+  return { args: decoded, notJson };
+}
+
+function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
+  try {
+    return { ok: true, value: JSON.parse(text) };
+  } catch {
+    return { ok: false };
+  }
 }
 
 function asRecord(raw: unknown): Record<string, unknown> {
@@ -509,7 +522,8 @@ export async function executeWorkspaceTool(
 ): Promise<ToolExecutionResult> {
   // A misnamed argument used to be ignored silently, so a model asking for page 21 got page 1 again and looped.
   const spec = WORKSPACE_TOOLS.find((tool) => tool.name === toolName);
-  const args = spec ? decodeJsonTextArguments(spec, asRecord(rawArgs)) : asRecord(rawArgs);
+  const { args, notJson } = spec ? decodeJsonTextArguments(spec, asRecord(rawArgs)) : { args: asRecord(rawArgs), notJson: [] };
+  if (notJson.length) return { ok: false, result: { error: notJson.join(" ") } };
   const unknownArgs = spec ? Object.keys(args).filter((key) => !Object.hasOwn(spec.parameters.properties, key)) : [];
   if (spec && unknownArgs.length) {
     console.warn("[WorkspaceTools] refused unknown arguments", { toolName, unknownArgs });

@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "b6beec01909e0673",
+  "box": {
+    "id": "queue_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Quick Check: Queues",
+            "questions": [
+              {
+                "question": "If Kofi, Ama, and Esi join a queue in that order, who gets served first?",
+                "options": [
+                  "Kofi",
+                  "Ama",
+                  "Esi"
+                ],
+                "answer": 0,
+                "explanation": "Kofi was first in line, so he is at the front and gets served first."
+              },
+              {
+                "question": "When Yaw joins the queue, where does he go?",
+                "options": [
+                  "At the front",
+                  "In the middle",
+                  "At the back"
+                ],
+                "answer": 2,
+                "explanation": "New people always join at the back of the line."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}
