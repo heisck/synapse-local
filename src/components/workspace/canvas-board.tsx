@@ -8,7 +8,7 @@ import { WidgetFrame } from "@/components/widgets/widget-frame";
 import { CodeBlock, EquationBlock, RichText } from "@/components/workspace/teaching-blocks";
 import { DATA_KINDS, type CanvasElement, type CanvasState, type TextSize } from "@/lib/workspace/canvas-state";
 import { placeElementsInGrid } from "@/lib/workspace/place-elements-in-grid";
-import { packUsedRows, widenBoxesAloneInTheirRows } from "@/lib/workspace/fit-canvas-to-screen";
+import { growBoxesIntoEmptyCells, packUsedRows } from "@/lib/workspace/fit-canvas-to-screen";
 import { FitContentToBox } from "@/components/workspace/fit-content-to-box";
 import { cn } from "@/lib/utils";
 
@@ -73,7 +73,7 @@ export function CanvasBoard({
   // three boxes fit per screen and the board scrolls.
   const reflowed = columns < canvas.grid.columns;
   const placed = useMemo(() => {
-    if (!reflowed) return packUsedRows(widenBoxesAloneInTheirRows(cells, columns));
+    if (!reflowed) { const packed = packUsedRows(cells); return { cells: growBoxesIntoEmptyCells(packed.cells, columns), rows: packed.rows }; }
     const usedRows = Math.max(1, ...[...cells.values()].map((cell) => cell.row + cell.rowSpan - 1));
     return { cells, rows: Math.min(3, usedRows) };
   }, [cells, reflowed, columns]);

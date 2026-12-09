@@ -20,19 +20,59 @@ export function packUsedRows(cells: ReadonlyMap<string, GridCell>): { cells: Map
   return { cells: packed, rows: Math.max(1, order.length) };
 }
 
+const sharesRows = (a: GridCell, b: GridCell) => a.row < b.row + b.rowSpan && b.row < a.row + a.rowSpan;
+
 /**
- * A box that shares none of its rows with another box spans every column, so a lone box fills the screen's width
- * instead of leaving half of it empty (2026-12-08 eval: a padding demo placed in columns 1-6 of 12, right half blank).
+ * Boxes grow into screen space no other box uses (owner, 2026-12-09: "it should grow to fill the screen if it can").
+ * 2026-12-08 eval: a padding demo in columns 1-6 of 12 left the right half blank.
+ * - Boxes that sit side by side in the same rows share the full width in proportion to the widths the model gave.
+ * - Any other box grows right, then left, then down, then up, while every cell it would take is free.
+ * Order and neighbours are kept, so no box ever moves past another or overlaps it.
  */
-export function widenBoxesAloneInTheirRows(cells: ReadonlyMap<string, GridCell>, columns: number): Map<string, GridCell> {
-  const entries = [...cells];
-  const sharesRows = (id: string, cell: GridCell) =>
-    entries.some(([otherId, other]) => otherId !== id && other.row < cell.row + cell.rowSpan && cell.row < other.row + other.rowSpan);
-  return new Map(entries.map(([id, cell]) => [id, sharesRows(id, cell) ? cell : { ...cell, column: 1, columnSpan: columns }]));
+export function growBoxesIntoEmptyCells(cells: ReadonlyMap<string, GridCell>, columns: number): Map<string, GridCell> {
+  const out = new Map([...cells].map(([id, cell]) => [id, { ...cell }]));
+  if (!out.size || columns < 1) return out;
+  const rows = Math.max(...[...out.values()].map((cell) => cell.row + cell.rowSpan - 1));
+
+  // 1. Row bands: boxes that share rows only with boxes in exactly the same rows. They split the width by ratio.
+  const boxes = [...out.values()];
+  const bandOf = (cell: GridCell) => boxes.filter((other) => sharesRows(cell, other));
+  const done = new Set<GridCell>();
+  for (const cell of boxes) {
+    if (done.has(cell)) continue;
+    const band = bandOf(cell);
+    if (!band.every((other) => other.row === cell.row && other.rowSpan === cell.rowSpan)) continue;
+    band.sort((a, b) => a.column - b.column).forEach((other) => done.add(other));
+    const used = band.reduce((sum, other) => sum + other.columnSpan, 0);
+    if (band.length > columns) continue;
+    // Largest-remainder rounding, at least one column each, summing to exactly `columns`.
+    const shares = band.map((other) => Math.max(1, (other.columnSpan * columns) / used));
+    const spans = shares.map(Math.floor);
+    let left = columns - spans.reduce((sum, span) => sum + span, 0);
+    const byRemainder = shares.map((share, index) => ({ index, rest: share - Math.floor(share) })).sort((a, b) => b.rest - a.rest);
+    for (let i = 0; left > 0; i = (i + 1) % byRemainder.length, left -= 1) spans[byRemainder[i].index] += 1;
+    for (let i = 0; left < 0; i = (i + 1) % spans.length) if (spans[spans.length - 1 - i] > 1) { spans[spans.length - 1 - i] -= 1; left += 1; }
+    let column = 1;
+    band.forEach((other, index) => { other.column = column; other.columnSpan = spans[index]; column += spans[index]; });
+  }
+
+  // 2. Every box grows into free neighbouring cells, one column or row at a time.
+  const taken = (column: number, row: number, self: GridCell) =>
+    [...out.values()].some((other) => other !== self && column >= other.column && column < other.column + other.columnSpan && row >= other.row && row < other.row + other.rowSpan);
+  const columnFree = (cell: GridCell, column: number) =>
+    column >= 1 && column <= columns && Array.from({ length: cell.rowSpan }, (_, i) => cell.row + i).every((row) => !taken(column, row, cell));
+  const rowFree = (cell: GridCell, row: number) =>
+    row >= 1 && row <= rows && Array.from({ length: cell.columnSpan }, (_, i) => cell.column + i).every((column) => !taken(column, row, cell));
+  const ordered = [...out.values()].sort((a, b) => a.row - b.row || a.column - b.column);
+  for (const cell of ordered) while (columnFree(cell, cell.column + cell.columnSpan)) cell.columnSpan += 1;
+  for (const cell of ordered) while (columnFree(cell, cell.column - 1)) { cell.column -= 1; cell.columnSpan += 1; }
+  for (const cell of ordered) while (rowFree(cell, cell.row + cell.rowSpan)) cell.rowSpan += 1;
+  for (const cell of ordered) while (rowFree(cell, cell.row - 1)) { cell.row -= 1; cell.rowSpan += 1; }
+  return out;
 }
 
 /** Content never shrinks below this (it then scrolls inside its box) and never grows past this. */
-export const FIT_SCALE_LIMITS = { min: 0.7, max: 1.5 } as const;
+export const FIT_SCALE_LIMITS = { min: 0.7, max: 2 } as const;
 
 export interface FitMeasurement {
   /** The box body's inner size, in screen pixels. */
@@ -74,7 +114,7 @@ export function nextFitScale(
 
 /**
  * The script a widget page runs to fill its frame the way other boxes do: the body is zoomed so its content fits the
- * frame's height (0.7× to 1.5×). A widget lays itself out in its own frame, so the board's scaling can't reach it
+ * frame's height (0.7× to 2×). A widget lays itself out in its own frame, so the board's scaling can't reach it
  * (2026-12-08 eval: a blood-flow widget used the top half of its box). Content that doesn't narrow with the frame
  * (a canvas drawn at a fixed width) overflows sideways when grown; the scale where it did is remembered and never
  * reached again until the frame changes size, so growing and shrinking can't take turns forever.

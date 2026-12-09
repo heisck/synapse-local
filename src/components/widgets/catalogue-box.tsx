@@ -28,7 +28,7 @@ export function CatalogueBox({ id, spec, onTellTutor, fill = false }: { id: stri
       <TellTutorContext.Provider value={tellTutor}>
         <JSONUIProvider registry={widgetRegistry} store={store} handlers={handlers} functions={WIDGET_FUNCTIONS}>
           {/* Centred across, from the top down: a box taller than the screen must still show its content. */}
-          {fill ? <div className="flex h-full min-h-0 flex-col"><Renderer spec={spec} registry={widgetRegistry} /></div>
+          {fill ? <div data-fill-box="" className="flex h-full min-h-0 flex-col"><Renderer spec={spec} registry={widgetRegistry} /></div>
             : <div className="mx-auto w-full max-w-3xl py-1"><Renderer spec={spec} registry={widgetRegistry} /></div>}
         </JSONUIProvider>
       </TellTutorContext.Provider>

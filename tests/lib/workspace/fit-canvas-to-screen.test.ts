@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { FIT_SCALE_LIMITS, nextFitScale, packUsedRows, widenBoxesAloneInTheirRows, widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
-import type { GridCell } from "@/lib/workspace/place-elements-in-grid";
+import { FIT_SCALE_LIMITS, growBoxesIntoEmptyCells, nextFitScale, packUsedRows, widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
+import { placeElementsInGrid, type GridCell } from "@/lib/workspace/place-elements-in-grid";
 
 const cell = (row: number, rowSpan = 1, column = 1, columnSpan = 1): GridCell => ({ row, rowSpan, column, columnSpan });
 
@@ -24,28 +24,65 @@ describe("packUsedRows", () => {
   });
 });
 
-describe("widenBoxesAloneInTheirRows", () => {
+describe("growBoxesIntoEmptyCells", () => {
   const cell = (column: number, row: number, columnSpan: number, rowSpan = 1): GridCell => ({ column, row, columnSpan, rowSpan });
+  const overlaps = (a: GridCell, b: GridCell) =>
+    a.column < b.column + b.columnSpan && b.column < a.column + a.columnSpan && a.row < b.row + b.rowSpan && b.row < a.row + a.rowSpan;
 
   it("stretches a lone half-width box across every column", () => {
-    expect(widenBoxesAloneInTheirRows(new Map([["demo", cell(1, 1, 6)]]), 12).get("demo")).toEqual(cell(1, 1, 12));
+    expect(growBoxesIntoEmptyCells(new Map([["demo", cell(1, 1, 3)]]), 6).get("demo")).toEqual(cell(1, 1, 6));
   });
 
-  it("leaves boxes side by side alone, and widens only the row that has one box", () => {
-    const out = widenBoxesAloneInTheirRows(new Map([["a", cell(1, 1, 6)], ["b", cell(7, 1, 6)], ["c", cell(4, 2, 4)]]), 12);
-    expect(out.get("a")).toEqual(cell(1, 1, 6));
-    expect(out.get("b")).toEqual(cell(7, 1, 6));
-    expect(out.get("c")).toEqual(cell(1, 2, 12));
+  it("shares the full width between boxes side by side, in the ratio the model gave", () => {
+    const out = growBoxesIntoEmptyCells(new Map([["a", cell(1, 1, 1)], ["b", cell(2, 1, 2)]]), 6);
+    expect(out.get("a")).toEqual(cell(1, 1, 2));
+    expect(out.get("b")).toEqual(cell(3, 1, 4));
   });
 
-  it("treats a tall box beside a short one as sharing rows, so neither moves", () => {
-    const out = widenBoxesAloneInTheirRows(new Map([["tall", cell(1, 1, 6, 2)], ["short", cell(7, 2, 6)]]), 12);
-    expect(out.get("tall")).toEqual(cell(1, 1, 6, 2));
-    expect(out.get("short")).toEqual(cell(7, 2, 6));
+  it("closes a gap between two boxes and keeps their order", () => {
+    const out = growBoxesIntoEmptyCells(new Map([["b", cell(5, 1, 2)], ["a", cell(1, 1, 2)]]), 6);
+    expect(out.get("a")).toEqual(cell(1, 1, 3));
+    expect(out.get("b")).toEqual(cell(4, 1, 3));
   });
 
-  it("returns an empty map for an empty board", () => {
-    expect(widenBoxesAloneInTheirRows(new Map(), 12).size).toBe(0);
+  it("grows a short box down into the empty quadrant beside a tall one", () => {
+    const out = growBoxesIntoEmptyCells(new Map([["tall", cell(1, 1, 3, 2)], ["short", cell(4, 1, 3)]]), 6);
+    expect(out.get("tall")).toEqual(cell(1, 1, 3, 2));
+    expect(out.get("short")).toEqual(cell(4, 1, 3, 2));
+  });
+
+  it("fills the hole a 2x2 grid with three boxes leaves", () => {
+    const out = growBoxesIntoEmptyCells(new Map([["a", cell(1, 1, 3)], ["b", cell(4, 1, 3)], ["c", cell(1, 2, 3)]]), 6);
+    expect(out.get("c")).toEqual(cell(1, 2, 6));
+    expect(out.get("a")).toEqual(cell(1, 1, 3));
+  });
+
+  it("never grows a box into another box", () => {
+    const out = growBoxesIntoEmptyCells(new Map([["a", cell(1, 1, 2, 2)], ["b", cell(3, 2, 4)]]), 6);
+    expect(overlaps(out.get("a")!, out.get("b")!)).toBe(false);
+  });
+
+  it("returns an empty map for an empty board and leaves the input untouched", () => {
+    expect(growBoxesIntoEmptyCells(new Map(), 6).size).toBe(0);
+    const input = new Map([["a", cell(1, 1, 2)]]);
+    growBoxesIntoEmptyCells(input, 6);
+    expect(input.get("a")).toEqual(cell(1, 1, 2));
+  });
+
+  it("keeps 200 random layouts inside the grid with no two boxes overlapping and no box smaller than asked", () => {
+    let seed = 7;
+    const random = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return 1 + (seed % n); };
+    for (let run = 0; run < 200; run += 1) {
+      const columns = random(6);
+      const placed = placeElementsInGrid({ columns, rows: 3 }, Array.from({ length: random(6) }, (_, i) => ({ id: `e${i}`, cell: { column: random(columns), row: random(3), columnSpan: random(2), rowSpan: random(2) } }))).cells;
+      const out = growBoxesIntoEmptyCells(packUsedRows(placed).cells, columns);
+      const cells = [...out.values()];
+      cells.forEach((c, i) => {
+        expect(c.column).toBeGreaterThanOrEqual(1);
+        expect(c.column + c.columnSpan - 1).toBeLessThanOrEqual(columns);
+        cells.slice(i + 1).forEach((other) => expect(overlaps(c, other)).toBe(false));
+      });
+    }
   });
 });
 

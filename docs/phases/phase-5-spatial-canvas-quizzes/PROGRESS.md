@@ -289,3 +289,12 @@ One Opus agent ran the code and security review over the uncommitted range. All 
 - **"Thinking…" no longer rescales the boxes every turn.** Over boxes, the activity line sat above the board, so every turn shrank the board and then grew it back, and the boxes rescaled twice. With boxes on screen it now floats at the top in the same pill as "Putting it on screen…". It keeps `data-testid="voice-activity"`, so the evals' end-of-turn wait now also covers the builder in fast replies. Checked in Chromium: 2.5 s after the turn, the board scrolled 0 and the box started at the board's top.
 - **Contrast net: AA thresholds and SVG labels.** The first version used 3:1, and `#666` on the dark board measures 3.15:1, so dim grey labels passed. The net now uses WCAG AA: 4.5:1, or 3:1 for large text. It also checks SVG text against the topmost filled shape under its centre, else what's behind the SVG, and leaves text over a gradient alone. Checked in dark Chromium: a grey label on the board turned white, while dark text on a light shape, text over a gradient and readable text were kept. The theme's own styles (muted, label, stat, card, both button kinds) were kept in both themes.
 
+- **Chunk 16: boxes grow into empty space.** `growBoxesIntoEmptyCells` replaces `widenBoxesAloneInTheirRows`. The board now fills itself in two ways:
+  - Boxes that sit side by side in the same rows share the full width, in the ratio the model gave them.
+  - Every other box grows right, then left, then down, then up, into cells no other box uses.
+  - So a 2×2 grid with three boxes no longer leaves a hole, and a short box beside a tall one fills the space under it.
+  - A test of 200 random layouts finds no overlap and no box leaving the grid.
+  - The zoom limit for content that is too small rose from 1.5× to 2×.
+  - Inside a box filled by one picture, chart or diagram, the picture is no longer capped at 60vh, and charts and diagrams drop their fixed minimum height (`[data-fill-box]`).
+  - **Trap:** the board's `placed` needs `{cells, rows}`. Returning the bare map broke 12 board tests.
+  - **Still to do:** the server keeps the model's raw cells, so `describeCanvas` reports the grid before it grows. Chunk 17 sends the layout as drawn.

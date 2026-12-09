@@ -158,3 +158,8 @@
 .shiki-box pre { margin: 0; background: transparent !important; }
 .shiki-box .shiki, .shiki-box .shiki span { color: var(--shiki-light); }
 .dark .shiki-box .shiki, .dark .shiki-box .shiki span { color: var(--shiki-dark); }
+
+/* A box filled by one picture, chart or diagram (owner, 2026-12-09: grow to fill the screen): the picture is not capped
+   at 60vh and charts and diagrams drop their minimum height, so a short row never forces them to overflow. */
+[data-fill-box] [data-canvas-media="image"] { max-height: none; }
+[data-fill-box] [data-chart], [data-fill-box] [data-diagram] { min-height: 0; }
