@@ -64,8 +64,8 @@ export function VideoWidget({ url, title, caption, start }: { url: string; title
   if (!read.ok) return <MediaError message={`Video link refused: ${read.error}`} />;
   const source = read.source;
   return (
-    <figure className="flex flex-col gap-1.5">
-      {source.kind === "youtube" ? (
+    <figure className="flex min-h-0 flex-1 flex-col gap-1.5">
+      <div data-video-frame="">{source.kind === "youtube" ? (
         <iframe
           src={`https://www.youtube-nocookie.com/embed/${source.id}?rel=0${start ? `&start=${start}` : ""}`}
           title={title ?? "Video"} className="aspect-video w-full rounded-lg border-0" allowFullScreen
@@ -73,7 +73,7 @@ export function VideoWidget({ url, title, caption, start }: { url: string; title
           referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox" />
       ) : failed === source.url ? <MediaError message={`Video could not load: ${source.url}`} /> : (
         <video src={`${source.url}${start ? `#t=${start}` : ""}`} controls preload="metadata" onError={() => setFailed(source.url)} data-canvas-media="video" className="w-full rounded-lg" />
-      )}
+      )}</div>
       <Credit caption={caption ?? title} />
     </figure>
   );

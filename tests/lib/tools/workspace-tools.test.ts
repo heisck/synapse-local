@@ -327,6 +327,15 @@ describe("canvas tools", () => {
     expect(session.getState("s1").canvas?.elements.filter((e) => !e.hidden).map((e) => e.id)).toEqual(["three", "four", "five"]);
   });
 
+  it("hides the other boxes when a box's words are made large, and says which", async () => {
+    const { session, deps } = canvasDeps();
+    const box = (id: string, row: number) => ({ id, kind: "text", content: id, column: 1, row });
+    await executeWorkspaceTool("put_elements", { columns: 1, rows: 2, elements: [box("lesson", 1), box("check", 2)] }, deps);
+    const result = await executeWorkspaceTool("put_elements", { elements: [{ id: "lesson", textSize: "large" }] }, deps);
+    expect(result.result.notes).toEqual([expect.stringContaining("check was hidden and lesson can fill the screen")]);
+    expect(session.getState("s1").canvas?.elements.filter((e) => !e.hidden).map((e) => e.id)).toEqual(["lesson"]);
+  });
+
   it("works with no document open", async () => {
     const { deps } = canvasDeps({ getActiveWorkstation: vi.fn(async () => null) });
     expect((await executeWorkspaceTool("put_elements", grid, deps)).ok).toBe(true);

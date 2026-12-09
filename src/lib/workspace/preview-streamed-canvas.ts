@@ -1,6 +1,6 @@
 import type { ProviderReplyEvent } from "@/lib/providers/provider-reply-stream-types";
 import { readFinishedJsonParts } from "@/lib/tools/read-finished-json-parts";
-import { makeRoomOnScreen, putCanvasElements, type CanvasState } from "./canvas-state";
+import { clearScreenForBiggerText, makeRoomOnScreen, putCanvasElements, type CanvasState } from "./canvas-state";
 
 export type StreamedToolEvent = Extract<ProviderReplyEvent, { type: "tool-input" | "tool-finished" }>;
 export type CanvasPreviewCommand = { type: "preview_canvas"; canvas: CanvasState | null };
@@ -42,7 +42,8 @@ export function createStreamedCanvasPreviewer(getCanvas: () => CanvasState, logC
     shownCount = finished.length;
     const elements = finished.filter((item) => (item as { kind?: unknown } | null)?.kind !== "video");
     if (!elements.length) return null;
-    const change = putCanvasElements(getCanvas(), elements, parts.columns, parts.rows);
+    const before = getCanvas();
+    const change = putCanvasElements(before, elements, parts.columns, parts.rows);
     if (!change.ok) {
       // Expected now and then (a box placed past a grid size that comes later in the call); the real call decides.
       console.info("[CanvasPreview] preview skipped", { ...logContext, elements: elements.length, error: change.error });
@@ -53,6 +54,6 @@ export function createStreamedCanvasPreviewer(getCanvas: () => CanvasState, logC
     if (previews === 1) console.info("[CanvasPreview] first box shown", { ...logContext, msAfterCallStart: Date.now() - startedAt });
     // The same room-making as the real call, so boxes don't jump when it lands.
     const justPut = new Set(elements.map((item) => String((item as { id?: unknown } | null)?.id)));
-    return { type: "preview_canvas", canvas: makeRoomOnScreen(change.canvas, justPut).canvas };
+    return { type: "preview_canvas", canvas: makeRoomOnScreen(clearScreenForBiggerText(before, change.canvas, justPut).canvas, justPut).canvas };
   };
 }

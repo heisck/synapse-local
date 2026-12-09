@@ -156,8 +156,8 @@ export function scrollBoxIntoBoard(board: HTMLElement, id: string, behavior: Scr
 }
 
 /** Memoised on the element object, which only changes when the model changes that box. */
-/** Boxes whose one picture, chart or diagram grows to fill the box instead of sitting small in it. */
-const FILL_KINDS: ReadonlySet<string> = new Set(["image", "chart", "diagram"]);
+/** Boxes whose one picture, video, chart or diagram grows to fill the box instead of sitting small in it. */
+const FILL_KINDS: ReadonlySet<string> = new Set(["image", "video", "chart", "diagram"]);
 /** Bodies that size themselves to the box (the slide, a widget's frame, a picture or chart filling it). */
 const fills = (kind: string) => kind === "slide" || kind === "widget" || FILL_KINDS.has(kind);
 

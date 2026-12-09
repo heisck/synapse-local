@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  clearScreenForBiggerText,
   CANVAS_LIMITS,
   EMPTY_CANVAS,
   arrangeCanvas,
@@ -347,6 +348,28 @@ describe("widget boxes", () => {
   it("still holds text boxes to the shorter limit", () => {
     const long = putCanvasElements(EMPTY_CANVAS, [{ id: "t", content: "x".repeat(CANVAS_LIMITS.contentChars + 1) }]);
     expect(!long.ok && long.error).toContain("split it into more elements");
+  });
+});
+
+describe("clearScreenForBiggerText", () => {
+  const two = ok(putCanvasElements(EMPTY_CANVAS, [{ id: "lesson", kind: "text", content: "Push and pop", column: 1, row: 1 }, { id: "check", kind: "text", content: "Who comes off?", column: 1, row: 2 }], 1, 2));
+
+  it("hides the other boxes when a box's words are made large, so it can fill the screen", () => {
+    // 2026-12-09 round 4: the stack lesson was made large beside a quiz, and its buttons were cut off.
+    const after = ok(putCanvasElements(two, [{ id: "lesson", textSize: "large" }]));
+    const cleared = clearScreenForBiggerText(two, after, new Set(["lesson"]));
+    expect(cleared).toMatchObject({ hidden: ["check"], enlarged: ["lesson"] });
+    expect(cleared.canvas.elements.filter((e) => !e.hidden).map((e) => e.id)).toEqual(["lesson"]);
+  });
+
+  it("leaves the screen alone when the size did not grow, or when the others came in the same put", () => {
+    const large = ok(putCanvasElements(two, [{ id: "lesson", textSize: "large" }]));
+    const again = ok(putCanvasElements(large, [{ id: "lesson", content: "Push, pop, peek" }]));
+    expect(clearScreenForBiggerText(large, again, new Set(["lesson"])).hidden).toEqual([]);
+    const small = ok(putCanvasElements(two, [{ id: "lesson", textSize: "small" }]));
+    expect(clearScreenForBiggerText(two, small, new Set(["lesson"])).hidden).toEqual([]);
+    const both = ok(putCanvasElements(two, [{ id: "lesson", textSize: "xlarge" }, { id: "check", content: "Who?" }]));
+    expect(clearScreenForBiggerText(two, both, new Set(["lesson", "check"]))).toMatchObject({ hidden: [], enlarged: ["lesson"] });
   });
 });
 

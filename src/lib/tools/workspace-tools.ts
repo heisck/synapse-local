@@ -16,6 +16,7 @@ import {
   arrangeCanvas,
   describeCanvas,
   isCanvasActive,
+  clearScreenForBiggerText,
   makeRoomOnScreen,
   putCanvasElements,
   SCREEN_ROWS,
@@ -479,6 +480,11 @@ export async function executeWorkspaceTool(
       change = checkWidgetPages(putCanvasElements(canvas, args.elements, args.columns, args.rows), args.elements);
       if (change.ok) {
         const justPut = new Set(Array.isArray(args.elements) ? args.elements.map((item) => String(asRecord(item).id)) : []);
+        const cleared = clearScreenForBiggerText(canvas, change.canvas, justPut);
+        if (cleared.hidden.length) {
+          console.info("[WorkspaceTools] hid boxes so bigger text can fill the screen", { enlarged: cleared.enlarged, hidden: cleared.hidden });
+          change = { ok: true, canvas: cleared.canvas, notes: [...(change.notes ?? []), `Bigger words need room, so ${cleared.hidden.join(", ")} ${cleared.hidden.length === 1 ? "was" : "were"} hidden and ${cleared.enlarged.join(", ")} can fill the screen. Show one again with hidden: false when it is needed.`] };
+        }
         const room = makeRoomOnScreen(change.canvas, justPut);
         if (room.hidden.length) {
           console.info("[WorkspaceTools] hid older boxes to make room", { hidden: room.hidden });
@@ -516,7 +522,7 @@ export async function executeWorkspaceTool(
     const scrollToId = typeof args.scrollTo === "string" ? args.scrollTo : undefined;
     const command: WorkspaceUiCommand = { type: "set_canvas", canvas: change.canvas, ...(scrollToId ? { scrollToId } : {}) };
     deps.applyCommand(command);
-    console.info("[WorkspaceTools] canvas changed", { toolName, elements: change.canvas.elements.length });
+    console.info("[WorkspaceTools] canvas changed", { toolName, elements: change.canvas.elements.length, shown: change.canvas.elements.filter((e) => !e.hidden).map((e) => e.id) });
     const measured = await deps.inspectScene?.();
     return {
       ok: true,

@@ -163,6 +163,22 @@ export const SCREEN_ROWS = 3;
  * (2026-12-09 round 4: luna stacked five full-width boxes, and every one shrank to its smallest and was still cut off).
  * Hidden boxes keep their content; the note names them so the model can show one again.
  */
+const BIG_TEXT: ReadonlySet<TextSize | undefined> = new Set(["large", "xlarge"]);
+
+/**
+ * When a put makes a box's words large or xlarge, the other boxes are hidden so that box can fill the screen: bigger
+ * words in the same box only fit if the box grows (2026-12-09 round 4: luna made the stack lesson large beside a quiz,
+ * and its buttons were cut off). Boxes from the same put and the slide stay.
+ */
+export function clearScreenForBiggerText(before: CanvasState, after: CanvasState, justPut: ReadonlySet<string>): { canvas: CanvasState; hidden: string[]; enlarged: string[] } {
+  const was = new Map(before.elements.map((e) => [e.id, e.textSize]));
+  const enlarged = after.elements.filter((e) => justPut.has(e.id) && !e.hidden && BIG_TEXT.has(e.textSize) && was.get(e.id) !== e.textSize).map((e) => e.id);
+  if (!enlarged.length) return { canvas: after, hidden: [], enlarged };
+  const hidden = after.elements.filter((e) => !e.hidden && !justPut.has(e.id) && e.kind !== "slide").map((e) => e.id);
+  if (!hidden.length) return { canvas: after, hidden, enlarged };
+  return { canvas: { ...after, elements: after.elements.map((e) => (hidden.includes(e.id) ? { ...e, hidden: true } : e)) }, hidden, enlarged };
+}
+
 export function makeRoomOnScreen(canvas: CanvasState, justPut: ReadonlySet<string>): { canvas: CanvasState; hidden: string[] } {
   const hidden: string[] = [];
   const rowsUsed = () => packUsedRows(new Map(canvas.elements.filter((e) => !e.hidden && !hidden.includes(e.id)).map((e) => [e.id, e.cell]))).rows;
