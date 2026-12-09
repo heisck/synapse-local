@@ -115,7 +115,7 @@ const searchWords = (query: string) => [...new Set(query.toLowerCase().split(/[^
 /** Matches the word or its singular (hearts → heart, valves → valve). */
 const holdsWord = (text: string, word: string) => text.includes(word) || (word.length > 4 && word.endsWith("s") && text.includes(word.slice(0, -1)));
 
-function shapeOf(width: number, height: number): string | undefined {
+export function shapeOf(width: number, height: number): string | undefined {
   if (!(width > 0 && height > 0)) return undefined;
   const ratio = width / height;
   return ratio >= 1.25 ? `wide, ${ratio.toFixed(1)}:1` : ratio <= 0.8 ? `tall, 1:${(1 / ratio).toFixed(1)}` : "about square";
@@ -158,7 +158,7 @@ export function rankImagesForQuery<T extends FoundImage & { pixels?: [number, nu
     .map((entry) => entry.image);
 }
 
-const plain = (html: unknown, max: number) =>
+export const plain = (html: unknown, max: number) =>
   typeof html === "string" ? html.replace(/<[^>]*>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
 
 /** A short description, or a longer one when it holds a numbered key: "1. Right atrium; 2. Left atrium; …". */

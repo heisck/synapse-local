@@ -1,6 +1,6 @@
 import type { ProviderReplyEvent, ProviderReplyRequest } from "../provider-reply-stream-types";
 import { runWarmProviderCliTurn } from "../warm-provider-cli";
-import { parseAntigravityStreamLine } from "./parse-antigravity-stream-line";
+import { logAntigravityToolActivity, parseAntigravityStreamLine } from "./parse-antigravity-stream-line";
 
 /**
  * Session-only settings (never saved to the user's Antigravity config). The model keeps its built-in tools, including
@@ -66,6 +66,7 @@ export function streamAntigravityReply(request: ProviderReplyRequest): AsyncGene
       }),
     signal: request.signal,
     parseLine: parseAntigravityStreamLine,
+    onRawLine: (line) => logAntigravityToolActivity(line, { model: request.model }),
     logContext: { provider: "antigravity", model: request.model, resumed: Boolean(request.sessionId) },
   });
 }

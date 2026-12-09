@@ -61,7 +61,8 @@ const RUNTIME = `(() => {
   // The sandbox can't stop the frame navigating itself; say so first, so the page stops trusting this frame.
   addEventListener("pagehide", () => post({ type: "leaving" }));
   const report = (message) => post({ type: "error", message: String(message).slice(0, 300) });
-  addEventListener("error", (e) => report((e.message || "Script error") + (e.lineno ? " (line " + e.lineno + ")" : "")));
+  // "ResizeObserver loop …" is the browser noting a resize caused another layout pass: harmless, and no fault of the widget.
+  addEventListener("error", (e) => { if (!/^ResizeObserver loop/.test(e.message || "")) report((e.message || "Script error") + (e.lineno ? " (line " + e.lineno + ")" : "")); });
   addEventListener("unhandledrejection", (e) => report("Unhandled rejection: " + ((e.reason && e.reason.message) || e.reason)));
   addEventListener("securitypolicyviolation", (e) => report("Blocked by the widget sandbox: " + e.effectiveDirective + " " + (e.blockedURI || "")));
   const memory = new Map();

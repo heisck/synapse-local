@@ -32,6 +32,21 @@ const QUADRATIC = [
 ];
 
 describe("putCanvasElements", () => {
+  it("names a box that arrived empty, instead of asking for its id", () => {
+    for (const [raw, said] of [[null, "null"], ["stack", "string"], [[1], "a list"]] as const) {
+      const change = putCanvasElements(EMPTY_CANVAS, [{ id: "first", content: "x" }, raw]);
+      expect(change.ok ? "" : change.error).toMatch(new RegExp(`^Box 2 in elements arrived empty \\(${said}\\), not a box`));
+    }
+  });
+
+  it("takes a list of boxes sent as JSON text, and refuses text that is not a list", () => {
+    expect(ok(putCanvasElements(EMPTY_CANVAS, JSON.stringify([{ id: "a", content: "x" }]))).elements.map((e) => e.id)).toEqual(["a"]);
+    for (const text of ["not json", "{\"id\":\"a\"}", "[]"]) {
+      const change = putCanvasElements(EMPTY_CANVAS, text);
+      expect(change.ok ? "" : change.error).toMatch(/^elements must be a non-empty list/);
+    }
+  });
+
   it("notes a text box that is a wall of prose, but not a table or a short box", () => {
     const wall = putCanvasElements(EMPTY_CANVAS, [{ id: "wall", content: "one\ntwo\nthree\nfour\nfive" }]);
     expect(wall.ok && wall.notes).toEqual([expect.stringMatching(/^wall: 5 lines of text is a wall to read/)]);

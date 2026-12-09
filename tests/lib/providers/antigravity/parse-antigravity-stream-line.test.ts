@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseAntigravityStreamLine } from "@/lib/providers/antigravity/parse-antigravity-stream-line";
+import { vi } from "vitest";
+import { logAntigravityToolActivity, parseAntigravityStreamLine } from "@/lib/providers/antigravity/parse-antigravity-stream-line";
 
 const fixture = (name: string) =>
   readFileSync(path.join(__dirname, "../../../fixtures/antigravity-stream", name), "utf8").trim().split("\n");
@@ -99,5 +100,27 @@ describe("parseAntigravityStreamLine refused tools", () => {
   it("keeps a reply that answered despite a refused action", () => {
     const line = JSON.stringify({ event: "result", result: { status: "SUCCESS", response: "Done.", denied_actions: [{ tool: "command" }] } });
     expect(parseAntigravityStreamLine(line)).toMatchObject({ kind: "finished", isError: false, resultText: "Done." });
+  });
+});
+
+describe("logAntigravityToolActivity", () => {
+  const step = (state: string, Arguments: unknown) => JSON.stringify({ event: "step_update", step_update: { step_index: 3, state, step_type: "tool", tool_name: "call_mcp_tool", duration_seconds: 0.69,
+    tool_info: { name: "call_mcp_tool", parameters: { Arguments, ServerName: "synapse_workspace", ToolName: "put_elements" } } } });
+
+  it("logs a finished MCP tool step by its tool name, time and argument shape, without the content", () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    logAntigravityToolActivity(step("DONE", { columns: 1, elements: [null, { id: "stack_demo", content: "secret words" }] }), { model: "m" });
+    expect(info).toHaveBeenCalledWith("[AntigravityReply] tool use", { model: "m", tool: "put_elements", durationMs: 690, argShape: { columns: "number", elements: ["null", "object(id,content)"] } });
+    expect(JSON.stringify(info.mock.calls)).not.toContain("secret words");
+    vi.restoreAllMocks();
+  });
+
+  it("ignores a tool step still running, text and other events", () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    logAntigravityToolActivity(step("ACTIVE", {}), {});
+    logAntigravityToolActivity('{"event":"step_update","step_update":{"step_type":"agent_response","state":"DONE","text_delta":"tool DONE"}}', {});
+    logAntigravityToolActivity('{"event":"result","result":{"status":"SUCCESS"}}', {});
+    expect(info).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 });

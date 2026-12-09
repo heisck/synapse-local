@@ -75,6 +75,25 @@ describe("widget navigation warning", () => {
   });
 });
 
+describe("widget runtime errors", () => {
+  it("reports a real script error but not the browser's harmless ResizeObserver loop notice", () => {
+    const doc = buildWidgetDocument("<p>hi</p>");
+    const runtime = doc.match(/\(\(\) => \{\n {2}const up = parent;[\s\S]*?\n\}\)\(\);/)?.[0];
+    expect(runtime).toBeTruthy();
+    const listeners = new Map<string, (event: unknown) => void>();
+    const posted: Array<{ type: string; message?: string }> = [];
+    new Function("addEventListener", "parent", "window", runtime!)(
+      (name: string, fn: (event: unknown) => void) => listeners.set(name, fn),
+      { postMessage: (message: { type: string; message?: string }) => posted.push(message) },
+      {},
+    );
+    listeners.get("error")!({ message: "ResizeObserver loop completed with undelivered notifications." });
+    listeners.get("error")!({ message: "ResizeObserver loop limit exceeded" });
+    listeners.get("error")!({ message: "draw is not defined", lineno: 4 });
+    expect(posted.filter((message) => message.type === "error").map((message) => message.message)).toEqual(["draw is not defined (line 4)"]);
+  });
+});
+
 describe("scopeScriptsThatRedeclareWindowNames", () => {
   it("puts a script that declares let top in its own block, and turns var top into let", () => {
     expect(scopeScriptsThatRedeclareWindowNames("<script>let top = 0; function draw() { top++; }</script>"))

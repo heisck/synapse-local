@@ -1,4 +1,6 @@
 import type { FoundImage } from "../widgets/find-commons-images";
+import type { FoundVideo } from "../widgets/find-commons-videos";
+import { describeArgShape } from "./describe-arg-shape";
 import { LAB_EXAMPLE, buildTalkerPrompt, buildTeachingPrompt, type TeachingOptions } from "./teaching-prompt";
 import type { DocumentElement, PageAnalysis } from "../documents/document-types";
 import { MASCOT_CORNERS, VISUAL_WIDTH_RANGE, type MascotCorner, type VoiceLayout, type VisualSize } from "../voice/voice-screen";
@@ -301,6 +303,16 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
     },
   },
   {
+    name: "find_videos",
+    description: "Find free teaching videos and animations on Wikimedia Commons, for a movement clearer in motion (blood through the heart, a bird's wings). Returns up to 3 that play, best first, each with title, length in seconds, size, the search words it matched, credit and description, and shows you a still from each: choose one that clearly shows the movement and put it in a video box (url, title, caption). Short English search words, e.g. \"heart blood flow\": every word must match. None fits? Try other words once, then animate it in a widget.",
+    parameters: {
+      type: "object",
+      properties: { query: { type: "string", description: "2 to 5 search words." } },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "control_element",
     description:
       "Drive a box that is already on screen, timed to your voice: it runs when your speech reaches the words you said just before this call, so say \"look at the top one\" and then call it. For a ui box, set state paths (e.g. {\"/highlight\": 2}); for a widget box, send a command its script registered with synapse.on. Faster than put_elements for highlighting, stepping or animating.",
@@ -332,6 +344,7 @@ export interface ToolExecutionDeps {
   applyCommand: (command: WorkspaceUiCommand) => WorkspaceUiState;
   /** Searches for pictures (Wikimedia Commons). */
   findImages?: (query: string) => Promise<FoundImage[]>;
+  findVideos?: (query: string) => Promise<FoundVideo[]>;
   /** A found picture's small copy as a data URL, so the model can look before choosing; null when it can't be had. */
   fetchThumbnail?: (url: string) => Promise<string | null>;
   /** Asks YouTube whether a video exists and may be embedded. Without it (tests), YouTube links are not checked. */
@@ -504,7 +517,7 @@ export async function executeWorkspaceTool(
       const specKeys = toolName === "put_elements" && Array.isArray(args.elements)
         ? Object.fromEntries(args.elements.map(asRecord).filter((item) => isRecordLike(asRecord(item.data).elements)).map((item) => [String(item.id), Object.keys(asRecord(asRecord(item.data).elements))]))
         : undefined;
-      console.warn("[WorkspaceTools] canvas change refused", { toolName, error: change.error, ...(specKeys && Object.keys(specKeys).length ? { specKeys } : {}) });
+      console.warn("[WorkspaceTools] canvas change refused", { toolName, error: change.error, argShape: describeArgShape(args), ...(specKeys && Object.keys(specKeys).length ? { specKeys } : {}) });
       // Models sometimes stop after a refusal and only talk: say plainly that the screen did not change.
       return { ok: false, result: { error: `${change.error} Nothing changed on screen: fix this and call ${toolName} again now, before you finish your reply.` } };
     }
@@ -548,6 +561,23 @@ export async function executeWorkspaceTool(
     } catch (error) {
       console.warn("[WorkspaceTools] picture search failed", { error: error instanceof Error ? error.message : String(error) });
       return { ok: false, result: { error: "Picture search failed (network). Try once more, or go on without a picture." } };
+    }
+  }
+
+  if (toolName === "find_videos") {
+    const query = typeof args.query === "string" ? args.query.replace(/\s+/g, " ").trim().slice(0, 100) : "";
+    if (!query) return { ok: false, result: { error: "query must be a few search words, e.g. \"heart blood flow\"." } };
+    if (!deps.findVideos) return { ok: false, result: { error: "Video search is not available here; animate it in a widget instead." } };
+    try {
+      const videos = await deps.findVideos(query);
+      if (!videos.length) return { ok: true, result: { videos, note: "Nothing found: try other or fewer words once, then animate it in a widget." } };
+      const looked = await attachThumbnails(videos.map((video) => ({ ...video, url: video.still })), deps.fetchThumbnail, "still");
+      const seen = looked.result.images as Array<{ picture?: number }> | undefined;
+      const shown = videos.map((video, i) => ({ ...video, ...(seen?.[i]?.picture ? { picture: seen[i].picture } : {}) }));
+      return { ok: true, result: { videos: shown, ...(looked.result.note ? { note: looked.result.note } : {}) }, ...(looked.imageUrls ? { imageUrls: looked.imageUrls } : {}) };
+    } catch (error) {
+      console.warn("[WorkspaceTools] video search failed", { error: error instanceof Error ? error.message : String(error) });
+      return { ok: false, result: { error: "Video search failed (network). Try once more, or animate it in a widget." } };
     }
   }
 
@@ -787,7 +817,7 @@ export async function executeWorkspaceTool(
  * Lets the model look at the found pictures before it picks one (decision 22). Each picture it can see gets `picture`,
  * its place among the attached images; a picture whose copy failed is still offered by its words.
  */
-async function attachThumbnails(images: FoundImage[], fetchThumbnail: ToolExecutionDeps["fetchThumbnail"]): Promise<Pick<ToolExecutionResult, "result" | "imageUrls">> {
+async function attachThumbnails(images: FoundImage[], fetchThumbnail: ToolExecutionDeps["fetchThumbnail"], kind: "picture" | "still" = "picture"): Promise<Pick<ToolExecutionResult, "result" | "imageUrls">> {
   if (!fetchThumbnail) return { result: { images } };
   const startedAt = Date.now();
   const thumbnails = await Promise.all(images.map((image) => fetchThumbnail(image.url).catch((error: unknown) => {
@@ -806,7 +836,9 @@ async function attachThumbnails(images: FoundImage[], fetchThumbnail: ToolExecut
   return {
     result: {
       images: shown,
-      note: `Look at the ${imageUrls.length} attached picture${imageUrls.length > 1 ? "s" : ""} (picture 1, 2, … in this order) before you choose. Pick one that clearly shows what you are teaching, labelled in the learner's language, never gory; size its box to its shape. If none fits, search again with other words or show the idea another way.`,
+      note: kind === "still"
+        ? `Look at the ${imageUrls.length} attached still${imageUrls.length > 1 ? "s" : ""} (picture 1, 2, … in this order), one frame from each video, before you choose. Pick one that shows the movement you are teaching, never gory, not a lab or scanner clip unless asked. If none fits, search again with other words or animate it in a widget.`
+        : `Look at the ${imageUrls.length} attached picture${imageUrls.length > 1 ? "s" : ""} (picture 1, 2, … in this order) before you choose. Pick one that clearly shows what you are teaching, labelled in the learner's language, never gory; size its box to its shape. If none fits, search again with other words or show the idea another way.`,
     },
     imageUrls,
   };

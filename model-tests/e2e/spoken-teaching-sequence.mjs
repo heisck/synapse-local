@@ -29,7 +29,8 @@ const STEPS = [
   ["stack", "Teach me what a stack is in programming.", (n) => interactive(n) && uses(n, "ArrayView", "widget", "Diagram")],
   ["point", "Point at the top of the stack.", (n, c, t) => t.includes("control_element")],
   ["heart", "What does the inside of the human heart look like?", (n) => uses(n, "image", "Image")],
-  ["video", "How does the heart actually pump blood?", (n) => uses(n, "video", "Video", "diagram", "Diagram", "widget")],
+  // Motion: a video, or a widget that moves by itself; a Step button only (haiku, round 4) is a step-through, not motion.
+  ["video", "How does the heart actually pump blood?", (n) => uses(n, "video", "Video") || n.some((e) => e.kind === "widget" && /requestAnimationFrame|setInterval|@keyframes/.test(e.content ?? ""))],
   ["padding", "How do I add space inside table cells in CSS?", (n) => interactive(n) && uses(n, "Preview", "Code", "widget")],
   ["compiler", "Explain how a compiler turns my code into something the computer runs.", (n) => uses(n, "diagram", "Diagram", "Steps", "ui", "widget")],
   ["chart", "Which are the five most populous countries?", (n) => uses(n, "chart", "Chart")],
@@ -182,8 +183,8 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
     }
   } catch (error) { failure = String(error).slice(0, 200); }
   await b.close();
-  const log = fs.readFileSync(DEV_LOG, "utf-8").slice(logStart);
-  const tools = [...log.matchAll(/canvas changed \{ toolName: '(\w+)'|control held for speech|searched Wikimedia Commons|video refused/g)].map((x) => x[1] ?? x[0].replace(/ .*/, "").replace("control", "control_element").replace("searched", "find_images").replace("video", "video_refused"));
+  const log = fs.readFileSync(DEV_LOG).subarray(logStart).toString("utf-8"); // logStart counts bytes, not characters
+  const tools = [...log.matchAll(/canvas changed \{ toolName: '(\w+)'|control held for speech|\[Find(Images|Videos)\] searched Wikimedia Commons|video refused/g)].map((x) => x[1] ?? (x[2] ? `find_${x[2].toLowerCase()}` : x[0].replace(/ .*/, "").replace("control", "control_element").replace("video", "video_refused")));
   const cur = await getCanvas();
   const fresh = added(prev, cur);
   let passed = false;
@@ -192,6 +193,13 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
     problems, overlaps: m.overlaps?.length ?? null, layout: layout && { ...layout, typingOnly: fresh.filter(isTypingOnlyWidget).map((e) => e.id) }, heard: heard.slice(0, 90), reply: reply.slice(0, 300), errors: errors.filter((e) => !/status of 409/.test(e)).slice(0, 3), failure, ...(heard ? {} : { voiceLog: voiceLog.slice(-8) }) };
   results.push(row);
   console.log(JSON.stringify(row));
+  // The raw trace of each step, for whoever fixes the next failure: a summary row alone hides the cause (Meta-Harness,
+  // arXiv 2603.28052: an optimiser given full traces beat one given scores or summaries, median 50.0 vs 34.6 / 34.9).
+  const trace = path.join(OUT, "traces", `${provider}-${model}`, `${String(results.length).padStart(2, "0")}-${name}`);
+  fs.mkdirSync(trace, { recursive: true });
+  fs.writeFileSync(path.join(trace, "dev.log"), log);
+  fs.writeFileSync(path.join(trace, "canvas.json"), JSON.stringify(cur, null, 1));
+  fs.writeFileSync(path.join(trace, "turn.json"), JSON.stringify({ ...row, sent, reply }, null, 1));
   prev = cur;
 }
 fs.writeFileSync(path.join(OUT, `teach-${provider}-${model}.json`), JSON.stringify({ provider, model, results, final: prev }, null, 1));

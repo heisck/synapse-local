@@ -559,12 +559,41 @@ describe("find_images", () => {
   });
 });
 
+describe("find_videos", () => {
+  const base = { getActiveWorkstation: vi.fn(async () => null), setWorkstationPage: vi.fn(async () => null), processPage: vi.fn(), getUiState: () => new WorkspaceSessionStore().getState("s"), applyCommand: vi.fn() } as unknown as Parameters<typeof executeWorkspaceTool>[2];
+  const clip = (name: string) => ({ url: `https://upload.wikimedia.org/${name}.480p.vp9.webm`, still: `https://upload.wikimedia.org/thumb/${name}.jpg`, seconds: 30, title: name, size: "1920x1080", credit: "Wikimedia Commons", description: "" });
+
+  it("shows the model a still of each clip, numbered, and keeps each clip's playable url", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const findVideos = vi.fn(async () => [clip("a"), clip("b")]);
+    const fetchThumbnail = vi.fn(async (url: string) => (url.includes("/b.") ? null : "data:image/jpeg;base64,QQ=="));
+    const result = await executeWorkspaceTool("find_videos", { query: "  heart   pumping " }, { ...base, findVideos, fetchThumbnail });
+    expect(findVideos).toHaveBeenCalledWith("heart pumping");
+    expect(fetchThumbnail).toHaveBeenCalledWith("https://upload.wikimedia.org/thumb/a.jpg");
+    expect(result.imageUrls).toEqual(["data:image/jpeg;base64,QQ=="]);
+    const videos = result.result.videos as Array<{ url: string; picture?: number }>;
+    expect(videos.map((video) => [video.url, video.picture])).toEqual([["https://upload.wikimedia.org/a.480p.vp9.webm", 1], ["https://upload.wikimedia.org/b.480p.vp9.webm", undefined]]);
+    expect(result.result.note).toMatch(/attached still \(/);
+    vi.restoreAllMocks();
+  });
+
+  it("says when nothing was found, and fails clearly on empty words, no search or a network error", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await executeWorkspaceTool("find_videos", { query: "zzz" }, { ...base, findVideos: vi.fn(async () => []) })).result.note).toMatch(/Nothing found/);
+    expect((await executeWorkspaceTool("find_videos", { query: " " }, { ...base, findVideos: vi.fn() })).result.error).toMatch(/search words/);
+    expect((await executeWorkspaceTool("find_videos", { query: "x" }, base)).result.error).toMatch(/not available/);
+    expect((await executeWorkspaceTool("find_videos", { query: "x" }, { ...base, findVideos: vi.fn(async () => { throw new Error("offline"); }) })).result.error).toMatch(/network/);
+    vi.restoreAllMocks();
+  });
+});
+
 describe("teaching prompt", () => {
   it("tells every model to teach from zero and to choose the medium itself", () => {
     const prompt = buildWorkspaceSystemPrompt();
     expect(prompt).toContain("Assume the learner has never met any word of the subject");
     expect(prompt).toContain("never wait to be asked for a picture, a demo or a quiz");
     expect(prompt).toMatch(/call find_images/);
+    expect(prompt).toMatch(/Call find_videos/);
     expect(prompt).toMatch(/then call control_element/);
   });
 

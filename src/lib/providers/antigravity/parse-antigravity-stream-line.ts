@@ -1,4 +1,5 @@
 import type { ProviderCliStreamLine } from "../run-streaming-provider-cli";
+import { describeArgShape } from "../../tools/describe-arg-shape";
 
 /**
  * Reads one line of `agy --print= --input-format stream-json --output-format stream-json`.
@@ -52,4 +53,24 @@ export function parseAntigravityStreamLine(line: string): ProviderCliStreamLine 
   }
 
   return null;
+}
+
+type AntigravityToolStep = { state?: string; step_type?: string; tool_name?: string; duration_seconds?: unknown; tool_info?: { parameters?: { ToolName?: unknown; Arguments?: unknown } } };
+
+/**
+ * Logs each tool step the model finished, which the text stream never shows (AGENTS.md §5). agy sends every MCP call
+ * through one `call_mcp_tool` whose Arguments the model writes freely, so the arguments' shape is logged too (no
+ * content): hydrogen-low sent `elements: [null]` four times in one turn (2026-12-09).
+ */
+export function logAntigravityToolActivity(line: string, context: Record<string, unknown>): void {
+  if (!line.includes('"step_type":"tool"') || !line.includes('"state":"DONE"')) return;
+  const step = (JSON.parse(line) as { step_update?: AntigravityToolStep }).step_update;
+  if (step?.step_type !== "tool" || step.state !== "DONE") return;
+  const parameters = step.tool_info?.parameters;
+  console.info("[AntigravityReply] tool use", {
+    ...context,
+    tool: typeof parameters?.ToolName === "string" ? parameters.ToolName : step.tool_name,
+    durationMs: typeof step.duration_seconds === "number" ? Math.round(step.duration_seconds * 1000) : null,
+    ...(parameters?.Arguments !== undefined ? { argShape: describeArgShape(parameters.Arguments) } : {}),
+  });
 }
