@@ -2,7 +2,7 @@ import { loadProviderCommands } from "../settings/provider-command-settings";
 import { antigravityWorkspaceDirectory, buildMcpServerConfig, writeEphemeralMcpConfig } from "../tools/provider-tool-adapters";
 import { createServerToolExecutionDeps } from "../tools/server-tool-deps";
 import { getSharedWorkspaceSessionStore } from "../tools/workspace-session-store";
-import { buildTalkerSystemPrompt, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool } from "../tools/workspace-tools";
+import { buildTalkerSystemPrompt, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool, type BoardSize } from "../tools/workspace-tools";
 import { getSharedWorkstationStore } from "../workstations/workstation-store";
 import { streamAntigravityReply } from "./antigravity/stream-antigravity-reply";
 import { streamClaudeCodeReply } from "./claude-code/stream-claude-code-reply";
@@ -17,7 +17,8 @@ import type { WorkspaceUiState } from "../tools/workspace-tools";
 export interface StreamProviderReplyInput extends Omit<ProviderReplyRequest, "command" | "workingDirectory"> {
   providerId: string;
   apiBaseUrl?: string;
-  workspaceView?: Pick<WorkspaceUiState, "workstationId" | "page" | "mode" | "zoom" | "viewerVisible">;
+  /** Where the learner is in the document, and the board's size in CSS pixels (left out by older pages). */
+  workspaceView?: Pick<WorkspaceUiState, "workstationId" | "page" | "mode" | "zoom" | "viewerVisible"> & { board?: BoardSize };
   /** The learner's "Quiz after each topic" setting; on when the page doesn't say. */
   quizAfterTopic?: boolean;
   /**
@@ -39,7 +40,10 @@ const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => As
  * - otherwise, a failure before any text, for a model not in the known list, gets the list appended.
  */
 export async function* streamProviderReply(input: StreamProviderReplyInput, settingsPath?: string): AsyncGenerator<ProviderReplyEvent> {
-  const { providerId, apiBaseUrl, workspaceView, quizAfterTopic, role, ...request } = input;
+  const { providerId, apiBaseUrl, workspaceView: view, quizAfterTopic, role, ...request } = input;
+  // The board size goes into this turn's [Now:] only; the rest is the learner's place in the document, kept per session.
+  const { board, ...place } = view ?? {};
+  const workspaceView = view ? (place as Omit<NonNullable<typeof view>, "board">) : undefined;
   const cli = findProviderCli(providerId);
   if (!cli) throw new ProviderReplyError(`Unknown provider "${providerId}".`);
   const adapter = ADAPTERS[cli.id];
@@ -70,7 +74,7 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
       : before;
     const teaching = { quizAfterTopic: quizAfterTopic ?? true };
     // What is on screen goes with the message, so a reused CLI process never works from an old screen.
-    enrichedRequest = { ...enrichedRequest, prompt: `${describeWorkspaceNow(activeWs, uiState)}\n\n${request.prompt}` };
+    enrichedRequest = { ...enrichedRequest, prompt: `${describeWorkspaceNow(activeWs, uiState, board)}\n\n${request.prompt}` };
     if (role === "talker") {
       const talkerPrompt = [buildTalkerSystemPrompt(teaching), request.systemPrompt].filter(Boolean).join("\n\n");
       return yield* runAdapter({ ...enrichedRequest, workspaceTools: false, systemPrompt: talkerPrompt });

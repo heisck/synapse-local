@@ -1,4 +1,3 @@
-import type { WorkspaceUiState } from "../tools/workspace-tools";
 import type { StreamProviderReplyInput } from "../providers/stream-provider-reply";
 
 const MAX_PROMPT_CHARS = 100_000;
@@ -7,6 +6,14 @@ const SAFE_ARGUMENT_VALUE = /^[A-Za-z0-9][\w.:/-]{0,99}$/;
 
 function isSafeArgumentValue(value: unknown): value is string {
   return typeof value === "string" && SAFE_ARGUMENT_VALUE.test(value) && !value.includes("..");
+}
+
+/** The board's measured size: optional, and refused when present but not two pixel sizes a screen could have. */
+function readBoardSize(board: unknown): { width: number; height: number } | undefined | "invalid" {
+  if (board === undefined) return undefined;
+  const { width, height } = (board && typeof board === "object" ? board : {}) as Record<string, unknown>;
+  const fits = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 1 && value <= 20_000;
+  return fits(width) && fits(height) ? { width: Math.round(width), height: Math.round(height) } : "invalid";
 }
 
 /** Returns the checked request, or a message saying what is wrong with the body. */
@@ -24,14 +31,16 @@ export function parseConversationRequest(body: unknown): StreamProviderReplyInpu
   if (quizAfterTopic !== undefined && typeof quizAfterTopic !== "boolean") return "quizAfterTopic must be true or false.";
   if (role !== undefined && role !== "talker") return "role must be \"talker\" or left out.";
   const view = (body as Record<string, unknown>).workspaceView;
-  let workspaceView: Pick<WorkspaceUiState, "workstationId" | "page" | "mode" | "zoom" | "viewerVisible"> | undefined;
+  let workspaceView: StreamProviderReplyInput["workspaceView"];
   if (view !== undefined) {
     if (!view || typeof view !== "object") return "Invalid workspace view.";
-    const { workstationId, page, mode, zoom, viewerVisible } = view as Record<string, unknown>;
+    const { workstationId, page, mode, zoom, viewerVisible, board } = view as Record<string, unknown>;
     if (!isSafeArgumentValue(workstationId) || typeof page !== "number" || !Number.isSafeInteger(page) || page < 1 ||
         (mode !== "fit" && mode !== "fill" && mode !== "cover") || typeof zoom !== "number" || !Number.isFinite(zoom) ||
         zoom < 1 || zoom > 4 || typeof viewerVisible !== "boolean") return "Invalid workspace view.";
-    workspaceView = { workstationId, page, mode, zoom, viewerVisible };
+    const boardSize = readBoardSize(board);
+    if (boardSize === "invalid") return "Invalid workspace view: board must be { width, height } in pixels.";
+    workspaceView = { workstationId, page, mode, zoom, viewerVisible, ...(boardSize ? { board: boardSize } : {}) };
   }
   return {
     ...(workspaceView ? { workspaceView } : {}),

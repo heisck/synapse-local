@@ -106,6 +106,21 @@ describe("parseConversationRequest workspaceView", () => {
     expect(parseConversationRequest({ ...validBody, workspaceView: view })).toEqual({ ...validBody, workspaceView: view });
   });
 
+  it("keeps the board's measured size, rounded to whole pixels", () => {
+    expect(parseConversationRequest({ ...validBody, workspaceView: { ...view, board: { width: 1180.4, height: 620.6 } } }))
+      .toEqual({ ...validBody, workspaceView: { ...view, board: { width: 1180, height: 621 } } });
+  });
+
+  it.each([
+    ["missing height", { width: 900 }],
+    ["zero width", { width: 0, height: 600 }],
+    ["text", { width: "900", height: "600" }],
+    ["an absurd size", { width: 1e9, height: 600 }],
+    ["not an object", "big"],
+  ])("refuses a board size with %s", (_label, board) => {
+    expect(parseConversationRequest({ ...validBody, workspaceView: { ...view, board } })).toMatch(/^Invalid workspace view: board/);
+  });
+
   it.each([
     ["not an object", "fill"],
     ["page zero", { ...view, page: 0 }],

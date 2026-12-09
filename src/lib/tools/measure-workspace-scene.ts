@@ -60,13 +60,23 @@ function measureCanvas(surface: HTMLElement, viewport: SceneRect) {
       ...Array.from(el.querySelectorAll<HTMLVideoElement>("video[data-canvas-media]")).filter((video) => video.error || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE).map((video) => `Video could not load: ${video.currentSrc || video.src}`),
     ].filter(Boolean);
     const widget = { ...describeLiveWidget(id), ...(errors.length ? { errors } : {}) };
-    return { id, kind: el.dataset.kind, bounds: box, coverage: +coverage.toFixed(4), overflowing, ...(Object.keys(widget).length ? { widget } : {}) };
+    // How large the content is drawn, and how much of the box's height it uses (an empty-looking box is a wasted box).
+    const fitScale = Number(body?.dataset.fitScale) || undefined;
+    const content = body?.querySelector<HTMLElement>("[data-canvas-content]");
+    const bodyHeight = body?.getBoundingClientRect().height ?? 0;
+    const contentFill = content && bodyHeight ? +Math.min(1, content.getBoundingClientRect().height / bodyHeight).toFixed(2) : undefined;
+    return {
+      id, kind: el.dataset.kind, bounds: box, coverage: +coverage.toFixed(4), overflowing,
+      ...(fitScale ? { fitScale } : {}), ...(contentFill !== undefined ? { contentFill } : {}),
+      ...(Object.keys(widget).length ? { widget } : {}),
+    };
   });
   const overlaps: [string, string][] = [];
   boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
     if (area(intersectRects(a.bounds, b.bounds)) > 1) overlaps.push([a.id, b.id]);
   }));
   return {
+    board: { width: board.clientWidth, height: board.clientHeight },
     columns: Number(board.querySelector<HTMLElement>("[data-columns]")?.dataset.columns) || undefined,
     scroll: { y: board.scrollTop, maxY: board.scrollHeight - board.clientHeight },
     elements: boxes,

@@ -299,6 +299,15 @@ describe("streamProviderReply with the live workspace view", () => {
     expect(store.getState("view-b")).toMatchObject({ mode: "fit", panX: 0, panY: 0, focusElementId: null, focusBox: null });
   });
 
+  it("tells the model the board's size with the turn, and keeps it out of the saved view", async () => {
+    streamClaudeCodeReplyMock.mockClear();
+    delete (globalThis as Record<string, unknown>).__synapseLocalEphemeralMcpDir__;
+    await turn("board-a", { ...view, board: { width: 1200, height: 600 } } as typeof view);
+    const request = streamClaudeCodeReplyMock.mock.calls[0][0] as { prompt: string };
+    expect(request.prompt).toContain("Screen for boxes: 1200×600 px (wide, 2.0:1).");
+    expect(getSharedWorkspaceSessionStore().getState("board-a")).not.toHaveProperty("board");
+  });
+
   it("runs a talker turn with no screen tools and the talker prompt, which still describes the document", async () => {
     streamClaudeCodeReplyMock.mockClear();
     await collect(streamProviderReply(

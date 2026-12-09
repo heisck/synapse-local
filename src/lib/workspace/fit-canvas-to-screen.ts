@@ -20,6 +20,11 @@ export function packUsedRows(cells: ReadonlyMap<string, GridCell>): { cells: Map
   return { cells: packed, rows: Math.max(1, order.length) };
 }
 
+/** Space between boxes on the board, in CSS pixels. */
+export const CANVAS_GAP_PX = 12;
+/** Narrower than this per column, the board drops columns and reflows (phones, narrow windows). */
+export const MIN_COLUMN_PX = 180;
+
 const sharesRows = (a: GridCell, b: GridCell) => a.row < b.row + b.rowSpan && b.row < a.row + a.rowSpan;
 
 /**

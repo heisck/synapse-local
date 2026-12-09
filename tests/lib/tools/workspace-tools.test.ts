@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PageAnalysis } from "@/lib/documents/document-types";
 import { WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
-import { WORKSPACE_TOOLS, buildTalkerSystemPrompt, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool, findVideoUrls } from "@/lib/tools/workspace-tools";
+import { WORKSPACE_TOOLS, buildTalkerSystemPrompt, describeBoard, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool, findVideoUrls } from "@/lib/tools/workspace-tools";
 import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 
@@ -111,6 +111,27 @@ describe("workspace tools", () => {
     const prompt = describeWorkspaceNow(WS, session.getState("s1")) + buildWorkspaceSystemPrompt();
     expect(prompt).toContain("streaming voice interface");
     expect(prompt).toContain("Physiology II");
+  });
+});
+
+describe("describeBoard", () => {
+  const box = (id: string, column: number, row: number, hidden = false) =>
+    ({ id, kind: "text" as const, title: "", content: "x", cell: { column, row, columnSpan: 1, rowSpan: 1 }, ...(hidden ? { hidden: true } : {}) });
+
+  it("gives the shape and a cell's size for the rows in use, ignoring hidden boxes", () => {
+    const canvas = { grid: { columns: 2, rows: 3 }, elements: [box("a", 1, 1), box("b", 2, 1), box("old", 1, 3, true)] };
+    expect(describeBoard({ width: 1212, height: 600 }, canvas))
+      .toBe("Screen for boxes: 1212×600 px (wide, 2.0:1). One cell of this grid is about 600×600 px; boxes grow into empty cells beside them.");
+  });
+
+  it("says how many columns fit on an empty board, and names a tall screen", () => {
+    expect(describeBoard({ width: 576, height: 900 }, { grid: { columns: 2, rows: 2 }, elements: [] }))
+      .toBe("Screen for boxes: 576×900 px (tall, 1:1.6). Up to 3 columns fit side by side.");
+  });
+
+  it("warns that boxes stack when the grid has more columns than fit", () => {
+    expect(describeBoard({ width: 400, height: 700 }, { grid: { columns: 4, rows: 1 }, elements: [box("a", 1, 1)] }))
+      .toBe("Screen for boxes: 400×700 px (tall, 1:1.8). Narrow: at most 2 columns fit side by side, so boxes stack and the screen scrolls.");
   });
 });
 
@@ -267,13 +288,14 @@ describe("canvas tools", () => {
     ],
   };
 
-  it("creates boxes, pushes them to the browser and returns the canvas with its measured layout", async () => {
+  it("creates boxes, pushes them to the browser and returns the canvas with a plain verdict on the screen", async () => {
     const { session, deps } = canvasDeps();
     const result = await executeWorkspaceTool("put_elements", grid, deps);
     expect(result.ok).toBe(true);
     expect(result.result.canvas).toContain('formula [equation] "Formula" column 1, row 1');
     expect(result.result.canvas).toContain("example [equation] column 2, row 1");
-    expect(result.result).toMatchObject({ status: "measured", layout: { overlaps: [] } });
+    expect(result.result).toMatchObject({ status: "measured", screen: { verdict: "fine", problems: [] } });
+    expect(result.result).not.toHaveProperty("layout");
     expect(result.command).toMatchObject({ type: "set_canvas" });
     expect(session.getState("s1").canvas?.elements).toHaveLength(3);
   });

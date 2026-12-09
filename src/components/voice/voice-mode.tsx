@@ -548,13 +548,16 @@ export function VoiceMode({
         } : null;
         const measured = geometry ? `\n\n[Current browser measurement] ${JSON.stringify(geometry)}` : "";
         const quizAfterTopic = readVoiceScreen().quizAfterTopic;
+        // The space the boxes get: the board when boxes are showing, else the whole voice surface they would fill.
+        const boardNode = document.querySelector<HTMLElement>("[data-canvas-board]") ?? document.querySelector<HTMLElement>("[data-voice-surface]");
+        const board = boardNode && boardNode.clientWidth >= 1 && boardNode.clientHeight >= 1 ? { width: boardNode.clientWidth, height: boardNode.clientHeight } : null;
         const workspaceFields = activeWs
           ? {
               workspaceTools: true,
               workspaceSessionKey: configRef.current.workspaceSessionKey || activeWs.id,
               workspaceView: { workstationId: activeWs.id, page: geometry?.page ?? activeWs.currentPage,
                 viewerVisible: Boolean(document.querySelector("[data-page-viewport]")),
-                mode: geometry?.mode ?? "fit", zoom: geometry?.zoom ?? 1 },
+                mode: geometry?.mode ?? "fit", zoom: geometry?.zoom ?? 1, ...(board ? { board } : {}) },
             }
           : {};
         const builderSession = (id: string) => {

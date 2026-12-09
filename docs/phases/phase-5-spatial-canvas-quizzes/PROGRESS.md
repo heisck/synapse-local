@@ -298,3 +298,14 @@ One Opus agent ran the code and security review over the uncommitted range. All 
   - Inside a box filled by one picture, chart or diagram, the picture is no longer capped at 60vh, and charts and diagrams drop their fixed minimum height (`[data-fill-box]`).
   - **Trap:** the board's `placed` needs `{cells, rows}`. Returning the bare map broke 12 board tests.
   - **Still to do:** the server keeps the model's raw cells, so `describeCanvas` reports the grid before it grows. Chunk 17 sends the layout as drawn.
+- **Chunk 17: the screen in words.** After put_elements, arrange_elements and remove_elements, the result now carries `screen` (`describeScreenLayout`) in place of the raw `layout` rectangles. It holds:
+  - a verdict, `fine` or `fix`;
+  - the board's size and shape, and each box's size in pixels;
+  - problems, each with what to do: a box cut off even at the smallest text, a box under 220×130 px, a box partly off screen, overlaps, and widget errors;
+  - advice: a box that looks mostly empty even at 2× (content under 50% of its height), and more than four boxes on screen.
+  - get_workspace_state adds the same `screen`.
+  - The browser sends the board's size with each turn (`workspaceView.board`, checked to be 1–20,000 px). `[Now:]` then says, for example, "Screen for boxes: 1200×600 px (wide, 2.0:1)", plus a cell's size for the rows in use, or that a narrow screen stacks the boxes. The board size is not stored in the session's view.
+  - The prompt tells the model to plan for the screen's shape and to fix a `fix` verdict before finishing.
+  - The "scroll the screen to a box" line contradicted "never scrolls" and was dropped from the system prompt. The tool still takes `scrollTo` for narrow screens.
+  - `CANVAS_GAP_PX` and `MIN_COLUMN_PX` moved to `fit-canvas-to-screen.ts`, so server code can use the board's rules without importing a client component.
+  - **Checked in Chromium (1280×800):** a 2×2 grid with three text boxes drew the third box at 1201×281 px across both columns, with no hole. Each one-line box reported `fitScale` 2 and `contentFill` 0.2, which is the "looks mostly empty" advice case.

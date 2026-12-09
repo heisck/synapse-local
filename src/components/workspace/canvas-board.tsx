@@ -8,13 +8,10 @@ import { WidgetFrame } from "@/components/widgets/widget-frame";
 import { CodeBlock, EquationBlock, RichText } from "@/components/workspace/teaching-blocks";
 import { DATA_KINDS, type CanvasElement, type CanvasState, type TextSize } from "@/lib/workspace/canvas-state";
 import { placeElementsInGrid } from "@/lib/workspace/place-elements-in-grid";
-import { growBoxesIntoEmptyCells, packUsedRows } from "@/lib/workspace/fit-canvas-to-screen";
+import { CANVAS_GAP_PX, MIN_COLUMN_PX, growBoxesIntoEmptyCells, packUsedRows } from "@/lib/workspace/fit-canvas-to-screen";
 import { FitContentToBox } from "@/components/workspace/fit-content-to-box";
 import { cn } from "@/lib/utils";
 
-export const CANVAS_GAP_PX = 12;
-/** Narrower than this per column, the board drops columns and reflows (phones, narrow windows). */
-export const MIN_COLUMN_PX = 180;
 /** On a narrow screen (columns reflowed), a row never gets shorter than this and the board scrolls instead. */
 const MIN_ROW_PX = 220;
 /** On a full-width screen every row fits; this only stops a row collapsing to nothing on a tiny window. */
