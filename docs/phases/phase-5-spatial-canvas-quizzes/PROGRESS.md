@@ -369,3 +369,25 @@ One Opus agent ran the code and security review over the uncommitted range. All 
   - **New fields** on each picture: `matches` (which search words it holds) and `shape` (for picking the box).
   - **Live Commons searches:** for "heart valves" the surgery photo and the Spanish diagram dropped out of the top 4. For "mitochondria structure" the 4 copies of one artwork became 1, which leaves a single result. Text can't tell a good diagram from a poor one, so part 2 (showing the model the thumbnails) is still open.
   - **Openverse checked and not added:** it answered in about 1.5 s, but its top 5 for "mitochondria" and "heart valves" were mostly Flickr photos, not teaching diagrams.
+- **Chunk 21 (part 2): the model sees the pictures.**
+  - **Thumbnails:** `find_images` attaches a 330 px copy of each of its 4 pictures and numbers them (`picture: n`). A search plus its thumbnails took 0.6 to 1.7 s, and thumbnails were 11 to 95 KB.
+  - **Traps learnt (2026-12-09):**
+    - Commons refuses non-standard widths: 320 px gave a 400, while 250 and 330 worked.
+    - A picture smaller than 960 px comes back as its original file, so its thumbnail URL is built and the original is the fallback. A 750 px map original was 312 KB, over the 300 KB cap.
+    - Codex 0.174 drops `inputImage` in a dynamic tool result. With one picture, luna said none came back; with two, it invented "an ornate scene". The same picture in a user message was read down to its labels. The fix is `turn/steer` with the pictures, sent before the text-only result.
+    - See-through PNG diagrams reach the model as black on black. Codex called a tree "a lever escapement mechanism". The fix flattens pictures onto white with sharp, which is now a direct dependency (0.35.6).
+  - **Ranking additions:**
+    - any two-letter language code ends a name ("as", "ku", "gl", "zh-hans"), but not "en" or English words;
+    - language names ("- Persian");
+    - language copies of one diagram count as one family;
+    - years and long ID numbers no longer split a family, while short step numbers ("delete 3") still do.
+  - **Real-model check:** two pictures with blank titles, a tree first and a heart second.
+
+    | Provider | Runs passed |
+    | --- | --- |
+    | haiku | 3 of 3 |
+    | luna | 3 of 3 |
+    | hydrogen-low | 1 of 1 |
+
+    A pass means the model picked picture 2 as the heart and named picture 1 as a tree or diagram.
+  - **Flaky test fixed:** the canvas route test deleted its folder while a canvas save was still writing (ENOTEMPTY). `CanvasFileStore.settled()` now waits for pending saves. After the fix it passed 8 of 8 runs.

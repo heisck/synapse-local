@@ -36,8 +36,10 @@ async function callTool(name, args) {
   });
   const payload = await res.json().catch(() => ({ ok: false, result: { error: "Invalid tool bridge response." } }));
   const content = [{ type: "text", text: JSON.stringify(payload.result ?? payload) }];
-  const imageItem = parseDataUrlImage(payload.imageUrl);
-  if (imageItem) content.push(imageItem);
+  for (const dataUrl of [payload.imageUrl, ...(Array.isArray(payload.imageUrls) ? payload.imageUrls : [])]) {
+    const imageItem = parseDataUrlImage(dataUrl);
+    if (imageItem) content.push(imageItem);
+  }
   return {
     content,
     isError: !res.ok || payload.ok === false,

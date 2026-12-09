@@ -24,6 +24,7 @@ beforeEach(async () => {
 afterEach(async () => {
   delete (globalThis as Record<string, unknown>)[KEY];
   vi.restoreAllMocks();
+  await files.settled();
   await fs.rm(dir, { recursive: true, force: true });
 });
 

@@ -86,6 +86,30 @@ export function buildCodexTurnStartLine(
   })}\n`;
 }
 
+const PICTURES_STEER_ID = "synapse-pictures-";
+
+/**
+ * Codex (0.174) drops images in a dynamic tool's result: shown two attached pictures, gpt-6-luna described ones that were
+ * not there, while the same picture in a user message was read down to its labels (2026-12-09). So a tool's pictures
+ * are added to the running turn with `turn/steer`, the protocol's way to give a turn more user input, and labelled as
+ * coming from Synapse, not the learner.
+ */
+export function buildPicturesSteerLine(callId: number | string, threadId: string, turnId: string, toolName: string, images: string[]): string {
+  return `${JSON.stringify({
+    jsonrpc: "2.0",
+    id: `${PICTURES_STEER_ID}${callId}`,
+    method: "turn/steer",
+    params: {
+      threadId,
+      expectedTurnId: turnId,
+      input: [
+        { type: "text", text: `[From Synapse, not the learner: the ${images.length === 1 ? "picture" : `${images.length} pictures`} the ${toolName} tool returned${images.length > 1 ? ", picture 1 first" : ""}.]` },
+        ...images.map((url) => ({ type: "image", url })),
+      ],
+    },
+  })}\n`;
+}
+
 export function createCodexAppServerHandler(
   request: Pick<
     ProviderReplyRequest,
@@ -100,8 +124,13 @@ export function createCodexAppServerHandler(
       method?: unknown;
       error?: unknown;
       result?: { thread?: { id?: unknown } };
-      params?: { willRetry?: unknown; tool?: unknown; arguments?: unknown };
+      params?: { willRetry?: unknown; tool?: unknown; arguments?: unknown; threadId?: unknown; turnId?: unknown };
     };
+
+    if (typeof msg.id === "string" && msg.id.startsWith(PICTURES_STEER_ID) && msg.error) {
+      console.warn("[Codex] could not add the tool's pictures to the turn", { error: JSON.stringify(msg.error).slice(0, 300) });
+      return;
+    }
 
     if (typeof msg.id === "number" && msg.error) {
       closeStdin();
@@ -113,15 +142,15 @@ export function createCodexAppServerHandler(
       const onToolCall = request.onToolCall;
       if (request.workspaceTools && onToolCall && toolName) {
         const callId = msg.id;
+        const { threadId, turnId } = msg.params ?? {};
         void onToolCall(toolName, msg.params?.arguments)
           .then((out) => {
-            const contentItems: Array<Record<string, unknown>> = [
-              { type: "inputText", text: JSON.stringify(out.result) },
-            ];
-            if (out.imageUrl) {
-              contentItems.push({ type: "inputImage", imageUrl: out.imageUrl });
-            }
-            sendToStdin(`${JSON.stringify({ jsonrpc: "2.0", id: callId, result: { success: out.ok, contentItems } })}\n`);
+            const images = [out.imageUrl, ...(out.imageUrls ?? [])].filter((url): url is string => Boolean(url));
+            const steer = images.length && typeof threadId === "string" && typeof turnId === "string" ? buildPicturesSteerLine(callId, threadId, turnId, toolName, images) : null;
+            // The pictures go first, so they are waiting when the tool result lets the model go on.
+            if (steer) sendToStdin(steer);
+            const text = steer ? { ...out.result, pictures: `${images.length} attached in the next message from Synapse, in order` } : out.result;
+            sendToStdin(`${JSON.stringify({ jsonrpc: "2.0", id: callId, result: { success: out.ok, contentItems: [{ type: "inputText", text: JSON.stringify(text) }] } })}\n`);
           })
           .catch((err) => {
             sendToStdin(

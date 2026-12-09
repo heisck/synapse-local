@@ -56,6 +56,42 @@ describe("provider tool adapters and off-voice filtering", () => {
     expect(toolReply.result.success).toBe(true);
   });
 
+  it("adds a tool's pictures to the running Codex turn before its text-only result, since Codex drops tool-result images", async () => {
+    const sent: string[] = [];
+    const onToolCall = vi.fn(async () => ({ ok: true, result: { images: [{ title: "a" }] }, imageUrl: "data:image/png;base64,AA==", imageUrls: ["data:image/png;base64,BB=="] }));
+    const handler = createCodexAppServerHandler({ model: "gpt-6-luna", prompt: "Find a heart", workspaceTools: true, onToolCall }, true);
+    handler(JSON.stringify({ id: 7, method: "item/tool/call", params: { tool: "find_images", arguments: { query: "heart" }, threadId: "th", turnId: "tu" } }), (t) => sent.push(t), () => {});
+    await new Promise((r) => setTimeout(r, 10));
+
+    const [steer, reply] = sent.map((line) => JSON.parse(line));
+    expect(steer).toMatchObject({ id: "synapse-pictures-7", method: "turn/steer", params: { threadId: "th", expectedTurnId: "tu" } });
+    expect(steer.params.input).toEqual([
+      { type: "text", text: expect.stringMatching(/^\[From Synapse, not the learner: the 2 pictures the find_images tool returned, picture 1 first\.\]$/) },
+      { type: "image", url: "data:image/png;base64,AA==" },
+      { type: "image", url: "data:image/png;base64,BB==" },
+    ]);
+    expect(reply.id).toBe(7);
+    expect(reply.result.contentItems).toHaveLength(1);
+    expect(JSON.parse(reply.result.contentItems[0].text)).toEqual({ images: [{ title: "a" }], pictures: "2 attached in the next message from Synapse, in order" });
+  });
+
+  it("keeps the Codex turn going when a pictures steer is refused, and sends no steer without a turn id", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const close = vi.fn();
+    const sent: string[] = [];
+    const onToolCall = vi.fn(async () => ({ ok: true, result: {}, imageUrl: "data:image/png;base64,AA==" }));
+    const handler = createCodexAppServerHandler({ model: "gpt-6-luna", prompt: "x", workspaceTools: true, onToolCall }, true);
+    handler(JSON.stringify({ id: "synapse-pictures-7", error: { code: -32600, message: "no active turn" } }), (t) => sent.push(t), close);
+    expect(close).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/pictures/), expect.anything());
+
+    handler(JSON.stringify({ id: 8, method: "item/tool/call", params: { tool: "perceive_page", arguments: {} } }), (t) => sent.push(t), close);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(sent).toHaveLength(1);
+    expect(JSON.parse(sent[0]).result.contentItems).toEqual([{ type: "inputText", text: "{}" }]);
+    warn.mockRestore();
+  });
+
   it("configures Claude Code and Antigravity strictly for workspace MCP tools without exposing token in argv", async () => {
     const claudeArgs = buildClaudeCodeArgs({ model: "haiku", mcpConfigPath: "/tmp/mcp.json" });
     expect(claudeArgs).toContain("--mcp-config");

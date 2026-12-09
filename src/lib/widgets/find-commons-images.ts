@@ -19,6 +19,68 @@ const CACHE_MS = 60 * 60_000;
 const CACHE_MAX = 100;
 const found = new Map<string, { at: number; images: FoundImage[] }>();
 
+/**
+ * Small copies the model looks at before choosing (decision 22): titles alone can't tell a clear diagram from a poor
+ * one. Commons serves only standard thumbnail widths (320 was refused, 2026-12-09); 330 px is 20 to 45 KB and about
+ * 0.8 s.
+ */
+export const THUMBNAIL = { width: 330, maxBytes: 300_000, timeoutMs: 5_000 } as const;
+const THUMBNAIL_TYPES = /^image\/(png|jpeg|gif|webp)$/;
+
+/**
+ * Where to fetch a found picture's small copy, best first. A thumbnail URL becomes its 330 px copy. A picture smaller
+ * than the asked width is listed as its original file: its 330 px copy is asked for first (a 750 px original map was
+ * 312 KB, 2026-12-09), then a raster original as is for one narrower than 330 px. Any other URL gives none.
+ */
+export function thumbnailUrls(url: string): string[] {
+  const [path, query] = url.split("?");
+  if (/^https:\/\/(upload|thumb)\.wikimedia\.org\/.+\/\d+px-[^/]+$/.test(path)) return [url.replace(/\/\d+px-/, `/${THUMBNAIL.width}px-`)];
+  const original = path.match(/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/([0-9a-f]\/[0-9a-f]{2})\/([^/]+\.(png|jpe?g|gif|webp|svg))$/i);
+  if (!original) return [];
+  const [, folder, name, extension] = original;
+  const small = `https://upload.wikimedia.org/wikipedia/commons/thumb/${folder}/${name}/${THUMBNAIL.width}px-${name}${extension.toLowerCase() === "svg" ? ".png" : ""}${query ? `?${query}` : ""}`;
+  return extension.toLowerCase() === "svg" ? [small] : [small, url];
+}
+
+/**
+ * Commons draws diagrams as see-through PNGs. A page shows them on white, but a model sees them on black: Codex read a
+ * black-lined tree as "a lever escapement mechanism" (2026-12-09). So a picture that may be see-through is put on white.
+ */
+async function onWhite(bytes: Buffer, type: string): Promise<string> {
+  if (type === "image/jpeg") return `data:${type};base64,${bytes.toString("base64")}`;
+  try {
+    const { default: sharp } = await import("sharp");
+    const flat = await sharp(bytes, { animated: false }).flatten({ background: "#ffffff" }).png().toBuffer();
+    return `data:image/png;base64,${flat.toString("base64")}`;
+  } catch (error) {
+    console.warn("[FindImages] could not put the picture on white; sending it as it is", { error: error instanceof Error ? error.message : String(error) });
+    return `data:${type};base64,${bytes.toString("base64")}`;
+  }
+}
+
+/** A found picture's small copy as a data URL for the model to see, or null (not on Commons, too big, failed). */
+export async function fetchThumbnailDataUrl(url: string, fetchImpl: typeof fetch = fetch): Promise<string | null> {
+  for (const candidate of thumbnailUrls(url)) {
+    try {
+      const response = await fetchImpl(candidate, { headers: { "User-Agent": "SynapseLocal/0.1 (local tutoring app)" }, signal: AbortSignal.timeout(THUMBNAIL.timeoutMs) });
+      const type = (response.headers.get("content-type") ?? "").split(";")[0].trim();
+      if (!response.ok || !THUMBNAIL_TYPES.test(type)) {
+        console.warn("[FindImages] thumbnail not usable", { status: response.status, type });
+        continue;
+      }
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length > THUMBNAIL.maxBytes) {
+        console.warn("[FindImages] thumbnail too large to show the model", { bytes: bytes.length });
+        continue;
+      }
+      return await onWhite(bytes, type);
+    } catch (error) {
+      console.warn("[FindImages] thumbnail fetch failed", { error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return null;
+}
+
 /** Forgets every remembered search (tests). */
 export function clearFoundImagesCache(): void {
   found.clear();
@@ -31,11 +93,15 @@ const STOP_WORDS = new Set(["the", "and", "for", "with", "from", "how", "what", 
 /** Pictures that are rarely what a lesson wants unless asked for: maps, flags, logos, emblems, scanned pages. */
 const SIDE_KINDS = /\b(map|flag|logo|coat of arms|emblem|seal|icon|stamp|banknote|coin|scan|page \d+)\b|\.(pdf|djvu|tiff?)$/i;
 /** Labels in another language: Commons names translated diagrams "… es.png", "…-fr.svg" (2026-12-09: a Spanish heart diagram). */
-const OTHER_LANGUAGE = /[\s_-](es|fr|de|it|pt|ru|pl|nl|ca|ja|zh|ar|uk|cs|sv|fi|hu|ro|tr|ko|fa|he|el|id|vi|bg|sr|hr|da|no|nb)\.(svg|png|jpe?g|gif|webp)$/i;
+const OTHER_LANGUAGE = /[\s_-](?!(?:en|of|up|in|on|to|an|is|at|by|or|vs)\b)[a-z]{2}(?:-[a-z]{2,4})?\.(svg|png|jpe?g|gif|webp)$/;
 /** Operations and dissections (2026-12-09: "heart valves" put a surgery photo first); the teaching prompt asks for no gory photos. */
 const GORY = /\b(surgery|surgical|operation|operations|dissection|dissected|autopsy|cadaver|wound|injury)\b/i;
-/** One title per picture family: "Damaged Mitochondria (NIH BioArt 101 - 628720)" and "… 628730" are the same picture to a learner. Short numbers stay: "delete 3" and "delete 8" are different steps. */
-const familyOf = (title: string) => title.toLowerCase().replace(/\.[a-z]+$/, "").replace(/\([^)]*\)|\b\d{4,}\b|[_-]+/g, " ").replace(/\s+/g, " ").trim();
+/** One title per picture family: "Damaged Mitochondria (NIH BioArt 101 - 628720)" and "… 628730" are the same picture to a learner. Short numbers stay: "delete 3" and "delete 8" are different steps. The same diagram labelled in another language ("Photosynthesis ku.svg") is the same family too. */
+/** A language named in the title ("Mitosis Stages - Persian.svg", 2026-12-09). */
+const LANGUAGE_NAME = /\b(persian|farsi|spanish|español|french|français|german|deutsch|arabic|chinese|russian|portuguese|italian|japanese|korean|hindi|bengali|urdu|turkish|polish|dutch|ukrainian|hebrew|greek|vietnamese|indonesian|catalan|swedish|thai)\b/i;
+const LANGUAGE_NAME_ENDING = new RegExp(`[\\s_-]+${LANGUAGE_NAME.source}([\\s_]+version)?(?=\\.[A-Za-z]+$)`, "i");
+const LANGUAGE_SUFFIX = /[\s_-](?!(?:of|up|in|on|to|an|is|at|by|or|vs)\.)[a-z]{2}(?:-[a-z]{2,4})?(?=\.[A-Za-z]+$)/;
+const familyOf = (title: string) => title.replace(LANGUAGE_SUFFIX, "").replace(LANGUAGE_NAME_ENDING, "").toLowerCase().replace(/\.[a-z]+$/, "").replace(/\([^)]*\)|\b\d{4,}\b|[_-]+/g, " ").replace(/\s+/g, " ").trim();
 
 /** Smaller than this on its long side, a picture looks blurry once it fills a box. */
 const SMALL_PICTURE_PX = 600;
@@ -55,7 +121,7 @@ function shapeOf(width: number, height: number): string | undefined {
  * own order; one picture per title family. Pictures holding none of
  * the words are dropped when any picture holds one (2026-12-09 review: a search for a heart valve returned a map). Marks against
  * a picture: a map, flag, logo or scan, or an operation or dissection, the search did not ask for (2 each); labels in
- * another language (1); small (1).
+ * another language, by code or by name (1); small (1).
  */
 export function rankImagesForQuery<T extends FoundImage & { pixels?: [number, number] }>(images: T[], query: string): T[] {
   const words = searchWords(query);
@@ -68,7 +134,7 @@ export function rankImagesForQuery<T extends FoundImage & { pixels?: [number, nu
     const small = image.pixels && Math.max(...image.pixels) < SMALL_PICTURE_PX ? 1 : 0;
     const gory = GORY.exec(text);
     const unasked = (match: RegExpExecArray | null) => (match && !asked.includes(match[0].toLowerCase()) ? 1 : 0);
-    const penalty = offTopic * 2 + unasked(gory) * 2 + (OTHER_LANGUAGE.test(image.title) ? 1 : 0) + small;
+    const penalty = offTopic * 2 + unasked(gory) * 2 + (OTHER_LANGUAGE.test(image.title) || unasked(LANGUAGE_NAME.exec(image.title)) ? 1 : 0) + small;
     return { image: words.length ? { ...image, matches } : image, matches: matches.length, penalty, order };
   });
   const families = new Set<string>();

@@ -17,6 +17,16 @@ function canvas(content: string): CanvasState {
 }
 
 describe("CanvasFileStore", () => {
+  it("settles only after every save started before it has been written", async () => {
+    const store = new CanvasFileStore(dir);
+    const change = putCanvasElements(EMPTY_CANVAS, [{ id: "a", kind: "text", content: "hi" }], 2, 1);
+    if (!change.ok) throw new Error(change.error);
+    void store.save("s1", change.canvas);
+    void store.save("s2", change.canvas);
+    await store.settled();
+    expect((await fs.readdir(dir)).filter((name) => name.endsWith(".json"))).toHaveLength(2);
+  });
+
   it("saves one private file per session, never named after the session, and loads it back", async () => {
     const store = new CanvasFileStore(dir);
     await store.save("ws-secret-name", canvas("a"));

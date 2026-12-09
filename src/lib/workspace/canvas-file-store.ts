@@ -46,4 +46,9 @@ export class CanvasFileStore {
     this.writes.set(sessionKey, next);
     return next;
   }
+
+  /** Waits for every save started so far (tests delete the folder after; a save still writing made that fail). */
+  async settled(): Promise<void> {
+    await Promise.all(this.writes.values());
+  }
 }

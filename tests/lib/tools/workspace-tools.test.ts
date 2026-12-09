@@ -515,6 +515,29 @@ describe("find_images", () => {
     expect((await executeWorkspaceTool("find_images", { query: "x" }, { ...base, findImages: vi.fn(async () => { throw new Error("offline"); }) })).result.error).toMatch(/network/);
     vi.restoreAllMocks();
   });
+
+  it("shows the model the thumbnails it could fetch, numbered in order, and still offers the others by words", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const picture = (name: string) => ({ url: `https://upload.wikimedia.org/${name}.png`, title: name, size: "1x1", credit: "Wikimedia Commons", description: "" });
+    const findImages = vi.fn(async () => [picture("a"), picture("b"), picture("c")]);
+    const fetchThumbnail = vi.fn(async (url: string) => (url.includes("/b.") ? null : url.includes("/c.") ? Promise.reject(new Error("reset")) : "data:image/png;base64,QQ=="));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const result = await executeWorkspaceTool("find_images", { query: "heart" }, { ...base, findImages, fetchThumbnail });
+    expect(result.imageUrls).toEqual(["data:image/png;base64,QQ=="]);
+    const images = result.result.images as Array<{ title: string; picture?: number }>;
+    expect(images.map((image) => [image.title, image.picture])).toEqual([["a", 1], ["b", undefined], ["c", undefined]]);
+    expect(result.result.note).toMatch(/Look at the 1 attached picture \(/);
+    vi.restoreAllMocks();
+  });
+
+  it("sends no images and no look-note when no thumbnail could be fetched", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const findImages = vi.fn(async () => [{ url: "https://upload.wikimedia.org/a.png", title: "a", size: "1x1", credit: "Wikimedia Commons", description: "" }]);
+    const result = await executeWorkspaceTool("find_images", { query: "heart" }, { ...base, findImages, fetchThumbnail: vi.fn(async () => null) });
+    expect(result.imageUrls).toBeUndefined();
+    expect(result.result.note).toBeUndefined();
+    vi.restoreAllMocks();
+  });
 });
 
 describe("teaching prompt", () => {

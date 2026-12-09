@@ -287,7 +287,7 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
   },
   {
     name: "find_images",
-    description: "Find real pictures (photos, diagrams, maps, artworks) on Wikimedia Commons. Returns working image URLs with title, size, credit and description: put one in an image box (url, alt, credit). A numbered diagram's description usually holds its key: copy the key from there, never from memory. Use short English search words, e.g. \"human heart anatomy\".",
+    description: "Find real pictures (photos, diagrams, maps, artworks) on Wikimedia Commons. Returns up to 4 working pictures, best first, each with title, size, shape, the search words it matched, credit and description, and shows you small copies to look at: choose the one that clearly shows the idea and put it in an image box (url, alt, credit) sized to its shape. A numbered diagram's description usually holds its key: copy the key from there, never from memory. Use short English search words, e.g. \"human heart anatomy\".",
     parameters: {
       type: "object",
       properties: { query: { type: "string", description: "2 to 6 search words." } },
@@ -327,6 +327,8 @@ export interface ToolExecutionDeps {
   applyCommand: (command: WorkspaceUiCommand) => WorkspaceUiState;
   /** Searches for pictures (Wikimedia Commons). */
   findImages?: (query: string) => Promise<FoundImage[]>;
+  /** A found picture's small copy as a data URL, so the model can look before choosing; null when it can't be had. */
+  fetchThumbnail?: (url: string) => Promise<string | null>;
   /** Asks YouTube whether a video exists and may be embedded. Without it (tests), YouTube links are not checked. */
   checkYouTube?: (id: string) => Promise<YouTubeCheck>;
 }
@@ -336,6 +338,8 @@ export interface ToolExecutionResult {
   result: Record<string, unknown>;
   command?: WorkspaceUiCommand;
   imageUrl?: string;
+  /** More pictures for the model to see, in order (data URLs). */
+  imageUrls?: string[];
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -519,7 +523,8 @@ export async function executeWorkspaceTool(
     if (!deps.findImages) return { ok: false, result: { error: "Picture search is not available here; describe the picture in words instead." } };
     try {
       const images = await deps.findImages(query);
-      return { ok: true, result: images.length ? { images } : { images, note: "Nothing found: try other or fewer words." } };
+      if (!images.length) return { ok: true, result: { images, note: "Nothing found: try other or fewer words." } };
+      return { ok: true, ...(await attachThumbnails(images, deps.fetchThumbnail)) };
     } catch (error) {
       console.warn("[WorkspaceTools] picture search failed", { error: error instanceof Error ? error.message : String(error) });
       return { ok: false, result: { error: "Picture search failed (network). Try once more, or go on without a picture." } };
@@ -756,6 +761,35 @@ export async function executeWorkspaceTool(
   }
 
   return { ok: false, result: { error: `Unknown workspace tool "${toolName}".` } };
+}
+
+/**
+ * Lets the model look at the found pictures before it picks one (decision 22). Each picture it can see gets `picture`,
+ * its place among the attached images; a picture whose copy failed is still offered by its words.
+ */
+async function attachThumbnails(images: FoundImage[], fetchThumbnail: ToolExecutionDeps["fetchThumbnail"]): Promise<Pick<ToolExecutionResult, "result" | "imageUrls">> {
+  if (!fetchThumbnail) return { result: { images } };
+  const startedAt = Date.now();
+  const thumbnails = await Promise.all(images.map((image) => fetchThumbnail(image.url).catch((error: unknown) => {
+    console.warn("[WorkspaceTools] thumbnail failed", { error: error instanceof Error ? error.message : String(error) });
+    return null;
+  })));
+  const imageUrls: string[] = [];
+  const shown = images.map((image, i) => {
+    const thumbnail = thumbnails[i];
+    if (!thumbnail) return image;
+    imageUrls.push(thumbnail);
+    return { ...image, picture: imageUrls.length };
+  });
+  console.info("[WorkspaceTools] picture thumbnails for the model", { found: images.length, attached: imageUrls.length, durationMs: Date.now() - startedAt });
+  if (!imageUrls.length) return { result: { images } };
+  return {
+    result: {
+      images: shown,
+      note: `Look at the ${imageUrls.length} attached picture${imageUrls.length > 1 ? "s" : ""} (picture 1, 2, … in this order) before you choose. Pick one that clearly shows what you are teaching, labelled in the learner's language, never gory; size its box to its shape. If none fits, search again with other words or show the idea another way.`,
+    },
+    imageUrls,
+  };
 }
 
 /** How much of each box's words the model reads: a full line when it asks for the state, a short quote every turn. */

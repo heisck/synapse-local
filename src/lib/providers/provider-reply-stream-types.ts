@@ -22,7 +22,7 @@ export interface ProviderReplyRequest {
   onToolCall?: (
     name: string,
     args: unknown,
-  ) => Promise<{ ok: boolean; result: Record<string, unknown>; imageUrl?: string }>;
+  ) => Promise<{ ok: boolean; result: Record<string, unknown>; imageUrl?: string; imageUrls?: string[] }>;
   /** Aborting stops the CLI process. */
   signal?: AbortSignal;
 }

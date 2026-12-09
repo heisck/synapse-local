@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearFoundImagesCache, DESCRIPTION_CHARS, findCommonsImages, rankImagesForQuery, readImageDescription, FIND_IMAGES_MAX, type FoundImage } from "@/lib/widgets/find-commons-images";
+import { clearFoundImagesCache, DESCRIPTION_CHARS, fetchThumbnailDataUrl, findCommonsImages, thumbnailUrls, rankImagesForQuery, readImageDescription, FIND_IMAGES_MAX, type FoundImage } from "@/lib/widgets/find-commons-images";
 
 const page = (index: number, overrides: Record<string, unknown> = {}) => ({
   title: `File:Heart ${index}.svg`, index,
@@ -51,8 +51,31 @@ describe("findCommonsImages", () => {
       image("Heart valve replacement operations.jpg"), image("2011 Heart Valves es.png"), image("Heart valves.svg"),
       image("Damaged heart valve (NIH 628720).png"), image("Damaged heart valve (NIH 628730).png"),
     ], "heart valve");
-    expect(ranked.map((entry) => entry.title)).toEqual(["Heart valves.svg", "Damaged heart valve (NIH 628720).png", "2011 Heart Valves es.png", "Heart valve replacement operations.jpg"]);
+    // "2011 Heart Valves es" is the Spanish copy of "Heart valves": same family, so only the English one stays.
+    expect(ranked.map((entry) => entry.title)).toEqual(["Heart valves.svg", "Damaged heart valve (NIH 628720).png", "Heart valve replacement operations.jpg"]);
     expect(rankImagesForQuery([image("Heart.png"), image("Heart dissection.jpg")], "heart dissection")[0].title).toBe("Heart dissection.jpg");
+  });
+
+  it("reads any two-letter language code ending a name, but not English words or capital abbreviations", () => {
+    const image = (title: string): FoundImage => ({ url: "https://u/x", title, size: "", credit: "", description: "" });
+    const titles = ["Leaf as.svg", "Root-gl.png", "Stem ku.svg", "Seed zh-hans.svg", "Flower en.svg", "Fruit AV.png", "Bud set up.png", "Bark.svg"];
+    expect(rankImagesForQuery(titles.map(image), "leaf root stem seed flower fruit bud bark").map((entry) => entry.title)).toEqual([
+      "Flower en.svg", "Fruit AV.png", "Bud set up.png", "Bark.svg", "Leaf as.svg", "Root-gl.png", "Stem ku.svg", "Seed zh-hans.svg",
+    ]);
+  });
+
+  it("keeps one picture of a diagram drawn in several languages, the English or unlabelled one first", () => {
+    const image = (title: string): FoundImage => ({ url: "https://u/x", title, size: "", credit: "", description: "" });
+    const ranked = rankImagesForQuery(["Photosynthesis as.svg", "Photosynthesis-gl.png", "Photosynthesis.svg", "Photosynthesis ku.svg", "Calvin cycle.svg"].map(image), "photosynthesis calvin");
+    expect(ranked.map((entry) => entry.title)).toEqual(["Photosynthesis.svg", "Calvin cycle.svg"]);
+  });
+
+  it("reads a language named in the title, unless the search asked for it", () => {
+    const image = (title: string): FoundImage => ({ url: "https://u/x", title, size: "", credit: "", description: "" });
+    expect(rankImagesForQuery(["Mitosis Stages - Persian.svg", "Mitosis Stages.svg", "Mitosis Stages - Numerical version.svg"].map(image), "mitosis stages").map((entry) => entry.title))
+      .toEqual(["Mitosis Stages.svg", "Mitosis Stages - Numerical version.svg"]);
+    expect(rankImagesForQuery(["French Revolution map.png", "Revolution.png"].map(image), "french revolution")[0].title).toBe("French Revolution map.png");
+    expect(rankImagesForQuery(["French Revolution.png", "Revolution.png"].map(image), "revolution")).toHaveLength(2);
   });
 
   it("keeps Commons' order when the search has no usable words", () => {
@@ -111,3 +134,59 @@ describe("readImageDescription", () => {
   });
 });
 
+
+describe("thumbnails for the model", () => {
+  const thumb = "https://upload.wikimedia.org/wikipedia/commons/thumb/1/11/Heart.svg/960px-Heart.svg.png?utm_source=x";
+  const reply = (body: Uint8Array, type: string, status = 200) => vi.fn(async () => new Response(new Blob([body as Uint8Array<ArrayBuffer>]), { status, headers: { "content-type": type } }));
+
+  it("asks Commons for the 330 px copy of a thumbnail or an original, and refuses other hosts", () => {
+    expect(thumbnailUrls(thumb)).toEqual(["https://upload.wikimedia.org/wikipedia/commons/thumb/1/11/Heart.svg/330px-Heart.svg.png?utm_source=x"]);
+    expect(thumbnailUrls("https://upload.wikimedia.org/wikipedia/commons/b/bd/Ghana_Map.png?utm_content=thumbnail_unscaled")).toEqual([
+      "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bd/Ghana_Map.png/330px-Ghana_Map.png?utm_content=thumbnail_unscaled",
+      "https://upload.wikimedia.org/wikipedia/commons/b/bd/Ghana_Map.png?utm_content=thumbnail_unscaled",
+    ]);
+    expect(thumbnailUrls("https://upload.wikimedia.org/wikipedia/commons/1/19/Heart.svg")).toEqual(["https://upload.wikimedia.org/wikipedia/commons/thumb/1/19/Heart.svg/330px-Heart.svg.png"]);
+    expect(thumbnailUrls("https://upload.wikimedia.org/wikipedia/commons/1/19/Heart.pdf")).toEqual([]);
+    expect(thumbnailUrls("https://example.com/thumb/960px-a.png")).toEqual([]);
+  });
+
+  it("falls back to a small original when Commons has no 330 px copy of it", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchImpl = vi.fn(async (url: string) => (url.includes("/thumb/") ? new Response("no", { status: 400, headers: { "content-type": "text/html" } }) : new Response(new Blob([new Uint8Array([1, 2, 3])]), { headers: { "content-type": "image/jpeg" } })));
+    expect(await fetchThumbnailDataUrl("https://upload.wikimedia.org/wikipedia/commons/1/19/Tiny.jpg", fetchImpl as unknown as typeof fetch)).toBe("data:image/jpeg;base64,AQID");
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    vi.restoreAllMocks();
+  });
+
+  it("returns a data URL for a small picture", async () => {
+    const fetchImpl = reply(new Uint8Array([1, 2, 3]), "image/jpeg");
+    expect(await fetchThumbnailDataUrl(thumb, fetchImpl as unknown as typeof fetch)).toBe("data:image/jpeg;base64,AQID");
+    expect(String((fetchImpl.mock.calls[0] as unknown[])[0])).toContain("/330px-");
+  });
+
+  it("puts a see-through picture on white, so a model does not see black lines on black", async () => {
+    const { default: sharp } = await import("sharp");
+    const clear = await sharp({ create: { width: 4, height: 4, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+    const dataUrl = await fetchThumbnailDataUrl(thumb, reply(new Uint8Array(clear), "image/png") as unknown as typeof fetch);
+    const { data, info } = await sharp(Buffer.from(String(dataUrl).split(",")[1], "base64")).raw().toBuffer({ resolveWithObject: true });
+    expect(info.channels).toBe(3);
+    expect([...data.subarray(0, 3)]).toEqual([255, 255, 255]);
+  });
+
+  it("sends a picture it cannot read as it came, with a warning", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await fetchThumbnailDataUrl(thumb, reply(new Uint8Array([1, 2, 3]), "image/png") as unknown as typeof fetch)).toBe("data:image/png;base64,AQID");
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/on white/), expect.anything());
+    warn.mockRestore();
+  });
+
+  it("returns null for an error page, a non-picture, a too-large picture or a failed fetch, with a warning", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await fetchThumbnailDataUrl(thumb, reply(new Uint8Array([1]), "text/html", 400) as unknown as typeof fetch)).toBeNull();
+    expect(await fetchThumbnailDataUrl(thumb, reply(new Uint8Array([1]), "image/svg+xml") as unknown as typeof fetch)).toBeNull();
+    expect(await fetchThumbnailDataUrl(thumb, reply(new Uint8Array(300_001), "image/jpeg") as unknown as typeof fetch)).toBeNull();
+    expect(await fetchThumbnailDataUrl(thumb, vi.fn(async () => { throw new Error("timeout"); }) as unknown as typeof fetch)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(4);
+    warn.mockRestore();
+  });
+});

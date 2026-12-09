@@ -102,7 +102,19 @@
     - After each small part, one or two quick multiple-choice questions on that part, before moving on.
     - Short: one clear sentence, example or picture, never the same thing five ways.
     - **The talker picks the medium.** Its brief starts with `medium:`, using the same list, so the small fast model makes the design decision and the builder follows it. That gives us the "small decision model" without a third call.
-22. **Picking the right picture.** `find_images` ranks results by how many of the search words appear in the title and description, and drops results that share none. Claude Code also gets the top four thumbnails (about 240 px) as images in the tool result, so it can see which picture matches. Codex and Antigravity get the text only until we have checked that their CLIs accept images from tools.
+22. **Picking the right picture.**
+    - **Search:** `find_images` searches 12 Commons pictures and returns the best 4.
+    - **Order:**
+      - most search words in the title and description first;
+      - pictures with none are dropped when another has one;
+      - marks against a picture: an unasked map, flag, logo or scan, or surgery (2 each); labels in another language, by code or by name (1); small (1);
+      - one picture per family: a numbered series or language copies of one diagram count once.
+    - **The model looks before it chooses.** Each picture's 330 px copy, put on white (see-through diagrams looked black to the model), is attached to the tool result.
+    - **How each provider gets them:**
+      - Claude Code and Antigravity: MCP image items.
+      - Codex: it drops images in a tool result (checked 2026-12-09, Codex 0.174: gpt-6-luna described pictures it never got), so they are added to the running turn with `turn/steer`, labelled "from Synapse, not the learner". This also gives `perceive_page`'s page picture to Codex for the first time.
+    - **Checked** by `model-tests/lib/tools/find-images-thumbnails.test.ts`: two pictures with blank titles; haiku, luna and hydrogen-low each picked the heart and named the tree, 3 of 3 runs for haiku and luna.
+    - **Not done:** a separate web-search engine (SearXNG and the like). The CLIs already search the web; it would add a server, scrape engines against their terms, and not fix pictures.
 
 ### Research 2026-12-09 (OpenUI, generative UI, layout)
 
@@ -184,6 +196,6 @@
 18. **Checks before drawing** (decision 17). `check-widget-html.ts` compiles each widget script with `node:vm` (never runs it) and refuses one that does not compile, with its line, or that loads a file. It notes network use, `100vh`, and a typing-only page with nothing drawn. `checkWidgetSpec` notes controls that only change words. `putCanvasElements` notes a text box past 4 prose lines. Named layouts are on hold (see decision 17).
 19. **Text version, number check** (decisions 18–19). `describe-box-as-text.ts`, the error boundary fallback, the talker's screen summary, and the NaN watch in the widget runtime and catalogue box. Tests: text for each kind, a broken spec, a widget's visible text; the watcher reports `NaN` and ignores "NaN" inside code blocks.
 20. **Teaching rules and talker medium** (decisions 21). `teaching-prompt.ts` and `buildTalkerPrompt`. Tests: prompt holds each rule once, under its size cap; the brief's `medium:` line is passed to the builder.
-21. **Picture choice** (decision 22). Ranking in `find-commons-images.ts`; thumbnails for Claude Code in the MCP result. Tests: ranking, dropping off-topic results, thumbnail fetch failure falls back to text.
+21. **Picture choice** (decision 22). Done. Ranking in `find-commons-images.ts`. Thumbnails reach every provider: MCP image items, and `turn/steer` for Codex. Tests: ranking, families, language codes and names, thumbnail fetch and fallback, flattening on white, the Codex steer, and a real-model check per provider.
 22. **Streaming previews** (decision 20). Partial-JSON reading of Claude's tool input in the stream reader; previews in the canvas. Tests: partial JSON at every cut point of a real call, previews replaced by the real canvas, a refused call removes previews.
 23. **Round 4 eval** with a layout score per step (screen covered, boxes cut off, NaN shown, typing-only widgets), on haiku, luna and hydrogen-low, normal and fast. Done when results are in PROGRESS and every failure is fixed or explained.
