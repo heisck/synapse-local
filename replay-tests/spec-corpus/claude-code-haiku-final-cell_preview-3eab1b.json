@@ -1,0 +1,37 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "3eab1b42c243781a",
+  "box": {
+    "id": "cell_preview",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {},
+          "children": [
+            "page"
+          ]
+        },
+        "page": {
+          "type": "Preview",
+          "props": {
+            "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>21</td></tr><tr><td>Ama</td><td>19</td></tr></table>",
+            "css": {
+              "$template": "table{border-collapse:collapse} th,td{border:1px solid #333;padding:${/pad}px}"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 12
+      }
+    }
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "1c96ef1c4d00d0d6",
+  "box": {
+    "id": "pad_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {},
+          "children": [
+            "explain",
+            "page",
+            "pad",
+            "code"
+          ]
+        },
+        "explain": {
+          "type": "Text",
+          "props": {
+            "text": "Padding is the space inside a cell, between the words and the cell's border.",
+            "tone": "muted"
+          },
+          "children": []
+        },
+        "page": {
+          "type": "Preview",
+          "props": {
+            "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>21</td></tr><tr><td>Ama</td><td>19</td></tr></table>",
+            "css": {
+              "$template": "table{border-collapse:collapse} th,td{border:1px solid #333;padding:${/pad}px}"
+            }
+          },
+          "children": []
+        },
+        "pad": {
+          "type": "Slider",
+          "props": {
+            "label": "Cell padding (px)",
+            "value": {
+              "$bindState": "/pad"
+            },
+            "min": 0,
+            "max": 40
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "td, th {\n  padding: ${/pad}px;\n}"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 8
+      }
+    }
+  }
+}

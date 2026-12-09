@@ -32,6 +32,14 @@ export type WidgetMessage =
   | { synapseWidget: 1; type: "ready" }
   | { synapseWidget: 1; type: "leaving" };
 
+/**
+ * The widget page's own look. Pictures that scale (an SVG with a viewBox, an image, a video) stay under 70% of the
+ * frame's height, leaving room for the text and buttons around them: a `width="100%"` picture otherwise grows with the
+ * frame's width and is taller than the frame, and shrinking the page cannot help, because a smaller zoom lays the page
+ * out wider (2026-12-09: luna's heart diagram stayed 626 px tall at 1x and at 0.7x in a 623 px box). vh follows the
+ * zoom, so the fit script still grows or shrinks the picture with the rest. An SVG with no viewBox would be cropped,
+ * and a canvas's clicks would land off its drawing, so both are left alone.
+ */
 const BASE_CSS = `
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;background:transparent;color:var(--foreground);font:14px/1.5 var(--font-sans,system-ui,sans-serif)}
@@ -45,6 +53,7 @@ input,select,textarea{font:inherit;color:inherit;background:transparent;border:1
 input[type=range],input[type=checkbox],input[type=radio]{accent-color:var(--primary);padding:0}
 table{border-collapse:collapse}th,td{border-bottom:1px solid var(--border);padding:6px 8px;text-align:left}
 img,svg,canvas,video{max-width:100%}
+svg[viewBox],img,video{max-height:70vh}img,video{object-fit:contain}
 a{color:var(--primary)}
 .muted{color:var(--muted-foreground)}.card{border:1px solid var(--border);border-radius:12px;padding:12px;background:var(--card)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.stack{display:flex;flex-direction:column;gap:10px}

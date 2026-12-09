@@ -310,6 +310,27 @@ describe("logClaudeCodeToolActivity", () => {
     expect(info).toHaveBeenCalledTimes(1); // only "message done" since the clear: init is not logged
     expect(warn).toHaveBeenLastCalledWith("[ClaudeCodeReply] rate limited", expect.objectContaining({ model: "haiku" }));
   });
+
+  it("logs a tool input the CLI could not parse whole, with where it broke, keeping two calls streamed in one message apart (2026-12-09: haiku refused 7 times, log kept 200 bytes)", async () => {
+    const { logClaudeCodeToolActivity, newStreamedToolInputs } = await import("@/lib/providers/claude-code/stream-claude-code-reply");
+    const warn = vi.mocked(console.warn);
+    warn.mockClear();
+    const inputs = newStreamedToolInputs();
+    const log = (event: unknown) => logClaudeCodeToolActivity(JSON.stringify(event), { model: "haiku" }, inputs);
+    log({ type: "stream_event", event: { type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "toolu_a", name: "mcp__synapse_workspace__put_elements" } } });
+    log({ type: "stream_event", event: { type: "content_block_start", index: 2, content_block: { type: "tool_use", id: "toolu_b", name: "mcp__synapse_workspace__hide_page" } } });
+    log({ type: "stream_event", event: { type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: '{"columns": 1, "elements": [{"id":"lab"' } } });
+    log({ type: "stream_event", event: { type: "content_block_delta", index: 2, delta: { type: "input_json_delta", partial_json: '{"page": 1}' } } });
+    log({ type: "stream_event", event: { type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: ' "kind":"ui"}]}' } } });
+    log({ type: "assistant", message: { content: [{ type: "tool_use", id: "toolu_a", name: "mcp__synapse_workspace__put_elements" }] } });
+    log({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_a", is_error: true, content: "<tool_use_error>InputValidationError: mcp__synapse_workspace__put_elements was called with input that could not be parsed as JSON." }] } });
+    const bad = '{"columns": 1, "elements": [{"id":"lab" "kind":"ui"}]}';
+    expect(warn).toHaveBeenLastCalledWith("[ClaudeCodeReply] tool input was not JSON", expect.objectContaining({ model: "haiku", tool: "mcp__synapse_workspace__put_elements", bytes: bad.length, input: bad, around: expect.stringContaining('"lab" "kind"') }));
+    // A refusal for any other reason does not dump the input.
+    warn.mockClear();
+    log({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_b", is_error: true, content: "page 1 is not shown" }] } });
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("a request that stalls before the model answers", () => {

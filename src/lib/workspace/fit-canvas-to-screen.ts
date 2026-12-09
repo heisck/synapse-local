@@ -76,6 +76,53 @@ export function growBoxesIntoEmptyCells(cells: ReadonlyMap<string, GridCell>, co
   return out;
 }
 
+/** A row of pictures (slide, image, video, chart, diagram) lends height down to this share of an equal row. */
+export const PICTURE_ROW_MIN_SHARE = 0.5;
+
+/**
+ * How tall each screen row needs to be, in px, or null for a row of pictures only. Kinds that scale to any height
+ * (`pictureKinds`) need nothing; a box with no measured need (a widget sizes itself) needs 0, so its row never lends;
+ * a box spanning several rows needs an equal part of its height in each.
+ */
+export function measureRowNeeds(
+  cells: ReadonlyMap<string, GridCell>,
+  rows: number,
+  kindOf: (id: string) => string,
+  needOf: (id: string) => number | undefined,
+  pictureKinds: ReadonlySet<string>,
+): Array<number | null> {
+  const needs: Array<number | null> = Array.from({ length: rows }, () => null);
+  for (const [id, cell] of cells) {
+    const picture = pictureKinds.has(kindOf(id));
+    for (let row = cell.row; row < cell.row + cell.rowSpan && row <= rows; row += 1) {
+      if (picture) continue;
+      const share = (needOf(id) ?? 0) / cell.rowSpan;
+      needs[row - 1] = Math.max(needs[row - 1] ?? 0, share);
+    }
+  }
+  return needs;
+}
+
+/**
+ * Splits the board's height between its rows (owner, 2026-12-09: "it should grow to fill the screen if it can"). Rows
+ * share it equally, except that a row whose content needs more than its share takes height from rows of pictures,
+ * which scale to any height, down to PICTURE_ROW_MIN_SHARE of an equal row. Rows of text, labs or widgets never lend.
+ * 2026-12-09 eval: a lab (page preview, slider, code) over the slide got half of a 540 px board and scrolled at 0.7×.
+ * `available` excludes the gaps; heights sum to it.
+ */
+export function shareRowHeights(available: number, needs: ReadonlyArray<number | null>): number[] {
+  const rows = needs.length;
+  if (!rows) return [];
+  const equal = available / rows;
+  const extra = needs.map((need) => (need === null ? 0 : Math.max(0, need - equal)));
+  const wanted = extra.reduce((sum, value) => sum + value, 0);
+  const lenders = needs.filter((need) => need === null).length;
+  const spare = lenders * equal * (1 - PICTURE_ROW_MIN_SHARE);
+  const given = Math.min(wanted, spare);
+  if (!given) return needs.map(() => equal);
+  return needs.map((need, index) => (need === null ? equal - given / lenders : equal + (given * extra[index]) / wanted));
+}
+
 /** Content never shrinks below this (it then scrolls inside its box) and never grows past this. */
 export const FIT_SCALE_LIMITS = { min: 0.7, max: 2 } as const;
 

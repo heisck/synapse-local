@@ -41,7 +41,8 @@ export function buildClaudeCodeStdinMessage(prompt: string, sessionId?: string |
 }
 
 /** Logs the model's own tool calls and refusals, which the text stream never shows (AGENTS.md §5). */
-export function logClaudeCodeToolActivity(line: string, context: Record<string, unknown>): void {
+export function logClaudeCodeToolActivity(line: string, context: Record<string, unknown>, toolInputs: StreamedToolInputs = newStreamedToolInputs()): void {
+  if (line.startsWith('{"type":"stream_event"') && keepStreamedToolInput(line, toolInputs)) return;
   if (line.startsWith('{"type":"system"') && !line.includes('"subtype":"init"')) {
     // `thinking_tokens` arrives many times a second while the model thinks; the usage line below gives its total.
     if (line.includes('"subtype":"thinking_tokens"')) return;
@@ -72,8 +73,47 @@ export function logClaudeCodeToolActivity(line: string, context: Record<string, 
     if (event.type === "user" && block.type === "tool_result" && block.is_error) {
       // Which tool and why, so the log says what to fix: 14 bare "refused or failed" lines in one eval said nothing.
       const tool = block.tool_use_id ? toolNamesById.get(block.tool_use_id) : undefined;
-      console.warn("[ClaudeCodeReply] tool refused or failed", { ...context, ...(tool ? { tool } : {}), error: toolResultText(block.content).slice(0, 300) });
+      const error = toolResultText(block.content);
+      console.warn("[ClaudeCodeReply] tool refused or failed", { ...context, ...(tool ? { tool } : {}), error: error.slice(0, 300) });
+      // The CLI shows only the first 200 bytes of input it could not parse; the streamed input says where it broke.
+      const input = block.tool_use_id ? toolInputs.byId.get(block.tool_use_id) : undefined;
+      if (input !== undefined && error.includes("could not be parsed as JSON")) console.warn("[ClaudeCodeReply] tool input was not JSON", { ...context, ...(tool ? { tool } : {}), ...describeBadJson(input) });
     }
+  }
+}
+
+/** One turn's streamed tool inputs by tool_use id; stream events name only the block index, so that maps to the id. */
+export type StreamedToolInputs = { idByIndex: Map<number, string>; byId: Map<string, string> };
+export const newStreamedToolInputs = (): StreamedToolInputs => ({ idByIndex: new Map(), byId: new Map() });
+
+/** Collects a tool call's input as it streams; true when the line was a tool-input event and needs nothing else. */
+function keepStreamedToolInput(line: string, inputs: StreamedToolInputs): boolean {
+  const started = line.includes('"content_block_start"') && line.includes('"tool_use"');
+  if (!started && !line.includes('"input_json_delta"')) return false;
+  const { event } = JSON.parse(line) as { event?: { index?: number; content_block?: { id?: string }; delta?: { partial_json?: unknown } } };
+  if (typeof event?.index !== "number") return false;
+  if (started) {
+    const id = event.content_block?.id;
+    if (typeof id !== "string") return false;
+    inputs.idByIndex.set(event.index, id);
+    inputs.byId.set(id, "");
+    if (inputs.byId.size > 20) inputs.byId.delete(inputs.byId.keys().next().value!);
+    return false;
+  }
+  const id = inputs.idByIndex.get(event.index);
+  if (id !== undefined && typeof event.delta?.partial_json === "string") inputs.byId.set(id, (inputs.byId.get(id) ?? "") + event.delta.partial_json);
+  return true;
+}
+
+/** Where a tool input stops being JSON: the parser's reason, the bytes around that spot, and the whole input. */
+export function describeBadJson(input: string): Record<string, unknown> {
+  try {
+    JSON.parse(input);
+    return { bytes: input.length, parses: true, input: input.slice(0, 4000) };
+  } catch (error) {
+    const reason = (error as Error).message;
+    const at = Number(/position (\d+)/.exec(reason)?.[1] ?? input.length);
+    return { bytes: input.length, reason, around: input.slice(Math.max(0, at - 80), at + 80), input: input.slice(0, 4000) };
   }
 }
 
@@ -103,6 +143,7 @@ export function claudeCodeWarmWorkerKey(command: string, request: Pick<ProviderR
 /** Streams a reply from Claude Code, keeping the stream-json worker warm across matching follow-up turns. */
 export function streamClaudeCodeReply(request: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
   const command = request.command ?? "claude";
+  const toolInputs = newStreamedToolInputs();
   return runWarmProviderCliTurn({
     providerId: "claude-code",
     providerName: "Claude Code",
@@ -119,7 +160,7 @@ export function streamClaudeCodeReply(request: ProviderReplyRequest): AsyncGener
     reuseStdin: (worker) => buildClaudeCodeStdinMessage(request.prompt, worker.sessionId ?? request.sessionId),
     signal: request.signal,
     parseLine: parseClaudeCodeStreamLine,
-    onRawLine: (line) => logClaudeCodeToolActivity(line, { model: request.model }),
+    onRawLine: (line) => logClaudeCodeToolActivity(line, { model: request.model }, toolInputs),
     logContext: { provider: "claude-code", model: request.model, resumed: Boolean(request.sessionId) },
   });
 }

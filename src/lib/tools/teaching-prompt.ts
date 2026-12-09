@@ -90,14 +90,18 @@ export function buildTeachingPrompt({ quizAfterTopic }: TeachingOptions): string
   ].join("\n");
 }
 
-/** A complete lab in the ui spec format, shown in the put_elements description as the pattern to copy. */
+/**
+ * A complete lab in the ui spec format, shown in the put_elements description as the pattern to copy. state comes
+ * last so a copied call ends on a shallow close: with the deep Code $template last, Haiku wrote `}}}}}},,0}` for the
+ * closing `}}}}}}]}` in 5 of 8 padding runs and Claude Code refused the call (2026-12-09).
+ */
 export const LAB_EXAMPLE = JSON.stringify({
   root: "main",
-  state: { pad: 15 },
   elements: {
     main: { type: "Stack", props: {}, children: ["page", "pad", "code"] },
     page: { type: "Preview", props: { html: "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>21</td></tr></table>", css: { $template: "th,td{border:1px solid #333;padding:${/pad}px}" } } },
     pad: { type: "Slider", props: { label: "Cell padding (px)", value: { $bindState: "/pad" }, min: 0, max: 40 } },
     code: { type: "Code", props: { language: "css", code: { $template: "th, td {\n  padding: ${/pad}px;\n}" } } },
   },
+  state: { pad: 15 },
 });

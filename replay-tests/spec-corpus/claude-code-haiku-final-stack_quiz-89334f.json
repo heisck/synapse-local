@@ -1,0 +1,45 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "89334f83c8160e71",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "questions": [
+              {
+                "question": "A stack is like a pile of plates. You put a new clean plate on the pile. Where does it go?",
+                "options": [
+                  "On the top of the pile",
+                  "On the bottom of the pile",
+                  "In the middle of the pile"
+                ],
+                "answer": 0,
+                "explanation": "Each new plate goes on the top, just like push adds to the top of a stack."
+              },
+              {
+                "question": "You take one plate off the pile. Which plate do you take?",
+                "options": [
+                  "The bottom plate, the first one put down",
+                  "The top plate, the last one put on",
+                  "A plate from the middle"
+                ],
+                "answer": 1,
+                "explanation": "You always take from the top. This is pop: the last item in is the first item out."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

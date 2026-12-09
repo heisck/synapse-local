@@ -10,7 +10,8 @@ import { FIT_SCALE_LIMITS } from "@/lib/workspace/fit-canvas-to-screen";
  * through our widget page in Chromium at the box sizes the board really gives. It checks only what our runtime owns:
  * - growing to fill the box magnifies and never re-flows the layout (2026-12-09: a wrapping row put a list's tenth cell
  *   on a second line at 1.876x);
- * - nothing is left cut off or spilling sideways while shrinking further was still allowed;
+ * - nothing is left cut off or spilling sideways while shrinking further was still allowed, and nothing in a full or half
+ *   box is cut off at all (2026-12-09: a `width="100%"` heart diagram stayed taller than its box at every zoom);
  * - no runtime error or broken value beyond the model's own faults recorded with the box (`knownModelFaults`).
  */
 const CORPUS = path.resolve(__dirname, "corpus");
@@ -82,6 +83,8 @@ describe.skipIf(!entries.length)("real model widgets replayed through our widget
         const canShrink = result.scale > FIT_SCALE_LIMITS.min + 0.001;
         expect(canShrink && result.tall, `cut off while it could still shrink: ${where}`).toBe(false);
         expect(canShrink && result.wide, `spills sideways while it could still shrink: ${where}`).toBe(false);
+        // A full or half box is big enough for any one idea at the smallest zoom; a quarter box may hold too much.
+        if (frame.name !== "quarter") expect(result.tall, `taller than its box even at the smallest zoom: ${where}`).toBe(false);
         const unexpected = result.faults.filter((fault) => !entry.knownModelFaults.some((known) => fault.startsWith(known)));
         expect(unexpected, `runtime faults not known for this box: ${where}`).toEqual([]);
       });

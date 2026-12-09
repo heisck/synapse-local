@@ -1,0 +1,45 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "e77c70f5181a04fd",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "questions": [
+              {
+                "question": "A stack is like a pile of plates. You add a new plate. Where does it go?",
+                "options": [
+                  "At the bottom",
+                  "On the top",
+                  "In the middle"
+                ],
+                "answer": 1,
+                "explanation": "A stack adds to the top, like a new plate on the pile."
+              },
+              {
+                "question": "Plates A, B, C are stacked with C on top. You take one plate off the top. Which plate do you take?",
+                "options": [
+                  "A",
+                  "B",
+                  "C"
+                ],
+                "answer": 2,
+                "explanation": "Only the top plate can come off first, so C leaves first. This is called pop."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

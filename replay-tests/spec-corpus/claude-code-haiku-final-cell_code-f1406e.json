@@ -1,0 +1,37 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "f1406e4a410d6482",
+  "box": {
+    "id": "cell_code",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {},
+          "children": [
+            "code"
+          ]
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "th, td {\n  padding: ${/pad}px;\n}"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 12
+      }
+    }
+  }
+}

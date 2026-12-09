@@ -61,6 +61,23 @@ describe("CanvasBoard", () => {
     expect(container.querySelector<HTMLElement>("[data-columns]")!.style.gridAutoRows).toBe("300px");
   });
 
+  it("lends a lab the slide's row height when its content needs more than half the board (2026-12-09: cut off at 1440x700)", () => {
+    sizeBoard(1200, 612);
+    // Every box is 40 px taller than its body (title and padding); the lab's content is 400 px tall at full size.
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(652);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const height = this.hasAttribute("data-canvas-content") ? 400 * Number(this.style.zoom || 1) : 612;
+      return { x: 0, y: 0, top: 0, left: 0, right: 1200, bottom: height, width: 1200, height, toJSON: () => ({}) };
+    });
+    const lab = canvasOf([
+      { id: "lab", kind: "text", content: "a tall lab", column: 1, row: 1 },
+      { id: "slide", kind: "slide", column: 1, row: 2 },
+    ], 1, 2);
+    const { container } = render(<CanvasBoard canvas={lab} slide={null} />);
+    // 600 px between two rows: the lab needs 448 (440 rounded up to 16 px steps), the slide keeps the rest.
+    expect(container.querySelector<HTMLElement>("[data-columns]")!.style.gridTemplateRows).toBe("448px 152px");
+  });
+
   it("gives the whole screen to the rows in use: a lone top-row box in a 2-row grid is not left half empty", () => {
     sizeBoard(1200, 612);
     const oneRow = canvasOf([{ id: "lab", kind: "text", content: "a", column: 1, row: 1, columnSpan: 2 }], 2, 2);

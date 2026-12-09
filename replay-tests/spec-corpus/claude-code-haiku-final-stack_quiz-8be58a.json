@@ -1,0 +1,45 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "8be58a0b9a134e03",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "questions": [
+              {
+                "question": "Like a pile of plates, which plate can you take off a stack first?",
+                "options": [
+                  "The bottom plate",
+                  "The top plate, the one added last",
+                  "The middle plate"
+                ],
+                "answer": 1,
+                "explanation": "A stack is last in, first out. The plate placed last sits on top, so it comes off first."
+              },
+              {
+                "question": "You push 2, then 3, then 5 onto an empty stack. What does one pop return?",
+                "options": [
+                  "2",
+                  "3",
+                  "5"
+                ],
+                "answer": 2,
+                "explanation": "5 was pushed last, so it is on top and pop returns 5."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

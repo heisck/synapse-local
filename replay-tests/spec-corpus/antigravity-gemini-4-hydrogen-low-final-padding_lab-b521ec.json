@@ -1,0 +1,64 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "b521ece2b3ad77c7",
+  "box": {
+    "id": "padding_lab",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "page",
+            "pad_slider",
+            "code"
+          ]
+        },
+        "page": {
+          "type": "Preview",
+          "props": {
+            "html": "<table><tr><th>Name</th><th>Age</th></tr><tr><td>Kofi</td><td>21</td></tr><tr><td>Ama</td><td>19</td></tr></table>",
+            "css": {
+              "$template": "table { border-collapse: collapse; width: 100%; } th, td { border: 1px solid #333; padding: ${/pad}px; text-align: left; }"
+            }
+          },
+          "children": []
+        },
+        "pad_slider": {
+          "type": "Slider",
+          "props": {
+            "label": "Cell padding (px)",
+            "value": {
+              "$bindState": "/pad"
+            },
+            "min": 0,
+            "max": 40,
+            "step": 1
+          },
+          "children": []
+        },
+        "code": {
+          "type": "Code",
+          "props": {
+            "language": "css",
+            "code": {
+              "$template": "th, td {\n  padding: ${/pad}px;\n}"
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "pad": 12
+      }
+    }
+  }
+}

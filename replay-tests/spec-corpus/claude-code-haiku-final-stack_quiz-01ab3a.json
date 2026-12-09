@@ -1,0 +1,47 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "01ab3ab898294578",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "questions": [
+              {
+                "question": "A stack is like a pile of plates. You add a plate to the top. Which plate do you take off first?",
+                "options": [
+                  "The bottom plate",
+                  "The top plate",
+                  "A plate from the middle",
+                  "Any plate you like"
+                ],
+                "answer": 1,
+                "explanation": "A stack is last in, first out. The last plate on top leaves first."
+              },
+              {
+                "question": "Kofi pushes 2, then 3, then 5 onto an empty stack. He then pops once. Which number comes off?",
+                "options": [
+                  "2",
+                  "3",
+                  "5",
+                  "Nothing comes off"
+                ],
+                "answer": 2,
+                "explanation": "5 was pushed last, so it sits on top and pops first."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

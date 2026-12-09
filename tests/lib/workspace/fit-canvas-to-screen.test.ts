@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIT_SCALE_LIMITS, growBoxesIntoEmptyCells, nextFitScale, packUsedRows, widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
+import { FIT_SCALE_LIMITS, PICTURE_ROW_MIN_SHARE, growBoxesIntoEmptyCells, measureRowNeeds, nextFitScale, packUsedRows, shareRowHeights, widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
 import { placeElementsInGrid, type GridCell } from "@/lib/workspace/place-elements-in-grid";
 
 const cell = (row: number, rowSpan = 1, column = 1, columnSpan = 1): GridCell => ({ row, rowSpan, column, columnSpan });
@@ -21,6 +21,58 @@ describe("packUsedRows", () => {
 
   it("gives one row for an empty screen", () => {
     expect(packUsedRows(new Map()).rows).toBe(1);
+  });
+});
+
+describe("measureRowNeeds", () => {
+  const PICTURES = new Set(["slide", "image"]);
+  const kinds: Record<string, string> = { lab: "text", slide: "slide", pic: "image", page: "widget", tall: "text" };
+  const needs: Record<string, number> = { lab: 422, tall: 600 };
+  const measure = (cells: Array<[string, GridCell]>, rows: number) => measureRowNeeds(new Map(cells), rows, (id) => kinds[id], (id) => needs[id], PICTURES);
+
+  it("marks a row of pictures only as able to lend (null) and keeps a text box's need", () => {
+    expect(measure([["lab", cell(1)], ["slide", cell(2)]], 2)).toEqual([422, null]);
+  });
+
+  it("never lets a row lend when a widget or text box shares it with a picture", () => {
+    expect(measure([["pic", cell(1)], ["page", cell(1, 1, 2)], ["slide", cell(2)]], 2)).toEqual([0, null]);
+  });
+
+  it("splits a box spanning two rows into an equal need per row and keeps the larger need in a shared row", () => {
+    expect(measure([["tall", cell(1, 2)], ["lab", cell(2, 1, 2)], ["slide", cell(3)]], 3)).toEqual([300, 422, null]);
+  });
+});
+
+describe("shareRowHeights", () => {
+  it("shares equally when no row needs more than its share", () => {
+    expect(shareRowHeights(600, [100, null])).toEqual([300, 300]);
+  });
+
+  it("gives a lab over the slide the room it needs on a short screen (2026-12-09: cut off at 0.7x on 1440x700)", () => {
+    // Board 540 px with one 12 px gap; the lab needs 422 px at full size.
+    const [lab, slide] = shareRowHeights(528, [422, null]);
+    expect(lab).toBeCloseTo(264 + 264 * (1 - PICTURE_ROW_MIN_SHARE));
+    expect(slide).toBeCloseTo(264 * PICTURE_ROW_MIN_SHARE);
+    expect(lab + slide).toBeCloseTo(528);
+  });
+
+  it("takes only what is needed when the pictures can give more", () => {
+    expect(shareRowHeights(728, [422, null])).toEqual([422, 306]);
+  });
+
+  it("never takes height from a row of text or widgets, even when another row needs more", () => {
+    expect(shareRowHeights(600, [500, 0])).toEqual([300, 300]);
+  });
+
+  it("splits what the pictures can give between needy rows by how much more each needs", () => {
+    const heights = shareRowHeights(900, [400, 500, null]);
+    expect(heights[2]).toBeCloseTo(150);
+    expect(heights[0]).toBeCloseTo(300 + 150 * (100 / 300));
+    expect(heights[1]).toBeCloseTo(300 + 150 * (200 / 300));
+  });
+
+  it("returns no rows for no rows", () => {
+    expect(shareRowHeights(500, [])).toEqual([]);
   });
 });
 

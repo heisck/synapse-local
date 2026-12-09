@@ -24,6 +24,7 @@ fails when:
 - the widget throws a script error, or shows a broken value ("NaN", "undefined") that its file does not list in
   `knownModelFaults`;
 - it is cut off or wider than its box while it could still shrink (zoom above 0.7);
+- it is cut off in a full or half box even at the smallest zoom (a quarter box may simply hold too much);
 - growing it re-flowed the layout instead of only magnifying it.
 
 Its first run, on 50 harvested widgets, found two of our own bugs that every other layer had passed: a widget whose

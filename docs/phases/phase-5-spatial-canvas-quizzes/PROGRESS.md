@@ -519,4 +519,17 @@ One Opus agent ran the code and security review over the uncommitted range. All 
 - Sets 1 and 2 start a new conversation at every step (only set 3 carries one over), so their first-speech times include this cost every step; a learner pays it only on a new conversation.
 - Built: decision 30 (spare conversation). Tests pass; not yet measured live, because the owner's Codex usage limit ran out at about 14:00 (it resets at 17:50).
 - Harvested the 9 runs: replay 270 boxes, all pass.
+- Haiku quiz, 2026-12-09: the first `put_elements` was refused with "questions.0.answer: is the 0-based index…". The error didn't say what haiku sent, and the trace kept only the retry that worked, so the cause can't be found. String answers were already read as option text, digits or letters.
+  - Fix: every type error now ends with what was sent, `(got [0])`. A missing field names the keys its object had, `(missing; it has question, options, correct)`, so a renamed key shows up in the model's retry and in the log.
+  - Problems are joined with "; ". Before, they ran together: "…0 for the first element "main"…".
 
+
+### Haiku's broken tool JSON, lab cut off on short screens, widget pictures too tall (2026-12-09)
+
+- Haiku padding: Claude Code refused `put_elements` as bad JSON in 5 of 8 runs logged in full (haiku-json-5..12). The stream reader now logs `[ClaudeCodeReply] tool input was not JSON` with the byte offset, the reason and the text around it. Every one had `}}}}}},,0}` where `}}}}}}]}` belonged, right after the lab's last `Code` `$template`: haiku copies the tool description's lab example, which ended on that deep close. Both examples now end with `state` (decision 33). After: 0 of 6 (haiku-json-13..18), all passed, with keys sent as `root, elements, state`.
+  - Turning off eager tool-input streaming would not help: the buffered mode hands the broken input over as a string (Claude API docs, "Eager input streaming"). Strict tool use refuses recursive schemas, and ours is recursive.
+  - Run 13 put `data` on a code box, was refused and fixed it. Run 17 took 12.3 s to first speech.
+- A cut-off check with no model (show-canvas-in-browser, haiku-json-16's canvas, resized 1440×900 → 1440×700) cut the lab off at 700 in both themes. The probe read its rows as 264 / 264 px and its content as 262 px tall at the 0.7× floor, in a 216 px body. So it was our layout, not the model. Rows of pictures now lend height (decision 31): 397 / 131 px, scale 0.93, no cut-off. At 900, 0.97× (was 0.85×). Canvas check of all 5 cut-offs recorded this round: luna rules-5 and rules-7 padding, and haiku-json-16, now fit at both heights.
+- luna set 1's `heart_pump` widget was cut off with no model, at both heights. Its `width="100%"` SVG stayed 626 px tall at 1× and at 0.7× (a smaller zoom lays the page out wider). Widget pictures are now capped at 70vh (decision 32): it fits at 1.06×. The replay measured it at 1006 px in a 623 px frame before. The replay now fails any widget cut off in a full or half box; it fails heart_pump without the cap.
+- Still open: luna set 1 step 5, a lab over that widget, is cut off at 1440×700 only, because widget rows don't lend height. 8 of 57 corpus widgets are cut off in a quarter box (660×300) at 0.7×, all labs with 440–650 px of content.
+- Harvested haiku-json-1..18 into the replay corpus. Gates: vitest 926, replay 293, tsc, lint, check:docs clean.

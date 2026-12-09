@@ -214,6 +214,13 @@ describe("media and data components", () => {
     expect(error("Chart", { type: "histogram", labels: ["a"], series: [{ name: "n", values: [1] }] })).toContain('type: Invalid option: expected one of "bar"|"line"|"area"|"pie"|"scatter" (got "histogram")');
   });
 
+  it("says what a wrong-typed prop got, and which keys an object had when a field is missing (2026-12-09 haiku quiz refusal named neither)", () => {
+    const q = { question: "Which plate comes off?", options: ["Top", "Bottom"] };
+    expect(error("Quiz", { questions: [{ ...q, answer: [0] }] })).toContain("questions.0.answer: is the 0-based index of the right option, a number: 0 for the first (got [0])");
+    expect(error("Quiz", { questions: [{ ...q, correct: 0 }] })).toContain("(missing; it has question, options, correct)");
+    expect(error("Quiz", { questions: [{ ...q }, { ...q, correct: 1 }] })).toMatch(/has question, options\); element "main" \(Quiz\): questions\.1\.answer/);
+  });
+
   it("checks quizzes: the answer must be one of the options", () => {
     const q = { question: "2+2?", options: ["3", "4"], answer: 1 };
     expect(one("Quiz", { questions: [q] }).ok).toBe(true);

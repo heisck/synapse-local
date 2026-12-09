@@ -642,6 +642,13 @@ describe("teaching prompt", () => {
     const { checkWidgetSpec } = await import("@/lib/widgets/check-widget-spec");
     expect(checkWidgetSpec(lab)).toMatchObject({ ok: true });
   });
+
+  it("ends both ui spec examples with state, so a copied call closes shallow (2026-12-09: haiku broke the deep close after a last Code $template in 5 of 8 runs)", () => {
+    const put = WORKSPACE_TOOLS.find((tool) => tool.name === "put_elements")!;
+    const lab = JSON.parse(put.description.split("A lab (slider, live page and live code): ")[1].split(".\n")[0]);
+    const stack = JSON.parse(put.description.split("ui spec (a stack the learner pushes and pops): ")[1].split(".\n")[0]);
+    for (const spec of [lab, stack]) expect(Object.keys(spec).at(-1)).toBe("state");
+  });
 });
 
 describe("canvas tool review regressions", () => {

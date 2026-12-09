@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "eeec8f69c7d93989",
+  "box": {
+    "id": "stack_quiz",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stack Check",
+            "questions": [
+              {
+                "question": "A stack works like a pile of plates. Which plate do you take off first?",
+                "options": [
+                  "The bottom plate",
+                  "The top plate",
+                  "The middle plate"
+                ],
+                "answer": 1,
+                "explanation": "A stack is Last In, First Out — the last plate you put on top is the first one you take off."
+              },
+              {
+                "question": "You push 10, then 20, then 30 onto an empty stack. What happens when you pop once?",
+                "options": [
+                  "10 is removed",
+                  "20 is removed",
+                  "30 is removed"
+                ],
+                "answer": 2,
+                "explanation": "30 was pushed last, so it sits on top and is popped first."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

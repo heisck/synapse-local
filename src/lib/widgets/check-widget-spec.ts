@@ -23,8 +23,14 @@ function checkProps(key: string, type: WidgetComponentName, props: Record<string
   const expressions = Object.keys(props).filter((name) => isExpression(props[name]));
   const unknown = Object.keys(props).filter((name) => !Object.hasOwn(shape.shape, name));
   const parsed = shape.safeParse(Object.fromEntries(Object.entries(props).filter(([name]) => !expressions.includes(name))), { reportInput: true });
-  // "Invalid option: expected one of ..." doesn't say what was sent; the model and the log both need that.
-  const got = (issue: z.core.$ZodIssue) => (issue.code === "invalid_value" && "input" in issue ? ` (got ${JSON.stringify(issue.input)?.slice(0, 40)})` : "");
+  // "Invalid option: expected one of ..." or a type error doesn't say what was sent; the model and the log both need
+  // that. A missing field names the keys its object did have, so a renamed key (`correct` for `answer`) shows.
+  const got = (issue: z.core.$ZodIssue) => {
+    if (issue.code !== "invalid_value" && issue.code !== "invalid_type") return "";
+    if (issue.input !== undefined) return ` (got ${JSON.stringify(issue.input)?.slice(0, 40)})`;
+    const parent = issue.path.slice(0, -1).reduce<unknown>((value, step) => (isRecord(value) || Array.isArray(value) ? (value as Record<PropertyKey, unknown>)[step as PropertyKey] : undefined), props);
+    return isRecord(parent) ? ` (missing; it has ${Object.keys(parent).join(", ") || "no keys"})` : " (missing)";
+  };
   const problems = parsed.success ? [] : parsed.error.issues
     .filter((issue) => !expressions.includes(String(issue.path[0])))
     .map((issue) => `element "${key}" (${type}): ${issue.path.join(".") || "props"}: ${issue.message}${got(issue)}`);
@@ -119,7 +125,7 @@ export function checkWidgetSpec(raw: unknown): WidgetSpecCheck {
   }
   if (problems.length) {
     const shown = problems.slice(0, WIDGET_LIMITS.errorsShown);
-    return { ok: false, error: `The ui spec was not drawn: ${shown.join(" ")}${problems.length > shown.length ? ` (${problems.length - shown.length} more)` : ""}` };
+    return { ok: false, error: `The ui spec was not drawn: ${shown.join("; ")}${problems.length > shown.length ? ` (${problems.length - shown.length} more)` : ""}` };
   }
   const notes = unknownProps.length ? [`Ignored unknown props: ${unknownProps.join(", ")}.`] : [];
   const types = new Set(Object.values(fixed.elements).map((element) => element.type));

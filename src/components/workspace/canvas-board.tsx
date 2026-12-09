@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import type { Spec } from "@json-render/core";
 import { CatalogueBox } from "@/components/widgets/catalogue-box";
@@ -8,7 +8,7 @@ import { WidgetFrame } from "@/components/widgets/widget-frame";
 import { CodeBlock, EquationBlock, RichText } from "@/components/workspace/teaching-blocks";
 import { DATA_KINDS, type CanvasElement, type CanvasState, type TextSize } from "@/lib/workspace/canvas-state";
 import { placeElementsInGrid } from "@/lib/workspace/place-elements-in-grid";
-import { CANVAS_GAP_PX, MIN_COLUMN_PX, growBoxesIntoEmptyCells, packUsedRows } from "@/lib/workspace/fit-canvas-to-screen";
+import { CANVAS_GAP_PX, MIN_COLUMN_PX, growBoxesIntoEmptyCells, measureRowNeeds, packUsedRows, shareRowHeights } from "@/lib/workspace/fit-canvas-to-screen";
 import { FitContentToBox } from "@/components/workspace/fit-content-to-box";
 import { cn } from "@/lib/utils";
 
@@ -77,6 +77,15 @@ export function CanvasBoard({
   const screenRows = placed.rows;
   const fittedRow = (size.height - CANVAS_GAP_PX * (screenRows - 1)) / screenRows;
   const rowHeight = !size.height ? MIN_ROW_PX : reflowed ? Math.max(MIN_ROW_PX, fittedRow) : Math.max(MIN_FITTED_ROW_PX, fittedRow);
+  // Each fitted box reports the height that shows its content at full size; rows of pictures lend it room.
+  const [needs, setNeeds] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const noteNeed = useCallback((id: string, px: number) => setNeeds((prev) => (prev.get(id) === px ? prev : new Map(prev).set(id, px))), []);
+  const rowHeights = useMemo(() => {
+    if (!size.height || reflowed) return undefined;
+    const kinds = new Map(visible.map((element) => [element.id, element.kind]));
+    const rowNeeds = measureRowNeeds(placed.cells, screenRows, (id) => kinds.get(id) ?? "text", (id) => needs.get(id), PICTURE_KINDS);
+    return shareRowHeights(size.height - CANVAS_GAP_PX * (screenRows - 1), rowNeeds).map((height) => Math.max(MIN_FITTED_ROW_PX, height));
+  }, [size.height, reflowed, visible, placed.cells, screenRows, needs]);
 
   useEffect(() => {
     if (scrollRequest && boardRef.current) scrollBoxIntoBoard(boardRef.current, scrollRequest.id, "smooth");
@@ -95,7 +104,7 @@ export function CanvasBoard({
       <div ref={boardRef} data-canvas-board="" data-scene-panel="canvas" onWheel={() => setUserScrolled(scrollRequest)} onTouchMove={() => setUserScrolled(scrollRequest)} className={cn("relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]", !reply && replyClearOf && "mb-16")}>
         <div
           className="grid"
-          style={{ gap: CANVAS_GAP_PX, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridAutoRows: `${rowHeight}px` }}
+          style={{ gap: CANVAS_GAP_PX, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridAutoRows: `${rowHeight}px`, gridTemplateRows: rowHeights?.map((height) => `${height}px`).join(" ") }}
           data-columns={columns}
         >
           {visible.map((element) => {
@@ -121,7 +130,7 @@ export function CanvasBoard({
                 ) : (
                   // Centred only in a box that fits on one screen: in a taller one (narrow screens scroll), the content
                   // could sit below the fold.
-                  <FitContentToBox textZoom={element.textSize ? TEXT_ZOOM[element.textSize] : 1} centred={cell.rowSpan <= screenRows}>
+                  <FitContentToBox textZoom={element.textSize ? TEXT_ZOOM[element.textSize] : 1} centred={cell.rowSpan <= screenRows} onNeed={(px) => noteNeed(element.id, px)}>
                     <CanvasElementBody element={element} slide={slide} onWidgetEvent={onWidgetEvent} />
                   </FitContentToBox>
                 )}
@@ -160,6 +169,8 @@ export function scrollBoxIntoBoard(board: HTMLElement, id: string, behavior: Scr
 const FILL_KINDS: ReadonlySet<string> = new Set(["image", "video", "chart", "diagram"]);
 /** Bodies that size themselves to the box (the slide, a widget's frame, a picture or chart filling it). */
 const fills = (kind: string) => kind === "slide" || kind === "widget" || FILL_KINDS.has(kind);
+/** Boxes that scale to any height, so their rows can lend height to a box whose content needs more. */
+const PICTURE_KINDS: ReadonlySet<string> = new Set(["slide", ...FILL_KINDS]);
 
 const CanvasElementBody = memo(function CanvasElementBody({ element, slide, onWidgetEvent }: { element: CanvasElement; slide: ReactNode; onWidgetEvent?: WidgetEventHandler }) {
   if (DATA_KINDS.has(element.kind) && element.data) return <CatalogueBox id={element.id} spec={element.data as Spec} onTellTutor={onWidgetEvent} fill={FILL_KINDS.has(element.kind)} />;
