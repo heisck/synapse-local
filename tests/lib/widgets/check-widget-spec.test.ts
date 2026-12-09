@@ -200,10 +200,29 @@ describe("media and data components", () => {
     expect(error("Diagram", { nodes: [{ id: "A" }, { id: "A" }] })).toContain("used twice");
   });
 
+  it("says which value was sent when a prop must be one of a list (2026-12-09 eval log: 8 chart refusals, value unknown)", () => {
+    expect(error("Chart", { type: "histogram", labels: ["a"], series: [{ name: "n", values: [1] }] })).toContain('type: Invalid option: expected one of "bar"|"line"|"area"|"pie"|"scatter" (got "histogram")');
+  });
+
   it("checks quizzes: the answer must be one of the options", () => {
     const q = { question: "2+2?", options: ["3", "4"], answer: 1 };
     expect(one("Quiz", { questions: [q] }).ok).toBe(true);
     expect(error("Quiz", { questions: [{ ...q, answer: 2 }] })).toContain("0 to 1");
     expect(error("Quiz", { questions: [{ ...q, options: ["only"] }] })).toContain("options");
+  });
+
+  it("reads a quiz answer given as its option's text, a digit or a letter as that option's index, and draws the index (2026-12-09 eval log)", () => {
+    const drawnAnswer = (answer: unknown, options = ["Last in, first out", "First in, first out"]) => {
+      const checked = one("Quiz", { questions: [{ question: "A queue is?", options, answer }] });
+      return checked.ok ? (checked.spec.elements.main.props as { questions: Array<{ answer: unknown }> }).questions[0].answer : checked.error;
+    };
+    expect(drawnAnswer(" FIRST IN, FIRST OUT ")).toBe(1);
+    expect(drawnAnswer("1")).toBe(1);
+    expect(drawnAnswer("b")).toBe(1);
+    expect(drawnAnswer("the second one")).toContain("0-based index of the right option, a number");
+    expect(drawnAnswer("7")).toContain("0 to 1");
+    // "4" names the option "4", and "1" is no option's text: both clear. "0" is option 1's text and option 0's index.
+    expect(drawnAnswer("4", ["3", "4"])).toBe(1);
+    expect(drawnAnswer("0", ["1", "0"])).toContain("0-based index of the right option, a number");
   });
 });

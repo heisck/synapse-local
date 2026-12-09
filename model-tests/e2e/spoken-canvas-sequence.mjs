@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { measure } from "./measure-canvas-in-page.mjs";
+import { auditDevLog, readLogSince, toolsCalledInLog } from "./read-dev-log.mjs";
 import { chromium } from "playwright";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.OUT_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), "synapse-e2e-"));
@@ -88,12 +89,13 @@ for (const [name, phrase, check] of STEPS.filter(([n]) => !only || only.split(",
     await p.screenshot({ path: path.join(OUT, `seq-${provider}-${model}-${name}.png`) });
   } catch (error) { failure = String(error).slice(0, 200); }
   await b.close();
-  m.toolsThisTurn = [...fs.readFileSync(DEV_LOG, "utf-8").slice(logStart).matchAll(/canvas changed \{ toolName: '(\w+)'/g)].map((x) => x[1]);
+  const log = readLogSince(DEV_LOG, logStart);
+  m.toolsThisTurn = toolsCalledInLog(log);
   const cur = await getCanvas();
   history[name] = cur;
   let passed = false;
   try { passed = !failure && Boolean(check(prev, cur, history, m)); } catch (e) { failure ||= String(e); }
-  const row = { step: name, passed, tools: m.toolsThisTurn, seconds: Math.round((Date.now() - t0) / 1000), boxes: vis(cur).length, overlaps: m.overlaps?.length ?? null, overflowing: m.boxes?.filter((x) => x.overflow).map((x) => x.id) ?? [], heard: heard.slice(0, 90), reply, errors: errors.slice(0, 3), failure,
+  const row = { step: name, passed, tools: m.toolsThisTurn, logProblems: auditDevLog(log), seconds: Math.round((Date.now() - t0) / 1000), boxes: vis(cur).length, overlaps: m.overlaps?.length ?? null, overflowing: m.boxes?.filter((x) => x.overflow).map((x) => x.id) ?? [], heard: heard.slice(0, 90), reply, errors: errors.slice(0, 3), failure,
     // Each box after the step, so a failed check can be read without the screenshots.
     layout: cur.elements.map((e) => `${e.id}@${e.cell.column},${e.cell.row}${e.cell.columnSpan > 1 ? `x${e.cell.columnSpan}` : ""}${e.hidden ? " hidden" : ""}`) };
   results.push(row);

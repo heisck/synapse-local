@@ -56,14 +56,32 @@ const diagramProps = z.object({
   });
 });
 
+/**
+ * Models often name the right option instead of giving its index (2026-12-09 eval log: "expected number, received
+ * string", then a retry). The option's own text, a digit string, or a lone letter when no option is that letter, all
+ * name one option without doubt, so they become its index. A digit that is one option's text and another option's
+ * index is left alone. Anything else gets an error that says what answer is.
+ */
+const readQuizAnswer = (question: unknown) => {
+  if (!question || typeof question !== "object") return question;
+  const { answer, options } = question as { answer?: unknown; options?: unknown };
+  if (typeof answer !== "string" || !Array.isArray(options)) return question;
+  const said = answer.trim().toLowerCase();
+  const byText = options.findIndex((option) => typeof option === "string" && option.trim().toLowerCase() === said);
+  const digit = /^\d+$/.test(said) ? Number(said) : -1;
+  if (byText >= 0 && digit >= 0 && digit < options.length && digit !== byText) return question;
+  const index = byText >= 0 ? byText : digit >= 0 ? digit : /^[a-f]$/.test(said) ? said.charCodeAt(0) - 97 : -1;
+  return index >= 0 ? { ...question, answer: index } : question;
+};
+
 const quizProps = z.object({
   title: z.string().max(120).optional(),
-  questions: z.array(z.object({
+  questions: z.array(z.preprocess(readQuizAnswer, z.object({
     question: z.string().max(500),
     options: z.array(z.string().max(200)).min(2).max(6),
-    answer: z.number().int(),
+    answer: z.number({ error: "is the 0-based index of the right option, a number: 0 for the first" }).int(),
     explanation: z.string().max(600).optional(),
-  })).min(1).max(15),
+  }))).min(1).max(15),
 }).superRefine((quiz, ctx) => {
   quiz.questions.forEach((q, i) => {
     if (q.answer < 0 || q.answer >= q.options.length) ctx.addIssue({ code: "custom", path: ["questions", i, "answer"], message: `is the 0-based index of the right option, so 0 to ${q.options.length - 1}` });

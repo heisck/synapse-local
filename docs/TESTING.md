@@ -10,7 +10,7 @@ layer that can hold it, so it is never found twice the slow way.
 | CLI streams | part of `npx vitest run` | `tests/fixtures/*-stream/*.jsonl` | How each provider CLI's recorded JSON events become text, tool calls and errors | A CLI update that changes its output (refresh the fixtures; see Planned) |
 | Replay | `npm run test:replay` | `replay-tests/`, real Chromium, about 35 s, no model | Every widget a real model ever made, run in our widget runtime at three box sizes | Anything the model has not made yet |
 | Model tests | `npm run test:models` | `model-tests/`, real CLIs and TTS, minutes, costs usage | Our calls to the real CLIs and Pocket TTS still work end to end | The whole app in a browser |
-| Evals | `node model-tests/e2e/spoken-teaching-sequence.mjs <provider> <model>` | Real app, real browser, real model; see [model-tests/README.md](../model-tests/README.md) | Whether the model picks the right medium and the screen ends up right, with a raw trace of every step | Faults in boxes it did not happen to make this run |
+| Evals | `node model-tests/e2e/spoken-teaching-sequence.mjs <provider> <model>` | Real app, real browser, real model; see [model-tests/README.md](../model-tests/README.md) | Whether the model picks the right medium and the screen ends up right, with a raw trace and a log audit of every step | Faults in boxes it did not happen to make this run |
 
 ## Replay: real model output against our runtime
 
@@ -40,6 +40,18 @@ said, the tools called, the saved canvas and the page measurements. When a step 
 replay its boxes in a browser, before changing a prompt. Run the smallest and the slowest model per provider, never
 on the owner's app on :3001 unless the eval workstation is the active one.
 
+## Log audit: what the screen doesn't show
+
+A step can look right and still have gone wrong underneath: a refused tool call the model then repaired, a preview
+skipped, an image that failed to load. `model-tests/e2e/read-dev-log.mjs` reads each step's slice of the app's log
+(by bytes) and gives every eval row `logProblems`: each unexpected problem entry, grouped and counted. It also gives
+the tools the model called, from log entries Node may print on one line or across several. Problems headless Chrome
+always logs (no microphone) are listed there with the reason, and skipped.
+
+Its first run over the eval server's log found what no test had: quiz answers given as option text and refused,
+chart types refused without saying what was sent, 14 Claude Code tool failures logged without the tool or the
+reason, and an eval that had been reading no tools since a log entry grew past one line.
+
 ## Docs check
 
 `npm run check:docs` (`scripts/check-docs.mjs`) fails when a doc links to a file or heading that is gone, or names a
@@ -50,7 +62,6 @@ outside code on purpose marks it beside the text: `<!-- not-code: apiKeyHelper; 
 
 - **CLI contract refresh:** re-record each provider's stream fixtures from the installed CLI version and diff them,
   so a CLI update that renames an event fails a test instead of a user's turn.
-- **Log audit:** fail an eval step when the dev log shows a `console.error`, or a `[Prefix]` warning not on a known
-  list, even if the screen looked right.
+- **Log audit as a gate:** fail an eval step on a `logProblems` kind not on a known list, once the list is settled.
 - **Property tests:** random layouts and random widget sizes against the fit and packing rules (some tests already
   loop over 200 random layouts by hand).

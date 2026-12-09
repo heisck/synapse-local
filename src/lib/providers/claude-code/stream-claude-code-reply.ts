@@ -43,9 +43,18 @@ export function buildClaudeCodeStdinMessage(prompt: string, sessionId?: string |
 /** Logs the model's own tool calls and refusals, which the text stream never shows (AGENTS.md §5). */
 export function logClaudeCodeToolActivity(line: string, context: Record<string, unknown>): void {
   if (line.startsWith('{"type":"system"') && !line.includes('"subtype":"init"')) {
+    // `thinking_tokens` arrives many times a second while the model thinks; the usage line below gives its total.
+    if (line.includes('"subtype":"thinking_tokens"')) return;
     // E.g. `status: "requesting"`, sent for each API request: many in a row with no text means a slow or overloaded API.
-    const event = JSON.parse(line) as { subtype?: string; status?: string; attempt?: number; error?: unknown };
-    console.info("[ClaudeCodeReply] status", { ...context, subtype: event.subtype, status: event.status, attempt: event.attempt, error: event.error });
+    const { subtype, status, attempt, error } = JSON.parse(line) as { subtype?: string; status?: string; attempt?: number; error?: unknown };
+    console.info("[ClaudeCodeReply] status", { ...context, subtype, ...(status ? { status } : {}), ...(attempt ? { attempt } : {}), ...(error ? { error } : {}) });
+    return;
+  }
+  if (line.startsWith('{"type":"stream_event"') && line.includes('"type":"message_delta"')) {
+    // One per model message: how much it wrote and how much of that was thinking, the usual cause of slow first speech.
+    const event = JSON.parse(line) as { event?: { delta?: { stop_reason?: string }; usage?: { output_tokens?: number; output_tokens_details?: { thinking_tokens?: number } } } };
+    const usage = event.event?.usage;
+    console.info("[ClaudeCodeReply] message done", { ...context, stopReason: event.event?.delta?.stop_reason, outputTokens: usage?.output_tokens, thinkingTokens: usage?.output_tokens_details?.thinking_tokens ?? 0 });
     return;
   }
   if (line.startsWith('{"type":"rate_limit_event"') && !line.includes('"status":"allowed"')) {
@@ -53,11 +62,33 @@ export function logClaudeCodeToolActivity(line: string, context: Record<string, 
     return;
   }
   if (!line.includes('"tool_use"') && !line.includes('"tool_result"')) return;
-  const event = JSON.parse(line) as { type?: string; message?: { content?: Array<{ type?: string; name?: string; is_error?: boolean }> } };
+  type Block = { type?: string; id?: string; name?: string; tool_use_id?: string; is_error?: boolean; content?: unknown };
+  const event = JSON.parse(line) as { type?: string; message?: { content?: Block[] } };
   for (const block of event.message?.content ?? []) {
-    if (event.type === "assistant" && block.type === "tool_use") console.info("[ClaudeCodeReply] tool use", { ...context, tool: block.name });
-    if (event.type === "user" && block.type === "tool_result" && block.is_error) console.warn("[ClaudeCodeReply] tool refused or failed", context);
+    if (event.type === "assistant" && block.type === "tool_use") {
+      console.info("[ClaudeCodeReply] tool use", { ...context, tool: block.name });
+      if (block.id && block.name) rememberToolName(block.id, block.name);
+    }
+    if (event.type === "user" && block.type === "tool_result" && block.is_error) {
+      // Which tool and why, so the log says what to fix: 14 bare "refused or failed" lines in one eval said nothing.
+      const tool = block.tool_use_id ? toolNamesById.get(block.tool_use_id) : undefined;
+      console.warn("[ClaudeCodeReply] tool refused or failed", { ...context, ...(tool ? { tool } : {}), error: toolResultText(block.content).slice(0, 300) });
+    }
   }
+}
+
+/** Tool names by tool_use id, so a failed result can name its tool; a turn has a few dozen calls at most. */
+const toolNamesById = new Map<string, string>();
+function rememberToolName(id: string, name: string) {
+  toolNamesById.set(id, name);
+  if (toolNamesById.size > 200) toolNamesById.delete(toolNamesById.keys().next().value!);
+}
+
+/** A tool result's text: a plain string, or the text parts of a content list. */
+function toolResultText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content.map((part) => (part && typeof part === "object" && typeof (part as { text?: unknown }).text === "string" ? (part as { text: string }).text : "")).join(" ");
 }
 
 /**

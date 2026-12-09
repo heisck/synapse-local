@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isTypingOnlyWidget, measure, scoreLayoutInPage } from "./measure-canvas-in-page.mjs";
+import { auditDevLog, readLogSince, toolsCalledInLog } from "./read-dev-log.mjs";
 import { shareVoiceHelper } from "./share-voice-helper.mjs";
 import { chromium } from "playwright";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -183,14 +184,14 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
     }
   } catch (error) { failure = String(error).slice(0, 200); }
   await b.close();
-  const log = fs.readFileSync(DEV_LOG).subarray(logStart).toString("utf-8"); // logStart counts bytes, not characters
-  const tools = [...log.matchAll(/canvas changed \{ toolName: '(\w+)'|control held for speech|\[Find(Images|Videos)\] searched Wikimedia Commons|video refused/g)].map((x) => x[1] ?? (x[2] ? `find_${x[2].toLowerCase()}` : x[0].replace(/ .*/, "").replace("control", "control_element").replace("video", "video_refused")));
+  const log = readLogSince(DEV_LOG, logStart);
+  const tools = toolsCalledInLog(log);
   const cur = await getCanvas();
   const fresh = added(prev, cur);
   let passed = false;
   try { passed = !failure && Boolean(check(fresh, cur, tools, { sent, reply })); } catch (e) { failure ||= String(e); }
   const row = { step: name, passed, seconds: Math.round((Date.now() - t0) / 1000), firstSpeechMs: firstSpeechAt && turnStartedAt ? firstSpeechAt - turnStartedAt : null, tools, newBoxes: fresh.map((e) => `${e.id}:${[...new Set(types(e))].join("+")}${e.textSize ? `(${e.textSize})` : ""}`),
-    problems, overlaps: m.overlaps?.length ?? null, layout: layout && { ...layout, typingOnly: fresh.filter(isTypingOnlyWidget).map((e) => e.id) }, heard: heard.slice(0, 90), reply: reply.slice(0, 300), errors: errors.filter((e) => !/status of 409/.test(e)).slice(0, 3), failure, ...(heard ? {} : { voiceLog: voiceLog.slice(-8) }) };
+    problems, logProblems: auditDevLog(log), overlaps: m.overlaps?.length ?? null, layout: layout && { ...layout, typingOnly: fresh.filter(isTypingOnlyWidget).map((e) => e.id) }, heard: heard.slice(0, 90), reply: reply.slice(0, 300), errors: errors.filter((e) => !/status of 409/.test(e)).slice(0, 3), failure, ...(heard ? {} : { voiceLog: voiceLog.slice(-8) }) };
   results.push(row);
   console.log(JSON.stringify(row));
   // The raw trace of each step, for whoever fixes the next failure: a summary row alone hides the cause (Meta-Harness,

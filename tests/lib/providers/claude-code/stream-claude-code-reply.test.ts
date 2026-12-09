@@ -291,17 +291,23 @@ describe("logClaudeCodeToolActivity", () => {
     const warn = vi.mocked(console.warn);
     info.mockClear();
     warn.mockClear();
-    logClaudeCodeToolActivity(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "WebSearch" }] } }), { model: "haiku" });
-    logClaudeCodeToolActivity(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", is_error: true }] } }), { model: "haiku" });
+    logClaudeCodeToolActivity(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "toolu_1", name: "WebSearch" }] } }), { model: "haiku" });
+    logClaudeCodeToolActivity(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_1", is_error: true, content: [{ type: "text", text: "Search failed: offline" }] }] } }), { model: "haiku" });
     logClaudeCodeToolActivity(JSON.stringify({ type: "stream_event", event: { type: "content_block_delta" } }), { model: "haiku" });
     expect(info).toHaveBeenCalledWith("[ClaudeCodeReply] tool use", { model: "haiku", tool: "WebSearch" });
-    expect(warn).toHaveBeenCalledWith("[ClaudeCodeReply] tool refused or failed", { model: "haiku" });
+    expect(warn).toHaveBeenCalledWith("[ClaudeCodeReply] tool refused or failed", { model: "haiku", tool: "WebSearch", error: "Search failed: offline" });
     expect(info).toHaveBeenCalledTimes(1);
     logClaudeCodeToolActivity(JSON.stringify({ type: "system", subtype: "status", status: "requesting" }), { model: "haiku" });
-    expect(info).toHaveBeenLastCalledWith("[ClaudeCodeReply] status", { model: "haiku", subtype: "status", status: "requesting", attempt: undefined, error: undefined });
+    expect(info).toHaveBeenLastCalledWith("[ClaudeCodeReply] status", { model: "haiku", subtype: "status", status: "requesting" });
+    info.mockClear();
+    // Sent many times a second while the model thinks (377 six-line entries in one eval's log): not logged one by one.
+    logClaudeCodeToolActivity(JSON.stringify({ type: "system", subtype: "thinking_tokens", tokens: 120 }), { model: "haiku" });
+    expect(info).not.toHaveBeenCalled();
+    logClaudeCodeToolActivity(JSON.stringify({ type: "stream_event", event: { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 172, output_tokens_details: { thinking_tokens: 90 } } } }), { model: "haiku" });
+    expect(info).toHaveBeenLastCalledWith("[ClaudeCodeReply] message done", { model: "haiku", stopReason: "tool_use", outputTokens: 172, thinkingTokens: 90 });
     logClaudeCodeToolActivity(JSON.stringify({ type: "system", subtype: "init", session_id: "s" }), { model: "haiku" });
     logClaudeCodeToolActivity(JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected" } }), { model: "haiku" });
-    expect(info).toHaveBeenCalledTimes(2);
+    expect(info).toHaveBeenCalledTimes(1); // only "message done" since the clear: init is not logged
     expect(warn).toHaveBeenLastCalledWith("[ClaudeCodeReply] rate limited", expect.objectContaining({ model: "haiku" }));
   });
 });

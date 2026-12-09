@@ -13,20 +13,27 @@ const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(v
 /** `{ "$state": "/stack" }` and friends are resolved by the renderer at draw time, so their type can't be checked here. */
 const isExpression = (value: unknown) => isRecord(value) && Object.keys(value).some((key) => EXPRESSION_KEYS.includes(key));
 
-/** Checks props against the component's schema; returns problems and the unknown props it dropped. */
+/**
+ * Checks props against the component's schema; returns problems and the unknown props it dropped. Props that pass take
+ * the schema's parsed values, so a lossless reading in the schema (a quiz answer given as its option's text) is what
+ * gets drawn, not only what passes the check.
+ */
 function checkProps(key: string, type: WidgetComponentName, props: Record<string, unknown>) {
   const shape = WIDGET_COMPONENTS[type].props as z.ZodObject;
   const expressions = Object.keys(props).filter((name) => isExpression(props[name]));
   const unknown = Object.keys(props).filter((name) => !Object.hasOwn(shape.shape, name));
-  const parsed = shape.safeParse(Object.fromEntries(Object.entries(props).filter(([name]) => !expressions.includes(name))));
+  const parsed = shape.safeParse(Object.fromEntries(Object.entries(props).filter(([name]) => !expressions.includes(name))), { reportInput: true });
+  // "Invalid option: expected one of ..." doesn't say what was sent; the model and the log both need that.
+  const got = (issue: z.core.$ZodIssue) => (issue.code === "invalid_value" && "input" in issue ? ` (got ${JSON.stringify(issue.input)?.slice(0, 40)})` : "");
   const problems = parsed.success ? [] : parsed.error.issues
     .filter((issue) => !expressions.includes(String(issue.path[0])))
-    .map((issue) => `element "${key}" (${type}): ${issue.path.join(".") || "props"}: ${issue.message}`);
+    .map((issue) => `element "${key}" (${type}): ${issue.path.join(".") || "props"}: ${issue.message}${got(issue)}`);
   for (const name of expressions) {
     const fn = (props[name] as Record<string, unknown>).$computed;
     if (fn !== undefined && !Object.hasOwn(WIDGET_FUNCTIONS, String(fn))) problems.push(`element "${key}" (${type}): ${name}: unknown function "${fn}". Use one of ${Object.keys(WIDGET_FUNCTIONS).join(", ")}.`);
   }
   for (const name of unknown) delete props[name];
+  if (parsed.success) Object.assign(props, parsed.data);
   return { problems, unknown: unknown.map((name) => `${key}.${name}`) };
 }
 
