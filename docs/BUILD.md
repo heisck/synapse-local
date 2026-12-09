@@ -14,8 +14,8 @@ Rules: [AGENTS.md](../AGENTS.md). Read that first.
 | [phase-2-voice-mode-ui-port](phases/phase-2-voice-mode-ui-port/) | Synapse voice mode screen and mascot, ported as is | none (port) | Done |
 | [phase-3-workstations-ocr-visual-control](phases/phase-3-workstations-ocr-visual-control/) | Local documents, OCR, AI-controlled layout | [layer 2](build_layers/layer-2-workstations-ocr-visual-control.md) | Done |
 | [phase-4-page-intelligence-rendering](phases/phase-4-page-intelligence-rendering/) | Page index, page retrieval, tables/maths/code rendering | [layer 3](build_layers/layer-3-page-intelligence-rendering.md) | Done |
-| [phase-5-spatial-canvas-quizzes](phases/phase-5-spatial-canvas-quizzes/) | Generative spatial canvas (named grid elements), quizzes, live problem solving | [layer 4](build_layers/layer-4-spatial-canvas-quizzes.md) | **Current** |
-| [phase-6-rust-engine-and-packaging](phases/phase-6-rust-engine-and-packaging/) | Rust only where benchmarks prove it pays; installers | [layer 5](build_layers/layer-5-tech-stack-and-summary.md) | Not planned yet |
+| [phase-5-spatial-canvas-quizzes](phases/phase-5-spatial-canvas-quizzes/) | Generative spatial canvas (named grid elements), quizzes, live problem solving | [layer 4](build_layers/layer-4-spatial-canvas-quizzes.md) | Done |
+| [phase-6-rust-engine-and-packaging](phases/phase-6-rust-engine-and-packaging/) | Rust only where benchmarks prove it pays; installers | [layer 5](build_layers/layer-5-tech-stack-and-summary.md) | **Current** (plan it first) |
 
 A phase's chunks are written when it starts, using what the previous phase learnt.
 
