@@ -27,7 +27,8 @@ export type WidgetMessage =
   | { synapseWidget: 1; type: "send"; text: string }
   | { synapseWidget: 1; type: "commands"; names: string[] }
   /** Content size and the widget's own visible size, read in the same moment inside the widget. */
-  | { synapseWidget: 1; type: "size"; height: number; width: number; viewHeight: number; viewWidth: number }
+  /** `natural`: the content's height at scale 1 (the fit script zooms the body), so the board can lend the box room. */
+  | { synapseWidget: 1; type: "size"; height: number; width: number; viewHeight: number; viewWidth: number; natural?: number }
   | { synapseWidget: 1; type: "broken"; values: string[] }
   | { synapseWidget: 1; type: "ready" }
   | { synapseWidget: 1; type: "leaving" };
@@ -109,7 +110,12 @@ const RUNTIME = `(() => {
   // The visible size is read here with the content size, not by the page when the message lands: the frame can change
   // size in between, and a widget that fit was flagged cut off (2026-12-09: 659 px read at a 659 px frame, compared on
   // arrival with the frame's new 623 px). Resizing the frame re-reports, since the body may not change size with it.
-  const size = () => { const root = document.documentElement; post({ type: "size", height: root.scrollHeight, width: root.scrollWidth, viewHeight: root.clientHeight, viewWidth: root.clientWidth }); };
+  // natural is measured as the fit script measures it: the body's height unzoomed, plus its own margins.
+  const size = () => {
+    const root = document.documentElement, body = document.body, style = getComputedStyle(body), scale = Number(body.dataset.fitScale) || 1;
+    const natural = body.getBoundingClientRect().height / scale + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+    post({ type: "size", height: root.scrollHeight, width: root.scrollWidth, viewHeight: root.clientHeight, viewWidth: root.clientWidth, natural });
+  };
   addEventListener("load", () => { post({ type: "ready" }); size(); new ResizeObserver(size).observe(document.body); addEventListener("resize", size); });
 })();`;
 
@@ -236,7 +242,9 @@ export function readWidgetMessage(data: unknown): WidgetMessage | null {
     case "commands": return Array.isArray(message.names) ? { synapseWidget: 1, type: "commands", names: message.names.filter((n): n is string => typeof n === "string").slice(0, 30).map((n) => n.slice(0, 40)) } : null;
     case "size": {
       const [height, width, viewHeight, viewWidth] = [message.height, message.width, message.viewHeight, message.viewWidth];
-      return [height, width, viewHeight, viewWidth].every(Number.isFinite) ? { synapseWidget: 1, type: "size", height: Number(height), width: Number(width), viewHeight: Number(viewHeight), viewWidth: Number(viewWidth) } : null;
+      if (![height, width, viewHeight, viewWidth].every(Number.isFinite)) return null;
+      const natural = Number.isFinite(message.natural) && Number(message.natural) >= 0 ? { natural: Number(message.natural) } : {};
+      return { synapseWidget: 1, type: "size", height: Number(height), width: Number(width), viewHeight: Number(viewHeight), viewWidth: Number(viewWidth), ...natural };
     }
     case "broken": return Array.isArray(message.values) ? { synapseWidget: 1, type: "broken", values: message.values.map(text).filter((v): v is string => v !== null).slice(0, 3) } : null;
     case "ready": return { synapseWidget: 1, type: "ready" };

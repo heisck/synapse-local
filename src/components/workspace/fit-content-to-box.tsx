@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { FIT_SCALE_LIMITS, nextFitScale } from "@/lib/workspace/fit-canvas-to-screen";
+import { FIT_SCALE_LIMITS, nextFitScale, type BoxNeed } from "@/lib/workspace/fit-canvas-to-screen";
 import { cn } from "@/lib/utils";
 
 /** Re-measuring after each change settles in a few steps; this many in a row without a resize means something is off. */
@@ -22,15 +22,15 @@ export function FitContentToBox({
 }: {
   textZoom?: number;
   centred: boolean;
-  /** Told the box height (px, whole box with its title) that shows the content at full size, so the board can lend it room. */
-  onNeed?: (px: number) => void;
+  /** Told the box heights (whole box with its title) that show the content at full size and at its smallest scale, so the board can lend it room. */
+  onNeed?: (need: BoxNeed) => void;
   children: ReactNode;
 }) {
   const onNeedRef = useRef(onNeed);
   useLayoutEffect(() => {
     onNeedRef.current = onNeed;
   });
-  const needRef = useRef(0);
+  const needRef = useRef<BoxNeed>({ full: 0, least: 0 });
   const bodyRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(textZoom);
@@ -52,8 +52,9 @@ export function FitContentToBox({
       // The whole box at full size: its title and padding plus the content at scale textZoom. Steps of NEED_STEP_PX, so a
       // line re-wrapping at a new scale does not move the rows again.
       const chrome = (body.parentElement?.offsetHeight ?? body.clientHeight) - body.clientHeight;
-      const need = Math.ceil((chrome + (shownHeight / current) * textZoom) / NEED_STEP_PX) * NEED_STEP_PX;
-      if (Math.abs(need - needRef.current) >= NEED_STEP_PX) {
+      const step = (px: number) => Math.ceil(px / NEED_STEP_PX) * NEED_STEP_PX;
+      const need = { full: step(chrome + (shownHeight / current) * textZoom), least: step(chrome + (shownHeight / current) * limits.min) };
+      if (Math.abs(need.full - needRef.current.full) >= NEED_STEP_PX || Math.abs(need.least - needRef.current.least) >= NEED_STEP_PX) {
         needRef.current = need;
         onNeedRef.current?.(need);
       }

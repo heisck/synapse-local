@@ -8,7 +8,7 @@ import { WidgetFrame } from "@/components/widgets/widget-frame";
 import { CodeBlock, EquationBlock, RichText } from "@/components/workspace/teaching-blocks";
 import { DATA_KINDS, type CanvasElement, type CanvasState, type TextSize } from "@/lib/workspace/canvas-state";
 import { placeElementsInGrid } from "@/lib/workspace/place-elements-in-grid";
-import { CANVAS_GAP_PX, MIN_COLUMN_PX, growBoxesIntoEmptyCells, measureRowNeeds, packUsedRows, shareRowHeights } from "@/lib/workspace/fit-canvas-to-screen";
+import { CANVAS_GAP_PX, MIN_COLUMN_PX, growBoxesIntoEmptyCells, measureRowNeeds, packUsedRows, shareRowHeights, type BoxNeed } from "@/lib/workspace/fit-canvas-to-screen";
 import { FitContentToBox } from "@/components/workspace/fit-content-to-box";
 import { cn } from "@/lib/utils";
 
@@ -78,8 +78,8 @@ export function CanvasBoard({
   const fittedRow = (size.height - CANVAS_GAP_PX * (screenRows - 1)) / screenRows;
   const rowHeight = !size.height ? MIN_ROW_PX : reflowed ? Math.max(MIN_ROW_PX, fittedRow) : Math.max(MIN_FITTED_ROW_PX, fittedRow);
   // Each fitted box reports the height that shows its content at full size; rows of pictures lend it room.
-  const [needs, setNeeds] = useState<ReadonlyMap<string, number>>(() => new Map());
-  const noteNeed = useCallback((id: string, px: number) => setNeeds((prev) => (prev.get(id) === px ? prev : new Map(prev).set(id, px))), []);
+  const [needs, setNeeds] = useState<ReadonlyMap<string, BoxNeed>>(() => new Map());
+  const noteNeed = useCallback((id: string, need: BoxNeed) => setNeeds((prev) => (prev.get(id)?.full === need.full && prev.get(id)?.least === need.least ? prev : new Map(prev).set(id, need))), []);
   const rowHeights = useMemo(() => {
     if (!size.height || reflowed) return undefined;
     const kinds = new Map(visible.map((element) => [element.id, element.kind]));
@@ -125,12 +125,12 @@ export function CanvasBoard({
                 )}
                 {fills(element.kind) ? (
                   <div data-canvas-body="" style={element.textSize ? { zoom: TEXT_ZOOM[element.textSize] } : undefined} className="flex min-h-0 flex-1 flex-col">
-                    <CanvasElementBody element={element} slide={slide} onWidgetEvent={onWidgetEvent} />
+                    <CanvasElementBody element={element} slide={slide} onWidgetEvent={onWidgetEvent} onNeed={noteNeed} />
                   </div>
                 ) : (
                   // Centred only in a box that fits on one screen: in a taller one (narrow screens scroll), the content
                   // could sit below the fold.
-                  <FitContentToBox textZoom={element.textSize ? TEXT_ZOOM[element.textSize] : 1} centred={cell.rowSpan <= screenRows} onNeed={(px) => noteNeed(element.id, px)}>
+                  <FitContentToBox textZoom={element.textSize ? TEXT_ZOOM[element.textSize] : 1} centred={cell.rowSpan <= screenRows} onNeed={(need) => noteNeed(element.id, need)}>
                     <CanvasElementBody element={element} slide={slide} onWidgetEvent={onWidgetEvent} />
                   </FitContentToBox>
                 )}
@@ -172,11 +172,11 @@ const fills = (kind: string) => kind === "slide" || kind === "widget" || FILL_KI
 /** Boxes that scale to any height, so their rows can lend height to a box whose content needs more. */
 const PICTURE_KINDS: ReadonlySet<string> = new Set(["slide", ...FILL_KINDS]);
 
-const CanvasElementBody = memo(function CanvasElementBody({ element, slide, onWidgetEvent }: { element: CanvasElement; slide: ReactNode; onWidgetEvent?: WidgetEventHandler }) {
+const CanvasElementBody = memo(function CanvasElementBody({ element, slide, onWidgetEvent, onNeed }: { element: CanvasElement; slide: ReactNode; onWidgetEvent?: WidgetEventHandler; onNeed?: (id: string, need: BoxNeed) => void }) {
   if (DATA_KINDS.has(element.kind) && element.data) return <CatalogueBox id={element.id} spec={element.data as Spec} onTellTutor={onWidgetEvent} fill={FILL_KINDS.has(element.kind)} />;
   switch (element.kind) {
     case "widget":
-      return <WidgetFrame id={element.id} html={element.content} onSend={onWidgetEvent} />;
+      return <WidgetFrame id={element.id} html={element.content} onSend={onWidgetEvent} onNeed={onNeed} />;
     case "slide":
       return slide ?? <p className="m-auto text-sm text-muted-foreground">No document open.</p>;
     case "equation":

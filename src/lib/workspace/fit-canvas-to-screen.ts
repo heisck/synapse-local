@@ -79,48 +79,77 @@ export function growBoxesIntoEmptyCells(cells: ReadonlyMap<string, GridCell>, co
 /** A row of pictures (slide, image, video, chart, diagram) lends height down to this share of an equal row. */
 export const PICTURE_ROW_MIN_SHARE = 0.5;
 
+/** The whole box's height (px, with its title) that shows its content at full size, and at the smallest readable scale. */
+export interface BoxNeed {
+  full: number;
+  least: number;
+}
+
+/** A row's need: the largest of its boxes'. `hold`: a box in it is not measured yet, so the row never lends below an equal share. */
+export interface RowNeed extends BoxNeed {
+  hold: boolean;
+}
+
 /**
- * How tall each screen row needs to be, in px, or null for a row of pictures only. Kinds that scale to any height
- * (`pictureKinds`) need nothing; a box with no measured need (a widget sizes itself) needs 0, so its row never lends;
- * a box spanning several rows needs an equal part of its height in each.
+ * Each screen row's need, or null for a row of pictures only. Kinds that scale to any height (`pictureKinds`) need
+ * nothing; a box spanning several rows needs an equal part of its height in each.
  */
 export function measureRowNeeds(
   cells: ReadonlyMap<string, GridCell>,
   rows: number,
   kindOf: (id: string) => string,
-  needOf: (id: string) => number | undefined,
+  needOf: (id: string) => BoxNeed | undefined,
   pictureKinds: ReadonlySet<string>,
-): Array<number | null> {
-  const needs: Array<number | null> = Array.from({ length: rows }, () => null);
+): Array<RowNeed | null> {
+  const needs: Array<RowNeed | null> = Array.from({ length: rows }, () => null);
   for (const [id, cell] of cells) {
-    const picture = pictureKinds.has(kindOf(id));
+    if (pictureKinds.has(kindOf(id))) continue;
+    const need = needOf(id);
     for (let row = cell.row; row < cell.row + cell.rowSpan && row <= rows; row += 1) {
-      if (picture) continue;
-      const share = (needOf(id) ?? 0) / cell.rowSpan;
-      needs[row - 1] = Math.max(needs[row - 1] ?? 0, share);
+      const before = needs[row - 1] ?? { full: 0, least: 0, hold: false };
+      needs[row - 1] = {
+        full: Math.max(before.full, (need?.full ?? 0) / cell.rowSpan),
+        least: Math.max(before.least, (need?.least ?? 0) / cell.rowSpan),
+        hold: before.hold || !need,
+      };
     }
   }
   return needs;
 }
 
+/** Moves height from rows above their floor (and target) to rows below their target, in proportion to each. */
+function lendHeight(heights: number[], target: ReadonlyArray<number>, floor: ReadonlyArray<number>) {
+  const wanted = heights.map((height, i) => Math.max(0, target[i] - height));
+  const spare = heights.map((height, i) => Math.max(0, height - Math.max(floor[i], target[i])));
+  const totalWanted = wanted.reduce((sum, value) => sum + value, 0);
+  const totalSpare = spare.reduce((sum, value) => sum + value, 0);
+  const given = Math.min(totalWanted, totalSpare);
+  if (!given) return;
+  heights.forEach((_, i) => { heights[i] += (given * wanted[i]) / totalWanted - (given * spare[i]) / totalSpare; });
+}
+
 /**
  * Splits the board's height between its rows (owner, 2026-12-09: "it should grow to fill the screen if it can"). Rows
- * share it equally, except that a row whose content needs more than its share takes height from rows of pictures,
- * which scale to any height, down to PICTURE_ROW_MIN_SHARE of an equal row. Rows of text, labs or widgets never lend.
+ * start equal; then
+ * 1. rows short of their full-size need take what other rows don't need at full size (pictures, which scale to any
+ *    height, give down to PICTURE_ROW_MIN_SHARE of an equal row; a held row gives nothing);
+ * 2. rows still short of their smallest readable size take from rows above theirs;
+ * 3. a row still short keeps its smallest readable size, and the board scrolls: every box stays whole, instead of a
+ *    lab's slider hiding inside its own scrollbar (2026-12-09: a cell-padding lab over the heart widget at 1440×700
+ *    needed 347 + 243 px of a 532 px board).
  * 2026-12-09 eval: a lab (page preview, slider, code) over the slide got half of a 540 px board and scrolled at 0.7×.
- * `available` excludes the gaps; heights sum to it.
+ * `available` excludes the gaps; heights sum to it unless step 3 makes the board scroll.
  */
-export function shareRowHeights(available: number, needs: ReadonlyArray<number | null>): number[] {
+export function shareRowHeights(available: number, needs: ReadonlyArray<RowNeed | null>): number[] {
   const rows = needs.length;
   if (!rows) return [];
   const equal = available / rows;
-  const extra = needs.map((need) => (need === null ? 0 : Math.max(0, need - equal)));
-  const wanted = extra.reduce((sum, value) => sum + value, 0);
-  const lenders = needs.filter((need) => need === null).length;
-  const spare = lenders * equal * (1 - PICTURE_ROW_MIN_SHARE);
-  const given = Math.min(wanted, spare);
-  if (!given) return needs.map(() => equal);
-  return needs.map((need, index) => (need === null ? equal - given / lenders : equal + (given * extra[index]) / wanted));
+  const heights = needs.map(() => equal);
+  const floorFor = (size: "full" | "least") => needs.map((need) => (need === null ? equal * PICTURE_ROW_MIN_SHARE : need.hold ? Math.max(equal, need.full) : need[size]));
+  const targetFor = (size: "full" | "least") => needs.map((need) => need?.[size] ?? 0);
+  lendHeight(heights, targetFor("full"), floorFor("full"));
+  lendHeight(heights, targetFor("least"), floorFor("least"));
+  return heights.map((height, i) => Math.max(height, needs[i]?.least ?? 0));
 }
 
 /** Content never shrinks below this (it then scrolls inside its box) and never grows past this. */

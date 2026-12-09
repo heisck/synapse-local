@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buildWidgetDocument, readWidgetMessage, WIDGET_THEME_VARS } from "@/lib/widgets/build-widget-document";
 import { registerLiveWidget, type LiveWidget } from "@/lib/widgets/live-widgets";
+import { FIT_SCALE_LIMITS, type BoxNeed } from "@/lib/workspace/fit-canvas-to-screen";
 
 const MAX_SHOWN_ERRORS = 3;
 
@@ -15,6 +16,31 @@ function readTheme() {
 /** Commands sent before the widget's page reports ready wait this long, then fail with an error in the box. */
 export const WIDGET_READY_TIMEOUT_MS = 5_000;
 const MAX_QUEUED_COMMANDS = 20;
+/** A box's need is reported in steps this big, as FitContentToBox does. */
+const NEED_STEP_PX = 16;
+
+/**
+ * The widget's box heights at full size and at its smallest scale, from the content height its page reports
+ * (`natural`, in frame px), and never under the frame's own min height. The full size is rounded down, unlike other
+ * boxes: a page that sizes its body to the frame reports the frame's own height, and rounding that up would grow the
+ * row a step, then the page with it, then the need again. The smallest is rounded up, so the page is never under 0.7×.
+ */
+export function measureWidgetNeed(frame: HTMLElement, natural: number, viewHeight: number): BoxNeed | null {
+  const box = frame.closest<HTMLElement>("[data-canvas-element]");
+  // The title and padding are the box less its body: the frame itself can be taller than the body (its min height),
+  // which made a 1440×700 heart widget's need 18 px short and the row too small (2026-12-09).
+  const body = frame.closest<HTMLElement>("[data-canvas-body]") ?? frame;
+  const boxRect = box?.getBoundingClientRect(), bodyRect = body.getBoundingClientRect(), frameRect = frame.getBoundingClientRect();
+  if (!box || !boxRect?.height || !bodyRect.height || !frameRect.height || !(viewHeight > 0)) return null;
+  // Rects include outer zooms and a box mid-animation; their ratio to the box's layout height gives board px.
+  const toBoard = box.offsetHeight / boxRect.height;
+  const chrome = (boxRect.height - bodyRect.height) * toBoard;
+  const perFramePx = (frameRect.height * toBoard) / viewHeight;
+  const minFrame = (parseFloat(getComputedStyle(frame.parentElement ?? frame).minHeight) || 0) * perFramePx;
+  const shown = (scale: number) => chrome + Math.max(minFrame, natural * perFramePx * scale);
+  const least = Math.ceil(shown(FIT_SCALE_LIMITS.min) / NEED_STEP_PX) * NEED_STEP_PX;
+  return { full: Math.max(least, Math.floor(shown(1) / NEED_STEP_PX) * NEED_STEP_PX), least };
+}
 
 /**
  * A custom widget (decision 12): the model's HTML in a sandboxed iframe (scripts and forms only, opaque origin).
@@ -25,7 +51,7 @@ const MAX_QUEUED_COMMANDS = 20;
  * that leaves its page (its runtime says "leaving", or the frame loads a second time) is no longer trusted: its
  * messages are ignored and the frame is reset to the widget's own HTML. A second escape stops the widget for good.
  */
-export function WidgetFrame({ id, html, onSend }: { id: string; html: string; onSend?: (id: string, text: string) => void }) {
+export function WidgetFrame({ id, html, onSend, onNeed }: { id: string; html: string; onSend?: (id: string, text: string) => void; onNeed?: (id: string, need: BoxNeed) => void }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   // Errors belong to one document: a corrected widget starts clean.
   const [errorLog, setErrorLog] = useState<{ doc: string; list: string[] }>({ doc: "", list: [] });
@@ -39,6 +65,8 @@ export function WidgetFrame({ id, html, onSend }: { id: string; html: string; on
   const resetCount = resets.doc === srcDoc ? resets.count : 0;
   const sendRef = useRef(onSend);
   useEffect(() => { sendRef.current = onSend; }, [onSend]);
+  const needRef = useRef(onNeed);
+  useEffect(() => { needRef.current = onNeed; }, [onNeed]);
 
   // A layout effect: attached before the frame's first load can fire, so the load count is right.
   useLayoutEffect(() => {
@@ -88,7 +116,11 @@ export function WidgetFrame({ id, html, onSend }: { id: string; html: string; on
         addError(message.message);
       } else if (message.type === "commands") live.commands = message.names;
       else if (message.type === "broken") setBroken({ doc: srcDoc, values: message.values });
-      else if (message.type === "size") setOverflow(message.height > message.viewHeight + 1);
+      else if (message.type === "size") {
+        setOverflow(message.height > message.viewHeight + 1);
+        const need = message.natural === undefined ? null : measureWidgetNeed(frame, message.natural, message.viewHeight);
+        if (need) needRef.current?.(id, need);
+      }
       else if (message.type === "send") sendRef.current?.(id, message.text);
     };
     window.addEventListener("message", onMessage);

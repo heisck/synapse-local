@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
-import { WIDGET_READY_TIMEOUT_MS, WidgetFrame } from "@/components/widgets/widget-frame";
+import { WIDGET_READY_TIMEOUT_MS, WidgetFrame, measureWidgetNeed } from "@/components/widgets/widget-frame";
 import { describeLiveWidget, getLiveWidget } from "@/lib/widgets/live-widgets";
 
 const fromFrame = (frame: HTMLIFrameElement, data: unknown, source: Window | null = frame.contentWindow) =>
@@ -96,6 +96,64 @@ describe("WidgetFrame", () => {
       expect(container.querySelector("[data-widget-error]")?.getAttribute("data-widget-error")).toContain("did not finish loading");
       expect(error).toHaveBeenCalled();
     } finally { vi.useRealTimers(); vi.restoreAllMocks(); }
+  });
+
+  it("tells the board the box heights its content needs, from the natural height the page reports", async () => {
+    const onNeed = vi.fn();
+    const { container } = render(<section data-canvas-element="beats"><div data-canvas-body=""><WidgetFrame id="beats" html="<p>x</p>" onNeed={onNeed} /></div></section>);
+    const box = container.querySelector<HTMLElement>("[data-canvas-element]")!;
+    const body = container.querySelector<HTMLElement>("[data-canvas-body]")!;
+    const frame = container.querySelector("iframe")!;
+    // A 266 px box whose body and frame are 216 px: 50 px of title and padding.
+    Object.defineProperty(box, "offsetHeight", { value: 266 });
+    box.getBoundingClientRect = () => ({ height: 266 }) as DOMRect;
+    body.getBoundingClientRect = () => ({ height: 216 }) as DOMRect;
+    frame.getBoundingClientRect = () => ({ height: 216 }) as DOMRect;
+    await fromFrame(frame, { synapseWidget: 1, type: "size", height: 216, width: 400, viewHeight: 216, viewWidth: 400, natural: 276 });
+    expect(onNeed).toHaveBeenCalledWith("beats", { full: 320, least: 256 });
+    // An older page without natural reports nothing.
+    onNeed.mockClear();
+    await fromFrame(frame, { synapseWidget: 1, type: "size", height: 216, width: 400, viewHeight: 216, viewWidth: 400 });
+    expect(onNeed).not.toHaveBeenCalled();
+  });
+
+  it("rounds a widget's need down, so a page that fills its frame never claims more than its box and grows the row step by step", () => {
+    const box = document.createElement("section");
+    box.setAttribute("data-canvas-element", "fill");
+    const frame = document.createElement("iframe");
+    box.append(frame);
+    Object.defineProperty(box, "offsetHeight", { value: 375 });
+    // Mid-animation: rects are scaled by 0.9, sizes still come out in board px. A text-size zoom of 1.25 shows the
+    // 260 px page in a 325 px frame.
+    box.getBoundingClientRect = () => ({ height: 375 * 0.9 }) as DOMRect;
+    frame.getBoundingClientRect = () => ({ height: 325 * 0.9 }) as DOMRect;
+    const need = measureWidgetNeed(frame, 260, 260)!;
+    expect(need.full).toBeLessThanOrEqual(375);
+    expect(need).toEqual({ full: 368, least: 288 });
+    expect(measureWidgetNeed(document.createElement("iframe"), 260, 260)).toBeNull();
+  });
+
+  it("counts the title and padding from the box's body, not a frame held taller than the body by its min height", () => {
+    const box = document.createElement("section");
+    box.setAttribute("data-canvas-element", "heart");
+    const body = document.createElement("div");
+    body.setAttribute("data-canvas-body", "");
+    const frame = document.createElement("iframe");
+    body.append(frame);
+    box.append(body);
+    // 2026-12-09, 1440x700: a 224 px box, 174 px body, 192 px frame (min height); the page is 276 px at scale 1.
+    Object.defineProperty(box, "offsetHeight", { value: 224 });
+    box.getBoundingClientRect = () => ({ height: 224 }) as DOMRect;
+    body.getBoundingClientRect = () => ({ height: 174 }) as DOMRect;
+    frame.getBoundingClientRect = () => ({ height: 192 }) as DOMRect;
+    expect(measureWidgetNeed(frame, 276, 192)).toEqual({ full: 320, least: 256 });
+    // A short page still needs the frame's min height (12rem) below the title.
+    const holder = document.createElement("div");
+    holder.style.minHeight = "192px";
+    body.append(holder);
+    holder.append(frame);
+    expect(measureWidgetNeed(frame, 100, 192)).toEqual({ full: 256, least: 256 });
+    expect(measureWidgetNeed(frame, 260, 0)).toBeNull();
   });
 
   it("resets a widget that navigates away, ignores the old frame, and stops it after a second escape", async () => {

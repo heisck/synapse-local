@@ -559,3 +559,13 @@ One Opus agent ran the code and security review over the uncommitted range. All 
     - `{data, xKey, yKeys}` rows, as Recharts takes them: 10 refusals today.
     - `{labels, values, unit}`: 3 refusals today.
     - Both become `labels` and `series` before the check (`WIDGET_PROP_READERS`), and values are still checked.
+- **Rows lend by need, widgets included** (decision 31; luna set 1 step 5, lab over the heart widget at 1440×700):
+  - Every box reports a full and a smallest height, widgets included: their page now sends `natural`.
+  - Any row lends what it doesn't need; if even the smallest sizes don't fit, the board scrolls rather than a box.
+  - Before, at 700 tall, the lab's body needed 297 px and had 216: its slider and code were hidden.
+  - After: lab 352 px at 0.711×, heart 256 px, nothing cut off in either theme.
+  - Five other saved boards (chart, quiz, video, equation, widget) are clean at both heights.
+  - **Traps:**
+    - A widget frame's min height (12rem) can be taller than its body. Measure the title and padding as the box less its body, not less the frame.
+    - Round a widget's full need down, or a page that fills its frame ratchets its row up 16 px at a time.
+    - Round its smallest need up, and never below its full need.
