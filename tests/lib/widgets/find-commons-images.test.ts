@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearFoundImagesCache, DESCRIPTION_CHARS, findCommonsImages, readImageDescription, FIND_IMAGES_MAX } from "@/lib/widgets/find-commons-images";
+import { clearFoundImagesCache, DESCRIPTION_CHARS, findCommonsImages, rankImagesForQuery, readImageDescription, FIND_IMAGES_MAX, type FoundImage } from "@/lib/widgets/find-commons-images";
 
 const page = (index: number, overrides: Record<string, unknown> = {}) => ({
   title: `File:Heart ${index}.svg`, index,
@@ -22,6 +22,42 @@ describe("findCommonsImages", () => {
     expect(images[0]).toMatchObject({ url: "https://upload.wikimedia.org/thumb/heart-1.png", size: "900x700", credit: "Wikimedia Commons: ZooFari, CC BY-SA 3.0", description: "Diagram of the heart" });
     const url = new URL(String((fetchImpl.mock.calls[0] as unknown[])[0]));
     expect(url.searchParams.get("gsrsearch")).toBe("human heart filetype:bitmap|drawing");
+  });
+
+  it("puts the pictures holding the most search words first, says which words, and drops the ones holding none", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const noHeart = { ImageDescription: { value: "Seen from above" } };
+    const pages = [
+      { ...page(1, { extmetadata: noHeart }), title: "File:Accra street.jpg" },
+      { ...page(2, { extmetadata: noHeart }), title: "File:Valve stem.jpg" },
+      { ...page(3), title: "File:Heart valves open.png" },
+    ];
+    const images = await findCommonsImages("heart valves", answer(pages) as unknown as typeof fetch);
+    expect(images.map((image) => [image.title, image.matches])).toEqual([["Heart valves open.png", ["heart", "valves"]], ["Valve stem.jpg", ["valves"]]]);
+    expect(images[0].shape).toBe("wide, 1.3:1");
+  });
+
+  it("puts a map, flag or scan the search did not ask for, and a small picture, after the others", () => {
+    const image = (title: string, pixels: [number, number] = [1200, 900]) => ({ url: "https://u/x", title, size: "", credit: "", description: "", pixels });
+    const ranked = rankImagesForQuery([image("Heart map.png"), image("Heart tiny.png", [300, 200]), image("Heart flag.svg"), image("Heart scan page 3.pdf"), image("Heart.png")], "heart");
+    expect(ranked.map((entry) => entry.title)).toEqual(["Heart.png", "Heart tiny.png", "Heart map.png", "Heart flag.svg", "Heart scan page 3.pdf"]);
+    expect(rankImagesForQuery([image("Ghana.png"), image("Ghana map.png")], "map of Ghana").map((entry) => entry.title)).toEqual(["Ghana map.png", "Ghana.png"]);
+    expect(rankImagesForQuery([image("Map.png"), image("Ghana.png")], "ghana map")[0].title).toBe("Map.png");
+  });
+
+  it("puts surgery photos and pictures labelled in another language later, and keeps one of each picture family", () => {
+    const image = (title: string, description = ""): FoundImage => ({ url: "https://u/x", title, size: "", credit: "", description });
+    const ranked = rankImagesForQuery([
+      image("Heart valve replacement operations.jpg"), image("2011 Heart Valves es.png"), image("Heart valves.svg"),
+      image("Damaged heart valve (NIH 628720).png"), image("Damaged heart valve (NIH 628730).png"),
+    ], "heart valve");
+    expect(ranked.map((entry) => entry.title)).toEqual(["Heart valves.svg", "Damaged heart valve (NIH 628720).png", "2011 Heart Valves es.png", "Heart valve replacement operations.jpg"]);
+    expect(rankImagesForQuery([image("Heart.png"), image("Heart dissection.jpg")], "heart dissection")[0].title).toBe("Heart dissection.jpg");
+  });
+
+  it("keeps Commons' order when the search has no usable words", () => {
+    const image = (title: string): FoundImage => ({ url: "https://u/x", title, size: "", credit: "", description: "" });
+    expect(rankImagesForQuery([image("B"), image("A")], "of a").map((entry) => [entry.title, entry.matches])).toEqual([["B", undefined], ["A", undefined]]);
   });
 
   it("drops non-images and non-https links, and caps the list", async () => {

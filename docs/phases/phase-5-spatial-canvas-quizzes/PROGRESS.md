@@ -360,3 +360,12 @@ One Opus agent ran the code and security review over the uncommitted range. All 
     - teaching: 7,630 → 9,261 characters;
     - talker: 1,794 → 2,145 characters.
   - Exam parts are left out, as the owner asked.
+- **Chunk 21 (part 1): picture ranking.** `rankImagesForQuery` searches 12 pictures and returns the best 4.
+  - **Order:**
+    - most search words in the title and description first (singulars count);
+    - pictures holding none are dropped when another holds one;
+    - pictures with marks against them come later: an unasked map, flag, logo or scan, or an operation or dissection (2 each); labels in another language (1); small, under 600 px (1);
+    - one picture per title family.
+  - **New fields** on each picture: `matches` (which search words it holds) and `shape` (for picking the box).
+  - **Live Commons searches:** for "heart valves" the surgery photo and the Spanish diagram dropped out of the top 4. For "mitochondria structure" the 4 copies of one artwork became 1, which leaves a single result. Text can't tell a good diagram from a poor one, so part 2 (showing the model the thumbnails) is still open.
+  - **Openverse checked and not added:** it answered in about 1.5 s, but its top 5 for "mitochondria" and "heart valves" were mostly Flickr photos, not teaching diagrams.
