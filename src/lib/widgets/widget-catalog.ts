@@ -23,7 +23,7 @@ const chartProps = z.object({
   xLabel: z.string().max(60).optional(),
   yLabel: z.string().max(60).optional(),
   stacked: z.boolean().optional(),
-  height: z.number().min(120).max(600).optional(),
+  // No height: the box sets it (a model-set height drew a small chart in a big box). A sent height is dropped with a note.
 }).superRefine((chart, ctx) => {
   chart.series.forEach((series, i) => {
     if (series.values.length !== chart.labels.length) ctx.addIssue({ code: "custom", path: ["series", i, "values"], message: `has ${series.values.length} values but there are ${chart.labels.length} labels; give one value per label` });
@@ -44,7 +44,7 @@ const diagramProps = z.object({
   direction: z.enum(["down", "right"]).optional(),
   directed: z.boolean().optional(),
   highlight: oneOrMany(z.string().max(40), 40).optional(),
-  height: z.number().min(160).max(700).optional(),
+  // No height, as for charts: the diagram fills its box.
 }).superRefine((diagram, ctx) => {
   const ids = new Set<string>();
   diagram.nodes.forEach((node, i) => {

@@ -68,6 +68,16 @@ describe("checkWidgetSpec", () => {
     expect(result.ok && result.spec.elements.t.props).toEqual({ text: "hi" });
   });
 
+  it("drops a chart or diagram height, since the box sets it, and never offers one", () => {
+    const chart = checkWidgetSpec(shorthandSpec("Chart", { type: "bar", labels: ["a"], series: [{ name: "n", values: [1] }], height: 200 }));
+    expect(chart.ok && chart.notes[0]).toContain("main.height");
+    expect(chart.ok && (chart.spec.elements.main.props as Record<string, unknown>).height).toBeUndefined();
+    const diagram = checkWidgetSpec(shorthandSpec("Diagram", { nodes: [{ id: "a" }], height: 300 }));
+    expect(diagram.ok && (diagram.spec.elements.main.props as Record<string, unknown>).height).toBeUndefined();
+    const lines = describeWidgetCatalog().split("\n");
+    for (const name of ["Chart", "Diagram"]) expect(lines.find((line) => line.startsWith(`${name}(`))).not.toContain("height");
+  });
+
   it("moves on/visible written inside props out to the element", () => {
     const result = checkWidgetSpec({ root: "b", elements: { b: { type: "Button", props: { label: "Go", on: { press: { action: "setState", params: { statePath: "/x", value: 1 } } } } } } });
     expect(result.ok).toBe(true);

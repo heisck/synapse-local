@@ -406,3 +406,6 @@ One Opus agent ran the code and security review over the uncommitted range. All 
   - **Unchanged widgets stay loaded:** a widget frame's document comes from its HTML, so when the real canvas replaces a preview with the same HTML, the widget does not reload.
   - **Trap:** a route pull that sends nothing may never be pulled again. The pull loop therefore reads on past tool input that brings no new preview.
 
+- **Reviewer items 5 and 11.**
+  - **Item 5 (fixed):** Chart and Diagram no longer take a `height`. The box sets it. A sent `height` is dropped with the usual unknown-prop note, and the catalogue line no longer offers it.
+  - **Item 11 (no change needed):** the Antigravity tool list is not a duplicate. Its models call our tools through `call_mcp_tool` and never see the schemas (phase 4 trap). The tool list (10,642 characters) and the system prompt (11,227 characters) share no sentence of 40 or more characters.

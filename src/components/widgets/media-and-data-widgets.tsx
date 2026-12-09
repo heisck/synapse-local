@@ -81,15 +81,15 @@ export function VideoWidget({ url, title, caption, start }: { url: string; title
 
 type ChartProps = {
   type: "bar" | "line" | "area" | "pie" | "scatter"; labels: (string | number)[]; series: { name: string; values: number[] }[];
-  xLabel?: string; yLabel?: string; stacked?: boolean; height?: number;
+  xLabel?: string; yLabel?: string; stacked?: boolean;
 };
 const seriesColor = (i: number) => `var(--chart-${(i % 8) + 1})`;
 const axis = { stroke: "var(--border)", tick: { fill: "var(--muted-foreground)", fontSize: 12 }, tickLine: false } as const;
 const tooltipStyle = { background: "var(--popover)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--popover-foreground)", fontSize: 12 };
 
 /** Recharts with the validated fixed-order palette; tooltips always, a legend only for two or more series. */
-/** No height given: the chart fills its box (at least 240 px), so a chart box is never a small chart in a big frame. */
-export function ChartWidget({ type, labels, series, xLabel, yLabel, stacked, height }: ChartProps) {
+/** The chart fills its box (at least 240 px), so a chart box is never a small chart in a big frame. */
+export function ChartWidget({ type, labels, series, xLabel, yLabel, stacked }: ChartProps) {
   const rows = useMemo(() => labels.map((label, i) => ({ label, ...Object.fromEntries(series.map((s, j) => [`s${j}`, s.values[i]])) })), [labels, series]);
   // itemSorter null: series order, not alphabetical (Recharts' default), so colour order matches the data.
   const legend = series.length > 1 ? <Legend itemSorter={null} wrapperStyle={{ fontSize: 12, color: "var(--foreground)" }} /> : null;
@@ -133,16 +133,16 @@ export function ChartWidget({ type, labels, series, xLabel, yLabel, stacked, hei
         ))}</BarChart>;
     }
   })();
-  return <div data-chart={type} className={cn("w-full", !height && "h-full min-h-60")}><ResponsiveContainer width="100%" height={height ?? "100%"}>{chart}</ResponsiveContainer></div>;
+  return <div data-chart={type} className="h-full min-h-60 w-full"><ResponsiveContainer width="100%" height="100%">{chart}</ResponsiveContainer></div>;
 }
 
 type DiagramProps = {
   nodes: { id: string; label?: string }[]; edges?: { from: string; to: string; label?: string }[];
-  direction?: "down" | "right"; directed?: boolean; highlight?: string | string[]; height?: number;
+  direction?: "down" | "right"; directed?: boolean; highlight?: string | string[];
 };
 
 /** A tree or graph, laid out in layers; highlighted nodes (e.g. visited in BFS) take the primary colour. */
-export function DiagramWidget({ nodes, edges = [], direction = "down", directed = true, highlight, height }: DiagramProps) {
+export function DiagramWidget({ nodes, edges = [], direction = "down", directed = true, highlight }: DiagramProps) {
   const flow = useMemo(() => {
     const positions = layoutDiagram(nodes, edges, direction);
     const [source, target] = direction === "down" ? (["bottom", "top"] as const) : (["right", "left"] as const);
@@ -163,7 +163,7 @@ export function DiagramWidget({ nodes, edges = [], direction = "down", directed 
   }, [nodes, edges, direction, directed, highlight]);
   return (
     // Read-only diagram: React Flow's connection handles are made invisible through its own colour variables.
-    <div data-diagram="" className={cn("w-full", !height && "h-full min-h-72")} style={{ height, ["--xy-handle-background-color" as string]: "transparent", ["--xy-handle-border-color" as string]: "transparent" }}>
+    <div data-diagram="" className="h-full min-h-72 w-full" style={{ ["--xy-handle-background-color" as string]: "transparent", ["--xy-handle-border-color" as string]: "transparent" }}>
       <ReactFlow nodes={flow.flowNodes} edges={flow.flowEdges} fitView nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} zoomOnScroll={false} preventScrolling={false}
         className="!bg-transparent" />
     </div>
