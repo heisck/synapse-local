@@ -1,3 +1,4 @@
+import { MEDIUM_BY_CONTENT } from "@/lib/tools/teaching-prompt";
 import { describe, expect, it, vi } from "vitest";
 import type { PageAnalysis } from "@/lib/documents/document-types";
 import { WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
@@ -610,14 +611,22 @@ describe("canvas tool result without a measurement", () => {
 });
 
 describe("teaching prompt: quizzes and guided solving", () => {
+  it("holds the owner's teaching rules once each: running story, analogy table, letter anchors, medium by content, brevity", () => {
+    const prompt = buildWorkspaceSystemPrompt();
+    for (const rule of ["CONNECTED LEARNING", "two-column table box (the real thing | its part in the story)", "memory anchor made from letters already in the term", "Be brief: one clear sentence", "a code trace", "a worked example with the learner's numbers", "a tree or ladder Diagram", "When a brief names a medium, build that one"])
+      expect(prompt.split(rule)).toHaveLength(2);
+    for (const [content, medium] of MEDIUM_BY_CONTENT) expect(prompt).toContain(`${content}: ${medium}`);
+  });
+
 
   it("offers a quiz when a topic ends by default, and only on request when the learner turned that off", () => {
     const on = buildWorkspaceSystemPrompt();
-    expect(on).toContain("When you finish a topic");
+    expect(on).toContain("After each part (one idea taught and shown): a quiz box (kind quiz) of 1 or 2 quick multiple-choice questions");
+    expect(on).toContain("when you finish a topic, 2 or 3 on the whole topic");
     expect(on).not.toContain("Quiz only when the learner asks");
     const off = buildWorkspaceSystemPrompt({ quizAfterTopic: false });
     expect(off).toContain("Quiz only when the learner asks");
-    expect(off).not.toContain("When you finish a topic");
+    expect(off).not.toContain("After each part");
   });
 
   it("tells the model the screen never scrolls and to explain by showing things work, not with boxes to fill in", () => {
@@ -641,11 +650,13 @@ describe("talker prompt", () => {
   it("answers aloud with no tools, sees the screen, ends with a brief and follows the quiz setting", () => {
     const prompt = buildTalkerSystemPrompt();
     expect(prompt).toContain("you cannot build anything yourself");
-    expect(prompt).toContain("<brief>what to show and why</brief>");
+    expect(prompt).toContain("<brief>medium: the medium. What to show and why</brief>");
+    expect(prompt).toContain("code that runs: code trace");
+    expect(prompt).toContain("Keep one everyday story running through a topic");
     expect(prompt).toContain("<brief>nothing to build</brief>");
     expect(prompt).toContain("[Now: …]");
     expect(prompt).not.toContain("put_elements");
-    expect(prompt).toContain("When a topic ends");
+    expect(prompt).toContain("After each part (one idea taught and shown), ask in your brief for a quiz of 1 or 2");
     expect(buildTalkerSystemPrompt({ quizAfterTopic: false })).toContain("only when the learner asks to be tested");
   });
 });

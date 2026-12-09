@@ -341,3 +341,22 @@ One Opus agent ran the code and security review over the uncommitted range. All 
     - **The verdict:** a hit turns it to fix.
   - **Checked in Chromium on :3917.** A widget whose button writes `'Total: ' + (Number('x') + 1)` reported `NaN in "Total: NaN"` after the click and nothing before it. A text box's "Score: undefined" sits in sans-serif text inside `[data-canvas-content]`, where the measurement reads it.
   - **Trap:** jsdom has no layout, so the hidden-text check uses computed `display` and `visibility` and the `hidden` attribute, not `getClientRects`.
+- **Chunk 20: the owner's teaching rules, and the talker picks the medium.**
+  - `MEDIUM_BY_CONTENT` lists 12 pairings in one place, and both prompts print it. Some of them:
+    - hierarchy: tree or ladder;
+    - process: step-through;
+    - code that runs: code trace;
+    - maths: worked example;
+    - confusable ideas: side by side;
+    - plain fact: one sentence.
+  - New rules in the teaching prompt:
+    - CONNECTED LEARNING: a running story, a two-column analogy table, memory anchors made from letters in the term;
+    - be brief;
+    - how to build a code trace, a worked example and a tree or ladder.
+    - "Tabs to compare" is now "side by side".
+  - Quizzes now come after each part (1 or 2 MCQs) and at the end of each topic (2 or 3).
+  - The talker's brief now starts `medium: …`. `readBriefMedium` reads it, and `describeBuilderTask` adds `[Medium: …]` for the builder.
+  - Prompt sizes, measured:
+    - teaching: 7,630 → 9,261 characters;
+    - talker: 1,794 → 2,145 characters.
+  - Exam parts are left out, as the owner asked.
