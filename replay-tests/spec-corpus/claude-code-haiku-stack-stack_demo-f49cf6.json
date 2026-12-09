@@ -1,0 +1,107 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "01-stack",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "f49cf63df9267143",
+  "box": {
+    "id": "stack_demo",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "view",
+            "count",
+            "row"
+          ]
+        },
+        "view": {
+          "type": "ArrayView",
+          "props": {
+            "items": {
+              "$state": "/stack"
+            },
+            "layout": "stack",
+            "pointers": [
+              {
+                "index": -1,
+                "label": "top"
+              }
+            ]
+          },
+          "children": []
+        },
+        "count": {
+          "type": "Stat",
+          "props": {
+            "label": "Plates in the stack",
+            "value": {
+              "$computed": "count",
+              "args": {
+                "of": {
+                  "$state": "/stack"
+                }
+              }
+            }
+          },
+          "children": []
+        },
+        "row": {
+          "type": "Row",
+          "props": {
+            "gap": "sm"
+          },
+          "children": [
+            "push",
+            "pop"
+          ]
+        },
+        "push": {
+          "type": "Button",
+          "props": {
+            "label": "Push a plate on top"
+          },
+          "on": {
+            "press": {
+              "action": "pushState",
+              "params": {
+                "statePath": "/stack",
+                "value": "Plate"
+              }
+            }
+          },
+          "children": []
+        },
+        "pop": {
+          "type": "Button",
+          "props": {
+            "label": "Pop the top plate",
+            "variant": "outline"
+          },
+          "on": {
+            "press": {
+              "action": "popState",
+              "params": {
+                "statePath": "/stack"
+              }
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "stack": [
+          "Plate",
+          "Plate"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "7f137d5456e349c6",
+  "box": {
+    "id": "pop_chart",
+    "kind": "chart",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Chart",
+          "props": {
+            "type": "bar",
+            "labels": [
+              "India",
+              "China",
+              "United States",
+              "Indonesia",
+              "Pakistan"
+            ],
+            "series": [
+              {
+                "name": "Population (millions)",
+                "values": [
+                  1460,
+                  1410,
+                  340,
+                  280,
+                  255
+                ]
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

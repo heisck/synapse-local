@@ -1,0 +1,147 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-09"
+  },
+  "contentHash": "799ed640d2d54e3a",
+  "box": {
+    "id": "compile_steps",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "stage",
+            "s1",
+            "s2",
+            "s3",
+            "s4",
+            "s5",
+            "row"
+          ]
+        },
+        "stage": {
+          "type": "Stat",
+          "props": {
+            "label": "Stage",
+            "value": {
+              "$template": "${/step} of 5"
+            }
+          },
+          "children": []
+        },
+        "s1": {
+          "type": "Text",
+          "props": {
+            "text": "Stage 1: you write code people can read. Here it is: total = 2 + 3"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 1
+          },
+          "children": []
+        },
+        "s2": {
+          "type": "Text",
+          "props": {
+            "text": "Stage 2: the compiler cuts the code into small pieces called tokens."
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 2
+          },
+          "children": []
+        },
+        "s3": {
+          "type": "Code",
+          "props": {
+            "language": "text",
+            "code": "      +\n     / \\\n    2   3"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 3
+          },
+          "children": []
+        },
+        "s4": {
+          "type": "Code",
+          "props": {
+            "language": "text",
+            "code": "LOAD 2\nADD 3\nSTORE total"
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 4
+          },
+          "children": []
+        },
+        "s5": {
+          "type": "Stat",
+          "props": {
+            "label": "total now holds",
+            "value": 5
+          },
+          "visible": {
+            "$state": "/step",
+            "eq": 5
+          },
+          "children": []
+        },
+        "row": {
+          "type": "Row",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "next",
+            "reset"
+          ]
+        },
+        "next": {
+          "type": "Button",
+          "props": {
+            "label": "Next stage",
+            "variant": "primary"
+          },
+          "on": {
+            "press": {
+              "action": "incrementState",
+              "params": {
+                "statePath": "/step",
+                "by": 1
+              }
+            }
+          },
+          "children": []
+        },
+        "reset": {
+          "type": "Button",
+          "props": {
+            "label": "Start over",
+            "variant": "outline"
+          },
+          "on": {
+            "press": {
+              "action": "setState",
+              "params": {
+                "statePath": "/step",
+                "value": 1
+              }
+            }
+          },
+          "children": []
+        }
+      },
+      "state": {
+        "step": 1
+      }
+    }
+  }
+}

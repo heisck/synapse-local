@@ -217,8 +217,21 @@ describe("media and data components", () => {
   it("says what a wrong-typed prop got, and which keys an object had when a field is missing (2026-12-09 haiku quiz refusal named neither)", () => {
     const q = { question: "Which plate comes off?", options: ["Top", "Bottom"] };
     expect(error("Quiz", { questions: [{ ...q, answer: [0] }] })).toContain("questions.0.answer: is the 0-based index of the right option, a number: 0 for the first (got [0])");
-    expect(error("Quiz", { questions: [{ ...q, correct: 0 }] })).toContain("(missing; it has question, options, correct)");
-    expect(error("Quiz", { questions: [{ ...q }, { ...q, correct: 1 }] })).toMatch(/has question, options\); element "main" \(Quiz\): questions\.1\.answer/);
+    expect(error("Quiz", { questions: [{ ...q, right: 0 }] })).toContain("(missing; it has question, options, right)");
+    expect(error("Quiz", { questions: [{ ...q }, { ...q, right: 1 }] })).toMatch(/has question, options\); element "main" \(Quiz\): questions\.1\.answer/);
+  });
+
+  it("reads the answer under another name only when answer is missing and one alias is given (2026-12-09: haiku sent answerIndex, refused twice)", () => {
+    const q = { question: "Which plate comes off first?", options: ["Bottom", "Top"] };
+    const drawn = (question: Record<string, unknown>) => {
+      const checked = one("Quiz", { questions: [question] });
+      return checked.ok ? (checked.spec.elements.main.props as { questions: Array<{ answer: unknown }> }).questions[0].answer : checked.error;
+    };
+    expect(drawn({ ...q, answerIndex: 1 })).toBe(1);
+    expect(drawn({ ...q, correct_answer: "Top" })).toBe(1);
+    expect(drawn({ ...q, answer: 0, answerIndex: 1 })).toBe(0);
+    expect(drawn({ ...q, answerIndex: 1, correct: 0 })).toContain("(missing; it has question, options, answerIndex, correct)");
+    expect(drawn({ ...q, answerIndex: 5 })).toContain("0 to 1");
   });
 
   it("checks quizzes: the answer must be one of the options", () => {

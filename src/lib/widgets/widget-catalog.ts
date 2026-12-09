@@ -57,13 +57,26 @@ const diagramProps = z.object({
 });
 
 /**
+ * Other names models give the answer. Haiku sent `answerIndex` in 2 of 31 quiz runs on 2026-12-09, though the catalogue
+ * line says `answer`; each was refused and cost a retry. Read only when `answer` is missing and exactly one is present.
+ */
+export const QUIZ_ANSWER_ALIASES = ["answerIndex", "answer_index", "correctIndex", "correct_index", "correctAnswer", "correct_answer", "correct"] as const;
+
+const readQuizAnswerAlias = (question: Record<string, unknown>) => {
+  if (Object.hasOwn(question, "answer")) return question;
+  const named = QUIZ_ANSWER_ALIASES.filter((key) => Object.hasOwn(question, key));
+  return named.length === 1 ? { ...question, answer: question[named[0]] } : question;
+};
+
+/**
  * Models often name the right option instead of giving its index (2026-12-09 eval log: "expected number, received
  * string", then a retry). The option's own text, a digit string, or a lone letter when no option is that letter, all
  * name one option without doubt, so they become its index. A digit that is one option's text and another option's
  * index is left alone. Anything else gets an error that says what answer is.
  */
-const readQuizAnswer = (question: unknown) => {
-  if (!question || typeof question !== "object") return question;
+const readQuizAnswer = (sent: unknown) => {
+  if (!sent || typeof sent !== "object") return sent;
+  const question = readQuizAnswerAlias(sent as Record<string, unknown>);
   const { answer, options } = question as { answer?: unknown; options?: unknown };
   if (typeof answer !== "string" || !Array.isArray(options)) return question;
   const said = answer.trim().toLowerCase();
