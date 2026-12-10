@@ -252,10 +252,18 @@ export function pcm16ToFloat32(bytes: Uint8Array): Float32Array {
 export async function* readPcm16(body: ReadableStream<Uint8Array>): AsyncGenerator<Float32Array> {
   const reader = body.getReader();
   let carry: Uint8Array | null = null;
+  let ended = false;
   try {
     for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return;
+      // A failed read (the request was stopped) leaves nothing to cancel.
+      const { done, value } = await reader.read().catch((error: unknown) => {
+        ended = true;
+        throw error;
+      });
+      if (done) {
+        ended = true;
+        return;
+      }
       if (!value || value.length === 0) continue;
       let bytes = value;
       if (carry) {
@@ -269,7 +277,7 @@ export async function* readPcm16(body: ReadableStream<Uint8Array>): AsyncGenerat
       if (even > 0) yield pcm16ToFloat32(bytes.subarray(0, even));
     }
   } finally {
-    reader.releaseLock();
+    await stopReading(reader, ended);
   }
 }
 
@@ -280,10 +288,18 @@ export async function* readSpeechFrames(
 ): AsyncGenerator<Float32Array> {
   const reader = body.getReader();
   let buffer = new Uint8Array(0);
+  let ended = false;
   try {
     for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
+      // A failed read (the request was stopped) leaves nothing to cancel.
+      const { done, value } = await reader.read().catch((error: unknown) => {
+        ended = true;
+        throw error;
+      });
+      if (done) {
+        ended = true;
+        break;
+      }
       if (!value || value.length === 0) continue;
       const joined = new Uint8Array(buffer.length + value.length);
       joined.set(buffer);
@@ -310,8 +326,17 @@ export async function* readSpeechFrames(
     }
     if (buffer.length > 0) throw new Error("The voice helper stream ended in the middle of a frame.");
   } finally {
-    reader.releaseLock();
+    await stopReading(reader, ended);
   }
+}
+
+/**
+ * Lets go of a speech body. Stopped before its end (the learner talked over it, chunk 34), the body is cancelled, so
+ * the helper stops making audio nobody will hear and is free for the next words at once.
+ */
+async function stopReading(reader: ReadableStreamDefaultReader<Uint8Array>, ended: boolean): Promise<void> {
+  if (!ended) await reader.cancel().catch((error: unknown) => console.warn("[VoiceHelper] could not cancel dropped speech", error));
+  reader.releaseLock();
 }
 
 export function sampleRateOf(response: Response, fallback: number): number {

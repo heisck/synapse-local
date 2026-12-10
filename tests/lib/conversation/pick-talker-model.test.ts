@@ -6,7 +6,7 @@ describe("pickTalkerModel", () => {
     expect(pickTalkerModel("claude-code")).toBe("haiku");
     expect(pickTalkerModel("codex")).toBe("gpt-6-luna");
     expect(pickTalkerModel("antigravity")).toBe("gemini-4-hydrogen-low");
-    expect(pickTalkerModel("gemini-cli")).toBeNull();
+    expect(pickTalkerModel("gemini-cli")).toBe("flash-lite");
   });
 });
 

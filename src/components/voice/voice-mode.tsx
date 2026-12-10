@@ -32,6 +32,7 @@ import type { WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 import { readServerSentEvents } from "@/lib/conversation/stream-conversation-turn";
 import { describeBuilderTask, pickTalkerModel } from "@/lib/conversation/pick-talker-model";
+import { briefKeepsBuild, describeAsideForTalker, describeAsidesForBuilder, type BuildAside } from "@/lib/conversation/talk-while-building";
 import type { ProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import {
   DEFAULT_SPEECH_ENGINE,
@@ -50,7 +51,7 @@ import {
   splitSpeechUnits,
 } from "@/lib/speech/split-reply-into-speech-chunks";
 import { BARGE_IN } from "@/lib/voice/barge-in";
-import { controlLiveWidget } from "@/lib/widgets/live-widgets";
+import { controlLiveWidget, waitForLiveWidgetsReady } from "@/lib/widgets/live-widgets";
 import { SpeechTimedControls } from "@/lib/widgets/schedule-with-speech";
 import { WidgetEventGate, widgetEventPrompt } from "@/lib/widgets/widget-events";
 import {
@@ -89,6 +90,8 @@ import {
 
 // Silence allowed between stream events. Tool turns (a web search, a big table) can think for over a minute.
 const TURN_DEADLINE_MS = 120_000;
+/** A new widget's page usually loads well under this; the measurement waits for it so it can list its commands. */
+const WIDGET_MEASURE_WAIT_MS = 1_500;
 /** The talker's conversation id per workspace and provider (decision 16), so a page reload keeps its memory. */
 const TALKER_SESSION_KEY_PREFIX = "synapse-local-talker-session:";
 function readStoredTalkerSession(key: string): string | undefined {
@@ -127,6 +130,8 @@ const KEPT_GOING_SHOWN = "(going on with the lesson)";
  */
 export const KEEP_TEACHING_LEAD_S = 4;
 const CONTROL_TICK_MS = 50;
+/** How long the build's words wait for the learner who talked over the voice to finish speaking (chunk 34). */
+const LEARNER_FLOOR_MS = 12_000;
 /** States where the tutor is waiting for the learner, so a click in a box can start a turn. */
 const TUTOR_IDLE_STATES: ReadonlySet<OrbState> = new Set(["listening", "error"]);
 
@@ -299,7 +304,18 @@ export function VoiceMode({
   const menuRef = useRef<HTMLDivElement>(null);
   const turnRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  /**
+   * Chunk 34: the running turn while it builds out of sight. `quiet`: building with the voice silent, so the learner's
+   * words go to the talker and the build goes on. `answering`: the talker is answering them; `hush` stops only that.
+   */
+  const asideRef = useRef<{
+    quiet: () => boolean; answering: () => boolean; hush: () => void; cut: () => boolean; settle: () => void; ask: (words: string) => void;
+  } | null>(null);
+  /** What the learner said during builds and what the voice answered, told to the learner's model on its next turn. */
+  const asidesRef = useRef<BuildAside[]>([]);
   const queueRef = useRef<PcmQueue | null>(null);
+  /** Speech chunks taken from a feed whose audio is still being made (not yet in the queue). */
+  const speechInFlightRef = useRef(0);
   const vadRef = useRef<VadHandle | null>(null);
   const micRef = useRef<Promise<MediaStream> | null>(null);
   const vadLevelRef = useRef(0);
@@ -435,63 +451,72 @@ export function VoiceMode({
           await feed.next(controller.signal);
           continue;
         }
-        const upTo = feed.takenUpTo;
-        const units = unchunked ? [] : splitSpeechUnits(text);
-        const pieces = unchunked ? [text] : units;
-        if (!timing || pieces.length === 0) {
+        // Words taken but not yet playing: the voice is not idle (chunk 34 lets the learner talk only when it is).
+        speechInFlightRef.current += 1;
+        try {
+          const upTo = feed.takenUpTo;
+          const units = unchunked ? [] : splitSpeechUnits(text);
+          const pieces = unchunked ? [text] : units;
+          if (!timing || pieces.length === 0) {
+            onChunkScheduled?.(upTo, queue.scheduledEnd);
+            continue;
+          }
+
+          const first = timing.pieces.length;
+          timing.pieces.push(...pieces);
+          setAlong(readAlongOf(timing.pieces));
+
+          const marked = { next: -1 };
+          let current = first;
+          const skips = feed.skips;
+          const stream = await helperSpeechStream(text, {
+            engine: activeEngine,
+            voice: activeVoice,
+            origin: activeOrigin,
+            fetchImpl: activeFetch,
+            signal: controller.signal,
+            ...(unchunked
+              ? {}
+              : {
+                  units,
+                  onUnit: (unit) => {
+                    if (unit < units.length) marked.next = first + unit;
+                  },
+                }),
+          });
+
+          for await (const chunk of stream.chunks) {
+            if (token !== turnRef.current || controller.signal.aborted) return;
+            // The learner talked over these words during a build: they are dropped, the rest of the reply goes on.
+            if (feed.skips !== skips) break;
+            queue.enqueue(chunk, stream.sampleRate);
+            const at = queue.scheduledEnd - chunk.length / stream.sampleRate;
+            if (marked.next >= 0) {
+              const previous = timing.marks[current];
+              if (previous && current !== marked.next) previous.end = at;
+              current = marked.next;
+              marked.next = -1;
+              timing.marks[current] = { start: at, end: null };
+            } else if (!timing.marks[current]) {
+              timing.marks[current] = {
+                start: at,
+                end: null,
+                through: first + pieces.length - 1,
+              };
+            }
+            addVoicedSpans((timing.voiced[current] ??= []), chunk, stream.sampleRate, at);
+            if (!started) {
+              started = true;
+              onFirstAudio();
+            }
+            if (stateRef.current !== "speaking") setVoiceState("speaking");
+          }
+          const mark = timing.marks[current];
+          if (mark) mark.end = queue.scheduledEnd;
           onChunkScheduled?.(upTo, queue.scheduledEnd);
-          continue;
+        } finally {
+          speechInFlightRef.current -= 1;
         }
-
-        const first = timing.pieces.length;
-        timing.pieces.push(...pieces);
-        setAlong(readAlongOf(timing.pieces));
-
-        const marked = { next: -1 };
-        let current = first;
-        const stream = await helperSpeechStream(text, {
-          engine: activeEngine,
-          voice: activeVoice,
-          origin: activeOrigin,
-          fetchImpl: activeFetch,
-          signal: controller.signal,
-          ...(unchunked
-            ? {}
-            : {
-                units,
-                onUnit: (unit) => {
-                  if (unit < units.length) marked.next = first + unit;
-                },
-              }),
-        });
-
-        for await (const chunk of stream.chunks) {
-          if (token !== turnRef.current || controller.signal.aborted) return;
-          queue.enqueue(chunk, stream.sampleRate);
-          const at = queue.scheduledEnd - chunk.length / stream.sampleRate;
-          if (marked.next >= 0) {
-            const previous = timing.marks[current];
-            if (previous && current !== marked.next) previous.end = at;
-            current = marked.next;
-            marked.next = -1;
-            timing.marks[current] = { start: at, end: null };
-          } else if (!timing.marks[current]) {
-            timing.marks[current] = {
-              start: at,
-              end: null,
-              through: first + pieces.length - 1,
-            };
-          }
-          addVoicedSpans((timing.voiced[current] ??= []), chunk, stream.sampleRate, at);
-          if (!started) {
-            started = true;
-            onFirstAudio();
-          }
-          if (stateRef.current !== "speaking") setVoiceState("speaking");
-        }
-        const mark = timing.marks[current];
-        if (mark) mark.end = queue.scheduledEnd;
-        onChunkScheduled?.(upTo, queue.scheduledEnd);
       }
 
       await queue.drained(controller.signal);
@@ -501,7 +526,8 @@ export function VoiceMode({
 
   const runTurn = useCallback(
     /** shownAs: what the learner sees for this turn, when the model gets more (a box event's "Not spoken" note). */
-    async (userText: string, shownAs: string = userText, keptGoing = false) => {
+    /** builderTask: the prompt for the learner's model when the talker already answered (chunk 34). */
+    async (userText: string, shownAs: string = userText, keptGoing = false, builderTask?: string) => {
       const {
         providerId: activeProvider,
         model: activeModel,
@@ -535,6 +561,8 @@ export function VoiceMode({
 
       let fullText = "";
       let endRequested = false;
+      // Words said before end_session were the goodbye: anything after it is a second one (Sonnet eval-deck8).
+      let saidBeforeEnd = false;
       let keepGoing = false;
       let timedOut = false;
       let turnFailed = false;
@@ -555,10 +583,25 @@ export function VoiceMode({
       const controls = new SpeechTimedControls();
       // Slide changes and zooms the voice has not reached yet: a measurement taken meanwhile shows the old view.
       let viewerHeld = 0;
-      // Board changes wait for the voice too while a slide change is held or the voice is ending the last part (review:
-      // the next part's boxes landed while the voice still described the old slide). They then share the slides' queue.
+      // Board changes wait for the voice too while a slide change or a box control is held, or the voice is ending the
+      // last part (review: the next part's boxes landed while the voice still described the old slide; a scene cue held
+      // for speech found its box already replaced and was dropped). They then share one queue, in the order called.
       let canvasHeld = 0;
       let aheadUntil = -Infinity;
+      // Chunk 34: a put_elements call being written (or the fast builder running) is a build the learner may talk over.
+      let drafting = false;
+      let inBuilder = false;
+      // One model speaks and builds: once it has spoken and its voice ran out while the reply goes on, it is building
+      // (a put_elements call arrives whole, only after it is written; Haiku live check).
+      let inReply = false;
+      // The talker's brief asked for something new: the rest of this reply is dropped while the new turn starts.
+      let superseded = false;
+      let asideBusy: Promise<void> | null = null;
+      // The builder's words that arrive while the talker answers; spoken after it.
+      let heldText = "";
+      // Open from the moment the learner talks over the voice during a build until their words are answered.
+      let floor: { closed: Promise<void>; close: () => void } | null = null;
+      const spokenAt = () => feed.caption.spoken.trimEnd().length + heldText.length;
       const controlClock = setInterval(() => controls.pending && controls.tick(audioNow()), CONTROL_TICK_MS);
       let speaking: Promise<void> | undefined;
       const startSpeaking = () => {
@@ -625,6 +668,7 @@ export function VoiceMode({
           let brief: string | null = null;
           for await (const sse of readServerSentEvents(response.body)) {
             if (controller.signal.aborted || token !== turnRef.current) break;
+            if (superseded) continue;
             const payload = JSON.parse(sse.data) as {
               text?: unknown;
               sessionId?: unknown;
@@ -644,7 +688,8 @@ export function VoiceMode({
                   const timer = setTimeout(resolve, 100);
                   requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); resolve(); }));
                 });
-                await waitForCanvasMedia();
+                // Side by side, so both fit in the server's measurement timeout.
+                await Promise.all([waitForCanvasMedia(), waitForLiveWidgetsReady(WIDGET_MEASURE_WAIT_MS)]);
                 const result = await activeFetch("/api/workspace/scene", {
                   method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
                   body: JSON.stringify({ requestId: cmd.requestId, scene: { ...measureWorkspaceScene(cmd.targetId), ...(viewerHeld > 0 || canvasHeld > 0 ? { heldForVoice: true } : {}) } }),
@@ -654,7 +699,7 @@ export function VoiceMode({
                 // Slide changes and zooms wait for the voice like box controls (chunk 33): the model writes the next part
                 // while the voice ends the last one, so the slide must not turn before the voice gets there. They share one
                 // queue, so a zoom is never undone by the slide change called before it.
-                const at = feed.caption.spoken.trimEnd().length;
+                const at = spokenAt();
                 if (at > 0) console.info("[voice-mode] slide change held for speech", { type: cmd.type, at });
                 viewerHeld += 1;
                 controls.hold(at, () => {
@@ -695,6 +740,7 @@ export function VoiceMode({
               } else if (cmd.type === "set_screen_sharing") {
                 setScreenSharingEnabled(cmd.enabled);
               } else if (cmd.type === "preview_canvas" || cmd.type === "set_canvas") {
+                drafting = cmd.type === "preview_canvas" && Boolean(cmd.canvas);
                 const applyCanvas = () => {
                   if (cmd.type === "preview_canvas") return curtainComposing(Boolean(cmd.canvas));
                   const before = canvasNowRef.current;
@@ -707,18 +753,24 @@ export function VoiceMode({
                     heldEmptyRef.current = null;
                     canvasNowRef.current = cmd.canvas;
                     curtainLanded(before, cmd.canvas);
+                    const paintStarted = performance.now();
                     setCanvas(cmd.canvas);
                     setCanvasScroll(cmd.scrollToId ? { id: cmd.scrollToId } : undefined);
+                    // Board update to painted frame, for the layer 5 target (under 50 ms); a hidden tab paints nothing and logs nothing.
+                    requestAnimationFrame(() => requestAnimationFrame(() => console.info("[WorkspaceCanvas] painted", {
+                      boxes: cmd.canvas?.elements.length ?? 0, ms: Number((performance.now() - paintStarted).toFixed(1)),
+                    })));
                   }
                 };
-                if (viewerHeld > 0 || canvasHeld > 0 || audioNow() < aheadUntil) {
-                  const at = feed.caption.spoken.trimEnd().length;
+                if (viewerHeld > 0 || canvasHeld > 0 || controls.pending > 0 || audioNow() < aheadUntil) {
+                  const at = spokenAt();
                   if (cmd.type === "set_canvas") console.info("[WorkspaceCanvas] board change held for speech", { at });
                   canvasHeld += 1;
                   controls.hold(at, () => { canvasHeld -= 1; applyCanvas(); }, audioNow());
                 } else applyCanvas();
               } else if (cmd.type === "end_session") {
                 endRequested = true;
+                saidBeforeEnd = fullText.trim().length > 0;
               } else if (cmd.type === "keep_teaching") {
                 keepGoing = true;
                 const requestId = cmd.requestId;
@@ -730,7 +782,7 @@ export function VoiceMode({
                   // after it, which the feed holds back for more text; a line break lets it be spoken now.
                   feed.push("\n");
                   startSpeaking();
-                  const at = feed.caption.spoken.trimEnd().length;
+                  const at = spokenAt();
                   controls.hold(at, () => {
                     // Held controls flush when the learner stops the turn: then the tool is told to stop, not to go on.
                     const interrupted = controller.signal.aborted || token !== turnRef.current;
@@ -749,7 +801,7 @@ export function VoiceMode({
                   }, audioNow(), undefined, KEEP_TEACHING_LEAD_S);
                 }
               } else if (cmd.type === "control_element") {
-                const at = feed.caption.spoken.trimEnd().length;
+                const at = spokenAt();
                 console.info("[WidgetControl] held for speech", { id: cmd.id, at });
                 controls.hold(at, () => {
                   console.info("[WidgetControl] ran", { id: cmd.id, at, audioTime: Number(audioNow().toFixed(2)) });
@@ -759,7 +811,15 @@ export function VoiceMode({
             } else if (sse.event === "text" && typeof payload.text === "string") {
               armDeadline();
               if (payload.text.trim()) keepGoing = false;
+              if (endRequested && saidBeforeEnd) {
+                if (payload.text.trim()) console.info("[voice-mode] end_session: dropped words after the goodbye", { chars: payload.text.length });
+                continue;
+              }
               fullText += payload.text;
+              if (asideBusy || floor) {
+                heldText += payload.text;
+                continue;
+              }
               feed.push(payload.text);
               setAiCaption(feed.caption.spoken);
               setShown(feed.caption.shown);
@@ -780,8 +840,152 @@ export function VoiceMode({
         // and then speaks about what it built. Both feed the same speech queue, so the builder follows the talker.
         const talkerModel = activeWs && readVoiceScreen().fastReplies ? pickTalkerModel(activeProvider) : null;
         const talkerKey = `${TALKER_SESSION_KEY_PREFIX}${configRef.current.workspaceSessionKey || activeWs?.id || "default"}:${activeProvider}`;
+        // Chunk 34: the learner speaks while the next part is built. The talker answers at once and the build goes on,
+        // unless its brief asks for something new: then this reply stops and the learner's model gets the brief.
+        // Idle: everything written so far was said (none left to take, none being made, none still playing).
+        const voiceIdle = () => (queueRef.current?.remainingSeconds ?? 0) <= 0.05 && speechInFlightRef.current === 0
+          && !feed.caption.spoken.slice(feed.takenUpTo).trim();
+        const flushHeld = () => {
+          if (!heldText || superseded || floor) return;
+          feed.push(heldText);
+          heldText = "";
+          setAiCaption(feed.caption.spoken);
+          setShown(feed.caption.shown);
+          if (!unchunked) startSpeaking();
+        };
+        const closeFloor = () => {
+          const open = floor;
+          if (!open) return;
+          floor = null;
+          open.close();
+          if (!asideBusy) flushHeld();
+        };
+        const openFloor = () => {
+          if (floor) return;
+          let close!: () => void;
+          const closed = new Promise<void>((resolve) => { close = resolve; });
+          // Barge-in needs 300 ms of speech, so the words normally arrive; this only covers words that never do.
+          const timer = setTimeout(() => {
+            console.info("[voice-mode] no words came after the learner talked over the build; it goes on");
+            closeFloor();
+          }, LEARNER_FLOOR_MS);
+          floor = { closed, close: () => { clearTimeout(timer); close(); } };
+        };
+        controller.signal.addEventListener("abort", closeFloor, { once: true });
+        const stillAnswering = () => asideBusy ?? floor?.closed;
+        const buildGoing = () => drafting || inBuilder || (inReply && fullText.trim().length > 0);
+        let asideController: AbortController | null = null;
+        const askTalker = async (words: string) => {
+          if (superseded || controller.signal.aborted || token !== turnRef.current) return;
+          const asideModel = pickTalkerModel(activeProvider);
+          const startedAt = performance.now();
+          const escalate = (task: string | undefined, why: string) => {
+            superseded = true;
+            heldText = "";
+            console.info("[voice-mode] stopping the build for what the learner said", { why });
+            void runTurnRef.current(words, words, false, task);
+          };
+          if (!asideModel) return escalate(undefined, "no talker for this provider");
+          console.info("[voice-mode] the learner spoke during a build; the talker answers", { providerId: activeProvider, model: asideModel });
+          const ownController = new AbortController();
+          asideController = ownController;
+          const stopAside = () => ownController.abort();
+          controller.signal.addEventListener("abort", stopAside, { once: true });
+          const asideFeed = new SpeechFeed(unchunked ? HELPER_MAX_SPEECH_CHARS : MAX_SPEECH_CHUNK_CHARS);
+          timingRef.current ??= { pieces: [], marks: [], voiced: [] };
+          setUserCaption(words);
+          const speakingAside = speakFeed(asideFeed, token, ownController, () => {
+            console.info("[voice-mode] the talker's first audio during the build", { ms: Math.round(performance.now() - startedAt) });
+          }).catch((error: unknown) => console.warn("[voice-mode] could not speak the talker's answer", error));
+          let said = "";
+          let brief: string | null = null;
+          let failed = false;
+          try {
+            const talkerSession = talkerSessionRef.current ?? readStoredTalkerSession(talkerKey);
+            const response = await activeFetch("/api/conversation/stream", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: ownController.signal,
+              body: JSON.stringify({
+                providerId: activeProvider, model: asideModel, prompt: describeAsideForTalker(words), role: "talker", quizAfterTopic,
+                ...(talkerSession ? { sessionId: talkerSession } : {}), ...workspaceFields,
+              }),
+            });
+            if (!response.ok || !response.body) throw new Error(`Request failed (${response.status}).`);
+            for await (const sse of readServerSentEvents(response.body)) {
+              if (ownController.signal.aborted) break;
+              const payload = JSON.parse(sse.data) as { text?: unknown; brief?: unknown; sessionId?: unknown; message?: unknown };
+              // The talker's stream also carries the builder's screen commands (same session); this turn's own stream applies them.
+              if (sse.event === "text" && typeof payload.text === "string") {
+                said += payload.text;
+                asideFeed.push(payload.text);
+                setAiCaption(asideFeed.caption.spoken);
+              } else if (sse.event === "brief") {
+                brief = typeof payload.brief === "string" ? payload.brief : null;
+              } else if (sse.event === "done" && typeof payload.sessionId === "string") {
+                talkerSessionRef.current = payload.sessionId;
+                storeTalkerSession(talkerKey, payload.sessionId);
+              } else if (sse.event === "error") {
+                throw new Error(typeof payload.message === "string" ? payload.message : "Provider failed.");
+              }
+            }
+          } catch (error) {
+            if (!ownController.signal.aborted) {
+              failed = true;
+              console.error("[voice-mode] the talker could not answer during the build", { providerId: activeProvider, model: asideModel, error });
+            }
+          } finally {
+            asideFeed.finish();
+            await speakingAside;
+            controller.signal.removeEventListener("abort", stopAside);
+            if (asideController === ownController) asideController = null;
+          }
+          if (superseded || controller.signal.aborted || token !== turnRef.current) return;
+          if (ownController.signal.aborted) {
+            console.info("[voice-mode] the learner cut the talker short; the build goes on");
+            return;
+          }
+          if (failed || !said.trim()) return escalate(undefined, "the talker gave no answer");
+          if (!briefKeepsBuild(brief)) return escalate(describeBuilderTask(words, said, brief ?? ""), "the brief asks for something new");
+          asidesRef.current.push({ words, said });
+          console.info("[voice-mode] the talker answered; the build goes on", { ms: Math.round(performance.now() - startedAt) });
+        };
+        const aside = {
+          quiet: () => !superseded && !asideBusy && (floor !== null || (buildGoing() && voiceIdle()))
+            && token === turnRef.current && !controller.signal.aborted,
+          answering: () => asideBusy !== null,
+          hush: () => {
+            asideController?.abort();
+            queueRef.current?.stop();
+            openFloor();
+          },
+          // The learner talked over the voice during a build: only the voice stops, and the build goes on.
+          cut: () => {
+            if (superseded || asideBusy || !buildGoing() || token !== turnRef.current || controller.signal.aborted) return false;
+            feed.skip();
+            // What was dropped will not be heard: the controls timed to it run now.
+            controls.chunkScheduled(feed.caption.spoken.length, audioNow(), audioNow());
+            queueRef.current?.stop();
+            openFloor();
+            return true;
+          },
+          // The learner's words came to nothing (silence or noise): the build's words are spoken again.
+          settle: closeFloor,
+          ask: (words: string) => {
+            const run: Promise<void> = (asideBusy ?? Promise.resolve()).then(() => askTalker(words)).finally(() => {
+              if (asideBusy !== run) return;
+              asideBusy = null;
+              flushHeld();
+            });
+            asideBusy = run;
+            closeFloor();
+          },
+        };
+        if (activeWs) asideRef.current = aside;
+        // Told once to the learner's model: what was said during its last build.
+        const heardMeanwhile = () => describeAsidesForBuilder(asidesRef.current.splice(0));
         try {
-          if (talkerModel) {
+          if (talkerModel && !builderTask) {
             const talkerSession = talkerSessionRef.current ?? readStoredTalkerSession(talkerKey);
             const brief = await streamReply({
               providerId: activeProvider, model: talkerModel, prompt: userText, role: "talker", quizAfterTopic,
@@ -793,9 +997,10 @@ export function VoiceMode({
             console.info("[voice-mode] talker answered", { providerId: activeProvider, talkerModel, briefChars: brief?.length ?? 0 });
             if (brief && token === turnRef.current && !controller.signal.aborted) {
               setBuilding(true);
+              inBuilder = true;
               try {
                 await streamReply({
-                  providerId: activeProvider, model: activeModel.trim(), prompt: describeBuilderTask(userText, fullText, brief) + measured,
+                  providerId: activeProvider, model: activeModel.trim(), prompt: describeBuilderTask(userText, fullText, brief) + heardMeanwhile() + measured,
                   quizAfterTopic, ...(sessionIdRef.current ? { sessionId: sessionIdRef.current } : {}), ...workspaceFields,
                 }, builderSession);
               } catch (error) {
@@ -810,16 +1015,27 @@ export function VoiceMode({
                 if (!unchunked) startSpeaking();
               } finally {
                 setBuilding(false);
+                inBuilder = false;
               }
             }
           } else {
-            await streamReply({
-              providerId: activeProvider, model: activeModel.trim(), prompt: userText + measured, quizAfterTopic,
-              ...(sessionIdRef.current ? { sessionId: sessionIdRef.current } : {}), ...workspaceFields,
-            }, builderSession);
+            inReply = true;
+            try {
+              await streamReply({
+                providerId: activeProvider, model: activeModel.trim(), prompt: (builderTask ?? userText) + heardMeanwhile() + measured, quizAfterTopic,
+                ...(sessionIdRef.current ? { sessionId: sessionIdRef.current } : {}), ...workspaceFields,
+              }, builderSession);
+            } finally {
+              inReply = false;
+            }
           }
         } finally {
           clearTimeout(deadline);
+          drafting = false;
+          // The talker may still be answering what the learner said during the build: its words come before the end.
+          // ...or still talking after talking over the voice: their words get answered before the turn ends.
+          for (let waiting = stillAnswering(); waiting; waiting = stillAnswering()) await waiting;
+          if (asideRef.current === aside) asideRef.current = null;
           feed.finish();
           // A reply that ended (or broke) mid-call leaves no curtain behind.
           curtainComposing(false);
@@ -907,10 +1123,25 @@ export function VoiceMode({
   // learner's sentence, skipping the fake microphone. Production builds never define it.
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
-    const testWindow = window as typeof window & { synapseTestTurn?: (text: string) => Promise<void> };
+    const testWindow = window as typeof window & {
+      synapseTestTurn?: (text: string) => Promise<void>;
+      synapseTestAside?: (text: string) => "quiet" | "over-voice" | "";
+    };
     // Resolves when the turn is over: the reply streamed, its tools ran and its speech finished.
     testWindow.synapseTestTurn = (text) => runTurnRef.current(text);
-    return () => { delete testWindow.synapseTestTurn; };
+    // Chunk 34: says something while a box is built, in a quiet moment or over the voice (as a barge-in would);
+    // "" when nothing is being built now.
+    testWindow.synapseTestAside = (text) => {
+      const building = asideRef.current;
+      if (!building) return "";
+      const how = building.quiet() ? "quiet" : building.cut() ? "over-voice" : "";
+      if (how) building.ask(text);
+      return how;
+    };
+    return () => {
+      delete testWindow.synapseTestTurn;
+      delete testWindow.synapseTestAside;
+    };
   }, []);
 
   // What the learner does in a box becomes a turn (decision 13); during a turn the latest one waits.
@@ -927,6 +1158,26 @@ export function VoiceMode({
 
   const transcribeAndRun = useCallback(
     async (audio: Float32Array) => {
+      // Chunk 34: words heard while the next part is built go to the talker; the build is not stopped.
+      const building = asideRef.current;
+      if (building?.quiet()) {
+        try {
+          const text = await transcribeSpeechUtterance(audio, {
+            origin: configRef.current.origin,
+            fetchImpl: configRef.current.fetchImpl,
+          });
+          if (!text) {
+            building.settle();
+            return;
+          }
+          if (asideRef.current === building) building.ask(text);
+          else void runTurnRef.current(text);
+        } catch (error) {
+          console.warn("[voice-mode] could not hear what was said during the build; the build goes on", error);
+          building.settle();
+        }
+        return;
+      }
       interrupt();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -972,19 +1223,30 @@ export function VoiceMode({
           signal: initController.signal,
           isMuted: () => mutedRef.current,
           isHolding: () => holdingRef.current,
-          isTutorSpeaking: () => handsFreeRef.current && stateRef.current === "speaking",
-          isTutorThinking: () => handsFreeRef.current && stateRef.current === "thinking",
+          // A quiet build is not the tutor holding the floor: the learner can talk to the talker meanwhile (chunk 34).
+          isTutorSpeaking: () => handsFreeRef.current && stateRef.current === "speaking" && !asideRef.current?.quiet(),
+          isTutorThinking: () => handsFreeRef.current && stateRef.current === "thinking" && !asideRef.current?.quiet(),
           tutorStoppedAt: () => tutorStoppedAtRef.current,
           canAcceptUtterance: () => {
             if (!handsFreeRef.current) return false;
             const current = stateRef.current;
-            return current === "listening" || current === "thinking" || current === "error";
+            return current === "listening" || current === "thinking" || current === "error" || Boolean(asideRef.current?.quiet());
           },
           onVadLevel: (level) => {
             if (disposed) return;
             vadLevelRef.current = level;
           },
           onBargeIn: () => {
+            if (asideRef.current?.answering()) {
+              // Talking over the talker's answer during a build stops that answer only; the build goes on.
+              console.info("[voice-mode] barge-in during a build: the talker stops, the build goes on");
+              asideRef.current.hush();
+              return;
+            }
+            if (asideRef.current?.cut()) {
+              console.info("[voice-mode] barge-in during a build: the voice stops, the build goes on");
+              return;
+            }
             console.info("[voice-mode] barge-in: user talked over the assistant", {
               holdMs: BARGE_IN.holdMs,
               redemptionMs: SILERO_VAD_CONFIG.redemptionMs,

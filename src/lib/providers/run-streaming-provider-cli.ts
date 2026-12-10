@@ -50,6 +50,8 @@ export interface StreamingProviderCliRun {
   stdinText: string;
   /** Where the CLI runs: an empty folder, so it never picks up a project's files or instructions. */
   workingDirectory?: string;
+  /** Extra environment for the CLI, on top of ours. */
+  env?: Record<string, string>;
   sessionId?: string;
   signal?: AbortSignal;
   parseLine: (line: string) => ProviderCliStreamLine | null;
@@ -101,7 +103,11 @@ export async function* runStreamingProviderCli(run: StreamingProviderCliRun): As
   if (signal?.aborted) throw new ProviderReplyError("Reply cancelled before it started");
 
   // No shell, and user text goes in on stdin, so it can never become a command or a flag.
-  const child = spawn(command, run.args, { stdio: ["pipe", "pipe", "pipe"], cwd: run.workingDirectory });
+  const child = spawn(command, run.args, {
+    stdio: ["pipe", "pipe", "pipe"],
+    cwd: run.workingDirectory,
+    ...(run.env ? { env: { ...process.env, ...run.env } } : {}),
+  });
   console.info(`${tag} started`, { ...log, workingDirectory: run.workingDirectory, stdinChars: run.stdinText.length });
 
   let terminating = false;

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createStateStore } from "@json-render/core";
-import { CONTROL_WAIT_FOR_BOX_MS, controlLiveWidget, registerLiveWidget } from "@/lib/widgets/live-widgets";
+import { CONTROL_WAIT_FOR_BOX_MS, controlLiveWidget, noteWidgetReady, registerLiveWidget, waitForLiveWidgetsReady } from "@/lib/widgets/live-widgets";
 
 describe("controlLiveWidget", () => {
   it("updates a ui box's state, sends a widget command, and warns when the box is not live", () => {
@@ -39,5 +39,46 @@ describe("controlLiveWidget", () => {
       expect(store.get("/x")).toBe(0);
       off();
     } finally { vi.useRealTimers(); warn.mockRestore(); }
+  });
+});
+
+describe("waitForLiveWidgetsReady", () => {
+  it("returns at once when no custom widget is loading, ui boxes included", async () => {
+    const off = registerLiveWidget("ui-box", { store: createStateStore({}) });
+    const offReady = registerLiveWidget("loaded", { send: vi.fn(), ready: true });
+    let done = false;
+    void waitForLiveWidgetsReady(1000).then(() => { done = true; });
+    await Promise.resolve();
+    expect(done).toBe(true);
+    off(); offReady();
+  });
+
+  it("waits until every loading widget reports ready, so the measurement lists their commands", async () => {
+    vi.useFakeTimers();
+    const a = { send: vi.fn(), ready: false }, b = { send: vi.fn(), ready: false };
+    const offA = registerLiveWidget("a", a), offB = registerLiveWidget("b", b);
+    let done = false;
+    void waitForLiveWidgetsReady(1500).then(() => { done = true; });
+    a.ready = true; noteWidgetReady("a");
+    await Promise.resolve();
+    expect(done).toBe(false);
+    b.ready = true; noteWidgetReady("b");
+    await Promise.resolve();
+    expect(done).toBe(true);
+    offA(); offB(); vi.useRealTimers();
+  });
+
+  it("gives up after the timeout with a warning naming the widget still loading", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const off = registerLiveWidget("stuck", { send: vi.fn() });
+    let done = false;
+    void waitForLiveWidgetsReady(1500).then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toBe(true);
+    expect(warn).toHaveBeenCalledWith("[Widget] measured before every widget loaded", { loading: ["stuck"], timeoutMs: 1500 });
+    off(); warn.mockRestore(); vi.useRealTimers();
   });
 });

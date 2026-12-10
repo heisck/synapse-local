@@ -1,0 +1,27 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "48cc0aeb979ef174",
+  "box": {
+    "id": "heart",
+    "kind": "image",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Image",
+          "props": {
+            "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e0/Heart_diagram-en.svg/960px-Heart_diagram-en.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+            "alt": "Labeled cutaway diagram of the human heart showing four chambers and major vessels",
+            "credit": "Wikimedia Commons: ZooFari, CC BY-SA 3.0",
+            "fit": "contain"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

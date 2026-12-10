@@ -1,11 +1,12 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ProviderReplyEvent } from "@/lib/providers/provider-reply-stream-types";
 
-const { streamClaudeCodeReplyMock, streamAntigravityReplyMock, streamCodexReplyMock, listProviderModelsMock } = vi.hoisted(() => ({
+const { streamClaudeCodeReplyMock, streamAntigravityReplyMock, streamCodexReplyMock, streamGeminiCliReplyMock, listProviderModelsMock } = vi.hoisted(() => ({
   streamClaudeCodeReplyMock: vi.fn(),
+  streamGeminiCliReplyMock: vi.fn(),
   streamAntigravityReplyMock: vi.fn(),
   streamCodexReplyMock: vi.fn(),
   listProviderModelsMock: vi.fn(),
@@ -14,6 +15,7 @@ const { streamClaudeCodeReplyMock, streamAntigravityReplyMock, streamCodexReplyM
 vi.mock("@/lib/providers/claude-code/stream-claude-code-reply", () => ({ streamClaudeCodeReply: streamClaudeCodeReplyMock }));
 vi.mock("@/lib/providers/antigravity/stream-antigravity-reply", () => ({ streamAntigravityReply: streamAntigravityReplyMock }));
 vi.mock("@/lib/providers/codex/stream-codex-reply", () => ({ streamCodexReply: streamCodexReplyMock }));
+vi.mock("@/lib/providers/gemini-cli/stream-gemini-cli-reply", () => ({ streamGeminiCliReply: streamGeminiCliReplyMock }));
 vi.mock("@/lib/providers/list-provider-models", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/providers/list-provider-models")>()),
   listProviderModels: listProviderModelsMock,
@@ -75,6 +77,10 @@ beforeEach(async () => {
   streamCodexReplyMock.mockImplementation(async function* () {
     yield { type: "done", sessionId: null, durationMs: 1 };
   });
+  streamGeminiCliReplyMock.mockReset();
+  streamGeminiCliReplyMock.mockImplementation(async function* () {
+    yield { type: "done", sessionId: null, durationMs: 1 };
+  });
   vi.spyOn(console, "info").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -127,12 +133,13 @@ describe("streamProviderReply provider checks", () => {
     expect(streamCodexReplyMock).not.toHaveBeenCalled();
   });
 
-  it("throws that Gemini CLI is not supported yet, because it has no adapter", async () => {
-    const error = await errorFrom(streamProviderReply({ providerId: "gemini-cli", model: "gemini", prompt: "hi" }, settingsPath));
+  it("routes Gemini CLI to its adapter with the default command 'gemini', in its own folder of settings", async () => {
+    await collect(streamProviderReply({ providerId: "gemini-cli", model: "flash", prompt: "hi" }, settingsPath));
 
-    expect((error as Error).message).toBe("Gemini CLI is not supported yet.");
+    expect(streamGeminiCliReplyMock).toHaveBeenCalledWith(
+      expect.objectContaining({ command: "gemini", model: "flash", workingDirectory: expect.stringMatching(/provider-workdir[\/]gemini-cli[\/]plain$/) }),
+    );
     expect(streamClaudeCodeReplyMock).not.toHaveBeenCalled();
-    expect(streamAntigravityReplyMock).not.toHaveBeenCalled();
   });
 });
 
@@ -279,6 +286,22 @@ describe("streamProviderReply with the live workspace view", () => {
     getActiveWorkstationMock.mockResolvedValue(WS);
   });
   afterEach(() => vi.unstubAllEnvs());
+
+  it("gives Gemini CLI a folder whose settings load only our trusted MCP server and read-only built-in tools", async () => {
+    await collect(streamProviderReply(
+      { providerId: "gemini-cli", model: "flash", prompt: "Scroll down", workspaceTools: true, workspaceSessionKey: "gem-a", workspaceView: view }, settingsPath));
+
+    const request = streamGeminiCliReplyMock.mock.calls[0][0];
+    expect(request.workingDirectory).toMatch(/gemini-cli[\/]workspace-[0-9a-f]{32}$/);
+    const settings = JSON.parse(await readFile(path.join(request.workingDirectory, ".gemini", "settings.json"), "utf8"));
+    expect(Object.keys(settings.mcpServers)).toEqual(["synapse_workspace"]);
+    expect(settings.mcpServers.synapse_workspace).toMatchObject({ trust: true, env: { SYNAPSE_WORKSPACE_SESSION: "gem-a" } });
+    expect(settings.tools.core).not.toContain("run_shell_command");
+    expect(settings.tools.core).not.toContain("write_file");
+    expect(settings.tools.core).not.toContain("replace");
+    // Gemini CLI sees the MCP schemas itself, so it is not given Antigravity's generic tool list.
+    expect(request.systemPrompt).not.toContain("call_mcp_tool");
+  });
 
   it("refuses a turn whose view belongs to a workstation that is no longer active", async () => {
     getActiveWorkstationMock.mockResolvedValue({ ...WS, id: "ws-2" });

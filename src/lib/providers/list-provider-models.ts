@@ -43,6 +43,14 @@ const CLAUDE_CODE_MODEL_ALIASES: ProviderModel[] = [
   { id: "fable", label: "Fable" },
 ];
 
+/** Gemini CLI 0.73 has no command that lists models; these are its own aliases (`--model`), which follow its releases. */
+const GEMINI_CLI_MODEL_ALIASES: ProviderModel[] = [
+  { id: "flash-lite", label: "Flash-Lite (fastest)" },
+  { id: "flash", label: "Flash" },
+  { id: "pro", label: "Pro" },
+  { id: "auto", label: "Auto (the CLI picks)" },
+];
+
 const LIST_TIMEOUT_MS = 30_000;
 const DEFAULT_REFRESH_AFTER_MS = 5 * 60_000;
 const SAFE_MODEL_ID = /^[\w.:/-]+$/;
@@ -260,7 +268,8 @@ export async function listProviderModels(
   options: ListProviderModelsOptions = {},
 ): Promise<ProviderModelList | null> {
   if (providerId === "claude-code") return { models: CLAUDE_CODE_MODEL_ALIASES, source: "aliases" };
-  if (!MODEL_LISTERS[providerId]) return null; // Gemini CLI: decided in its adapter chunk, once installed
+  if (providerId === "gemini-cli") return { models: GEMINI_CLI_MODEL_ALIASES, source: "aliases" };
+  if (!MODEL_LISTERS[providerId]) return null;
 
   const cachePath = options.cachePath ?? getProviderModelsCachePath();
   const refreshAfterMs = options.refreshAfterMs ?? DEFAULT_REFRESH_AFTER_MS;

@@ -16,6 +16,11 @@ describe("describeScreenLayout", () => {
     });
   });
 
+  it("lists the commands a widget registered, so the model drives it with a real one", () => {
+    const layout = describeScreenLayout({ elements: [box("stack_demo", 600, 400, { kind: "widget", widget: { commands: ["scene", "push"] } }), box("note", 600, 200)], overlaps: [] });
+    expect(layout.boxes).toEqual(["stack_demo (widget): 600×400 px, commands: scene, push", "note (ui): 600×200 px"]);
+  });
+
   it("names a cut-off box and says how to give it room", () => {
     const layout = describeScreenLayout({ elements: [box("quiz", 400, 300, { overflowing: true })], overlaps: [] });
     expect(layout.verdict).toBe("fix");

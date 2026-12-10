@@ -20,7 +20,7 @@ export type ScreenLayout = {
 
 type MeasuredBox = {
   id: string; kind?: string; width: number; height: number; coverage: number; overflowing: boolean;
-  fitScale?: number; contentFill?: number; errors: string[]; brokenValues: string[];
+  fitScale?: number; contentFill?: number; errors: string[]; brokenValues: string[]; commands: string[];
 };
 const strings = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
 
@@ -41,7 +41,7 @@ function readBoxes(canvas: Record<string, unknown>): MeasuredBox[] {
       id: box.id as string, kind: typeof box.kind === "string" ? box.kind : undefined,
       width: num(bounds.width) ?? 0, height: num(bounds.height) ?? 0, coverage: num(box.coverage) ?? 1,
       overflowing: box.overflowing === true, fitScale: num(box.fitScale), contentFill: num(box.contentFill),
-      errors: strings(widget.errors), brokenValues: strings(widget.brokenValues),
+      errors: strings(widget.errors), brokenValues: strings(widget.brokenValues), commands: strings(widget.commands),
     };
   });
 }
@@ -71,7 +71,8 @@ export function describeScreenLayout(canvas: unknown): ScreenLayout {
   return {
     verdict: problems.length ? "fix" : "fine",
     ...(boardWidth && boardHeight ? { board: `${px(boardWidth, boardHeight)} (${shapeOf(boardWidth, boardHeight)})` } : {}),
-    boxes: boxes.map((box) => `${box.id}${box.kind ? ` (${box.kind})` : ""}: ${px(box.width, box.height)}${box.fitScale && box.fitScale !== 1 ? `, drawn at ${box.fitScale}×` : ""}`),
+    // control_element takes only a command the widget registered; without this list the model guessed names.
+    boxes: boxes.map((box) => `${box.id}${box.kind ? ` (${box.kind})` : ""}: ${px(box.width, box.height)}${box.fitScale && box.fitScale !== 1 ? `, drawn at ${box.fitScale}×` : ""}${box.commands.length ? `, commands: ${box.commands.join(", ")}` : ""}`),
     problems,
     advice: problems.length || advice.length ? advice : ["Every box fits on the screen and is readable."],
   };

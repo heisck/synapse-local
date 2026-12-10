@@ -136,6 +136,57 @@ describe("splitReplyIntoSpeechChunks", () => {
 });
 
 describe("SpeechFeed", () => {
+  it("skip drops what was written so far from speech and speaks only what comes after", () => {
+    const feed = new SpeechFeed();
+    feed.push("The front end reads your code.");
+    expect(feed.take()).toBe("The front end reads your code.");
+    feed.push(" The back end writes the machine code. Then");
+    feed.skip();
+    expect(feed.skips).toBe(1);
+    expect(feed.take()).toBe("");
+    expect(feed.takenUpTo).toBe(feed.caption.spoken.length);
+    feed.push(" the linker joins the parts. It makes one program.");
+    feed.finish();
+    expect(feed.takeAll().join(" ")).toBe("It makes one program.");
+    expect(feed.done).toBe(true);
+  });
+
+  it("skip part-way through a word drops the rest of that sentence, so the voice never starts mid-word", () => {
+    const feed = new SpeechFeed();
+    feed.push("Let me build the water cycle, so you can watch evaporation spe");
+    feed.skip();
+    feed.push("ed up as the temperature rises");
+    expect(feed.take()).toBe("");
+    feed.push(". The screen shows the lake. ");
+    expect(feed.take()).toBe("The screen shows the lake.");
+  });
+
+  it("skip at a sentence end drops nothing that comes after", () => {
+    const feed = new SpeechFeed();
+    feed.push("Let me build the water cycle. ");
+    feed.skip();
+    feed.push("The screen shows the lake. ");
+    expect(feed.take()).toBe("The screen shows the lake.");
+  });
+
+  it("a cut sentence that never ends is dropped when the reply finishes", () => {
+    const feed = new SpeechFeed();
+    feed.push("Let me build the water cy");
+    feed.skip();
+    feed.push("cle for you");
+    feed.finish();
+    expect(feed.take()).toBe("");
+    expect(feed.done).toBe(true);
+  });
+
+  it("skip on an empty or finished feed leaves it done with nothing to say", () => {
+    const feed = new SpeechFeed();
+    feed.skip();
+    feed.finish();
+    expect(feed.take()).toBe("");
+    expect(feed.done).toBe(true);
+  });
+
   it("emits sentences as small deltas stream in, then flushes the tail on finish", () => {
     const feed = new SpeechFeed();
     for (const delta of ["Diff", "usion ", "is **move", "ment**. ", "It needs"]) {

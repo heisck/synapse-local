@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "e7a79dd3295e8c8f",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_demo",
+    "title": "From code to result",
+    "content": "<style>\n.stage{font:20px system-ui;color:var(--foreground);border:1px solid var(--border);border-radius:16px;padding:22px;margin:auto;max-width:760px;background:var(--card)}\nh2{margin:0 0 18px;font-size:26px}\n.flow{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}\n.box{border:2px solid var(--chart-1);border-radius:12px;padding:18px 22px;text-align:center;font-weight:650}\n.arrow{font-size:30px;color:var(--chart-2)}\n.small{font-size:16px;font-weight:400;margin-top:8px;color:var(--muted-foreground)}\n</style>\n<div class=\"stage\" data-scene=\"1\"><h2>1. Your code</h2><div class=\"flow\"><div class=\"box\">2 + 3<div class=\"small\">Easy for a person to read</div></div></div></div>\n<div class=\"stage\" data-scene=\"2\"><h2>2. Split into pieces</h2><div class=\"flow\"><div class=\"box\">2</div><div class=\"box\">+</div><div class=\"box\">3</div></div><div class=\"small\">The compiler recognizes numbers and symbols.</div></div>\n<div class=\"stage\" data-scene=\"3\"><h2>3. Build a tiny instruction tree</h2><div class=\"flow\"><div class=\"box\">+<div class=\"small\">do this operation</div></div><div class=\"arrow\">↙ ↘</div><div class=\"box\">2　　3<div class=\"small\">the values to add</div></div></div></div>\n<div class=\"stage\" data-scene=\"4\"><h2>4. Make computer instructions</h2><div class=\"flow\"><div class=\"box\">LOAD 2　→　ADD 3<div class=\"small\">Simple steps the processor can run</div></div></div></div>\n<div class=\"stage\" data-scene=\"5\"><h2>5. Run the instructions</h2><div class=\"flow\"><div class=\"box\">2 + 3 <span class=\"arrow\">→</span> 5</div></div></div>"
+  }
+}

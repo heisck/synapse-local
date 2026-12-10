@@ -49,10 +49,11 @@ const STEPS = [
 const visual = (n) => n.some((e) => !["text", "equation", "code"].includes(e.kind));
 const STEPS_2 = [
   ["colours", "How do RGB colours work in CSS?", (n) => interactive(n) && visual(n)],
-  ["binary", "How does binary search find a number in a list?", (n) => interactive(n)],
+  // Steps play as scenes the voice cues (decision 39), so a demonstration passes as well as learner controls.
+  ["binary", "How does binary search find a number in a list?", (n, c, t) => interactive(n) || demonstrates(n, t)],
   ["pythagoras", "Why is a squared plus b squared equal to c squared?", (n) => visual(n)],
   ["cell", "What is inside an animal cell?", (n) => uses(n, "image", "Image")],
-  ["loop", "What does a for loop do in Python?", (n) => interactive(n) && uses(n, "Code", "widget", "code") || (interactive(n) && n.some((e) => /```|for /.test(e.content ?? "")))],
+  ["loop", "What does a for loop do in Python?", (n, c, t) => (interactive(n) || demonstrates(n, t)) && (uses(n, "Code", "widget", "code") || n.some((e) => /```|for /.test(e.content ?? "")))],
   ["fractions", "What does three quarters mean?", (n) => visual(n)],
   ["gravity", "Why do a heavy ball and a light ball fall at the same speed?", (n) => visual(n)],
   ["plants", "How do plants make their own food?", (n) => uses(n, "diagram", "Diagram", "image", "Image", "video", "Video", "widget", "Steps")],
@@ -216,6 +217,8 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   } catch (error) { failure = String(error).slice(0, 200); }
   await b.close();
   const log = readLogSince(DEV_LOG, logStart);
+  // Every turn writes server lines; an empty log means DEV_LOG names another file, and every tool and log check would pass blind.
+  if (!log.trim()) failure ||= `DEV_LOG ${DEV_LOG} did not grow during the step: point it at this server's output`;
   const tools = toolsCalledInLog(log);
   const cur = await getCanvas();
   const fresh = added(prev, cur);
@@ -237,6 +240,14 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   fs.writeFileSync(path.join(trace, "canvas.json"), JSON.stringify(cur, null, 1));
   fs.writeFileSync(path.join(trace, "turn.json"), JSON.stringify({ ...row, sent, reply, spoken, voiceOpen, keptGoing: keptGoing(), caughtUp }, null, 1));
   prev = cur;
+  // A used-up subscription fails every later step the same way (Antigravity, 2026-12-10: 9 of 11 steps): stop, so the
+  // run says why instead of scoring the model 2/11.
+  const limit = row.logProblems.find((entry) => /quota|usage limit|rate.?limit|limit reached|upgrade your (?:plan|subscription)/i.test(entry.kind));
+  if (limit) {
+    console.error(`STOPPED: ${provider} reached its usage limit (${limit.kind.slice(0, 160)}); run again after it resets.`);
+    process.exitCode = 3;
+    break;
+  }
 }
 fs.writeFileSync(path.join(OUT, `teach-${provider}-${model}.json`), JSON.stringify({ provider, model, results, final: prev }, null, 1));
 const scored = results.filter((r) => r.layout);

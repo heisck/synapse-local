@@ -95,6 +95,14 @@ describe("provider tool adapters and off-voice filtering", () => {
     warn.mockRestore();
   });
 
+  it("makes the private MCP folder again when something removed it while the app ran", async () => {
+    const first = (await buildMcpServerConfig("ws-gone")).synapse_workspace.env.SYNAPSE_TOOL_TOKEN_FILE;
+    await fs.rm(path.dirname(first), { recursive: true, force: true });
+    const again = (await buildMcpServerConfig("ws-gone")).synapse_workspace.env.SYNAPSE_TOOL_TOKEN_FILE;
+    expect(again).toBe(first);
+    expect(await fs.readFile(again, "utf8")).toBe(getToolExecToken());
+  });
+
   it("configures Claude Code and Antigravity strictly for workspace MCP tools without exposing token in argv", async () => {
     const claudeArgs = buildClaudeCodeArgs({ model: "haiku", mcpConfigPath: "/tmp/mcp.json" });
     expect(claudeArgs).toContain("--mcp-config");

@@ -40,11 +40,14 @@ describe("promisesSomethingOnScreen", () => {
     // luna, 2026-12-09: three words between "let's" and "see", and nothing drawn.
     "You add space inside table cells with the CSS padding property; let’s adjust it and see the table change.",
     "Let's play with the padding and watch the cells grow.",
+    // luna, 2026-12-10: promised a table and ended the turn with no tool call.
+    "Let’s use a live table so you can see how CSS padding adds space inside each cell. We’ll start with 8 pixels.",
+    "We'll use a simple diagram.",
   ])("hears a promise of something on screen in %j", (reply) => {
     expect(promisesSomethingOnScreen(reply)).toBe(true);
   });
 
-  it.each(["Two plus two is four.", "A stack is like a pile of plates: the last one on is the first one off.", "Let's move on to queues next.", "Let's think about why that is.", ""])("hears none in a reply that only talks: %j", (reply) => {
+  it.each(["Two plus two is four.", "A stack is like a pile of plates: the last one on is the first one off.", "Let's move on to queues next.", "Let's think about why that is.", "Let's use recursion here.", "We'll use a loop for that.", ""])("hears none in a reply that only talks: %j", (reply) => {
     expect(promisesSomethingOnScreen(reply)).toBe(false);
   });
 });

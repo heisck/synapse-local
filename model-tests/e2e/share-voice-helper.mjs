@@ -12,6 +12,8 @@ export async function shareVoiceHelper(page, helperOrigin = process.env.HELPER_O
     const headers = { ...request.headers(), origin: helperOrigin };
     delete headers.host;
     const response = await fetch(request.url(), { method: request.method(), headers, body: request.postDataBuffer() ?? undefined });
+    // The helper refuses origins it was not started for; say which origin to pass instead of a bare 403 in the page.
+    if (response.status === 403) console.error(`[ShareVoiceHelper] helper refused origin ${helperOrigin}: set HELPER_ORIGIN to the origin it was started for`);
     const passed = Object.fromEntries([...response.headers].filter(([name]) => !/^(access-control-|content-encoding|content-length|transfer-encoding)/i.test(name)));
     await route.fulfill({ status: response.status, headers: { ...passed, ...cors }, body: Buffer.from(await response.arrayBuffer()) });
   });

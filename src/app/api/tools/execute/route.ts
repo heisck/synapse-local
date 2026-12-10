@@ -32,12 +32,26 @@ export async function POST(request: Request) {
   }
 
   const sessionKey = typeof body.sessionKey === "string" && body.sessionKey ? body.sessionKey : "default";
+  const started = performance.now();
   await getSharedWorkspaceSessionStore().ensureCanvasLoaded(sessionKey);
-  const out = await executeWorkspaceTool(
-    body.name,
-    body.arguments,
-    createServerToolExecutionDeps(sessionKey, request.signal),
-  );
+  const deps = createServerToolExecutionDeps(sessionKey, request.signal);
+  // When the first screen command went out: the dispatch the layer 5 target (under 20 ms) is about. durationMs also
+  // holds what a tool waits for after it, such as put_elements waiting for the browser to measure the new board.
+  let dispatchedAt: number | undefined;
+  const applyCommand = deps.applyCommand;
+  deps.applyCommand = (command) => {
+    dispatchedAt ??= performance.now();
+    return applyCommand(command);
+  };
+  const out = await executeWorkspaceTool(body.name, body.arguments, deps);
+  const elements = (body.arguments as { elements?: unknown } | null | undefined)?.elements;
+  console.info("[ToolExecute] done", {
+    tool: body.name.slice(0, 60),
+    ok: out.ok,
+    durationMs: Number((performance.now() - started).toFixed(1)),
+    ...(dispatchedAt !== undefined ? { dispatchMs: Number((dispatchedAt - started).toFixed(1)) } : {}),
+    ...(Array.isArray(elements) ? { boxes: elements.length } : {}),
+  });
 
   return Response.json(out, { status: out.ok ? 200 : 400 });
 }

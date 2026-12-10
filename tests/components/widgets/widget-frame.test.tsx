@@ -67,7 +67,10 @@ describe("WidgetFrame", () => {
   it("sends commands into its iframe and unregisters when removed", async () => {
     const { container, unmount } = render(<WidgetFrame id="cmd" html="" />);
     const frame = container.querySelector("iframe")!;
+    // Loading until its page says ready: the measurement waits for that to list the widget's commands.
+    expect(getLiveWidget("cmd")!.ready).toBeFalsy();
     await fromFrame(frame, { synapseWidget: 1, type: "ready" });
+    expect(getLiveWidget("cmd")!.ready).toBe(true);
     const post = vi.spyOn(frame.contentWindow!, "postMessage");
     getLiveWidget("cmd")!.send!("highlight", { index: 2 });
     expect(post).toHaveBeenCalledWith({ synapseWidget: 1, type: "command", name: "highlight", args: { index: 2 } }, "*");

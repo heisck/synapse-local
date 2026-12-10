@@ -3,7 +3,7 @@
 //
 // Needs `npm run dev`, a test workstation id in WS (only this browser treats it as active); VIEWPORT=<w>x<h> optional.
 // Usage: node model-tests/e2e/show-canvas-in-browser.mjs <canvas.json> [steps.json]
-// Exits 1 when any box is cut off or shows NaN, in either theme or any shot: no model is involved, so that is our layout's fault.
+// Exits 1 when any box is cut off, shows NaN or lays a quiz out badly, in either theme or any shot: no model is involved, so that is our layout's fault.
 //   steps.json: [{"click": "Push 4"}, {"tab": "Cost"}, {"clickIn": "stack_demo", "text": "Pop"}, {"wait": 500}, {"shot": "after-push"},
 //                {"resize": "1440x700"} (the board shrinking after boxes are drawn, as when the reply panel opens)]
 import fs from "node:fs";
@@ -23,7 +23,9 @@ const name = path.basename(canvasFile, ".json");
 const [viewWidth, viewHeight] = (process.env.VIEWPORT ?? "1280x800").split("x").map(Number);
 
 const layoutFaults = [];
-const noteLayout = (theme, label, layout) => { if (layout.cutOff.length || layout.nanShown.length) layoutFaults.push({ theme, label, cutOff: layout.cutOff, nanShown: layout.nanShown }); };
+const noteLayout = (theme, label, layout) => {
+  if (layout.cutOff.length || layout.nanShown.length || layout.quizFaults.length) layoutFaults.push({ theme, label, cutOff: layout.cutOff, nanShown: layout.nanShown, quizFaults: layout.quizFaults });
+};
 const browser = await chromium.launch();
 for (const theme of ["dark", "light"]) {
   const put = await fetch(`${BASE}/api/workspace/canvas?session=${WS}`, { method: "PUT", headers: H, body: JSON.stringify({ canvas }) });

@@ -92,9 +92,15 @@ export async function findFreePort(start = 3000) {
   throw new Error(`no free port from ${start} to ${start + 49}`);
 }
 
-function hasUv() {
+export function hasUv() {
   const found = spawnSync("uv", ["--version"], { stdio: "ignore" });
   return found.status === 0;
+}
+
+/** The voice helper, allowed to answer only the app's own address on `port` (or its default :3000 when unset). */
+export function voiceHelperFor(port) {
+  const origins = port ? ["--origin", `http://127.0.0.1:${port}`, "--origin", `http://localhost:${port}`] : [];
+  return { name: "voice helper", command: "uv", args: ["run", "voice-helper/voice-helper.py", ...origins] };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -112,9 +118,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } else {
     // The helper only answers this app's own address; a custom --port needs that address too.
     const portAt = nextArgs.findIndex((arg) => arg === "--port" || arg === "-p");
-    const port = portAt > 0 ? nextArgs[portAt + 1] : process.env.PORT;
-    const origins = port ? ["--origin", `http://127.0.0.1:${port}`, "--origin", `http://localhost:${port}`] : [];
-    helper = { name: "voice helper", command: "uv", args: ["run", "voice-helper/voice-helper.py", ...origins] };
+    helper = voiceHelperFor(portAt > 0 ? nextArgs[portAt + 1] : process.env.PORT);
     log("starting the app and the voice helper. The first run downloads the speech models, which takes a while.");
   }
   runTogether(app, helper).then((code) => process.exit(code));

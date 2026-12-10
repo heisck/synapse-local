@@ -13,3 +13,6 @@ next-env.d.ts
 npm-debug.log*
 __pycache__/
 *.pyc
+
+# written by install.ps1
+/synapse-local.cmd

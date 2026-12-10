@@ -694,6 +694,63 @@ describe("VoiceMode", () => {
     await waitFor(() => expect(screen.getByText("The lexer cuts code into tokens")).toBeTruthy());
   });
 
+  it("holds a board change behind a box control still waiting for the voice, so the cue runs before its box is replaced (review)", async () => {
+    const startedAt = performance.now();
+    vi.stubGlobal("AudioContext", class extends makeFakeAudioContext() {
+      constructor() {
+        super();
+        Object.defineProperty(this, "currentTime", { get: () => (performance.now() - startedAt) / 1000 });
+      }
+    });
+    const order: string[] = [];
+    vi.spyOn(console, "info").mockImplementation((tag: unknown, detail?: unknown) => {
+      if (tag === "[WidgetControl] ran") order.push(`cue ran; new box shown: ${Boolean(screen.queryByText("Tokens go to the parser"))}`);
+      if (tag === "[WorkspaceCanvas] board change held for speech") order.push("board held");
+      if (tag === "[WorkspaceCanvas] painted") order.push(`painted ${(detail as { boxes: number }).boxes}`);
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    let vadOptions: StartLocalMicVadOptions | undefined;
+    const box = (id: string, content: string) => ({ id, kind: "text", title: "", content, cell: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 } });
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/v1/audio/transcriptions")) return new Response(JSON.stringify({ text: "Go on" }), { status: 200 });
+      if (url.startsWith("/api/workspace/canvas")) return new Response(JSON.stringify({ canvas: { grid: { columns: 1, rows: 1 }, elements: [box("stages", "The lexer reads the code")] } }), { status: 200 });
+      if (url === "/api/workspace/scene") return new Response(null, { status: 204 });
+      if (url === "/api/conversation/stream") {
+        return new Response(sseStream([
+          { event: "text", data: { text: "Watch the lexer cut the code into tokens, one word at a time. " } },
+          { event: "tool", data: { type: "control_element", id: "stages", command: { name: "scene", args: { n: 2 } } } },
+          { event: "tool", data: { type: "set_canvas", canvas: { grid: { columns: 1, rows: 1 }, elements: [box("parser", "Tokens go to the parser")] } } },
+          { event: "text", data: { text: "Next, the parser." } },
+          { event: "done", data: { sessionId: "s-cue-then-board" } },
+        ]), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+      }
+      if (url.endsWith("/v1/audio/speech")) {
+        return new Response(new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new Uint8Array(24000)); c.close(); } }),
+          { status: 200, headers: { "Content-Type": "audio/pcm", "X-Sample-Rate": "24000" } });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+    render(
+      <VoiceMode providerId="claude-code" model="haiku" voice="eponine" origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }} workspaceSessionKey="ws-1"
+        onClose={vi.fn()} openMic={async () => makeFakeStream()}
+        startVad={async (opts) => { vadOptions = opts; return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() }; }}
+        fetchImpl={fetchImpl} />,
+    );
+    await waitFor(() => expect(vadOptions).toBeDefined());
+    await waitFor(() => expect(screen.getByText("The lexer reads the code")).toBeTruthy());
+    fireEvent.click(screen.getByTestId("voice-menu-button"));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
+    await act(async () => { vadOptions!.onUtterance(new Float32Array(3200)); });
+
+    await waitFor(() => expect(screen.getByText("Tokens go to the parser")).toBeTruthy(), { timeout: 4000 });
+    const turnOrder = order.filter((line) => !line.startsWith("painted"));
+    expect(turnOrder).toEqual(["board held", "cue ran; new box shown: false"]);
+    await waitFor(() => expect(order).toContain("painted 1"));
+    expect(warn).not.toHaveBeenCalledWith("[WidgetControl] box never appeared; control dropped", expect.anything());
+  });
+
   async function runFastReplyTurn(builderFails = false, builderHeld?: Promise<void>, builderEvents?: Array<{ event: string; data: unknown }>) {
     vi.stubGlobal("AudioContext", makeFakeAudioContext());
     let vadOptions: StartLocalMicVadOptions | undefined;
@@ -1024,6 +1081,24 @@ describe("VoiceMode", () => {
       expect(onClose).not.toHaveBeenCalled();
       await speak();
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    });
+
+    it("does not say a second goodbye written after end_session when one was said before it (Sonnet eval-deck8)", async () => {
+      const { speak, onClose } = await startVoice(() => [
+        said("Goodbye for now, well done today."), tool("end_session"), said(" Goodbye, and see you next time!"), done,
+      ]);
+      await speak();
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(console.info).toHaveBeenCalledWith("[voice-mode] end_session: dropped words after the goodbye", expect.anything());
+      expect(screen.queryByText(/see you next time/)).toBeNull();
+    });
+
+    it("still says the goodbye written after end_session when nothing was said before it", async () => {
+      const { speak, onClose } = await startVoice(() => [tool("end_session"), said("Goodbye, see you soon."), done]);
+      vi.mocked(console.info).mockClear();
+      await speak();
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(console.info).not.toHaveBeenCalledWith("[voice-mode] end_session: dropped words after the goodbye", expect.anything());
     });
 
     it("starts the next lesson turn after the pause, and stops after the limit of turns in a row", async () => {

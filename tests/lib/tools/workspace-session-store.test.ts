@@ -38,6 +38,33 @@ describe("WorkspaceSessionStore scene measurement", () => {
     expect(store.receiveScene(request.requestId, { status: "measured" })).toBe(false);
   });
 
+  it("keeps the commands each widget registered, for that widget's code only, and not from a board held for the voice", async () => {
+    const store = new WorkspaceSessionStore();
+    const asked: WorkspaceUiCommand[] = [];
+    store.subscribe("tab-1", (cmd) => asked.push(cmd));
+    const widget = (content: string) => ({ id: "demo", kind: "widget" as const, title: "", content, cell: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 } });
+    const ui = { id: "quiz", kind: "ui" as const, title: "", content: "", cell: { column: 2, row: 1, columnSpan: 1, rowSpan: 1 } };
+    store.applyCommand("tab-1", { type: "set_canvas", canvas: { grid: { columns: 2, rows: 1 }, elements: [widget("<div data-scene=\"1\">a</div>"), ui] } });
+    const measure = async (scene: Record<string, unknown>) => {
+      const pending = store.inspectScene("tab-1");
+      store.receiveScene((asked.at(-1) as Extract<WorkspaceUiCommand, { type: "inspect_scene" }>).requestId, scene);
+      await pending;
+    };
+    expect(store.widgetCommandsFor("tab-1", "demo")).toBeUndefined();
+    await measure({ status: "measured", canvas: { elements: [{ id: "demo", widget: { commands: ["scene"] } }, { id: "quiz", widget: { commands: ["x"] } }] } });
+    expect(store.widgetCommandsFor("tab-1", "demo")).toEqual(["scene"]);
+    expect(store.widgetCommandsFor("tab-1", "quiz")).toBeUndefined();
+    // New code for the same box: the old list no longer applies until the page measures it again.
+    store.applyCommand("tab-1", { type: "set_canvas", canvas: { grid: { columns: 2, rows: 1 }, elements: [widget("<script>synapse.on('top', () => {})</script>"), ui] } });
+    expect(store.widgetCommandsFor("tab-1", "demo")).toBeUndefined();
+    // The page measured the board before the change (held for the voice): its commands belong to the old code.
+    await measure({ status: "measured", heldForVoice: true, canvas: { elements: [{ id: "demo", widget: { commands: ["scene"] } }] } });
+    expect(store.widgetCommandsFor("tab-1", "demo")).toBeUndefined();
+    await measure({ status: "measured", canvas: { elements: [{ id: "demo", widget: { commands: ["top"] } }] } });
+    expect(store.widgetCommandsFor("tab-1", "demo")).toEqual(["top"]);
+    expect(store.widgetCommandsFor("tab-2", "demo")).toBeUndefined();
+  });
+
   it("refuses a scene for an unknown request and times out when the browser never answers", async () => {
     vi.useFakeTimers();
     const store = new WorkspaceSessionStore();

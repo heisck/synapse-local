@@ -1,0 +1,26 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "feba92aba92f67df",
+  "box": {
+    "id": "blood_flow",
+    "kind": "video",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Video",
+          "props": {
+            "url": "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/91/Schematic_3D_illustration_of_blood_flow_through_the_heart.ogv/Schematic_3D_illustration_of_blood_flow_through_the_heart.ogv.480p.vp9.webm",
+            "title": "Schematic 3D illustration of blood flow through the heart",
+            "caption": "Blood flows through the heart’s chambers and out to the lungs and body. Credit: About Medicine, CC BY-SA 4.0."
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

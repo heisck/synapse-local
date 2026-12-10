@@ -1,12 +1,6 @@
 # Phase 5 handoff
 
-**State, 2026-12-10:** chunk 33 (write on while the voice ends) and the phase review fixes are built, tested and documented, not committed. Chunk 34 (talker keeps talking while the builder builds) is planned, not built. Gates clean: 1026 unit tests, 903 replays, tsc, lint, docs.
+**State, 2026-12-10:** chunks 24–34 are built, tested, documented and committed. Talk while building (chunk 34) passed live on Haiku and Codex Luna. What is left for this phase is in the one list in the [phase 6 handoff](../phase-6-rust-engine-and-packaging/HANDOFF.md#left-to-do-the-one-list-for-the-whole-project).
 
-**Last evals (`:3917`, eval store, deck ws-d57dbe82):** Haiku deck7 passed 2/2 (7.2 s silence per wait); Sonnet deck8 passed 2/2 after the review fixes (4.1 s per wait, first speech 2.3 s). The eval store is back on ws-06638ffd "SOP"; the eval server and voice helper are stopped.
+**Note:** Checked from the docs (code.claude.com/docs/en/mcp, 2026-12-10), not live: `VOICE_WAIT_TIMEOUT_MS` (100 s) is well inside Claude Code's MCP limits. A stdio tool call fails only after 30 min idle (Claude Code's idle-timeout env var); the whole-call cap is about 28 h unless its MCP tool timeout env var or a per-server `timeout` is set, and our MCP config sets neither.
 
-**Open:**
-1. The close can say goodbye twice in one reply (Sonnet deck8). The `end_session` text asks for one; a fix belongs in the prompt or in deduping the spoken goodbye.
-2. The last-page guard and the 4 s lead board hold are unit-tested only; no eval runs to slide 53 (the eval stops after 3 kept turns).
-3. Not checked: Claude Code's MCP tool timeout against the 100 s `keep_teaching` wait; Codex and Antigravity on the deck; whether the MCP child outlives a killed worker.
-
-**Next:** chunk 34 per PLAN.md, then phase 6. Commit only when the owner asks, with explicit paths.

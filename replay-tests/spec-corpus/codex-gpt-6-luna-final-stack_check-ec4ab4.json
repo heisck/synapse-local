@@ -1,0 +1,46 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "ec4ab42985dc6a5b",
+  "box": {
+    "id": "stack_check",
+    "kind": "quiz",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Quiz",
+          "props": {
+            "title": "Stacks: two quick checks",
+            "questions": [
+              {
+                "question": "A stack has Kofi, then Ama is placed on top. Who comes off first?",
+                "options": [
+                  "Kofi",
+                  "Ama",
+                  "Both together"
+                ],
+                "answer": 1,
+                "explanation": "Ama was added last, so she is removed first: last in, first out."
+              },
+              {
+                "question": "A stack is like a pile of plates. Which end do you remove from?",
+                "options": [
+                  "The top",
+                  "The bottom",
+                  "Any side"
+                ],
+                "answer": 0,
+                "explanation": "You take the top plate first, just as a stack removes its newest item first."
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

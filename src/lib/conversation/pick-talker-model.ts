@@ -6,6 +6,7 @@ const TALKER_MODELS: Readonly<Record<string, string>> = {
   "claude-code": "haiku",
   codex: "gpt-6-luna",
   antigravity: "gemini-4-hydrogen-low",
+  "gemini-cli": "flash-lite",
 };
 
 export function pickTalkerModel(providerId: string): string | null {

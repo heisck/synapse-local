@@ -465,7 +465,7 @@ def float32_to_pcm16(audio) -> bytes:
     return (clipped * 32767.0).astype(np.int16).tobytes()
 
 
-def load_kokoro_speaker() -> Callable[[str, str, threading.Event, bool], Iterator[bytes]]:
+def load_kokoro_speaker(threads: int) -> Callable[[str, str, threading.Event, bool], Iterator[bytes]]:
     """Share one quantized CPU model across voices, retaining native inference offline."""
     load_lock = threading.Lock()
     synth_lock = threading.Lock()
@@ -491,7 +491,7 @@ def load_kokoro_speaker() -> Callable[[str, str, threading.Event, bool], Iterato
                     config = hf_hub_download(KOKORO_REPO_ID, "config.json", token=False)
                     vocab = json.loads(Path(config).read_text())["vocab"]
                     options = ort.SessionOptions()
-                    options.intra_op_num_threads = torch.get_num_threads()
+                    options.intra_op_num_threads = threads
                     options.inter_op_num_threads = 1
                     session = ort.InferenceSession(weights, options, providers=["CPUExecutionProvider"])
                 except Exception as error:
@@ -501,7 +501,7 @@ def load_kokoro_speaker() -> Callable[[str, str, threading.Event, bool], Iterato
             started = time.perf_counter()
             pipeline = KPipeline(lang_code=lang_code, repo_id=KOKORO_REPO_ID, model=False if session else shared)
             pipelines[lang_code] = pipeline
-            log(f"Kokoro lang={lang_code} backend={'onnx-q8' if session else 'native'} loadSeconds={time.perf_counter()-started:.2f}")
+            log(f"Kokoro lang={lang_code} backend={'onnx-q8' if session else 'native'} threads={threads} loadSeconds={time.perf_counter()-started:.2f}")
             return pipeline
 
     def synthesize(pipeline, segment, voice):
@@ -539,7 +539,7 @@ def load_kokoro_speaker() -> Callable[[str, str, threading.Event, bool], Iterato
     return speak_kokoro
 
 
-def load_speaker(threads: int) -> SpeakFn:
+def load_speaker(threads: int, kokoro_threads: int) -> SpeakFn:
     import torch
     from pocket_tts import TTSModel
 
@@ -554,7 +554,7 @@ def load_speaker(threads: int) -> SpeakFn:
     if not cancel:
         log("this pocket-tts cannot be interrupted mid sentence; a barge-in stops at the next sentence")
 
-    speak_kokoro = load_kokoro_speaker()
+    speak_kokoro = load_kokoro_speaker(kokoro_threads)
 
     def speak(text: str, voice: str, stop: threading.Event, engine: str = DEFAULT_ENGINE) -> Iterator[bytes]:
         if engine == "kokoro-chunked":
@@ -606,13 +606,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--tts-threads", type=int, default=2,
                         help="Pocket TTS is fastest on 1 or 2 threads; more is slower.")
+    # Measured 2026-12-10 on 12 cores under load 3-6: Kokoro's 2-word phrase took 1.51 s (median) on 2 threads,
+    # 0.96 s on 4 and 0.94 s on 6; Pocket's own count stays at 2.
+    parser.add_argument("--kokoro-threads", type=int, default=4,
+                        help="Threads for Kokoro's ONNX model; 4 keeps the first phrase fast on a busy machine.")
     parser.add_argument("--stt-model", default="nemo-parakeet-tdt-0.6b-v2",
                         help="Any onnx-asr model name, or 'none' to run speech only.")
     parser.add_argument("--stt-threads", type=int, default=4)
     args = parser.parse_args(argv)
 
     origins = args.origin or list(DEFAULT_ORIGINS)
-    speak = load_speaker(args.tts_threads)
+    speak = load_speaker(args.tts_threads, args.kokoro_threads)
     transcribe = None if args.stt_model == "none" else load_transcriber(args.stt_model, args.stt_threads)
     health = {
         "status": "ok",

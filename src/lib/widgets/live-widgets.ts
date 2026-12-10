@@ -10,6 +10,8 @@ export interface LiveWidget {
   send?: (command: string, args: unknown) => void;
   /** Custom widgets: the commands its code registered. */
   commands?: string[];
+  /** Custom widgets: its page has loaded, so its commands and start-up errors are known. */
+  ready?: boolean;
 }
 
 const live = new Map<string, LiveWidget>();
@@ -42,6 +44,24 @@ export function noteWidgetReady(id: string) {
 export function onWidgetReady(listener: (id: string) => void): () => void {
   readyListeners.add(listener);
   return () => { readyListeners.delete(listener); };
+}
+
+/**
+ * Waits until every custom widget on screen has loaded, or `timeoutMs` passes. A measurement taken two frames after a
+ * new widget is drawn came back without its commands, so the model guessed one ("top" for a widget that only had
+ * "scene", haiku eval 2026-12-10) and the learner saw nothing happen at that cue.
+ */
+export function waitForLiveWidgetsReady(timeoutMs: number): Promise<void> {
+  const loading = () => [...live.values()].some((entry) => entry.send && !entry.ready);
+  if (!loading()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const finish = () => { clearTimeout(timer); stop(); resolve(); };
+    const timer = setTimeout(() => {
+      console.warn("[Widget] measured before every widget loaded", { loading: [...live].filter(([, e]) => e.send && !e.ready).map(([id]) => id), timeoutMs });
+      finish();
+    }, timeoutMs);
+    const stop = onWidgetReady(() => { if (!loading()) finish(); });
+  });
 }
 
 /** What the measurement tells the model about a widget: the commands it accepts and its (shortened) state. */

@@ -48,6 +48,34 @@ export class WorkspaceSessionStore {
   }
 
   private measurements = new Map<string, (scene: Record<string, unknown>) => void>();
+  /** Per session: each widget box's code when last measured and the commands that code registered. */
+  private widgetCommands = new Map<string, Map<string, { content: string; commands: string[] }>>();
+
+  /**
+   * Keeps the commands each widget registered, from a measurement of the board the server holds. A board held for the
+   * voice is the one before the change, so it is not kept: its commands could belong to the widget's old code.
+   */
+  private noteWidgetCommands(sessionKey: string, scene: Record<string, unknown>) {
+    const measured = (scene.canvas as { elements?: unknown } | undefined)?.elements;
+    if (scene.heldForVoice || !Array.isArray(measured)) return;
+    const elements = this.getState(sessionKey).canvas?.elements ?? [];
+    const known = new Map<string, { content: string; commands: string[] }>();
+    for (const box of measured as Array<{ id?: unknown; widget?: { commands?: unknown } }>) {
+      const commands = box?.widget?.commands;
+      const element = elements.find((item) => item.id === box?.id && item.kind === "widget");
+      if (element && Array.isArray(commands) && commands.length && commands.every((name) => typeof name === "string")) {
+        known.set(element.id, { content: element.content, commands: commands as string[] });
+      }
+    }
+    this.widgetCommands.set(sessionKey, known);
+  }
+
+  /** The commands a widget's current code registered; undefined when it was not measured since its code changed. */
+  widgetCommandsFor(sessionKey: string, id: string): string[] | undefined {
+    const entry = this.widgetCommands.get(sessionKey)?.get(id);
+    const element = this.getState(sessionKey).canvas?.elements.find((item) => item.id === id);
+    return entry && element?.content === entry.content ? entry.commands : undefined;
+  }
 
   inspectScene(sessionKey: string, targetId?: string): Promise<Record<string, unknown>> {
     const listeners = this.listeners.get(sessionKey);
@@ -57,6 +85,7 @@ export class WorkspaceSessionStore {
       const finish = (scene: Record<string, unknown>) => {
         clearTimeout(timer);
         this.measurements.delete(requestId);
+        this.noteWidgetCommands(sessionKey, scene);
         resolve(scene);
       };
       // A busy page (KaTeX in many boxes, speech starting) can take a few seconds to paint and measure.

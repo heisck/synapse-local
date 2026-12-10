@@ -219,6 +219,9 @@ export class SpeechFeed {
   /** Ready chunks, each with how far into the spoken text it reaches (shared out by length within one cut). */
   private pendingChunks: Array<{ text: string; upTo: number }> = [];
   private lastTakenUpTo = 0;
+  private skipCount = 0;
+  /** After a skip part-way through a sentence, the rest of that sentence is dropped too. */
+  private dropToSentenceEnd = false;
   private waiting: Array<() => void> = [];
 
   constructor(maxChunkChars = MAX_SPEECH_CHUNK_CHARS) {
@@ -264,6 +267,14 @@ export class SpeechFeed {
 
   /** Returns the next ready speakable chunk (`<= maxChunkChars`), or `""` when waiting for more text. */
   take(): string {
+    if (this.dropToSentenceEnd) {
+      const rest = this.spoken.slice(this.queued);
+      const end = /[.!?]["')\]]*\s+|\n+/.exec(rest);
+      if (!end && !this.finished) return "";
+      this.queued += end ? end.index + end[0].length : rest.length;
+      this.lastTakenUpTo = this.queued;
+      this.dropToSentenceEnd = false;
+    }
     while (this.pendingChunks.length === 0) {
       if (this.stuck) return "";
       const rest = this.spoken.slice(this.queued);
@@ -288,6 +299,24 @@ export class SpeechFeed {
     const chunk = this.pendingChunks.shift();
     if (chunk) this.lastTakenUpTo = chunk.upTo;
     return chunk?.text ?? "";
+  }
+
+  /**
+   * Drops everything written so far from speech: the learner talked over it (chunk 34). A sentence cut part-way is
+   * dropped to its end, so the voice never starts mid-word; later sentences are spoken as usual. Each call bumps
+   * `skips`, so a speaker part-way through a dropped chunk can tell and stop.
+   */
+  skip(): void {
+    this.queued = this.spoken.length;
+    this.pendingChunks = [];
+    this.lastTakenUpTo = this.spoken.length;
+    this.skipCount += 1;
+    this.dropToSentenceEnd = Boolean(this.spoken.trim()) && lastSentenceEnd(this.spoken) < this.spoken.length;
+  }
+
+  /** How many times `skip` was called. */
+  get skips(): number {
+    return this.skipCount;
   }
 
   /** How far into `caption.spoken` (in characters) the chunks taken so far reach. */

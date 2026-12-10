@@ -109,6 +109,7 @@ export function WidgetFrame({ id, html, onSend, onNeed }: { id: string; html: st
       if (message.type === "leaving") return leave("pagehide");
       if (message.type === "ready") {
         ready = true;
+        live.ready = true;
         clearTimeout(readyTimer);
         queued.splice(0).forEach(({ name, args }) => post(name, args));
         noteWidgetReady(id);

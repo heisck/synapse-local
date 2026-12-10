@@ -10,6 +10,8 @@
     "prebuild": "node scripts/copy-vad-assets.mjs",
     "build": "next build",
     "start": "next start",
+    "app": "node scripts/start-synapse-app.mjs",
+    "doctor": "node scripts/check-synapse-setup.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

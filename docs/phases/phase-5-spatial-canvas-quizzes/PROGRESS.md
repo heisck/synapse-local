@@ -697,3 +697,21 @@ One opus review (`code-review` high plus `security-review`) over the phase 5 con
 - Haiku eval-deck7 (before these fixes): passed 2/2, 363 s, first speech 3.5 s, 14 waits, 7.2 s silence per wait; the eval stops after 3 kept turns, so the last-page guard was not reached (unit-tested only). Close: one goodbye.
 - Test trap: the voice-mode `startVoice` helper serves no speech, so the voice is lost and every held control runs at once; the interrupt test makes speech hang until aborted. `sseStream` takes a `hang` event that keeps the stream open until the request aborts.
 - Sonnet eval-deck8 (with these fixes): passed 2/2; deck 366 s, 302 s of audio, first speech 2.3 s, 15 waits, 4.1 s silence per wait (deck6: 3.2 s); 15 `show_page`, 13 `put_elements`, 20 `control_element`, no refused change. The close said goodbye twice in one reply ("Goodbye for now, … Goodbye, and see you next time!"). Harvesting deck7 and deck8 took the replay suite to 903, all passing.
+
+## Chunk 34: talk while building (2026-12-10)
+
+Built per decision 50. Gates: 1051 unit tests, tsc, lint, docs clean. Each new rule was mutation-checked (the test fails with the rule removed).
+- Live eval `model-tests/e2e/talk-while-building.mjs`, claude-code/haiku on `:3917`:
+  - "comment": passed in 3 runs out of 3. The learner talked over the voice 16.6–24.2 s in; the talker's first audio came 5.4–6.0 s later; the build went on and the water_cycle widget landed.
+  - "redirect": passed in 2 runs out of 2. The brief escalated, and photosynthesis boxes replaced the water cycle.
+- Fixes found in the live runs:
+  - `voiceIdle` counted a chunk still being synthesised as quiet. It now checks in-flight speech and untaken feed text.
+  - Haiku never drafts a preview, so a one-model reply that has spoken counts as building (`inReply`).
+  - After a cut, the dropped chunk's TTS request kept running and held the helper's single synth lock. The speech readers now cancel the body when the caller stops early. They skip the cancel after a failed read, so no false warning is logged.
+  - The resumed voice started mid-word ("ed up as the temperature rises"). `skip` now drops the cut sentence to its end.
+- Double goodbye: words written after `end_session` are dropped when a goodbye was already said.
+- Traps learnt:
+  - A thinking turn accepts utterances as barge-in, so `canAcceptUtterance` cannot tell whether the voice is busy.
+  - TypeScript narrows a `let` assigned in callbacks to `never`, so read it through a function.
+  - The eval helper bridge returns audio whole, which inflates first-audio times. Measured directly, the helper's first audio comes in 382–441 ms.
+- Not measured: Sonnet, Codex and Antigravity on this path. The talker's text latency on a new session was 5.4–11.6 s, against about 2 s when warm.

@@ -169,6 +169,34 @@ describe("prepareForPocket", () => {
 });
 
 describe("PCM and framed speech decoding", () => {
+  it("cancels the speech body when the caller stops reading early, so the helper stops making dropped audio", async () => {
+    for (const read of [readPcm16, (body: ReadableStream<Uint8Array>) => readSpeechFrames(body)]) {
+      const cancel = vi.fn();
+      const frame = new Uint8Array([0x41, 0, 0, 0, 2, 0x00, 0x40]);
+      const body = new ReadableStream<Uint8Array>({ pull(c) { c.enqueue(read === readPcm16 ? new Uint8Array([0x00, 0x40]) : frame); }, cancel });
+      for await (const chunk of read(body)) {
+        expect(chunk.length).toBe(1);
+        break;
+      }
+      expect(cancel).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("does not cancel a speech body that ended or failed", async () => {
+    const cancel = vi.fn();
+    const ended = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new Uint8Array([0x00, 0x40])); c.close(); }, cancel });
+    await all(readPcm16(ended));
+    expect(cancel).not.toHaveBeenCalled();
+    // A stopped request: nothing to cancel, and no warning about it.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const read of [readPcm16, (body: ReadableStream<Uint8Array>) => readSpeechFrames(body)]) {
+      const failed = new ReadableStream<Uint8Array>({ start(c) { c.error(new DOMException("Aborted", "AbortError")); } });
+      await expect(all(read(failed))).rejects.toThrow("Aborted");
+    }
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
   it("decodes signed 16-bit PCM split across odd chunk boundaries", async () => {
     const samples = await all(readPcm16(streamOf([new Uint8Array([0x00]), new Uint8Array([0x40, 0x00, 0xc0, 0x7f])])));
     expect(samples).toEqual([0.5, -0.5]);

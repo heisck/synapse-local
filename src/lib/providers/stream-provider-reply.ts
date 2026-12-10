@@ -1,5 +1,5 @@
 import { loadProviderCommands } from "../settings/provider-command-settings";
-import { antigravityWorkspaceDirectory, buildMcpServerConfig, writeEphemeralMcpConfig } from "../tools/provider-tool-adapters";
+import { antigravityWorkspaceDirectory, buildMcpServerConfig, geminiCliWorkspaceDirectory, writeEphemeralMcpConfig } from "../tools/provider-tool-adapters";
 import { createServerToolExecutionDeps } from "../tools/server-tool-deps";
 import { getSharedWorkspaceSessionStore } from "../tools/workspace-session-store";
 import { buildTalkerSystemPrompt, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool, type BoardSize } from "../tools/workspace-tools";
@@ -7,6 +7,7 @@ import { getSharedWorkstationStore } from "../workstations/workstation-store";
 import { streamAntigravityReply } from "./antigravity/stream-antigravity-reply";
 import { streamClaudeCodeReply } from "./claude-code/stream-claude-code-reply";
 import { streamCodexReply } from "./codex/stream-codex-reply";
+import { streamGeminiCliReply } from "./gemini-cli/stream-gemini-cli-reply";
 import { findProviderCli, resolveProviderCommand, type ProviderId } from "./detect-installed-provider-clis";
 import { getProviderWorkingDirectory } from "./get-provider-working-directory";
 import { describeAvailableModels, listProviderModels } from "./list-provider-models";
@@ -38,6 +39,7 @@ const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => As
   "claude-code": streamClaudeCodeReply,
   antigravity: streamAntigravityReply,
   codex: streamCodexReply,
+  "gemini-cli": streamGeminiCliReply,
 };
 
 /**
@@ -99,7 +101,7 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
           }
         : {}),
       ...(cli.id === "claude-code" ? { mcpConfigPath: await writeEphemeralMcpConfig(sessionKey, baseUrl) } : {}),
-      ...(cli.id === "antigravity" ? { mcpServers: await buildMcpServerConfig(sessionKey, baseUrl) } : {}),
+      ...(cli.id === "antigravity" || cli.id === "gemini-cli" ? { mcpServers: await buildMcpServerConfig(sessionKey, baseUrl) } : {}),
     };
   }
 
@@ -118,9 +120,12 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
   async function* runAdapter(finalRequest: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
     let sentText = false;
     try {
-      const workingDirectory = cli!.id === "antigravity" && finalRequest.mcpServers
-        ? await antigravityWorkspaceDirectory(request.workspaceSessionKey || "default", finalRequest.mcpServers)
-        : await getProviderWorkingDirectory();
+      const sessionKey = request.workspaceSessionKey || "default";
+      const workingDirectory = cli!.id === "gemini-cli"
+        ? await geminiCliWorkspaceDirectory(sessionKey, finalRequest.mcpServers)
+        : cli!.id === "antigravity" && finalRequest.mcpServers
+          ? await antigravityWorkspaceDirectory(sessionKey, finalRequest.mcpServers)
+          : await getProviderWorkingDirectory();
       for await (const event of dropEchoedNowMarker(adapter!({ ...finalRequest, command, workingDirectory }), { providerId, model: request.model })) {
         if (event.type === "text-delta") sentText = true;
         yield event;

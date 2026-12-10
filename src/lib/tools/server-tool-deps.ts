@@ -34,6 +34,7 @@ export function createServerToolExecutionDeps(sessionKey: string, signal?: Abort
     getUiState: () => sessionStore.getState(sessionKey),
     applyCommand: (command) => sessionStore.applyCommand(sessionKey, command),
     recordCue: (boxId) => sessionStore.recordCue(sessionKey, boxId),
+    widgetCommands: (boxId) => sessionStore.widgetCommandsFor(sessionKey, boxId),
     checkYouTube: (id) => checkYouTubeVideo(id),
     correctImageUrl: correctCommonsImageFolder,
     findImages: (query) => findCommonsImages(query),

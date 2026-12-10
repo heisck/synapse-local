@@ -34,6 +34,9 @@ async function ensurePrivateRuntimeDir(): Promise<string> {
         // best-effort cleanup on exit
       }
     });
+  } else {
+    // Something cleared the cache folder while the app ran: make it again, or every tool turn fails.
+    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   }
   return dir;
 }
@@ -105,5 +108,28 @@ export async function antigravityWorkspaceDirectory(sessionKey: string, servers:
   const temp = path.join(agents, randomUUID());
   await fs.writeFile(temp, JSON.stringify({ mcpServers: servers }), { mode: 0o600 });
   await fs.rename(temp, path.join(agents, "mcp_config.json"));
+  return dir;
+}
+
+/** Gemini CLI's built-in tools a voice turn may use: reading its own empty folder and the web, never commands or writes. */
+export const GEMINI_CLI_READ_ONLY_TOOLS = ["read_file", "list_directory", "glob", "grep_search", "google_web_search", "web_fetch"];
+
+/**
+ * Gemini CLI reads MCP servers and tool limits from `.gemini/settings.json` in its working folder. One stable folder
+ * per workspace session (resumed sessions are kept per folder), or one shared folder for turns without screen tools.
+ * The folder is trusted for the run only (GEMINI_CLI_TRUST_WORKSPACE), so nothing is written to the user's own
+ * Gemini settings. Our MCP server is trusted, so its calls need no confirmation nobody could give mid-voice-turn.
+ */
+export async function geminiCliWorkspaceDirectory(sessionKey: string, servers?: Record<string, unknown>): Promise<string> {
+  const key = servers ? `workspace-${createHash("sha256").update(sessionKey).digest("hex").slice(0, 32)}` : "plain";
+  const dir = path.join(await getProviderWorkingDirectory(), "gemini-cli", key);
+  const settingsDir = path.join(dir, ".gemini");
+  await fs.mkdir(settingsDir, { recursive: true, mode: 0o700 });
+  const mcpServers = Object.fromEntries(
+    Object.entries(servers ?? {}).map(([name, server]) => [name, { ...(server as Record<string, unknown>), trust: true }]),
+  );
+  const temp = path.join(settingsDir, randomUUID());
+  await fs.writeFile(temp, JSON.stringify({ mcpServers, tools: { core: GEMINI_CLI_READ_ONLY_TOOLS } }), { mode: 0o600 });
+  await fs.rename(temp, path.join(settingsDir, "settings.json"));
   return dir;
 }

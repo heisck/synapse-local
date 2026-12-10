@@ -617,6 +617,21 @@ describe("control_element", () => {
     return deps;
   }
 
+  it("refuses a widget command its script did not register, naming the ones it did, and sends nothing (haiku eval)", async () => {
+    const deps = { ...(await withBoxes()), widgetCommands: (id: string) => (id === "sim" ? ["step", "scene"] : undefined) };
+    const wrong = await executeWorkspaceTool("control_element", { id: "sim", command: "point" }, deps);
+    expect(wrong.ok).toBe(false);
+    expect(wrong.result.error).toBe("sim has no \"point\" command: its script registered step, scene. Use one of those, or rebuild the box with put_elements and register the command with synapse.on.");
+    expect(deps.applyCommand).not.toHaveBeenCalled();
+    const right = await executeWorkspaceTool("control_element", { id: "sim", command: "step", args: { times: 1 } }, deps);
+    expect(right).toMatchObject({ ok: true, command: { type: "control_element", id: "sim", command: { name: "step", args: { times: 1 } } } });
+  });
+
+  it("sends a widget command when the page has not measured that widget's commands yet", async () => {
+    const deps = { ...(await withBoxes()), widgetCommands: () => undefined };
+    expect((await executeWorkspaceTool("control_element", { id: "sim", command: "anything" }, deps)).ok).toBe(true);
+  });
+
   it("tells the model when it cues a box again with no words in between, and not when it spoke", async () => {
     const session = new WorkspaceSessionStore();
     const deps = {

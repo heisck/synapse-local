@@ -4,10 +4,11 @@ type DoneEvent = Extract<ProviderReplyEvent, { type: "done" }>;
 
 /**
  * Words that tell the learner something new is about to be on screen: "I'll show…", "let me build…", "try this quick
- * check". Taken from the round 4 replies where gpt-6-luna said them and ended its turn with nothing drawn.
+ * check", "let's use a live table". Taken from the replies where gpt-6-luna said them and ended its turn with nothing
+ * drawn (round 4; the padding step of 2026-12-10).
  */
 const NEW_ON_SCREEN =
-  /\b(?:I['’]ll|I will|let me|let['’]s|we['’]ll)\s+(?:\w+\s+){0,3}?(?:show|draw|build|put|make|set up|open|quiz)\b|\btry (?:this|these)\b|\bquick (?:check|question|quiz)\b/i;
+  /\b(?:I['’]ll|I will|let me|let['’]s|we['’]ll)\s+(?:\w+\s+){0,3}?(?:show|draw|build|put|make|set up|open|quiz)\b|\btry (?:this|these)\b|\bquick (?:check|question|quiz)\b|\b(?:I['’]ll|I will|let me|let['’]s|we['’]ll) use (?:a|an) (?:\w+\s+){0,2}?(?:table|demo|diagram|chart|widget|example|lab|simulation|animation|picture|image|video)\b/i;
 
 /**
  * Words that send the learner to something on screen: "let's adjust it and see", "use the slider", "try moving it".
@@ -15,7 +16,7 @@ const NEW_ON_SCREEN =
  * only when no interactive box is shown (2026-12-09 review: "Try moving the slider" about the learner's own lab).
  */
 const USE_ON_SCREEN =
-  /\b(?:I['’]ll|I will|let me|let['’]s|we['’]ll)\s+(?:\w+\s+){0,3}?(?:check|change|see|try|look|adjust|tweak|explore|play with|drag|watch)\b|\btry (?:it|moving|changing|dragging|clicking)\b|\b(?:use|move|drag|try) the (?:slider|buttons?|switch|quiz)\b/i;
+  /\b(?:I['’]ll|I will|let me|let['’]s|we['’]ll)\s+(?:\w+\s+){0,3}?(?:check|change|see|try|look|adjust|tweak|explore|play with|drag|watch)\b|\btry (?:it|moving|changing|dragging|clicking)\b|\b(?:use|move|drag|try) the (?:slider|buttons?|switch|quiz)\b|\bso you can (?:see|watch|try|compare)\b/i;
 
 /** An answer that only talks ("Two plus two is four.", "Let's move on to queues.") promises nothing. */
 export function promisesSomethingOnScreen(reply: string, boardHasInteractiveBox = false): boolean {

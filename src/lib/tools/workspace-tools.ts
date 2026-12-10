@@ -362,6 +362,8 @@ export interface ToolExecutionDeps {
   applyCommand: (command: WorkspaceUiCommand) => WorkspaceUiState;
   /** Records a cue to a box; true when no words were spoken since the last cue to it (decision 43). */
   recordCue?: (boxId: string) => boolean;
+  /** The commands a widget box's current code registered, when the page has measured it; undefined when unknown. */
+  widgetCommands?: (boxId: string) => string[] | undefined;
   /** Searches for pictures (Wikimedia Commons). */
   findImages?: (query: string) => Promise<FoundImage[]>;
   findVideos?: (query: string) => Promise<FoundVideo[]>;
@@ -733,6 +735,12 @@ export async function executeWorkspaceTool(
       if (args.args !== undefined && (typeof args.args !== "object" || args.args === null || Array.isArray(args.args))) return fail("args must be an object, e.g. {\"index\": 2}.");
       if (args.set !== undefined || typeof args.command !== "string" || !args.command.trim()) return fail(`${element.id} is a widget box: pass command, a name its script registered with synapse.on (and optional args).`);
       if (args.command.length > CONTROL_LIMITS.commandChars || jsonSize(args.args) > CONTROL_LIMITS.jsonChars) return fail(`command is at most ${CONTROL_LIMITS.commandChars} characters and args at most ${CONTROL_LIMITS.jsonChars}.`);
+      // 2026-12-10: haiku sent "top" and then "point" to a scene widget that only had "scene"; the page dropped them and
+      // the learner saw nothing at those cues, while the tool said ok.
+      const known = deps.widgetCommands?.(element.id);
+      if (known && !known.includes(args.command.trim())) {
+        return fail(`${element.id} has no "${args.command.trim()}" command: its script registered ${known.join(", ")}. Use one of those, or rebuild the box with put_elements and register the command with synapse.on.`);
+      }
       command = { type: "control_element", id: element.id, command: { name: args.command.trim(), ...(args.args !== undefined ? { args: args.args } : {}) } };
     } else {
       const picture = element.kind === "image" ? " To point at parts of a picture, draw it as a ui box: an Image with marks and highlight bound to $state." : "";
