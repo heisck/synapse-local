@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "eb0a91c9e944f987",
+  "knownModelFaults": [],
+  "box": {
+    "id": "passes",
+    "title": "One read or several?",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;font-size:21px}.w{display:flex;flex-direction:column;justify-content:center;gap:24px;height:100%;padding:0 22px}.b{border:2px solid #4a7dff;border-radius:10px;padding:14px 18px}code{font-size:22px;white-space:pre;display:block;margin:8px 0}</style><div class=\"w\"><div class=\"b\">Front end = analysis (same for any machine)<br>Back end = synthesis (depends on the machine)</div><div class=\"b\" data-scene=\"2+\"><b>Single pass</b>: read once<code>greet();      ✗ not defined yet\ndefine greet()</code></div><div class=\"b\" data-scene=\"3+\"><b>Multi pass</b>: read 1 notes <i>greet</i> ✓, read 2 uses it ✓<br>but may need the whole program held in memory</div></div>"
+  }
+}

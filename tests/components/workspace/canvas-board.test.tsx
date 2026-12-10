@@ -105,10 +105,25 @@ describe("CanvasBoard", () => {
   it("keeps a strip under the boxes clear for the mascot when there is no reply box, and none when the reply box is there", () => {
     sizeBoard(1200, 612);
     const alone = render(<CanvasBoard canvas={GRID} slide={null} replyClearOf="left" />);
-    expect(alone.container.querySelector("[data-canvas-board]")!.className).toContain("mb-16");
+    expect(alone.container.querySelector("[data-canvas-board]")!.parentElement!.className).toContain("mb-16");
     alone.unmount();
     const withReply = render(<CanvasBoard canvas={GRID} slide={null} replyClearOf="left" reply={<p>hi</p>} />);
-    expect(withReply.container.querySelector("[data-canvas-board]")!.className).not.toContain("mb-16");
+    expect(withReply.container.querySelector("[data-canvas-board]")!.parentElement!.className).not.toContain("mb-16");
+  });
+
+  it("covers the grid with the curtain while the next part is built, keeping the boxes under it and the reply in view", () => {
+    sizeBoard(1200, 612);
+    const { container, rerender } = render(<CanvasBoard canvas={GRID} slide={null} reply={<p>words</p>} curtain={<p>Building</p>} />);
+    const curtain = container.querySelector("[data-board-curtain]")!;
+    const board = container.querySelector<HTMLElement>("[data-canvas-board]")!;
+    expect(curtain.textContent).toBe("Building");
+    expect(curtain.parentElement).toBe(board.parentElement);
+    expect(board.hasAttribute("inert")).toBe(true);
+    expect(board.querySelectorAll("[data-canvas-element]").length).toBeGreaterThan(0);
+    expect(curtain.contains(container.querySelector("[data-scene-panel='response']"))).toBe(false);
+    rerender(<CanvasBoard canvas={GRID} slide={null} reply={<p>words</p>} />);
+    expect(container.querySelector("[data-board-curtain]")).toBeNull();
+    expect(board.hasAttribute("inert")).toBe(false);
   });
 
   it("fits every row on a full-width screen instead of running below it", () => {

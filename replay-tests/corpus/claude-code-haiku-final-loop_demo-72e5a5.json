@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "72e5a5e8e9e6d992",
+  "knownModelFaults": [],
+  "box": {
+    "id": "loop_demo",
+    "title": "The interpreter's loop",
+    "content": "<style>body{margin:0;font-family:sans-serif}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:18px;text-align:center}.st{font-size:22px;font-weight:bold;color:#1a2b5c}.code{font-family:monospace;font-size:26px;background:#e8f0ff;color:#1a2b5c;padding:14px 20px;border-radius:10px}.res{font-family:monospace;font-size:26px;background:#e9f7ec;color:#14532d;padding:14px 20px;border-radius:10px}.say{font-size:17px;color:#444}</style><div class='wrap'><div data-scene='1'><div class='st'>1. Get next instruction</div><div class='code'>total = 2 + 3</div></div><div data-scene='2'><div class='st'>2. Do it now</div><div class='res'>total is now 5</div></div><div data-scene='3'><div class='st'>3. Get the next instruction and repeat</div><div class='code'>print(total)</div><div class='say'>Output: 5</div></div></div>"
+  }
+}

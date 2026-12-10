@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "aa645c55a724a819",
+  "knownModelFaults": [],
+  "box": {
+    "id": "why",
+    "title": "Same job, two ways",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif}.w{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:20px;height:100vh;font-size:22px}.r{display:flex;gap:18px;align-items:stretch}.b{border:2px solid #888;border-radius:10px;padding:12px 18px;font-family:monospace;white-space:pre;font-size:22px}.h{border-color:#4a7dff}.n{font-weight:700;text-align:center}</style><div class=\"w\"><div class=\"r\"><div><div class=\"n\">High-level</div><div class=\"b h\">total = 2 + 3</div></div><div><div class=\"n\">Machine-style</div><div class=\"b\">LOAD  R1, 2\nADD   R1, 3\nSTORE total, R1</div></div></div><div data-scene=\"1\">1. Reads the way you think</div><div data-scene=\"2\">2. The compiler catches mistakes: <code>totl</code> was never created ✗</div><div data-scene=\"3\">3. Shorter: <b>1 line</b> instead of <b>3</b></div></div>"
+  }
+}

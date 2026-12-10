@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "d14a37d295ca916e",
+  "knownModelFaults": [],
+  "box": {
+    "id": "symbols",
+    "title": "The notebook for our names",
+    "content": "<style>body{margin:0;font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100%}table{border-collapse:collapse;width:94%;font-size:22px;text-align:center}th,td{border:2px solid #4a7dfc;padding:12px}</style><table><tr><th>Name</th><th data-scene=\"2+\">Type</th><th data-scene=\"2+\">Scope</th><th data-scene=\"2+\">Memory</th></tr><tr><td>result</td><td data-scene=\"2+\">int</td><td data-scene=\"2+\">main</td><td data-scene=\"2+\">100</td></tr><tr><td>a</td><td data-scene=\"2+\">int</td><td data-scene=\"2+\">main</td><td data-scene=\"2+\">104</td></tr><tr><td>b</td><td data-scene=\"2+\">int</td><td data-scene=\"2+\">main</td><td data-scene=\"2+\">108</td></tr><tr><td>c</td><td data-scene=\"2+\">int</td><td data-scene=\"2+\">main</td><td data-scene=\"2+\">112</td></tr><tr><td>d</td><td data-scene=\"2+\">int</td><td data-scene=\"2+\">main</td><td data-scene=\"2+\">116</td></tr></table>"
+  }
+}

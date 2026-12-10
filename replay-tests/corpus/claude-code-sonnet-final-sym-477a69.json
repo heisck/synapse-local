@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "477a697d4b6fde48",
+  "knownModelFaults": [],
+  "box": {
+    "id": "sym",
+    "title": "The notebook, then the meaning check",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;font-size:20px}.w{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:22px;height:100%}table{border-collapse:collapse}td,th{border:2px solid #888;padding:5px 16px;text-align:center}code{font-size:23px}.p{border:2px solid #d9480f;border-radius:10px;padding:10px 16px;text-align:center}.g{border-color:#2a9d5c}</style><div class=\"w\"><table data-scene=\"1+\"><tr><th>name</th><th>type</th><th>scope</th><th>memory spot</th></tr><tr><td>result</td><td>int</td><td>main</td><td>100</td></tr><tr><td>a</td><td>int</td><td>main</td><td>104</td></tr><tr><td>b</td><td>int</td><td>main</td><td>108</td></tr><tr><td>c</td><td>int</td><td>main</td><td>112</td></tr><tr><td>d</td><td>int</td><td>main</td><td>116</td></tr></table><div class=\"p\" data-scene=\"2\">Meaning check:<br><code>\"Ama\" + 5</code> → text plus number? ✗<br><code>b * c</code> → int times int ✓</div><div class=\"p g\" data-scene=\"3+\">Intermediate code<br><code>t1 = b * c<br>t2 = t1 / d<br>t3 = a + t2<br>result = t3</code></div></div>"
+  }
+}

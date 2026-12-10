@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "b1bb34ea7aecf0be",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compile_flow",
+    "title": "Compilation: translate first, then run",
+    "content": "<style>body{margin:0;font-family:sans-serif} .wrap{display:flex;gap:18px;justify-content:center;align-items:center;height:100%;padding:20px;box-sizing:border-box;flex-wrap:wrap} .box{border:2px solid #4a6fa5;border-radius:12px;padding:14px 18px;background:#f4f7fc;text-align:center;min-width:170px} .lbl{font-size:14px;color:#555;margin-bottom:6px} pre{font-size:18px;margin:0;font-family:monospace} .comp{background:#fff4d6;border-color:#c98a00;font-weight:bold;font-size:18px} .arrow{font-size:30px;color:#4a6fa5} .out{font-size:22px;font-weight:bold;color:#2e7d32}</style><div class=\"wrap\"><div class=\"box\" data-scene=\"1\"><div class=\"lbl\">Source program</div><pre>total = 2 + 3</pre></div><div class=\"arrow\" data-scene=\"2+\">&rarr;</div><div class=\"box comp\" data-scene=\"2+\">COMPILER<br>reads ALL of it first</div><div class=\"arrow\" data-scene=\"2+\">&rarr;</div><div class=\"box\" data-scene=\"2+\"><div class=\"lbl\">Target program (saved)</div><pre>10110 01010 ...</pre></div><div class=\"arrow\" data-scene=\"3\">&rarr;</div><div class=\"box\" data-scene=\"3\"><div class=\"lbl\">Computer runs it</div><div class=\"out\">total = 5</div></div></div>"
+  }
+}

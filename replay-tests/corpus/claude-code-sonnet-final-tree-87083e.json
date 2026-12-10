@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "87083ee8ac6ee8e4",
+  "knownModelFaults": [],
+  "box": {
+    "id": "tree",
+    "title": "Step 2: build the tree",
+    "content": "<style>body{margin:0}svg{width:100%;height:100%;font-family:monospace}circle{fill:none;stroke:#4a7dff;stroke-width:3}.o circle{stroke:#d9480f}path{stroke:#888;stroke-width:3;fill:none}text{font-size:26px;text-anchor:middle;fill:currentColor}.n{font-family:system-ui,sans-serif;font-size:21px}</style><svg viewBox=\"0 0 640 520\"><g data-scene=\"1\"><text class=\"n\" x=\"320\" y=\"190\">The rules (a grammar):</text><text x=\"320\" y=\"245\">Assign ::= ID '=' Exp</text><text x=\"320\" y=\"290\">Exp ::= Exp '+' Exp | Exp '-' Exp</text><text x=\"320\" y=\"330\">| Exp '*' Exp | Exp '/' Exp | ID</text></g><g data-scene=\"2+\"><path d=\"M180 340L240 280M300 340L240 280\"/><g class=\"o\"><circle cx=\"240\" cy=\"270\" r=\"30\"/><text x=\"240\" y=\"279\">*</text></g><circle cx=\"180\" cy=\"360\" r=\"28\"/><text x=\"180\" y=\"369\">b</text><circle cx=\"300\" cy=\"360\" r=\"28\"/><text x=\"300\" y=\"369\">c</text></g><g data-scene=\"3+\"><path d=\"M255 245L320 205M345 205L420 265\"/><g class=\"o\"><circle cx=\"330\" cy=\"190\" r=\"30\"/><text x=\"330\" y=\"199\">/</text></g><circle cx=\"420\" cy=\"270\" r=\"28\"/><text x=\"420\" y=\"279\">d</text></g><g data-scene=\"4+\"><path d=\"M240 130L180 190M262 130L315 170M180 65L120 110M205 70L240 95\"/><g class=\"o\"><circle cx=\"250\" cy=\"110\" r=\"30\"/><text x=\"250\" y=\"119\">+</text><circle cx=\"180\" cy=\"45\" r=\"30\"/><text x=\"180\" y=\"54\">=</text></g><circle cx=\"170\" cy=\"205\" r=\"28\"/><text x=\"170\" y=\"214\">a</text><circle cx=\"90\" cy=\"125\" r=\"45\"/><text x=\"90\" y=\"133\" style=\"font-size:21px\">result</text><text class=\"n\" x=\"320\" y=\"460\">Lowest branches are worked out first</text></g></svg>"
+  }
+}

@@ -18,6 +18,7 @@ export function createServerToolExecutionDeps(sessionKey: string, signal?: Abort
 
   return {
     inspectScene: (targetId) => sessionStore.inspectScene(sessionKey, targetId),
+    waitForVoice: () => sessionStore.waitForVoice(sessionKey, signal),
     readPageIndex: (ws, start) => getSharedPageCache().readIndex(ws.fingerprint, ws.pageCount, start),
     getActiveWorkstation: async () => {
       const ws = await wsStore.getActive();
@@ -32,6 +33,7 @@ export function createServerToolExecutionDeps(sessionKey: string, signal?: Abort
     },
     getUiState: () => sessionStore.getState(sessionKey),
     applyCommand: (command) => sessionStore.applyCommand(sessionKey, command),
+    recordCue: (boxId) => sessionStore.recordCue(sessionKey, boxId),
     checkYouTube: (id) => checkYouTubeVideo(id),
     correctImageUrl: correctCommonsImageFolder,
     findImages: (query) => findCommonsImages(query),

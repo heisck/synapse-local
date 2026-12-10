@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "6666143b111d1c37",
+  "knownModelFaults": [],
+  "box": {
+    "id": "chain",
+    "title": "From myprog.c to a program you can run",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;font-size:20px}.w{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:7px;height:100%;text-align:center}.f{font-family:monospace;border:2px solid #888;border-radius:8px;padding:5px 14px}.t{background:#4a7dff;color:#fff;border-radius:8px;padding:5px 18px;font-weight:700}</style><div class=\"w\"><div class=\"f\">#include &lt;stdio.h&gt; &nbsp; #define TWO 2<br>x = TWO + 3;</div><div class=\"t\" data-scene=\"1+\">↓ Preprocessor (gcc -E)</div><div class=\"f\" data-scene=\"1+\">library text pasted in<br>x = 2 + 3;</div><div class=\"t\" data-scene=\"2+\">↓ Compiler (gcc -S)</div><div class=\"f\" data-scene=\"2+\">myprog.s : assembly (MOV, ADD)</div><div class=\"t\" data-scene=\"3+\">↓ Assembler (as)</div><div class=\"f\" data-scene=\"3+\">myprog.o : 10110010 … (pieces missing)</div><div class=\"t\" data-scene=\"4+\">↓ Linker (ld) + libraries</div><div class=\"f\" data-scene=\"4+\">a.out / myprog.exe : ready to run ✓</div></div>"
+  }
+}

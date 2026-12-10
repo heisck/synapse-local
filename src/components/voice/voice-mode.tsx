@@ -24,6 +24,7 @@ import { TeachingBlocks } from "@/components/workspace/teaching-blocks";
 import { ConversationHistory, HISTORY_CLEARED_EVENT, historyKeyFor, readLocalTurns } from "@/components/workspace/conversation-history";
 import { SlideViewer } from "@/components/workspace/slide-viewer";
 import { CanvasBoard } from "@/components/workspace/canvas-board";
+import { useBuildCurtain } from "@/components/workspace/use-build-curtain";
 import { EMPTY_CANVAS, isCanvasActive, type CanvasState } from "@/lib/workspace/canvas-state";
 import type { NormalizedBox } from "@/lib/documents/document-types";
 import { measureWorkspaceScene, waitForCanvasMedia } from "@/lib/tools/measure-workspace-scene";
@@ -107,6 +108,24 @@ function storeTalkerSession(key: string, id: string): void {
 }
 
 const MAX_SAVED_TURNS = 50;
+/** Decision 48: lesson turns started by keep_teaching in a row before voice mode waits for the learner. */
+export const MAX_KEPT_GOING_TURNS = 12;
+/** After a kept-going turn's speech ends, the learner has this long to speak before the next one starts. */
+export const KEEP_TEACHING_PAUSE_MS = 800;
+/** What the model gets for a turn keep_teaching started; the learner sees KEPT_GOING_SHOWN as their line. */
+const KEEP_TEACHING_PROMPT = "(Not spoken: go on with the lesson.)";
+/** Development only: the teaching eval sets `window.synapseTestKeptGoingLimit` to stop a lesson after a few turns. */
+function keptGoingLimit(): number {
+  if (process.env.NODE_ENV === "production") return MAX_KEPT_GOING_TURNS;
+  const limit = (window as typeof window & { synapseTestKeptGoingLimit?: unknown }).synapseTestKeptGoingLimit;
+  return typeof limit === "number" ? Math.min(limit, MAX_KEPT_GOING_TURNS) : MAX_KEPT_GOING_TURNS;
+}
+const KEPT_GOING_SHOWN = "(going on with the lesson)";
+/**
+ * A waiting keep_teaching call is answered this long before the voice has said the words before it (chunk 33): about
+ * a model's first words after a tool result plus their first audio, so the next part starts as the last one ends.
+ */
+export const KEEP_TEACHING_LEAD_S = 4;
 const CONTROL_TICK_MS = 50;
 /** States where the tutor is waiting for the learner, so a click in a box can start a turn. */
 const TUTOR_IDLE_STATES: ReadonlySet<OrbState> = new Set(["listening", "error"]);
@@ -220,12 +239,16 @@ export function VoiceMode({
   const [focusBox, setFocusBox] = useState<NormalizedBox | null>(null);
   const [screenSharingEnabled, setScreenSharingEnabled] = useState(false);
   const [canvas, setCanvas] = useState<CanvasState>(EMPTY_CANVAS);
-  // Decision 20: boxes of a put_elements call still streaming in, drawn in place of the canvas until the real one comes.
-  const [previewCanvas, setPreviewCanvas] = useState<CanvasState | null>(null);
-  const shownCanvas = previewCanvas ?? canvas;
+  // The canvas as last set, read inside a turn; and a board the model emptied mid-turn, shown only once the turn ends.
+  const canvasNowRef = useRef(canvas);
+  useLayoutEffect(() => { canvasNowRef.current = canvas; }, [canvas]);
+  const heldEmptyRef = useRef<{ canvas: CanvasState; over: CanvasState } | null>(null);
+  // Decision 45 (replaces drawing decision 20's previews): a call being written raises a curtain over the board.
+  const { up: curtainUp, composing: curtainComposing, landed: curtainLanded } = useBuildCurtain();
   const [canvasScroll, setCanvasScroll] = useState<{ id: string }>();
-  const canvasActive = isCanvasActive(shownCanvas);
-  const floatingActivity = building
+  const canvasActive = isCanvasActive(canvas);
+  // The curtain covers only a board with boxes; over an empty one the pill still says a build is on its way (review).
+  const floatingActivity = curtainUp && canvasActive ? null : building
     ? "Putting it on screen…"
     : canvasActive && (state === "transcribing" || state === "thinking") ? STATE_LABEL[state] : null;
 
@@ -291,6 +314,9 @@ export function VoiceMode({
   /** The talker's own conversation (decision 16), separate from the builder's; kept while voice mode is open. */
   const talkerSessionRef = useRef<string | undefined>(undefined);
 
+  const keptGoingRef = useRef(0);
+  const onCloseRef = useRef(onClose);
+  useLayoutEffect(() => { onCloseRef.current = onClose; }, [onClose]);
   const configRef = useRef({
     providerId,
     model,
@@ -475,7 +501,7 @@ export function VoiceMode({
 
   const runTurn = useCallback(
     /** shownAs: what the learner sees for this turn, when the model gets more (a box event's "Not spoken" note). */
-    async (userText: string, shownAs: string = userText) => {
+    async (userText: string, shownAs: string = userText, keptGoing = false) => {
       const {
         providerId: activeProvider,
         model: activeModel,
@@ -490,6 +516,8 @@ export function VoiceMode({
       }
 
       const token = ++turnRef.current;
+      // The learner spoke or acted: keep_teaching's count starts again.
+      if (!keptGoing) keptGoingRef.current = 0;
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -506,6 +534,8 @@ export function VoiceMode({
       setVoiceState("thinking");
 
       let fullText = "";
+      let endRequested = false;
+      let keepGoing = false;
       let timedOut = false;
       let turnFailed = false;
       let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -523,6 +553,12 @@ export function VoiceMode({
       // control_element calls wait for the voice to reach the words said just before them (decision 14).
       const audioNow = () => queueRef.current?.currentTime ?? 0;
       const controls = new SpeechTimedControls();
+      // Slide changes and zooms the voice has not reached yet: a measurement taken meanwhile shows the old view.
+      let viewerHeld = 0;
+      // Board changes wait for the voice too while a slide change is held or the voice is ending the last part (review:
+      // the next part's boxes landed while the voice still described the old slide). They then share the slides' queue.
+      let canvasHeld = 0;
+      let aheadUntil = -Infinity;
       const controlClock = setInterval(() => controls.pending && controls.tick(audioNow()), CONTROL_TICK_MS);
       let speaking: Promise<void> | undefined;
       const startSpeaking = () => {
@@ -550,7 +586,7 @@ export function VoiceMode({
           clippedEdges: scene.clippedEdges, scroll: scene.scroll,
         } : null;
         const measured = geometry ? `\n\n[Current browser measurement] ${JSON.stringify(geometry)}` : "";
-        const quizAfterTopic = readVoiceScreen().quizAfterTopic;
+        const quizAfterTopic = readVoiceScreen().offerQuiz;
         // The space the boxes get: the board when boxes are showing, else the whole voice surface they would fill.
         const boardNode = document.querySelector<HTMLElement>("[data-canvas-board]") ?? document.querySelector<HTMLElement>("[data-voice-surface]");
         const board = boardNode && boardNode.clientWidth >= 1 && boardNode.clientHeight >= 1 ? { width: boardNode.clientWidth, height: boardNode.clientHeight } : null;
@@ -599,6 +635,9 @@ export function VoiceMode({
             if (sse.event === "tool" && typeof payload.type === "string") {
               armDeadline();
               const cmd = payload as unknown as WorkspaceUiCommand;
+              // Only a reply that ends at keep_teaching goes on by itself: after a waited call the model may close the
+              // lesson or ask a question (review: Haiku closed after slide 53 and a kept turn still started).
+              if (cmd.type !== "keep_teaching") keepGoing = false;
               if (cmd.type === "inspect_scene") {
                 // Wait for the browser to paint the last command; hidden tabs pause frames, so fall back after 100 ms.
                 await new Promise<void>((resolve) => {
@@ -608,24 +647,43 @@ export function VoiceMode({
                 await waitForCanvasMedia();
                 const result = await activeFetch("/api/workspace/scene", {
                   method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-                  body: JSON.stringify({ requestId: cmd.requestId, scene: measureWorkspaceScene(cmd.targetId) }),
+                  body: JSON.stringify({ requestId: cmd.requestId, scene: { ...measureWorkspaceScene(cmd.targetId), ...(viewerHeld > 0 || canvasHeld > 0 ? { heldForVoice: true } : {}) } }),
                 });
                 if (!result.ok) console.warn("[WorkspaceScene] measurement expired", { status: result.status });
-              } else if (cmd.type === "show_page") {
-                setScrollRequest(undefined);
-                setMode("fit");
-                setViewerVisible(true);
-                setViewerPage(cmd.page);
-                setZoom(1);
-                setPanX(0);
-                setPanY(0);
-                setFocusElementId(null);
-                setFocusBox(null);
-                configRef.current.onWorkstationPageChange?.(cmd.page);
-              } else if (cmd.type === "hide_page") {
-                setViewerVisible(false);
-                setFocusElementId(null);
-                setFocusBox(null);
+              } else if (cmd.type === "show_page" || cmd.type === "hide_page" || cmd.type === "set_viewport") {
+                // Slide changes and zooms wait for the voice like box controls (chunk 33): the model writes the next part
+                // while the voice ends the last one, so the slide must not turn before the voice gets there. They share one
+                // queue, so a zoom is never undone by the slide change called before it.
+                const at = feed.caption.spoken.trimEnd().length;
+                if (at > 0) console.info("[voice-mode] slide change held for speech", { type: cmd.type, at });
+                viewerHeld += 1;
+                controls.hold(at, () => {
+                  viewerHeld -= 1;
+                  if (cmd.type === "show_page") {
+                    setScrollRequest(undefined);
+                    setMode("fit");
+                    setViewerVisible(true);
+                    setViewerPage(cmd.page);
+                    setZoom(1);
+                    setPanX(0);
+                    setPanY(0);
+                    setFocusElementId(null);
+                    setFocusBox(null);
+                    configRef.current.onWorkstationPageChange?.(cmd.page);
+                  } else if (cmd.type === "hide_page") {
+                    setViewerVisible(false);
+                    setFocusElementId(null);
+                    setFocusBox(null);
+                  } else if (cmd.type === "set_viewport") {
+                    setScrollRequest(cmd.scroll ? { edge: cmd.scroll } : undefined);
+                    setMode(cmd.mode ?? "fit");
+                    setZoom(cmd.zoom);
+                    setPanX(cmd.panX);
+                    setPanY(cmd.panY);
+                    setFocusElementId(cmd.focusElementId);
+                    setFocusBox(cmd.focusBox);
+                  }
+                }, audioNow());
               } else if (cmd.type === "set_layout") {
                 saveVoiceScreen({
                   layout: cmd.layout,
@@ -634,32 +692,73 @@ export function VoiceMode({
                   ...(cmd.visualWidth !== undefined ? { visualWidth: cmd.visualWidth === "auto" ? null : cmd.visualWidth } : {}),
                   ...(cmd.mascotCorner ? { mascotCorner: cmd.mascotCorner } : {}),
                 });
-              } else if (cmd.type === "set_viewport") {
-                setScrollRequest(cmd.scroll ? { edge: cmd.scroll } : undefined);
-                setMode(cmd.mode ?? "fit");
-                setZoom(cmd.zoom);
-                setPanX(cmd.panX);
-                setPanY(cmd.panY);
-                setFocusElementId(cmd.focusElementId);
-                setFocusBox(cmd.focusBox);
               } else if (cmd.type === "set_screen_sharing") {
                 setScreenSharingEnabled(cmd.enabled);
-              } else if (cmd.type === "preview_canvas") {
-                setPreviewCanvas(cmd.canvas);
-              } else if (cmd.type === "set_canvas") {
-                setPreviewCanvas(null);
-                setCanvas(cmd.canvas);
-                setCanvasScroll(cmd.scrollToId ? { id: cmd.scrollToId } : undefined);
+              } else if (cmd.type === "preview_canvas" || cmd.type === "set_canvas") {
+                const applyCanvas = () => {
+                  if (cmd.type === "preview_canvas") return curtainComposing(Boolean(cmd.canvas));
+                  const before = canvasNowRef.current;
+                  if (!isCanvasActive(cmd.canvas) && isCanvasActive(before)) {
+                    // Hiding everything before the next part is built: the last boxes stay until new ones come or the turn ends.
+                    heldEmptyRef.current = { canvas: cmd.canvas, over: before };
+                    curtainComposing(false);
+                    console.info("[WorkspaceCanvas] board emptied mid-turn; keeping the last boxes until the turn ends");
+                  } else {
+                    heldEmptyRef.current = null;
+                    canvasNowRef.current = cmd.canvas;
+                    curtainLanded(before, cmd.canvas);
+                    setCanvas(cmd.canvas);
+                    setCanvasScroll(cmd.scrollToId ? { id: cmd.scrollToId } : undefined);
+                  }
+                };
+                if (viewerHeld > 0 || canvasHeld > 0 || audioNow() < aheadUntil) {
+                  const at = feed.caption.spoken.trimEnd().length;
+                  if (cmd.type === "set_canvas") console.info("[WorkspaceCanvas] board change held for speech", { at });
+                  canvasHeld += 1;
+                  controls.hold(at, () => { canvasHeld -= 1; applyCanvas(); }, audioNow());
+                } else applyCanvas();
+              } else if (cmd.type === "end_session") {
+                endRequested = true;
+              } else if (cmd.type === "keep_teaching") {
+                keepGoing = true;
+                const requestId = cmd.requestId;
+                if (requestId) {
+                  // The tool waits for the voice (decision 48), answering KEEP_TEACHING_LEAD_S before it ends so the model's
+                  // next words are written while the last ones play, not after a silence (chunk 33: 4-18 s gaps in the
+                  // Sonnet deck eval). Slide changes wait for the voice, so the screen still turns when the voice gets there.
+                  // The words before the call may end a sentence with no space
+                  // after it, which the feed holds back for more text; a line break lets it be spoken now.
+                  feed.push("\n");
+                  startSpeaking();
+                  const at = feed.caption.spoken.trimEnd().length;
+                  controls.hold(at, () => {
+                    // Held controls flush when the learner stops the turn: then the tool is told to stop, not to go on.
+                    const interrupted = controller.signal.aborted || token !== turnRef.current;
+                    if (interrupted) console.info("[voice-mode] keep_teaching: the turn was interrupted while it waited", { at });
+                    else {
+                      console.info("[voice-mode] keep_teaching: the voice caught up", { at, audioTime: Number(audioNow().toFixed(2)) });
+                      aheadUntil = audioNow() + KEEP_TEACHING_LEAD_S;
+                      armDeadline();
+                    }
+                    void activeFetch("/api/workspace/scene", {
+                      method: "POST", headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ requestId, scene: { status: interrupted ? "interrupted" : "voice_caught_up" } }),
+                    }).then((answer) => {
+                      if (!answer.ok) console.warn("[voice-mode] keep_teaching: the tool had stopped waiting", { status: answer.status });
+                    }).catch((error: unknown) => console.warn("[voice-mode] keep_teaching: could not tell the tool the voice caught up", error));
+                  }, audioNow(), undefined, KEEP_TEACHING_LEAD_S);
+                }
               } else if (cmd.type === "control_element") {
                 const at = feed.caption.spoken.trimEnd().length;
                 console.info("[WidgetControl] held for speech", { id: cmd.id, at });
                 controls.hold(at, () => {
                   console.info("[WidgetControl] ran", { id: cmd.id, at, audioTime: Number(audioNow().toFixed(2)) });
                   controlLiveWidget(cmd.id, cmd);
-                }, audioNow());
+                }, audioNow(), cmd.id);
               }
             } else if (sse.event === "text" && typeof payload.text === "string") {
               armDeadline();
+              if (payload.text.trim()) keepGoing = false;
               fullText += payload.text;
               feed.push(payload.text);
               setAiCaption(feed.caption.spoken);
@@ -722,8 +821,8 @@ export function VoiceMode({
         } finally {
           clearTimeout(deadline);
           feed.finish();
-          // A reply that ended (or broke) mid-call leaves no previews behind.
-          setPreviewCanvas(null);
+          // A reply that ended (or broke) mid-call leaves no curtain behind.
+          curtainComposing(false);
         }
         if (unchunked && feed.caption.spoken.trim() && token === turnRef.current && !controller.signal.aborted) {
           startSpeaking();
@@ -752,8 +851,15 @@ export function VoiceMode({
         clearTimeout(deadline);
         await speaking?.catch(() => undefined);
         clearInterval(controlClock);
-        controls.flush();
+        if (controller.signal.aborted || token !== turnRef.current) controls.flush();
+        else await controls.drain(audioNow, undefined, undefined, () => controller.signal.aborted || token !== turnRef.current);
         if (abortRef.current === controller) abortRef.current = null;
+        const held = heldEmptyRef.current;
+        if (held && canvasNowRef.current === held.over) {
+          heldEmptyRef.current = null;
+          canvasNowRef.current = held.canvas;
+          setCanvas(held.canvas);
+        }
       }
 
       if (fullText.trim() && token === turnRef.current && !controller.signal.aborted) {
@@ -767,11 +873,29 @@ export function VoiceMode({
           shown: feed.caption.shown,
         });
       }
-      if (token === turnRef.current && !turnFailed && !controller.signal.aborted) {
-        setVoiceState("listening");
+      const finished = token === turnRef.current && !turnFailed && !controller.signal.aborted;
+      if (finished) setVoiceState("listening");
+      // Decision 47: "close the chat" closes voice mode once the goodbye has been said.
+      if (finished && endRequested) {
+        console.info("[voice-mode] the tutor ended the session after its goodbye");
+        onCloseRef.current();
+        return;
+      }
+      // Decision 48: the lesson goes on by itself unless the learner speaks (a new turn) or stops it (interrupt).
+      if (finished && keepGoing) {
+        if (keptGoingRef.current >= keptGoingLimit()) {
+          console.info("[voice-mode] keep_teaching: waiting for the learner after the limit", { turns: keptGoingRef.current });
+        } else {
+          setTimeout(() => {
+            if (token !== turnRef.current || !TUTOR_IDLE_STATES.has(stateRef.current)) return;
+            keptGoingRef.current += 1;
+            console.info("[voice-mode] keep_teaching: next lesson turn", { turn: keptGoingRef.current });
+            void runTurnRef.current(KEEP_TEACHING_PROMPT, KEPT_GOING_SHOWN, true);
+          }, KEEP_TEACHING_PAUSE_MS);
+        }
       }
     },
-    [setVoiceState, speakFeed, historyKey],
+    [setVoiceState, speakFeed, historyKey, curtainComposing, curtainLanded],
   );
 
   const runTurnRef = useRef(runTurn);
@@ -1204,20 +1328,20 @@ export function VoiceMode({
               <button
                 type="button"
                 role="menuitemcheckbox"
-                aria-checked={screen.quizAfterTopic}
+                aria-checked={screen.offerQuiz}
                 onClick={() => {
-                  saveVoiceScreen({ quizAfterTopic: !screen.quizAfterTopic });
+                  saveVoiceScreen({ offerQuiz: !screen.offerQuiz });
                   setMenuOpen(false);
                 }}
                 className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors hover:bg-accent hover:text-accent-foreground"
               >
                 <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden>
-                  {screen.quizAfterTopic ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
+                  {screen.offerQuiz ? <Check className="h-3.5 w-3.5 text-primary" /> : null}
                 </span>
                 <span className="flex min-w-0 flex-col">
-                  <span className="font-medium leading-tight">Quiz after each topic</span>
+                  <span className="font-medium leading-tight">Offer a quiz after each topic</span>
                   <span className="text-xs leading-tight text-muted-foreground">
-                    A short check when a topic ends
+                    Luna asks first; the quiz plays itself
                   </span>
                 </span>
               </button>
@@ -1291,7 +1415,13 @@ export function VoiceMode({
 
   const visual = canvasActive ? (
     <CanvasBoard
-      canvas={shownCanvas}
+      canvas={canvas}
+      curtain={curtainUp ? (
+        <>
+          <VoiceMascot state={state} small={false} />
+          <p aria-live="polite" className="text-sm text-muted-foreground">Putting the next part on screen…</p>
+        </>
+      ) : undefined}
       onWidgetEvent={onWidgetEvent}
       slide={slideViewer}
       scrollRequest={canvasScroll}
@@ -1428,7 +1558,8 @@ export function VoiceMode({
         words={words}
         orb={
           <>
-            <VoiceMascot state={state} small={Boolean(shown || canvasActive || (viewerVisible && activeWorkstation))} />
+            {/* While the curtain is up the one mascot is in it, big; it moves back to its corner when the board shows. */}
+            {!(canvasActive && curtainUp) && <VoiceMascot state={state} small={Boolean(shown || canvasActive || (viewerVisible && activeWorkstation))} />}
             <p className="sr-only" aria-live="polite">
               {STATE_LABEL[state]}
             </p>

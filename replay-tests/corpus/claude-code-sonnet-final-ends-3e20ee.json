@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "3e20ee3f3b76e82f",
+  "knownModelFaults": [],
+  "box": {
+    "id": "ends",
+    "title": "Front end and back end",
+    "content": "<style>body{margin:0;font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100%}.w{display:flex;flex-direction:column;align-items:center;gap:10px;width:94%;font-size:19px}.b{border:2px solid #4a7dfc;border-radius:12px;padding:10px 18px;font-weight:700;text-align:center}.n{border-color:#8a5cd1;font-family:monospace}.o{border-color:#e8833a}.r{display:flex;gap:14px}small{display:block;font:13px system-ui;opacity:.75}.a{font-size:22px}</style><div class=\"w\"><div class=\"b\">total = 2 + 3</div><div class=\"a\">↓</div><div class=\"b\">Front end<small>reads the source language</small></div><div data-scene=\"2+\" class=\"a\">↓</div><div data-scene=\"2+\" class=\"b n\">t1 = 2 + 3<br>total = t1<small>Intermediate language: neutral notes</small></div><div data-scene=\"3+\" class=\"a\">↓</div><div data-scene=\"3\" class=\"b o\">Back end<small>writes for one kind of machine</small></div><div data-scene=\"4\" class=\"r\"><div class=\"b o\">Back end for a laptop</div><div class=\"b o\">Back end for a phone</div></div></div>"
+  }
+}

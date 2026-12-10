@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "5b0593bb703c51ab",
+  "knownModelFaults": [],
+  "box": {
+    "id": "stages",
+    "title": "Our line, stage by stage",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:540px;gap:16px;text-align:center;font-size:21px}.src{font-family:monospace;font-size:28px}.t{display:inline-block;border:2px solid #4a6cf7;border-radius:8px;padding:6px 11px;margin:3px;font:24px monospace;animation:p 1.5s}.o{border-color:#e8801a;background:#e8801a22}@keyframes p{from{transform:translateY(-30px);opacity:0}}svg{width:94%;max-height:340px}svg text{font:bold 24px monospace;text-anchor:middle}svg circle{fill:#4a6cf7}svg text.w{fill:#fff}line{stroke:#888;stroke-width:3}</style><div class=\"src\">result = a + b * c / d</div><div data-scene=\"2\"><span class=\"t\">result</span><span class=\"t o\">=</span><span class=\"t\">a</span><span class=\"t o\">+</span><span class=\"t\">b</span><span class=\"t o\">*</span><span class=\"t\">c</span><span class=\"t o\">/</span><span class=\"t\">d</span><p><span style=\"color:#4a6cf7\">blue: identifiers (names)</span> &nbsp; <span style=\"color:#e8801a\">orange: operators (actions)</span></p></div><div data-scene=\"3\" style=\"width:100%\"><svg viewBox=\"0 0 400 330\"><path stroke=\"#888\" stroke-width=\"3\" fill=\"none\" d=\"M200 30L90 95M200 30L270 95M270 95L190 160M270 95L330 160M330 160L260 230M330 160L370 230M260 230L220 300M260 230L300 300\"/><circle cx=\"200\" cy=\"30\" r=\"24\"/><text class=\"w\" x=\"200\" y=\"38\">=</text><circle cx=\"90\" cy=\"95\" r=\"40\"/><text class=\"w\" x=\"90\" y=\"102\" style=\"font-size:18px\">result</text><circle cx=\"270\" cy=\"95\" r=\"24\"/><text class=\"w\" x=\"270\" y=\"103\">+</text><circle cx=\"190\" cy=\"160\" r=\"24\"/><text class=\"w\" x=\"190\" y=\"168\">a</text><circle cx=\"330\" cy=\"160\" r=\"24\"/><text class=\"w\" x=\"330\" y=\"168\">/</text><circle cx=\"260\" cy=\"230\" r=\"24\"/><text class=\"w\" x=\"260\" y=\"238\">*</text><circle cx=\"370\" cy=\"230\" r=\"24\"/><text class=\"w\" x=\"370\" y=\"238\">d</text><circle cx=\"220\" cy=\"300\" r=\"24\"/><text class=\"w\" x=\"220\" y=\"308\">b</text><circle cx=\"300\" cy=\"300\" r=\"24\"/><text class=\"w\" x=\"300\" y=\"308\">c</text></svg><div>Read from the bottom up</div></div>"
+  }
+}

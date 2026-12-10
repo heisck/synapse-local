@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "1da0f4e6904967ab",
+  "knownModelFaults": [],
+  "box": {
+    "id": "translate",
+    "title": "The translator at work",
+    "content": "<style>body{margin:0;font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100vh}.w{display:flex;flex-direction:column;align-items:center;gap:14px;width:90%}.c{font:600 22px monospace;border:2px solid #4a7dfc;border-radius:12px;padding:14px;text-align:center;width:100%;box-sizing:border-box}.t{border-color:#e8833a}.m{font-weight:700;background:#4a7dfc;color:#fff;border-radius:30px;padding:10px 28px;font-size:20px}small{display:block;font:14px system-ui;opacity:.7;margin-bottom:6px}.a{font-size:26px;animation:d 1.2s infinite}@keyframes d{50%{transform:translateY(7px)}}</style><div class=\"w\"><div class=\"c\"><small>Source language: what you write</small>total = 2 + 3</div><div data-scene=\"2+\" class=\"a\">↓</div><div data-scene=\"2+\" class=\"m\">Compiler (translator)</div><div data-scene=\"3+\" class=\"a\">↓</div><div data-scene=\"3+\" class=\"c t\"><small>Target language: what the machine follows</small>LOAD R1, 2<br>ADD R1, 3<br>STORE total, R1</div></div>"
+  }
+}

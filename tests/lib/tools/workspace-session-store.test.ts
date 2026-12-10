@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getSharedWorkspaceSessionStore, MEASUREMENT_TIMEOUT_MS, WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
+import { getSharedWorkspaceSessionStore, MEASUREMENT_TIMEOUT_MS, VOICE_WAIT_TIMEOUT_MS, WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
 import type { WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
 
 describe("WorkspaceSessionStore", () => {
@@ -47,6 +47,66 @@ describe("WorkspaceSessionStore scene measurement", () => {
     await vi.advanceTimersByTimeAsync(MEASUREMENT_TIMEOUT_MS);
     expect(await pending).toEqual({ status: "measurement_timeout" });
   });
+});
+
+describe("WorkspaceSessionStore waiting for the voice (decision 48)", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("answers disconnected straight away when no browser is listening", async () => {
+    expect(await new WorkspaceSessionStore().waitForVoice("nobody")).toBe("workspace_disconnected");
+  });
+
+  it("sends keep_teaching with a request id and resolves once the browser says the voice caught up", async () => {
+    const store = new WorkspaceSessionStore();
+    const sent: WorkspaceUiCommand[] = [];
+    store.subscribe("tab-1", (cmd) => sent.push(cmd));
+    let settled = false;
+    const pending = store.waitForVoice("tab-1").then((status) => { settled = true; return status; });
+    const request = sent[0] as Extract<WorkspaceUiCommand, { type: "keep_teaching" }>;
+    expect(request).toMatchObject({ type: "keep_teaching", requestId: expect.any(String) });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    expect(store.receiveScene(request.requestId!, { status: "voice_caught_up" })).toBe(true);
+    expect(await pending).toBe("voice_caught_up");
+    expect(store.receiveScene(request.requestId!, { status: "voice_caught_up" })).toBe(false);
+  });
+
+  it("resolves cancelled when the page says the turn was interrupted, so the model is not told to go on (review)", async () => {
+    const store = new WorkspaceSessionStore();
+    const sent: WorkspaceUiCommand[] = [];
+    store.subscribe("tab-1", (cmd) => sent.push(cmd));
+    const pending = store.waitForVoice("tab-1");
+    const request = sent[0] as Extract<WorkspaceUiCommand, { type: "keep_teaching" }>;
+    expect(store.receiveScene(request.requestId!, { status: "interrupted" })).toBe(true);
+    expect(await pending).toBe("cancelled");
+  });
+
+  it("gives up with still_speaking after the limit, under the page's turn deadline", async () => {
+    vi.useFakeTimers();
+    const store = new WorkspaceSessionStore();
+    store.subscribe("tab-1", () => {});
+    const pending = store.waitForVoice("tab-1");
+    await vi.advanceTimersByTimeAsync(VOICE_WAIT_TIMEOUT_MS);
+    expect(await pending).toBe("still_speaking");
+    expect(VOICE_WAIT_TIMEOUT_MS).toBeLessThan(120_000);
+  });
+
+  it("stops waiting when the tool call is aborted, before or during the wait", async () => {
+    const store = new WorkspaceSessionStore();
+    const sent: WorkspaceUiCommand[] = [];
+    store.subscribe("tab-1", (cmd) => sent.push(cmd));
+    expect(await store.waitForVoice("tab-1", AbortSignal.abort())).toBe("cancelled");
+    expect(sent).toHaveLength(0);
+    const abort = new AbortController();
+    const pending = store.waitForVoice("tab-1", abort.signal);
+    abort.abort();
+    expect(await pending).toBe("cancelled");
+    const request = sent[0] as Extract<WorkspaceUiCommand, { type: "keep_teaching" }>;
+    expect(store.receiveScene(request.requestId!, { status: "voice_caught_up" })).toBe(false);
+  });
+});
+
+describe("WorkspaceSessionStore screen changes", () => {
   it("counts each screen change per session, but not a scene measurement, and forgets the count with the session", () => {
     const store = new WorkspaceSessionStore();
     expect(store.countScreenChanges("a")).toBe(0);

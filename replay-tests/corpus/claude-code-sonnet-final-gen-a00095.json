@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "a000951cd8066915",
+  "knownModelFaults": [],
+  "box": {
+    "id": "gen",
+    "title": "Generations: higher is closer to people",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;font-size:20px}.w{display:flex;flex-direction:column-reverse;justify-content:center;gap:14px;height:100%;padding:0 20px}.b{border:2px solid #4a7dff;border-radius:10px;padding:10px 16px}code{font-size:19px}</style><div class=\"w\"><div class=\"b\"><b>1st: machine</b> &nbsp; <code>10110000 00000010</code></div><div class=\"b\"><b>2nd: assembly</b> &nbsp; <code>MOV R1, 2</code></div><div class=\"b\"><b>3rd: high-level</b> &nbsp; C, C++, C#, Java, Fortran, Cobol, Lisp<br><code>total = 2 + 3</code></div><div class=\"b\" data-scene=\"2+\"><b>4th: for one kind of job</b><br>SQL (databases), NOMAD (reports), PostScript (page layout)</div><div class=\"b\" data-scene=\"3+\"><b>5th: logic and constraints</b><br>Prolog, OPS5: you state facts and rules</div></div>"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "5cecc7d677afdae7",
+  "knownModelFaults": [],
+  "box": {
+    "id": "syntax",
+    "title": "Right and wrong sentence structure",
+    "content": "<style>body{margin:0;font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100%}.w{width:92%;display:flex;flex-direction:column;gap:18px;text-align:center}.c{border:3px solid #2a9d54;border-radius:12px;padding:16px;font:700 28px monospace}.e{border-color:#d9363e}small{display:block;font:16px system-ui;margin-top:6px}</style><div class=\"w\"><div class=\"c\">if (a &gt; b)<small>✓ follows the grammar</small></div><div data-scene=\"2+\" class=\"c e\">if (a &gt; b<small>✗ syntax error: missing )</small></div></div>"
+  }
+}

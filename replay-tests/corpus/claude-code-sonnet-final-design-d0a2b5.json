@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "d0a2b50b4403c8ea",
+  "knownModelFaults": [],
+  "box": {
+    "id": "design",
+    "title": "What a good compiler juggles",
+    "content": "<style>body{margin:0;font-family:sans-serif;font-size:26px;text-align:center;padding-top:50px}.c{display:inline-block;border-radius:12px;padding:18px 22px;margin:10px;background:#fde68a}</style><div data-scene=\"1+\"><span class=\"c\">Correct answer</span><span class=\"c\">Fast program</span><span class=\"c\">Fast translating</span><span class=\"c\">Small size</span><span class=\"c\">Helpful messages</span><span class=\"c\">Easy debugging</span></div><div data-scene=\"2+\" style=\"margin-top:50px\">Compilers bring together<br><span class=\"c\" style=\"background:#dbeafe\">data structures + algorithms</span><span class=\"c\" style=\"background:#dbeafe\">formal languages</span><span class=\"c\" style=\"background:#dbeafe\">computer hardware</span></div>"
+  }
+}

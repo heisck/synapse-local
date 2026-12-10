@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "9825060d1478989a",
+  "knownModelFaults": [],
+  "box": {
+    "id": "arch",
+    "title": "Two halves of a compiler",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:520px;gap:14px;text-align:center;font-size:21px}.b{border:3px solid #4a6cf7;border-radius:12px;padding:12px 20px}.m{background:#4a6cf7;color:#fff}.o{background:#e8801a;border-color:#e8801a;color:#fff}.r{display:flex;gap:18px;justify-content:center}</style><div class=\"b\">Source: <code>result = a + b * c / d</code></div><div>↓</div><div class=\"b m\"><b>Front end</b><br>understands the source language</div><div>↓</div><div class=\"b\">Intermediate language (a neutral middle form)</div><div>↓</div><div class=\"b o\" data-scene=\"1\"><b>Back end</b><br>writes for one machine</div><div class=\"r\" data-scene=\"2\"><div class=\"b o\">Back end:<br>laptop chip</div><div class=\"b o\">Back end:<br>phone chip</div></div>"
+  }
+}

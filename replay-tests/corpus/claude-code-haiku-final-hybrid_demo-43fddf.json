@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "43fddf70d388d865",
+  "knownModelFaults": [],
+  "box": {
+    "id": "hybrid_demo",
+    "title": "Hybrid: compile, then interpret",
+    "content": "<style>body{margin:0;font-family:sans-serif}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;text-align:center}.box{padding:12px 18px;border-radius:10px;font-size:20px;font-weight:bold;color:#fff;background:#1a2b5c}.code{font-family:monospace;font-size:22px;background:#e8f0ff;color:#1a2b5c;padding:10px 16px;border-radius:9px}.il{font-family:monospace;font-size:20px;background:#f4eefc;color:#4a2c7a;padding:10px 16px;border-radius:9px}.arr{font-size:24px;color:#555}.lab{font-size:15px;color:#555}</style><div class='wrap'><div data-scene='1+'><div class='lab'>Source program</div><div class='code'>total = 2 + 3</div></div><div data-scene='2+' class='arr'>&#8595;</div><div data-scene='2+'><div class='box'>COMPILER</div></div><div data-scene='3+' class='arr'>&#8595;</div><div data-scene='3+'><div class='lab'>Intermediate code</div><div class='il'>ADD 2 3, STORE total</div></div><div data-scene='4+' class='arr'>&#8595;</div><div data-scene='4+'><div class='box' style='background:#2f6b3a'>VIRTUAL MACHINE (interprets it)</div></div><div data-scene='4+' class='arr'>&#8595;</div><div data-scene='4+' class='code'>total = 5</div></div>"
+  }
+}

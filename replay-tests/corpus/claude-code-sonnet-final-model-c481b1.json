@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "c481b19cae28bc05",
+  "knownModelFaults": [],
+  "box": {
+    "id": "model",
+    "title": "Analysis, then synthesis",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:540px;gap:16px;text-align:center;font-size:22px}.b{border:3px solid #4a6cf7;border-radius:12px;padding:12px 22px}.o{border-color:#e8801a}.r{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}pre{margin:0;font-size:24px;text-align:left}</style><div data-scene=\"1\"><div class=\"b\"><code>result = a + b * c / d</code></div><p>↓ <b>Analysis</b>: take apart</p><div class=\"b\"><b>Tree</b><pre>=\n├ result\n└ +\n   ├ a\n   └ /\n      ├ *  (b, c)\n      └ d</pre></div><p>↓ <b>Synthesis</b>: stitch together</p><div class=\"b o\">Target program: LOAD, MUL, DIV, ADD, STORE</div></div><div data-scene=\"2\"><p>Other tools that analyse code or text the same way</p><div class=\"r\"><div class=\"b\">Editor colouring</div><div class=\"b\">Doxygen (pretty printer)</div><div class=\"b\">Lint (finds likely bugs)</div><div class=\"b\">Interpreters</div><div class=\"b\">LaTeX (text layout)</div><div class=\"b\">VHDL (designs chips)</div><div class=\"b\">Database queries</div></div></div>"
+  }
+}

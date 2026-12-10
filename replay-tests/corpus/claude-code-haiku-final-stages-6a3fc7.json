@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "6a3fc7f84c9be3da",
+  "knownModelFaults": [],
+  "box": {
+    "id": "stages",
+    "title": "Following total = 2 + 3 through the stages",
+    "content": "<style>body{margin:0;font-family:sans-serif} .wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:100%;padding:16px;box-sizing:border-box} .stage{font-size:15px;color:#4a6fa5;font-weight:bold} .chips{display:flex;gap:8px} .chip{border:2px solid #4a6fa5;border-radius:8px;padding:6px 12px;background:#f4f7fc;font-family:monospace;font-size:18px} .tree{font-family:monospace;font-size:18px;line-height:1.5;text-align:center} .code{font-family:monospace;font-size:20px;background:#fff4d6;border-radius:8px;padding:10px 16px} .arrow{font-size:24px;color:#4a6fa5}</style><div class=\"wrap\"><div data-scene=\"1\" style=\"text-align:center\"><div class=\"stage\">1. Scanner (lexical analysis): cuts the text into tokens</div><div class=\"chips\" style=\"justify-content:center;margin-top:8px\"><span class=\"chip\">total</span><span class=\"chip\">=</span><span class=\"chip\">2</span><span class=\"chip\">+</span><span class=\"chip\">3</span></div></div><div data-scene=\"2\" style=\"text-align:center\"><div class=\"stage\">2. Parser (syntax analysis): builds the grammar tree</div><div class=\"tree\" style=\"margin-top:8px\">=<br>&nbsp;&nbsp;total &nbsp;&nbsp;+<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;2 &nbsp;&nbsp;3</div></div><div data-scene=\"3\" style=\"text-align:center\"><div class=\"stage\">3. Semantic analysis: checks meaning, e.g. both sides are numbers</div><div class=\"code\" style=\"margin-top:8px\">2 + 3 : OK (number + number)</div></div><div data-scene=\"4\" style=\"text-align:center\"><div class=\"stage\">4. Intermediate code + optimizer: simpler steps, extra work removed</div><div class=\"code\" style=\"margin-top:8px\">ADD 2, 3 -&gt; total</div></div><div data-scene=\"5\" style=\"text-align:center\"><div class=\"stage\">5. Code generator: writes machine code for one computer</div><div class=\"code\" style=\"margin-top:8px\">10110 01010 11001 ...</div></div></div>"
+  }
+}

@@ -28,6 +28,8 @@ describe("provider tool adapters and off-voice filtering", () => {
       "find_images",
       "find_videos",
       "control_element",
+      "end_session",
+      "keep_teaching",
     ]);
   });
 

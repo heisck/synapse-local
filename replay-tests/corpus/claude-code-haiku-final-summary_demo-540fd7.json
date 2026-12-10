@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "540fd7a6a2a2396a",
+  "knownModelFaults": [],
+  "box": {
+    "id": "summary_demo",
+    "title": "The whole compiler, in order",
+    "content": "<style>body{margin:0;font-family:sans-serif}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:16px;text-align:center}.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}.b{background:#1a2b5c;color:#fff;padding:10px 10px;border-radius:9px;font-size:15px;text-align:center;min-width:88px}.a{background:#2f6b3a;color:#fff;font-size:15px;font-weight:bold;padding:4px 8px;border-radius:6px;margin-top:4px}.arr{font-size:20px;color:#555}.say{font-size:17px;color:#333;max-width:580px}</style><div class='wrap'><div class='row'><div><div class='b'>Lexical analyzer</div><div class='a'>Lucy</div></div><div class='arr'>&#8594;</div><div><div class='b'>Syntax analyzer</div><div class='a'>Saw</div></div><div class='arr'>&#8594;</div><div><div class='b'>Semantic analyzer</div><div class='a'>Snakes</div></div><div class='arr'>&#8594;</div><div><div class='b'>Intermediate code</div><div class='a'>Inside</div></div><div class='arr'>&#8594;</div><div><div class='b'>Optimizer</div><div class='a'>Our</div></div><div class='arr'>&#8594;</div><div><div class='b'>Code generator</div><div class='a'>Cage</div></div></div><div class='say'>Lucy saw snakes inside our cage: one word for each stage, in order.</div><div class='say'>Machine and assembly code came first. Writing them by hand was slow and error prone, which is why compilers were built.</div></div>"
+  }
+}

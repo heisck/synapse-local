@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "23586fff967f1356",
+  "knownModelFaults": [],
+  "box": {
+    "id": "translate",
+    "title": "Compiler vs interpreter vs hybrid",
+    "content": "<style>body{font-family:sans-serif;margin:0;padding:12px;font-size:17px}.c{display:flex;gap:10px}.b{flex:1;background:#f1f5f9;border-radius:12px;padding:10px}.b h3{margin:0 0 6px}li{margin:3px 0}.h{margin-top:12px;background:#fef3c7;border-radius:12px;padding:10px}.x{display:inline-block;background:#dbeafe;border-radius:8px;padding:5px 9px;margin:2px}[data-scene]{display:none}</style><div class='c'><div class='b' data-scene='1+'><h3>Compiler (C, C++)</h3><ul><li>Takes the whole program</li><li>Faster to run</li><li>Makes object code, uses more memory</li><li>Errors shown after the whole program is checked</li><li>Harder to debug</li></ul></div><div class='b' data-scene='2+'><h3>Interpreter (Python, Ruby)</h3><ul><li>Takes one instruction at a time</li><li>Slower to run</li><li>No intermediate code, less memory</li><li>Errors shown per instruction</li><li>Easier to debug</li></ul></div></div><div class='h' data-scene='3+'><b>Hybrid:</b> <span class='x'>Source</span>→<span class='x'>Translator (compiler)</span>→<span class='x'>Intermediate program</span>→<span class='x'>Virtual machine (interpreter)</span>→<span class='x'>Output</span></div><script>function show(n){document.querySelectorAll('[data-scene]').forEach(e=>{e.style.display=(+e.dataset.scene<=n)?'block':'none'})}show(1);synapse.on('scene',a=>show(a.n))</script>"
+  }
+}

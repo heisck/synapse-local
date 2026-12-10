@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "34723ca1f573aff4",
+  "knownModelFaults": [],
+  "box": {
+    "id": "passes",
+    "title": "One pass or several?",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:520px;gap:18px;text-align:center;font-size:22px}pre{font-size:28px;border:3px solid #4a6cf7;border-radius:12px;padding:14px 28px;margin:0;text-align:left}.m{border:3px solid #d33;color:#d33;border-radius:12px;padding:12px;font-weight:bold}.g{border-color:#292;color:#292}</style><pre>1  greet();\n2  void greet() { ... }</pre><div data-scene=\"1\"><p><b>Single pass</b>: reads top to bottom, once</p><div class=\"m\">Line 1: what is greet? Error</div></div><div data-scene=\"2\"><p><b>Multi pass</b></p><div class=\"m g\">Pass 1: note every name (greet)</div><br><div class=\"m g\">Pass 2: translate, greet is already known</div><p>may keep the whole program in memory</p></div>"
+  }
+}

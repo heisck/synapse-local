@@ -20,6 +20,11 @@ const DEFAULT_UI_STATE: WorkspaceUiState = {
 type CommandListener = (command: WorkspaceUiCommand) => void;
 
 export const MEASUREMENT_TIMEOUT_MS = 6000;
+/**
+ * The longest keep_teaching waits for the voice (decision 48): under the page's 120 s turn deadline, which a silent
+ * wait would otherwise trip, and Node fetch's 300 s limit on the tool bridge.
+ */
+export const VOICE_WAIT_TIMEOUT_MS = 100_000;
 
 export class WorkspaceSessionStore {
   private loadedCanvases = new Map<string, Promise<void>>();
@@ -61,6 +66,31 @@ export class WorkspaceSessionStore {
     });
   }
 
+  /**
+   * Decision 48: sends keep_teaching to the page and waits until its voice has said everything written before the call,
+   * so the next part of the lesson is built and shown only when the voice gets there. The page answers through
+   * receiveScene with status "voice_caught_up", or "interrupted" when the learner stopped the turn first.
+   */
+  waitForVoice(sessionKey: string, signal?: AbortSignal): Promise<"voice_caught_up" | "still_speaking" | "workspace_disconnected" | "cancelled"> {
+    const listeners = this.listeners.get(sessionKey);
+    if (!listeners?.size) return Promise.resolve("workspace_disconnected");
+    if (signal?.aborted) return Promise.resolve("cancelled");
+    const requestId = crypto.randomUUID();
+    return new Promise((resolve) => {
+      const finish = (status: "voice_caught_up" | "still_speaking" | "cancelled") => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+        this.measurements.delete(requestId);
+        resolve(status);
+      };
+      const onAbort = () => finish("cancelled");
+      const timer = setTimeout(() => finish("still_speaking"), VOICE_WAIT_TIMEOUT_MS);
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.measurements.set(requestId, (scene) => finish(scene.status === "interrupted" ? "cancelled" : "voice_caught_up"));
+      listeners.forEach((fn) => fn({ type: "keep_teaching", requestId }));
+    });
+  }
+
   receiveScene(requestId: string, scene: Record<string, unknown>) {
     const finish = this.measurements.get(requestId);
     finish?.(scene);
@@ -83,12 +113,32 @@ export class WorkspaceSessionStore {
   deleteSession(sessionKey: string): void {
     this.states.delete(sessionKey);
     this.changeCounts.delete(sessionKey);
+    this.spokenChars.delete(sessionKey);
+    this.lastCues.delete(sessionKey);
     this.loadedCanvases.delete(sessionKey);
     void this.canvasFiles?.save(sessionKey, null);
     this.listeners.delete(sessionKey);
   }
 
   private changeCounts = new Map<string, number>();
+  /** Spoken reply characters so far in each session, and that count at the last cue to each box (decision 43). */
+  private spokenChars = new Map<string, number>();
+  private lastCues = new Map<string, Map<string, number>>();
+
+  /** The conversation route counts the reply text it streams, so a cue can tell whether any words came before it. */
+  noteSpokenText(sessionKey: string, chars: number): void {
+    this.spokenChars.set(sessionKey, (this.spokenChars.get(sessionKey) ?? 0) + Math.max(0, chars));
+  }
+
+  /** Records a cue to a box; true when the session said nothing since the previous cue to that same box. */
+  recordCue(sessionKey: string, boxId: string): boolean {
+    const spoken = this.spokenChars.get(sessionKey) ?? 0;
+    const cues = this.lastCues.get(sessionKey) ?? new Map<string, number>();
+    const silent = cues.has(boxId) && cues.get(boxId) === spoken;
+    cues.set(boxId, spoken);
+    this.lastCues.set(sessionKey, cues);
+    return silent;
+  }
 
   /** How many screen changes this session has had, so a turn can tell whether its tools changed anything. */
   countScreenChanges(sessionKey: string): number {
@@ -145,6 +195,8 @@ export class WorkspaceSessionStore {
         break;
       case "control_element":
       case "preview_canvas":
+      case "end_session":
+      case "keep_teaching":
         // Live only in the browser (a widget's state, boxes still streaming in); nothing to keep here.
         next = cur;
         break;

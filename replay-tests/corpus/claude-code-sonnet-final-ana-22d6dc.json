@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "22d6dc629df1f5e3",
+  "knownModelFaults": [],
+  "box": {
+    "id": "ana",
+    "title": "Analysis, then synthesis",
+    "content": "<style>body{margin:0;font-family:sans-serif;font-size:25px;text-align:center;padding-top:40px}.c{border-radius:12px;padding:14px;margin:12px 70px}code{font-size:28px}</style><div data-scene=\"1+\"><div class=\"c\" style=\"background:#dbeafe\"><code>a + b * c</code></div>⬇ <b>Analysis</b>: take apart<div class=\"c\" style=\"background:#fde68a\"><code>+ ( a , * ( b , c ) )</code><br>tree</div></div><div data-scene=\"2+\">⬇ <b>Synthesis</b>: put together<div class=\"c\" style=\"background:#dcfce7\"><code>MUL b,c → ADD a</code></div></div><div data-scene=\"3+\" style=\"margin-top:20px\">Analysis alone also powers:<br>colour highlighting · code checkers · database queries · LaTeX</div>"
+  }
+}

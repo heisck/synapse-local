@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "367effe1ddce6581",
+  "knownModelFaults": [],
+  "box": {
+    "id": "runflow",
+    "title": "Translate first, then run",
+    "content": "<style>body{margin:0;font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100%}.w{display:flex;flex-direction:column;align-items:center;gap:12px;width:90%;font-size:20px}.b{border:2px solid #4a7dfc;border-radius:12px;padding:12px 22px;font-weight:700;text-align:center}.t{border-color:#2a9d54}.a{font-size:24px;animation:d 1.2s infinite}@keyframes d{50%{transform:translateY(6px)}}</style><div class=\"w\"><div class=\"b\">Source: total = a + b</div><div class=\"a\">↓ compiler</div><div class=\"b t\">Target program (same meaning)</div><div data-scene=\"2\" class=\"a\">↓</div><div data-scene=\"2\" class=\"b\">Input a=2, b=3 → Output 5</div><div data-scene=\"3\" class=\"a\">↓</div><div data-scene=\"3\" class=\"b\">Input a=10, b=4 → Output 14</div></div>"
+  }
+}

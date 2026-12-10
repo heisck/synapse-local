@@ -229,3 +229,67 @@
 21. **Picture choice** (decision 22). Done. Ranking in `find-commons-images.ts`. Thumbnails reach every provider: MCP image items, and `turn/steer` for Codex. Tests: ranking, families, language codes and names, thumbnail fetch and fallback, flattening on white, the Codex steer, and a real-model check per provider.
 22. **Streaming previews** (decision 20). Done. The Claude stream reader reports tool input as it streams and the moment its result goes back. `read-finished-json-parts.ts` reads the finished boxes. `preview-streamed-canvas.ts` builds a `preview_canvas` command in the route, which the store never keeps. Voice mode draws the preview until `set_canvas`, a cleared preview, or the end of the reply. Tests: finished boxes at every cut point of a recorded call, escapes and brackets inside strings, route previews and clearing, previews replaced by the real canvas in the browser, and a real-model timing check.
 23. **Round 4 eval** (done; results in PROGRESS) with a layout score per step (screen covered, boxes cut off, NaN shown, typing-only widgets), on haiku, luna and hydrogen-low, normal and fast. Done when results are in PROGRESS and every failure is fixed or explained.
+
+## Continuation: teach by demonstrating (owner review, 2026-12-09)
+
+**Why:** the owner watched two Sonnet lessons on the compilers deck (recordings 22:38 and 23:03, transcript in the provider workdir session `0c6c77a8`). Luna narrated, then showed a table and a quiz after nearly every step, asked "should we stop here?" and "say next", and built boxes the learner had to press. The owner watches on a TV and wants a tutor that talks, demonstrates and transforms the example on screen in time with its voice. What went wrong, measured from the recordings and logs:
+
+- 6 refused `put_elements` calls in a row twice in lesson 1. Across every saved Claude Code lesson, 77 of 85 refused calls break the same way: the model writes `,,0` where the `]` closing the `elements` list belongs, right after the deepest box (`…}}}}},,0}`). Each retry resends the same text.
+- "Widget error: No handler for command scene" three times on the compiler pipeline. Its `<script>` sat inside `<svg>`, where the HTML parser reads `'<rect …'` in the script as markup, so the script died before `synapse.on`.
+- The "three reasons" widget cycled on its own 18 s CSS timer, out of step with the voice.
+- The canvas hit "at most 24 elements" from hidden slides piling up. The model then deleted everything, and the slide and mascot flashed.
+- The quiz box: full-width left-aligned options, a "Next question" button, a left-aligned score card, and "Review the ones you missed" with no explanation.
+- "Close the chat" could not be done, and Luna said it can't show the mascot while building.
+
+### Decisions
+
+39. **Demonstrate in scenes, timed to the voice; nothing to press.**
+    - Teaching is a sequence of scenes in one box. Luna says one or two sentences about a scene, then cues the next with `control_element`, so each part plays while the voice is on it.
+    - Buttons, step controls and a table are for when the learner asks to explore, or for a genuine comparison. They are no longer the default.
+    - The two-column analogy table and the "quiz after every part" rule are removed.
+    - Through a document: keep going slide after slide without asking "shall we stop?" or "say next", and chain several slides into one demonstration when they tell one story.
+40. **Quizzes are offered, not forced.**
+   - "Quiz after each topic" is renamed "Offer a quiz after each topic" and is off by default.
+   - When it is on, Luna offers a quick check aloud when a topic ends and builds the quiz only if the learner says yes.
+   - The eval no longer counts a quiz after a topic as a pass.
+41. **The quiz box plays itself.**
+    - Options are sized to their text, centred, and wrap onto one line when short.
+    - A right answer turns green, says "Correct", and the next question comes after 1.2 s.
+    - A wrong answer turns the pick red and the right option green, and shows the explanation centred. A bar then counts down 6 s before the next question; a click skips it.
+    - The score card is centred, with no Next or See-score button. The tutor hears the score and the misses, as before.
+42. **Scenes are built into widgets.**
+    - An element with `data-scene="2"` shows only in scene 2; `data-scene="2+"` shows from scene 2 on.
+    - The runtime shows scene 1 at load and handles the `scene` command itself (`args.n`), so a widget needs no script for scenes.
+    - Animations inside a scene that is off don't run, and they restart when the scene comes on. That is the owner's "each part loops while my voice is on it".
+    - A widget's own `synapse.on("scene")` still runs after the built-in one.
+    - Scripts inside `<svg>` are moved to the end of the body before the page is built.
+43. **Cues without words between them are spread out.**
+    - In the browser, a cue held at the same speech point as the previous cue for that box runs at least 2.5 s after it.
+    - The `control_element` result tells the model that it said nothing since its last cue on that box, and to say what the scene shows first.
+44. **The canvas never refuses for count.** Over 24 boxes, the hidden boxes not touched in this call are dropped, oldest first, and the result notes which.
+45. **Build out of sight, then cut.**
+    - Streamed boxes (decision 20) are no longer drawn half-built. While a call is being written, the big mascot shows over a still board, saying it is putting the next part on screen.
+    - The new board cuts in when its new widgets report ready, or after 2.5 s.
+    - During a turn, a board emptied by the model keeps showing the last boxes until new ones come or the turn ends, so neither the slide nor the mascot flashes.
+    - This replaces decision 20's drawing. The streamed input is still read, as the "building" signal.
+46. **One box per call: `element`, not a list ending the call.**
+    - `put_elements` also takes `element` (one box) and `hide` (ids to hide), listed before `element` in the schema so the call ends on the box's own braces, never on `]`.
+    - The description says to build one big box per call this way. If a call is refused as JSON that could not be parsed, resend that box alone with `element`.
+47. **`end_session`: "close the chat" closes voice mode** once the goodbye has been spoken.
+48. **`keep_teaching`: a lesson goes on without "say next".** A turn that ends with the lesson still going calls `keep_teaching`; after its speech ends, voice mode starts the next turn itself ("(Not spoken: go on with the lesson.)"), unless the learner speaks first. At most 12 such turns in a row without the learner speaking, so a lesson can't run on unattended forever. **Revised 2026-12-10: the call waits for the voice.** Claude Code asks the model again after every tool result, so a reply never ends at the call: Sonnet taught a whole deck in one reply (44 calls), its boxes landing slides ahead of the voice, and Haiku filled the extra call with a recap. Now `keep_teaching` sends the page a request and returns only when the voice has said everything written before the call (the page answers on `/api/workspace/scene`, like `inspect_scene`), or after 100 s, under the page's 120 s turn deadline. Its result says to go on with the next part in the same reply. The browser's kept-going turn stays as the fallback when a reply does end after the call. **Revised again (chunk 33): it answers 4 s early.** Waiting for the very end left 4–18 s of silence on each slide in the Sonnet deck, while the model wrote the next part. Now the page answers 4 s before the voice ends (`KEEP_TEACHING_LEAD_S`), and `show_page`, `hide_page` and `set_viewport` wait for the voice like `control_element`, so the slide still turns when the voice gets there. A zoom measured while it is still waiting says so instead of reporting the old view's edges. On the document's last page the call does not wait; it tells the model to close in a sentence or two, because Haiku called it after slide 53 and then said there was nothing left to teach. **Review fixes, 2026-12-10:** only a reply that *ends* at `keep_teaching` starts a kept-going turn (text or another call after a waited one cancels it). While a slide change is held, or in the 4 s before the voice ends, board changes (`preview_canvas`, `set_canvas`) wait in the same queue, so the next part's boxes land with its slide; `put_elements` then says the change is saved instead of reporting the old board's measurement. A turn the learner stops tells the waiting call `interrupted`, and the tool says to end the reply, not to go on.
+
+49. **Scene parts share a spot; a body fixed to the frame may grow** (2026-12-10 Sonnet deck replays). The runtime moves a run of sibling scene parts that are never on together ("1", "2", "1", "2+") into one grid wrapper, so a part that is off leaves no gap and the parent keeps its own block or flex layout. Turning the parent itself into a grid broke flex rows and columns. In the fit, a body fixed to the frame (`height:100vh`, centred content) is zoomed along with its content, so content spilling out of it stayed cut off at any zoom. When its content is taller than the frame, the fit lets the body grow with the content (never shorter than the frame) and shrinks the whole. The same goes for a wrapper inside the body that is one frame high and spills (a Sonnet `.w{height:100vh}`): it grows, at least a frame high less what sits outside it, so the whole widget is one frame high when its content fits.
+
+### Chunks
+
+24. **Scenes in widgets** (decision 42). `build-widget-document.ts`: the scene runtime, its CSS, and moving scripts out of `<svg>`. Tests: scene 1 shows at load; `data-scene="2+"` stays on; a widget with no handler accepts `scene`; its own handler still runs; a script inside SVG still runs; hostile HTML can't break out. Done when the saved compiler widget plays its scenes in Chromium.
+25. **Cue spacing** (decision 43). `schedule-with-speech.ts` and the `control_element` result. Tests: two cues at one offset are 2.5 s apart; cues on different boxes are not delayed; the note appears only when no words came between.
+26. **Canvas count** (decision 44). `canvas-state.ts`. Tests: 25 boxes with hidden ones drops the oldest hidden; all shown and over the limit still refuses; boxes in this call are never dropped.
+27. **One-box calls** (decision 46). `workspace-tools.ts` schema and description, `putCanvasElements` reading `element` and `hide`. Tests: `element` alone, `hide` plus `element`, both `element` and `elements`, a bad `hide`. A model test counts refused calls on Sonnet and Haiku.
+28. **Quiz box** (decision 41). `QuizWidget` in `media-and-data-widgets.tsx`. Tests: right answer advances after 1.2 s; wrong waits, shows the explanation, then advances; a click skips the wait; the tutor hears the score once; no Next button.
+29. **Teaching prompt** (decisions 39 and 40). `teaching-prompt.ts`, `voice-screen.ts` (default off, new label) and the eval. Tests: the prompt holds the scene rule, no analogy table, no per-part quiz; quiz offered when on; default off.
+30. **Build out of sight** (decision 45). `voice-mode.tsx`, `canvas-board.tsx`. Tests: a preview shows the building mascot, not boxes; `set_canvas` cuts when widgets are ready or after 2.5 s; an emptied board mid-turn keeps the last boxes until the turn ends.
+31. **`end_session` and `keep_teaching`** (decisions 47, 48). Tools, commands and voice-mode handling. Tests: each tool sends its command; voice mode closes after speech ends; a kept-going turn starts after speech ends, not when the learner spoke or stopped it, and stops after 12 in a row.
+32. **Eval and replay.** Re-run the compiler deck with Sonnet (the owner's model) and Haiku, read the traces, and record the results in PROGRESS.
+33. **Write on while the voice ends** (decision 48, second revision). `schedule-with-speech.ts` (a hold `lead`), `voice-mode.tsx` (slide changes and zooms held; `heldForVoice` on measurements), `workspace-tools.ts` (`set_viewport` note, last-page `keep_teaching`, `end_session` says no second goodbye). Tests: a held control with a lead runs that many seconds early; a slide change and zoom run in order once the voice gets there; a held zoom is not reported as measured; `keep_teaching` on the last page does not wait; the goodbye text. The prompt asks for one sentence about each slide before its box. Done when the Sonnet deck shows shorter gaps between slides.
+34. **Talker keeps talking while the builder builds** (owner's speaker/worker idea, building on decision 16). A new utterance cancels only the talker. The builder keeps building, and its boxes cut in when ready. Planned after chunk 32 measures how long building takes now.

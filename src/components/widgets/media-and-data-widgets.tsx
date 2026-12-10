@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from "react";
 import { LabelList, Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 import { MarkerType, ReactFlow, type Edge, type Node, type ReactFlowInstance } from "@xyflow/react";
 import { Button } from "@/components/ui/button";
@@ -263,48 +263,68 @@ export function DiagramWidget({ nodes, edges = [], direction: asked, directed = 
 type QuizProps = { title?: string; questions: { question: string; options: string[]; answer: number; explanation?: string }[] };
 
 /** One question at a time with instant feedback; when the last is answered the tutor hears the score and the misses. */
+/** Decision 41: the quiz plays itself, as the learner may be watching on a TV. A right answer moves on after this long. */
+export const QUIZ_RIGHT_ADVANCE_MS = 1200;
+/** A wrong answer stays this long so its explanation can be read (a click on the feedback skips it). */
+export const QUIZ_WRONG_ADVANCE_MS = 6000;
+
 export function QuizWidget({ title, questions }: QuizProps) {
   const tellTutor = useTellTutor();
   const [chosen, setChosen] = useState<(number | null)[]>(() => questions.map(() => null));
   const [index, setIndex] = useState(0);
   const finished = index >= questions.length;
   const score = chosen.filter((choice, i) => choice === questions[i].answer).length;
+  const pick = finished ? null : chosen[index];
+  const right = pick !== null && pick === questions[index]?.answer;
   const choose = (option: number) => setChosen((prev) => prev.map((value, i) => (i === index && value === null ? option : value)));
-  const next = () => {
+  const advance = () => {
     if (index + 1 < questions.length) return setIndex(index + 1);
     setIndex(questions.length);
     const missed = questions.map((q, i) => ({ q, pick: chosen[i] })).filter(({ q, pick }) => pick !== q.answer)
       .map(({ q, pick }) => `"${q.question.slice(0, 60)}" (chose "${q.options[pick ?? 0]?.slice(0, 30)}", answer "${q.options[q.answer].slice(0, 30)}")`);
     tellTutor(`I finished the quiz${title ? ` "${title.slice(0, 40)}"` : ""}: ${score} of ${questions.length} right.${missed.length ? ` Missed: ${missed.join("; ")}.` : ""}`);
   };
+  const advanceLater = useEffectEvent(advance);
+  useEffect(() => {
+    if (pick === null) return;
+    const timer = setTimeout(() => advanceLater(), right ? QUIZ_RIGHT_ADVANCE_MS : QUIZ_WRONG_ADVANCE_MS);
+    return () => clearTimeout(timer);
+  }, [index, pick, right]);
+
   if (finished) {
     return (
-      <div className="flex flex-col items-start gap-3 text-sm" data-quiz-score={`${score}/${questions.length}`}>
-        <p className="text-2xl font-semibold tabular-nums">{score} / {questions.length}</p>
-        <p className="text-muted-foreground">{score === questions.length ? "All right. Nice work." : "Review the ones you missed, then try again."}</p>
-        <Button size="sm" variant="outline" onClick={() => { setChosen(questions.map(() => null)); setIndex(0); }}>Try again</Button>
+      <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-sm" data-quiz-score={`${score}/${questions.length}`}>
+        {title && <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{title}</p>}
+        <p className="text-4xl font-semibold tabular-nums">{score} / {questions.length}</p>
+        <p className="text-muted-foreground">{score === questions.length ? "All right. Nice work." : "Next, the ones you missed."}</p>
+        <Button size="sm" variant="ghost" className="mt-1 text-muted-foreground" onClick={() => { setChosen(questions.map(() => null)); setIndex(0); }}>Try again</Button>
       </div>
     );
   }
   const q = questions[index];
-  const pick = chosen[index];
   return (
-    <div className="flex flex-col gap-3 text-sm" data-quiz-question={index}>
+    <div className="flex h-full flex-col items-center justify-center gap-4 text-center text-sm" data-quiz-question={index}>
       <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{title ? `${title} · ` : ""}Question {index + 1} of {questions.length}</p>
-      <p className="font-medium leading-relaxed"><InlineText text={q.question} /></p>
-      <div className="flex flex-col gap-1.5" role="group" aria-label="Options">
+      <p className="max-w-[60ch] text-base font-medium leading-relaxed"><InlineText text={q.question} /></p>
+      <div className="flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Options">
         {q.options.map((option, i) => (
           <button key={i} type="button" disabled={pick !== null} onClick={() => choose(i)}
-            className={cn("rounded-lg border px-3 py-2 text-left transition-colors",
-              pick === null ? "border-border hover:bg-accent" : i === q.answer ? "border-primary bg-primary/15" : i === pick ? "border-destructive bg-destructive/10" : "border-border opacity-60")}>
+            className={cn("w-fit max-w-full rounded-lg border px-4 py-2 transition-colors",
+              pick === null ? "border-border hover:bg-accent"
+                : i === q.answer ? "border-[var(--chart-3)] bg-[color-mix(in_oklab,var(--chart-3)_18%,transparent)] text-foreground"
+                  : i === pick ? "border-destructive bg-destructive/15" : "border-border opacity-50")}>
             <InlineText text={option} />
           </button>
         ))}
       </div>
       {pick !== null && (
-        <div className="flex flex-col items-start gap-2" role="status">
-          <p className={pick === q.answer ? "text-primary" : "text-destructive"}>{pick === q.answer ? "Correct." : "Not quite."} {q.explanation && <InlineText text={q.explanation} />}</p>
-          <Button size="sm" onClick={next}>{index + 1 < questions.length ? "Next question" : "See score"}</Button>
+        <div role="status" onClick={right ? undefined : advance}
+          className={cn("flex max-w-[60ch] flex-col items-center gap-2", !right && "cursor-pointer")}>
+          <p className={right ? "font-medium text-[var(--chart-3)]" : "text-foreground"}>
+            <span className={right ? "" : "font-medium text-destructive"}>{right ? "Correct." : "Not quite."}</span>
+            {!right && q.explanation && <> <InlineText text={q.explanation} /></>}
+          </p>
+          {!right && <span aria-hidden className="block h-1 w-40 origin-left rounded-full bg-muted-foreground/40 [animation:quiz-countdown_6s_linear_forwards]" />}
         </div>
       )}
     </div>

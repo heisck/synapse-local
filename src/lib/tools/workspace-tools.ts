@@ -83,7 +83,11 @@ export type WorkspaceUiCommand =
   /** Browser only (decision 20): the boxes of a put_elements call still streaming in, shown until set_canvas; null drops them. */
   | { type: "preview_canvas"; canvas: CanvasState | null }
   /** Drives a live box: state paths in a ui box, or a command to a widget's synapse.on handler. Held until the voice gets there. */
-  | { type: "control_element"; id: string; set?: Record<string, unknown>; command?: { name: string; args?: unknown } };
+  | { type: "control_element"; id: string; set?: Record<string, unknown>; command?: { name: string; args?: unknown } }
+  /** Browser only (decision 47): voice mode closes once this turn's speech has ended. */
+  | { type: "end_session" }
+  /** Browser only (decision 48): once this turn's speech has ended, voice mode starts the next lesson turn itself. */
+  | { type: "keep_teaching"; requestId?: string };
 
 export interface CanonicalToolSpec {
   name: string;
@@ -95,6 +99,26 @@ export interface CanonicalToolSpec {
     additionalProperties?: boolean;
   };
 }
+
+/** One box of put_elements: the `element` argument, or each item of `elements`. */
+const PUT_BOX_SCHEMA = {
+  type: "object",
+  properties: {
+    id: { type: "string", pattern: "^[A-Za-z0-9_-]{1,40}$", description: "Stable name, e.g. quadratic_formula." },
+    kind: { type: "string", enum: [...CANVAS_ELEMENT_KINDS] },
+    title: { type: "string", maxLength: CANVAS_LIMITS.titleChars, description: "Short label shown above the box." },
+    content: { type: "string", maxLength: CANVAS_LIMITS.widgetChars, description: `Text, LaTeX, code, or a widget's HTML. At most ${CANVAS_LIMITS.contentChars} characters except in widget boxes.` },
+    column: { type: "integer", minimum: 1, maximum: MAX_GRID_COLUMNS },
+    row: { type: "integer", minimum: 1, maximum: CANVAS_LIMITS.cellIndex },
+    columnSpan: { type: "integer", minimum: 1, maximum: MAX_GRID_COLUMNS, description: "Columns wide (enlarge a box)." },
+    rowSpan: { type: "integer", minimum: 1, maximum: CANVAS_LIMITS.rows, description: "Rows tall." },
+    hidden: { type: "boolean", description: "true hides the box but keeps its content; false shows it again. Rewriting a hidden box (new content, data or title) shows it." },
+    data: { type: "object", description: "For kind ui: the ui spec {root, elements, state}. For image, video, chart, diagram, quiz: that component's props." },
+    textSize: { type: "string", enum: [...TEXT_SIZES], description: "Scale the box's text and widgets, e.g. large when asked to make it bigger." },
+  },
+  required: ["id"],
+  additionalProperties: false,
+} as const;
 
 export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
   {
@@ -225,45 +249,24 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
   {
     name: "put_elements",
     description: [
-      "Create or update named boxes on the screen grid (one call can fill a whole grid). Cells count from 1 at the top left. An existing id keeps any field you leave out, so pass only what changes; moving a box pushes whatever was there to the next free cell. Returns the canvas afterwards, with any widget problems to fix.",
+      "Create or update named boxes on the screen grid. Send a big box (a widget or a ui spec) alone as element, with hide listing the boxes it replaces; elements is for several small boxes. If a call is refused because its JSON did not parse, send that box again alone as element.",
+      "Cells count from 1 at the top left. An existing id keeps any field you leave out, so pass only what changes; moving a box pushes whatever was there to the next free cell. Returns the canvas afterwards, with any widget problems to fix.",
       "kind: text (prose with $$maths$$ or inline $maths$, Markdown tables, [links](https://...), code fences), equation (LaTeX only, e.g. x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}), code, slide (the document page box), ui (an interactive widget the learner operates: data is a ui spec), and image, video, chart, diagram, quiz (data is that component's props, e.g. {\"kind\":\"image\",\"data\":{\"url\":\"https://upload.wikimedia.org/...\",\"alt\":\"...\"}}), widget (your own HTML with inline <style> and <script> in content, for a demo the components can't express: animations, simulations, games, canvas drawing). Always write maths as LaTeX so it typesets, never as plain-text symbols like √ or ².",
       `ui spec (a stack the learner pushes and pops): {"root":"main","elements":{"main":{"type":"Card","props":{"title":"Stack"},"children":["view","push","pop"]},"view":{"type":"ArrayView","props":{"items":{"$state":"/stack"},"layout":"stack","pointers":[{"index":-1,"label":"top"}]}},"push":{"type":"Button","props":{"label":"Push 4"},"on":{"press":{"action":"pushState","params":{"statePath":"/stack","value":4}}}},"pop":{"type":"Button","props":{"label":"Pop"},"on":{"press":{"action":"popState","params":{"statePath":"/stack"}}}}},"state":{"stack":[1,2,3]}}.`,
       `A lab (slider, live page and live code): ${LAB_EXAMPLE}.`,
       'A prop can read state with {"$state":"/path"}, write it with {"$bindState":"/path"}, or format it with {"$template":"Size: ${/size}"}. Show an element only sometimes with "visible": {"$state":"/path","eq":value}. Actions (in "on": {"press": {...}}): setState {statePath, value}, pushState {statePath, value}, removeState {statePath, index}, popState {statePath}, shiftState {statePath}, incrementState {statePath, by}, tell_tutor {message}. ' + WIDGET_FUNCTION_HELP + " Components:",
       describeWidgetCatalog(),
-      "widget boxes run sandboxed: no network, fetch, imports or CDNs (write plain JavaScript, SVG or <canvas>); localStorage is in-memory. Plain buttons, inputs, sliders, tables and pre are already styled; ready classes: card, row, stack, muted, status (a line saying what just happened), stat (<div class=stat><b>60</b><span>top</span></div>); colours are var(--primary), var(--foreground), var(--muted-foreground), var(--border), var(--card), var(--chart-1) to var(--chart-8); the screen may be dark, so colour text with these, never a fixed dark or light colour (#333, black, white) unless you also set the background right behind it. synapse.send(\"what the learner did\") tells you, so you can reply. synapse.on(\"name\", (args) => ...) lets you drive it later with control_element. Script errors come back in the result: fix them.",
+      "widget boxes run sandboxed: no network, fetch, imports or CDNs (write plain JavaScript, SVG or <canvas>); localStorage is in-memory. Plain buttons, inputs, sliders, tables and pre are already styled; ready classes: card, row, stack, muted, status (a line saying what just happened), stat (<div class=stat><b>60</b><span>top</span></div>); colours are var(--primary), var(--foreground), var(--muted-foreground), var(--border), var(--card), var(--chart-1) to var(--chart-8); the screen may be dark, so colour text with these, never a fixed dark or light colour (#333, black, white) unless you also set the background right behind it. synapse.send(\"what the learner did\") tells you, so you can reply. synapse.on(\"name\", (args) => ...) lets you drive it later with control_element. Scenes need no script: mark each part data-scene=\"1\", data-scene=\"2\" … (\"2+\" stays on from scene 2); scene 1 shows at load and control_element command \"scene\" with args {\"n\": 2} shows the next while you explain it. A part that is off stops its CSS animations and restarts them when shown, so loop a short animation inside a scene instead of a long timed autoplay. Put <script> after </svg>, never inside it. Script errors come back in the result: fix them.",
     ].join("\n"),
     parameters: {
       type: "object",
       properties: {
-        elements: {
-          type: "array",
-          minItems: 1,
-          maxItems: CANVAS_LIMITS.elements,
-          description: "Boxes to create or update.",
-          items: {
-            type: "object",
-            properties: {
-              id: { type: "string", pattern: "^[A-Za-z0-9_-]{1,40}$", description: "Stable name, e.g. quadratic_formula." },
-              kind: { type: "string", enum: [...CANVAS_ELEMENT_KINDS] },
-              title: { type: "string", maxLength: CANVAS_LIMITS.titleChars, description: "Short label shown above the box." },
-              content: { type: "string", maxLength: CANVAS_LIMITS.widgetChars, description: `Text, LaTeX, code, or a widget's HTML. At most ${CANVAS_LIMITS.contentChars} characters except in widget boxes.` },
-              column: { type: "integer", minimum: 1, maximum: MAX_GRID_COLUMNS },
-              row: { type: "integer", minimum: 1, maximum: CANVAS_LIMITS.cellIndex },
-              columnSpan: { type: "integer", minimum: 1, maximum: MAX_GRID_COLUMNS, description: "Columns wide (enlarge a box)." },
-              rowSpan: { type: "integer", minimum: 1, maximum: CANVAS_LIMITS.rows, description: "Rows tall." },
-              hidden: { type: "boolean", description: "true hides the box but keeps its content; false shows it again. Rewriting a hidden box (new content, data or title) shows it." },
-              data: { type: "object", description: "For kind ui: the ui spec {root, elements, state}. For image, video, chart, diagram, quiz: that component's props." },
-              textSize: { type: "string", enum: [...TEXT_SIZES], description: "Scale the box's text and widgets, e.g. large when asked to make it bigger." },
-            },
-            required: ["id"],
-            additionalProperties: false,
-          },
-        },
         columns: { type: "integer", minimum: 1, maximum: MAX_GRID_COLUMNS, description: "Grid columns, e.g. 3 for a three-column grid." },
         rows: { type: "integer", minimum: 1, maximum: CANVAS_LIMITS.rows, description: "Grid rows. All rows share one screen, which never scrolls; rows with no box take no space, so the boxes in use fill the screen. Use 1 to 3; to make room, hide or replace boxes instead of adding rows." },
+        hide: { type: "array", maxItems: CANVAS_LIMITS.elements, items: { type: "string" }, description: "Ids of boxes to hide in the same change, e.g. the last scene's boxes." },
+        elements: { type: "array", minItems: 1, maxItems: CANVAS_LIMITS.elements, description: "Several boxes to create or update.", items: PUT_BOX_SCHEMA },
+        element: { ...PUT_BOX_SCHEMA, description: "One box to create or update. Prefer this for a big box (a widget or ui spec): one box per call." },
       },
-      required: ["elements"],
       additionalProperties: false,
     },
   },
@@ -316,7 +319,7 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
   {
     name: "control_element",
     description:
-      "Drive a box that is already on screen, timed to your voice: it runs when your speech reaches the words you said just before this call, so say \"look at the top one\" and then call it. For a ui box, set state paths (e.g. {\"/highlight\": 2}); for a widget box, send a command its script registered with synapse.on. Faster than put_elements for highlighting, stepping or animating.",
+      "Drive a box that is already on screen, timed to your voice: it runs when your speech reaches the words you said just before this call, so say \"look at the top one\" and then call it. For a ui box, set state paths (e.g. {\"/highlight\": 2}); for a widget box, send a command its script registered with synapse.on, or \"scene\" with {\"n\": 2} for data-scene parts. Say a sentence or two about each scene before cueing the next. Faster than put_elements for highlighting, stepping or animating.",
     parameters: {
       type: "object",
       properties: {
@@ -329,6 +332,18 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: "end_session",
+    description:
+      "Close the voice session when the learner asks to stop, close or end the chat (or a brief says end the session). Say a short goodbye in this reply; the session closes once your voice has said it.",
+    parameters: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "keep_teaching",
+    description:
+      "Call after each part of a lesson that goes on (more of the document or topic to teach): it waits until your voice has said everything so far, then you go on with the next part in the same reply, so what you show next appears when the voice gets there and the learner never has to say next. Not after the last part of the document, not after a question you asked the learner, and not when the learner asked to pause or stop.",
+    parameters: { type: "object", properties: {}, additionalProperties: false },
+  },
 ] as const;
 
 /** Limits on one control_element call, so a model can't flood the page. */
@@ -336,6 +351,8 @@ export const CONTROL_LIMITS = { paths: 12, jsonChars: 2_000, commandChars: 40 } 
 
 export interface ToolExecutionDeps {
   inspectScene?: (targetId?: string) => Promise<Record<string, unknown>>;
+  /** Decision 48: sends keep_teaching to the page and resolves once its voice has said everything so far. */
+  waitForVoice?: () => Promise<"voice_caught_up" | "still_speaking" | "workspace_disconnected" | "cancelled">;
   readPageIndex?: (workstation: WorkstationRecord, startPage: number) => Promise<Record<string, unknown>>;
   getActiveWorkstation: () => Promise<WorkstationRecord | null>;
   setWorkstationPage: (id: string, page: number) => Promise<WorkstationRecord | null>;
@@ -343,6 +360,8 @@ export interface ToolExecutionDeps {
   renderPageDataUrl?: (workstation: WorkstationRecord, page: number) => Promise<string | null>;
   getUiState: () => WorkspaceUiState;
   applyCommand: (command: WorkspaceUiCommand) => WorkspaceUiState;
+  /** Records a cue to a box; true when no words were spoken since the last cue to it (decision 43). */
+  recordCue?: (boxId: string) => boolean;
   /** Searches for pictures (Wikimedia Commons). */
   findImages?: (query: string) => Promise<FoundImage[]>;
   findVideos?: (query: string) => Promise<FoundVideo[]>;
@@ -401,11 +420,12 @@ export function describeToolsForGenericCaller(): string {
 
 export function describeToolSignature(tool: CanonicalToolSpec): string {
   const args = Object.entries(tool.parameters.properties).map(([name, raw]) => {
-    const schema = raw as { type?: string; enum?: unknown[]; minimum?: number; maximum?: number; items?: { properties?: Record<string, unknown>; required?: string[] } };
-    if (schema.type === "array" && schema.items?.properties) {
-      const fields = Object.keys(schema.items.properties).map((field) => `${field}${schema.items?.required?.includes(field) ? "" : "?"}`);
-      return `${name}${tool.parameters.required?.includes(name) ? "" : "?"}: [{${fields.join(", ")}}]`;
-    }
+    const schema = raw as { type?: string; enum?: unknown[]; minimum?: number; maximum?: number; properties?: Record<string, unknown>; required?: string[]; items?: { type?: string; properties?: Record<string, unknown>; required?: string[] } };
+    const optional = tool.parameters.required?.includes(name) ? "" : "?";
+    const fields = (object: { properties?: Record<string, unknown>; required?: string[] }) => Object.keys(object.properties ?? {}).map((field) => `${field}${object.required?.includes(field) ? "" : "?"}`).join(", ");
+    if (schema.type === "array" && schema.items?.properties) return `${name}${optional}: [{${fields(schema.items)}}]`;
+    if (schema.type === "array" && schema.items?.type) return `${name}${optional}: [${schema.items.type}]`;
+    if (schema.type === "object" && schema.properties) return `${name}${optional}: {${fields(schema)}}`;
     const range = schema.minimum !== undefined && schema.maximum !== undefined ? ` ${schema.minimum}-${schema.maximum}`
       : schema.minimum !== undefined ? ` >=${schema.minimum}` : "";
     const type = schema.enum ? schema.enum.join("|") : `${schema.type ?? "any"}${range}`;
@@ -522,7 +542,8 @@ export async function executeWorkspaceTool(
 ): Promise<ToolExecutionResult> {
   // A misnamed argument used to be ignored silently, so a model asking for page 21 got page 1 again and looped.
   const spec = WORKSPACE_TOOLS.find((tool) => tool.name === toolName);
-  const { args, notJson } = spec ? decodeJsonTextArguments(spec, asRecord(rawArgs)) : { args: asRecord(rawArgs), notJson: [] };
+  const { args: decodedArgs, notJson } = spec ? decodeJsonTextArguments(spec, asRecord(rawArgs)) : { args: asRecord(rawArgs), notJson: [] };
+  let args = decodedArgs;
   if (notJson.length) return { ok: false, result: { error: notJson.join(" ") } };
   const unknownArgs = spec ? Object.keys(args).filter((key) => !Object.hasOwn(spec.parameters.properties, key)) : [];
   if (spec && unknownArgs.length) {
@@ -539,6 +560,11 @@ export async function executeWorkspaceTool(
     return { ok: true, result: { ...scene, canvas: describeCanvas(canvas, BOX_TEXT_CHARS.state), ...(scene.canvas ? { screen: describeScreenLayout(scene.canvas) } : {}), ...(element ? { element } : {}) } };
   }
 
+  if (toolName === "put_elements") {
+    const merged = mergeOneBoxCall(args);
+    if (typeof merged === "string") return { ok: false, result: { error: merged } };
+    args = merged;
+  }
   if (toolName === "put_elements" || toolName === "arrange_elements" || toolName === "remove_elements") {
     const mended = toolName === "put_elements" && deps.correctImageUrl ? correctImageUrls(args.elements, deps.correctImageUrl) : { items: args.elements, ids: [] };
     if (mended.ids.length) {
@@ -565,7 +591,19 @@ export async function executeWorkspaceTool(
     }
     let change: CanvasChange;
     if (toolName === "put_elements") {
+      // Hiding a box that is not on the board would add an empty hidden box (review): drop it with a note.
+      const onBoard = new Set(canvas.elements.map((e) => e.id));
+      const isHideOnly = (item: unknown) => {
+        const record = asRecord(item);
+        return record.hidden === true && Object.keys(record).every((key) => key === "id" || key === "hidden");
+      };
+      const unknownHides = Array.isArray(args.elements) ? args.elements.filter((item) => isHideOnly(item) && !onBoard.has(String(asRecord(item).id))) : [];
+      if (unknownHides.length) args = { ...args, elements: (args.elements as unknown[]).filter((item) => !unknownHides.includes(item)) };
       change = checkWidgetPages(putCanvasElements(canvas, args.elements, args.columns, args.rows), args.elements);
+      if (change.ok && unknownHides.length) {
+        const ids = unknownHides.map((item) => String(asRecord(item).id).slice(0, 40)).join(", ");
+        change = { ...change, notes: [...(change.notes ?? []), `${ids} ${unknownHides.length === 1 ? "is" : "are"} not on the board, so there was nothing to hide.`] };
+      }
       if (change.ok && mended.ids.length) {
         change = { ...change, notes: [...(change.notes ?? []), `The Wikimedia link in ${mended.ids.join(", ")} pointed at the wrong folder for its file name, so it was corrected.`] };
       }
@@ -617,6 +655,17 @@ export async function executeWorkspaceTool(
     deps.applyCommand(command);
     console.info("[WorkspaceTools] canvas changed", { toolName, elements: change.canvas.elements.length, shown: change.canvas.elements.filter((e) => !e.hidden).map((e) => e.id) });
     const measured = await deps.inspectScene?.();
+    // The page holds the change until the voice gets there, so what it measured is the board before it (review).
+    if (measured?.heldForVoice) {
+      return {
+        ok: true,
+        result: {
+          canvas: describeCanvas(change.canvas), ...(change.notes ? { notes: change.notes } : {}),
+          note: "Saved; it shows when your voice gets there. Do not repeat this call.",
+        },
+        command,
+      };
+    }
     return {
       ok: true,
       result: {
@@ -690,8 +739,58 @@ export async function executeWorkspaceTool(
       return fail(`${element.id} is ${/^[aeiou]/.test(element.kind) ? "an" : "a"} ${element.kind} box, which has nothing to control.${picture} Boxes you can control: ${shown.join(", ") || "none"}.`);
     }
     deps.applyCommand(command);
-    console.info("[WorkspaceTools] control held for speech", { id: element.id, kind: element.kind });
-    return { ok: true, result: { held: "Runs when your voice reaches this point. Script errors and the new state show in get_workspace_state." }, command };
+    const silent = deps.recordCue?.(element.id) ?? false;
+    console.info("[WorkspaceTools] control held for speech", { id: element.id, kind: element.kind, ...(silent ? { noWordsSinceLastCue: true } : {}) });
+    // 2026-12-09: Sonnet cued scenes 2 to 5 of the compiler pipeline back to back, so they ran together and three stages
+    // were never explained. The browser spreads such cues out; this tells the model to talk between them.
+    const held = "Runs when your voice reaches this point. Script errors and the new state show in get_workspace_state.";
+    const note = silent ? ` You said nothing since your last cue to ${element.id}, so the learner sees this step with no words: before each next cue, say one or two sentences about what this step shows.` : "";
+    return { ok: true, result: { held: held + note }, command };
+  }
+
+  if (toolName === "keep_teaching" && deps.waitForVoice) {
+    // Claude Code asks the model again after every tool result, so a reply never ends at this call: sonnet went on to
+    // the next slide in the same reply 44 times, its boxes landing while the voice was still slides behind. So the
+    // call waits for the voice, and the next part is built when the voice gets there (compiler deck eval, 2026-12-10).
+    const startedAt = Date.now();
+    // A deck taught to its last slide does not go on by itself: Haiku called this after slide 53 and its next turn said
+    // there was nothing left to teach (2026-12-10).
+    const active = await deps.getActiveWorkstation();
+    const ui = deps.getUiState();
+    const page = active && ui.workstationId === active.id && ui.viewerVisible ? ui.page : 0;
+    if (active && page && page >= active.pageCount) {
+      console.info("[WorkspaceTools] keep_teaching on the document's last page", { page, pageCount: active.pageCount });
+      return { ok: true, result: { next: `The slide on screen is the last of the ${active.pageCount} in the document, so the lesson does not go on by itself. Close it in one or two sentences now, and do not call keep_teaching again.` } };
+    }
+    const status = await deps.waitForVoice();
+    console.info("[WorkspaceTools] keep_teaching waited for the voice", { status, durationMs: Date.now() - startedAt });
+    if (status === "cancelled") {
+      return { ok: false, result: { error: "Stopped: the learner spoke or stopped the lesson. End this reply now, with no more words." } };
+    }
+    if (status === "workspace_disconnected") {
+      return { ok: false, result: { error: "The learner's screen is not connected. End this reply." } };
+    }
+    return {
+      ok: true,
+      result: {
+        next: status === "voice_caught_up"
+          ? "Your voice is finishing what you said. Go on now in this same reply: show the next part and teach it, then call keep_teaching again."
+          : "Your voice is still speaking. Go on now in this same reply with the next part, then call keep_teaching again.",
+      },
+    };
+  }
+
+  if (toolName === "end_session" || toolName === "keep_teaching") {
+    const command: WorkspaceUiCommand = { type: toolName };
+    deps.applyCommand(command);
+    console.info("[WorkspaceTools] after this turn's speech", { tool: toolName });
+    return {
+      ok: true,
+      result: toolName === "end_session"
+        ? { closing: "The session closes once your voice has said this reply. If you already said goodbye, end this reply with no more words; otherwise say one short goodbye." }
+        : { next: "Your next turn starts when your voice ends, unless the learner speaks first. End this reply here." },
+      command,
+    };
   }
 
   if (toolName === "hide_page") {
@@ -885,6 +984,10 @@ export async function executeWorkspaceTool(
     };
     deps.applyCommand(command);
     const measured = await deps.inspectScene?.(focusElementId ?? undefined);
+    // The page holds a zoom until the voice reaches it (chunk 33) and measures at once, so its edges are the old view's.
+    if (measured?.heldForVoice) {
+      return { ok: true, result: { mode, zoom, panX, panY, focusElementId, note: "Saved; the slide zooms when your voice gets there." }, command };
+    }
     const result = { mode, zoom, panX, panY, focusElementId,
       ...(measured ? { status: measured.status, actualMode: measured.mode, scroll: measured.scroll, clippedEdges: measured.clippedEdges,
         ...(focusElementId ? { target: measured.elements } : {}) } : {}) };
@@ -928,6 +1031,23 @@ async function attachThumbnails(images: FoundImage[], fetchThumbnail: ToolExecut
 /** How much of each box's words the model reads: a full line when it asks for the state, a short quote every turn. */
 const BOX_TEXT_CHARS = { state: 200, now: 90 } as const;
 
+/**
+ * Decision 46: put_elements also takes `element` (one box) and `hide` (ids). 77 of 85 refused Claude Code calls in
+ * the owner's lessons (2026-12-09) had `,,0` where the `]` closing a long `elements` list belongs, so one box per call
+ * ends on `}`. Returns the arguments with `elements` holding the hides, then the listed boxes, then the one box.
+ */
+export function mergeOneBoxCall(args: Record<string, unknown>): Record<string, unknown> | string {
+  const { element, hide, ...rest } = args;
+  if (element === undefined && hide === undefined) return args;
+  if (element !== undefined && (!element || typeof element !== "object" || Array.isArray(element))) return "element must be one box object, e.g. {\"id\": \"pipeline\", \"kind\": \"widget\", \"content\": \"...\"}.";
+  if (hide !== undefined && (!Array.isArray(hide) || hide.some((id) => typeof id !== "string"))) return "hide must be a list of box ids, e.g. [\"scene_one\"].";
+  if (rest.elements !== undefined && !Array.isArray(rest.elements)) return "elements must be a list of boxes; for one box use element.";
+  const listed = (rest.elements as unknown[] | undefined) ?? [];
+  const given = new Set([...listed, element].map((item) => (item && typeof item === "object" ? (item as { id?: unknown }).id : undefined)));
+  const hides = ((hide as string[] | undefined) ?? []).filter((id) => !given.has(id)).map((id) => ({ id, hidden: true }));
+  return { ...rest, elements: [...hides, ...listed, ...(element !== undefined ? [element] : [])] };
+}
+
 /** Compiles each widget page this call wrote (never runs it): a page that can't run is refused with its line. */
 function checkWidgetPages(change: CanvasChange, rawItems: unknown): CanvasChange {
   if (!change.ok || !Array.isArray(rawItems)) return change;
@@ -946,7 +1066,7 @@ function checkWidgetPages(change: CanvasChange, rawItems: unknown): CanvasChange
 }
 
 /** The talker's system prompt (decision 16): no tools; the document and screen come with each message ([Now: …]). */
-export function buildTalkerSystemPrompt(teaching: TeachingOptions = { quizAfterTopic: true }): string {
+export function buildTalkerSystemPrompt(teaching: TeachingOptions = { quizAfterTopic: false }): string {
   return [
     buildTalkerPrompt(teaching),
     "The learner's words reach you through speech-to-text, which can mishear: take them by their meaning.",
@@ -996,7 +1116,7 @@ function describeDocument(activeWorkstation: WorkstationRecord | null, uiState: 
     : "No document workstation is currently active.";
 }
 
-export function buildWorkspaceSystemPrompt(teaching: TeachingOptions = { quizAfterTopic: true }): string {
+export function buildWorkspaceSystemPrompt(teaching: TeachingOptions = { quizAfterTopic: false }): string {
   return [
     buildTeachingPrompt(teaching),
     "You are answering through a live streaming voice interface.",

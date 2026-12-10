@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "2e39b4d1e844ac1c",
+  "knownModelFaults": [],
+  "box": {
+    "id": "tools",
+    "title": "Tools that build compiler parts",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;font-size:20px}.w{display:flex;flex-direction:column;justify-content:center;gap:18px;height:100%;padding:0 16px}.r{display:flex;align-items:center;gap:10px;justify-content:center}.b{border:2px solid #888;border-radius:10px;padding:8px 10px;text-align:center;width:180px}.t{background:#4a7dff;color:#fff;border-radius:10px;padding:8px 10px;text-align:center;width:190px;font-weight:700}</style><div class=\"w\"><div class=\"r\" data-scene=\"1+\"><div class=\"b\">word patterns<br><code>[0-9]+</code></div>→<div class=\"t\">Scanner generator</div>→<div class=\"b\">lexical analyzer</div></div><div class=\"r\" data-scene=\"2+\"><div class=\"b\">grammar rules</div>→<div class=\"t\">Parser generator</div>→<div class=\"b\">syntax analyzer</div></div><div class=\"r\" data-scene=\"3+\"><div class=\"b\">parse tree actions</div>→<div class=\"t\">Syntax-directed translation engine</div>→<div class=\"b\">routines making intermediate code</div></div><div class=\"r\" data-scene=\"4+\"><div class=\"b\">rules per operation</div>→<div class=\"t\">Code-generator generator</div>→<div class=\"b\">code generator</div></div><div class=\"r\" data-scene=\"5+\"><div class=\"b\">x = 5 ... y = x</div>→<div class=\"t\">Data-flow analysis engine</div>→<div class=\"b\">y is 5: optimize</div></div></div>"
+  }
+}

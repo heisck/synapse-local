@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "51bbcd47288f95cf",
+  "knownModelFaults": [],
+  "box": {
+    "id": "a_bc",
+    "title": "A = B + C through the later stages",
+    "content": "<style>body{margin:0;font-family:sans-serif;font-size:24px;text-align:center;padding-top:60px}pre{font-size:30px;background:#dbeafe;border-radius:10px;padding:20px;margin:18px 70px;text-align:left}</style><div data-scene=\"1\">Intermediate code<pre>int2fp B      t1\n+      t1  C  t2\n:=     t2     A</pre>B is a whole number, C a decimal</div><div data-scene=\"2\">Optimised (C is always 2.3)<pre>int2fp B        t1\n+      t1 #2.3  A</pre></div><div data-scene=\"3\">Assembly<pre>MOVF  #2.3,r1\nADDF2 r1,r2\nMOVF  r2,A</pre></div><div data-scene=\"4\">After a last small clean-up<pre>ADDF2 #2.3,r2\nMOVF  r2,A</pre></div>"
+  }
+}

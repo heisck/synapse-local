@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "df41097214862a3a",
+  "knownModelFaults": [],
+  "box": {
+    "id": "repl",
+    "title": "Interpreter: read, evaluate, print, repeat",
+    "content": "<style>body{margin:0;font-family:sans-serif;font-size:26px;text-align:center;padding-top:30px}.t{font-family:monospace;background:#1f2937;color:#fff;border-radius:10px;padding:16px;margin:10px 90px;text-align:left}.c{display:inline-block;border-radius:30px;padding:14px 22px;margin:8px;background:#e5e7eb}.on{background:#f59e0b}</style><div data-scene=\"1\"><span class=\"c on\">Read</span>→<span class=\"c\">Evaluate</span>→<span class=\"c\">Print</span><div class=\"t\">&gt;&gt;&gt; x = 10 + 5</div></div><div data-scene=\"2\"><span class=\"c\">Read</span>→<span class=\"c on\">Evaluate</span>→<span class=\"c\">Print</span><div class=\"t\">&gt;&gt;&gt; x = 10 + 5</div>memory: x → 15</div><div data-scene=\"3\"><span class=\"c\">Read</span>→<span class=\"c\">Evaluate</span>→<span class=\"c on\">Print</span><div class=\"t\">&gt;&gt;&gt; x = 10 + 5<br>&gt;&gt;&gt; print(x)<br>15</div>memory: x → 15<br>↻ back to Read</div>"
+  }
+}

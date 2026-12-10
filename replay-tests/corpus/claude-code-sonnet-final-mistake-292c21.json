@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "292c2100e6bf9ac0",
+  "knownModelFaults": [],
+  "box": {
+    "id": "mistake",
+    "title": "The translator catches a slip",
+    "content": "<style>body{margin:0;font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100vh}.w{display:flex;flex-direction:column;align-items:center;gap:18px;width:90%}.c{font:600 24px monospace;border:2px solid #4a7dfc;border-radius:12px;padding:16px;width:100%;box-sizing:border-box;text-align:center}.e{border-color:#d9363e;color:#d9363e;animation:p 1.2s infinite}.g{border-color:#2a9d54;color:#2a9d54}@keyframes p{50%{transform:scale(1.03)}}small{display:block;font:14px system-ui;margin-bottom:6px}</style><div class=\"w\"><div class=\"c\">total = 2 + </div><div data-scene=\"1\" class=\"c e\"><small>Compiler says</small>Error: something is missing after +</div><div data-scene=\"2+\" class=\"c g\"><small>You fix it</small>total = 2 + 3 ✓</div></div>"
+  }
+}

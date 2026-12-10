@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "204d42098fc25b2e",
+  "knownModelFaults": [],
+  "box": {
+    "id": "conv",
+    "title": "The slide's example, A = B + C",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:540px;gap:18px;text-align:center;font-size:23px}pre{font-size:28px;border:3px solid #4a6cf7;border-radius:12px;padding:14px 30px;margin:0;text-align:left}</style><div>Here B is a whole number and C stands for 2.3</div><div data-scene=\"1\">Convert B to a decimal number first<br><br><pre>t1 = int2fp(B)\nt2 = t1 + 2.3\nA  = t2</pre></div><div data-scene=\"2\">Peephole optimizer: peeks at a few lines and shortens them<br><br><pre>MOVF  #2.3, r1\nADDF2 r1, r2\nMOVF  r2, A</pre><p>↓</p><pre>ADDF2 #2.3, r2\nMOVF  r2, A</pre></div>"
+  }
+}

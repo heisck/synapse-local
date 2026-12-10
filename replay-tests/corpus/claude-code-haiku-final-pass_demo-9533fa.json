@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "9533fab198f1c786",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pass_demo",
+    "title": "Single pass or multi-pass",
+    "content": "<style>body{margin:0;font-family:sans-serif}.wrap{display:flex;gap:26px;align-items:stretch;justify-content:center;height:100%;padding:10px}.col{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:300px;background:#f7f7f9;border-radius:12px;padding:16px}.h{font-size:20px;font-weight:bold;color:#1a2b5c;text-align:center}.code{font-family:monospace;font-size:20px;background:#e8f0ff;color:#1a2b5c;padding:10px 14px;border-radius:8px;text-align:left;white-space:pre}.step{font-size:17px;color:#333;background:#fff;border:1px solid #ccc;border-radius:8px;padding:8px 12px;width:240px;text-align:center}.arr{font-size:20px;color:#555}.say{font-size:16px;color:#444;text-align:center}</style><div class='wrap'><div class='col'><div class='h'>Single pass</div><div class='step'>Read the program once, top to bottom</div><div class='arr'>&#8595;</div><div class='step'>Each name must be defined before use</div><div class='say'>Fast, uses less memory</div></div><div class='col'><div class='h'>Multi-pass</div><div class='step'>Pass 1: read all, make the tree</div><div class='arr'>&#8595;</div><div class='step'>Pass 2: check meaning, optimize</div><div class='arr'>&#8595;</div><div class='step'>Pass 3: write the output</div><div class='say'>More flexible, may keep the whole program in memory</div></div></div>"
+  }
+}

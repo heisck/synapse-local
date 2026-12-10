@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "4e969f91a25efa4d",
+  "knownModelFaults": [],
+  "box": {
+    "id": "interp_demo",
+    "title": "Compiler or interpreter? Same program, two ways",
+    "content": "<style>body{margin:0;font-family:sans-serif}.wrap{display:flex;gap:26px;align-items:stretch;justify-content:center;height:100%;padding:10px}.col{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:300px;background:#f7f7f9;border-radius:12px;padding:16px}.h{font-size:20px;font-weight:bold;color:#1a2b5c;text-align:center}.code{font-family:monospace;font-size:20px;background:#e8f0ff;color:#1a2b5c;padding:10px 14px;border-radius:8px}.step{font-size:17px;color:#333;background:#fff;border:1px solid #ccc;border-radius:8px;padding:8px 12px;width:220px;text-align:center}.arr{font-size:20px;color:#555}</style><div class='wrap'><div class='col'><div class='h'>Compiler</div><div class='code'>total = 2 + 3</div><div class='arr'>&#8595;</div><div class='step'>Translate all first</div><div class='arr'>&#8595;</div><div class='step'>Executable file</div><div class='arr'>&#8595;</div><div class='step'>Run: total = 5</div></div><div class='col'><div class='h'>Interpreter</div><div class='code'>total = 2 + 3</div><div class='arr'>&#8595;</div><div class='step'>Read and do this line now</div><div class='arr'>&#8595;</div><div class='step'>total = 5, next line</div></div></div>"
+  }
+}

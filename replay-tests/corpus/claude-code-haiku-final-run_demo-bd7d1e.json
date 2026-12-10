@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "bd7d1e7d44608007",
+  "knownModelFaults": [],
+  "box": {
+    "id": "run_demo",
+    "title": "The computer runs it",
+    "content": "<style>body{margin:0;font-family:sans-serif}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:18px;text-align:center}.code{font-family:monospace;font-size:24px;background:#1a1a1a;color:#7CFC98;padding:12px 18px;border-radius:8px}.arr{font-size:30px;color:#555}.hw{background:#1a2b5c;color:#fff;font-weight:bold;padding:14px 20px;border-radius:10px;font-size:22px}.res{font-family:monospace;font-size:32px;background:#e9f7ec;color:#14532d;padding:14px 20px;border-radius:10px}.lab{font-size:15px;color:#555}</style><div class='wrap'><div><div class='lab'>Machine code</div><div class='code'>LOAD 2 / ADD 3 / STORE total</div></div><div class='arr'>&#8595;</div><div class='hw'>HARDWARE (the CPU and memory)</div><div class='arr'>&#8595;</div><div><div class='lab'>Result</div><div class='res'>total = 5</div></div></div>"
+  }
+}

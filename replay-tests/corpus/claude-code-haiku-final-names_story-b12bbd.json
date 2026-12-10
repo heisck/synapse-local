@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "b12bbd70db930c6f",
+  "knownModelFaults": [],
+  "box": {
+    "id": "names_story",
+    "title": "Names for the parts",
+    "content": "<div style='font-family:sans-serif;text-align:center;padding:20px'><div data-scene='1'><div style='display:flex;justify-content:space-around;align-items:center;font-size:18px'><div><b>Source language</b><br>the language you write in<br><div style='background:#eef;padding:10px;font-size:20px;margin-top:8px'>total = 2 + 3</div></div><div style='font-size:30px'>&rarr;</div><div><b>Compiler</b><br>the translator</div><div style='font-size:30px'>&rarr;</div><div><b>Target language</b><br>the language it writes<br><div style='background:#efe;padding:10px;font-family:monospace;font-size:18px;margin-top:8px'>LOAD 2<br>ADD 3<br>STORE total</div></div></div></div><div data-scene='2'><p style='font-size:18px'>Now a mistake: the programmer forgot the last number.</p><div style='background:#fee;padding:14px;font-family:monospace;font-size:22px;width:60%;margin:10px auto;border-radius:8px'>total = 2 +</div><p style='font-size:20px;color:#a00'>Error: a number is missing after +</p></div></div>"
+  }
+}

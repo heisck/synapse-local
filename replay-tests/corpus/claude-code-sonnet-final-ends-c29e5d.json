@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "c29e5d97ac8257d8",
+  "knownModelFaults": [],
+  "box": {
+    "id": "ends",
+    "title": "Two halves of the translator",
+    "content": "<style>body{margin:0;font-family:sans-serif}svg{width:100%;height:100%}text{font-size:21px;text-anchor:middle;fill:#1f2937}.h{font-weight:bold}line{stroke:#64748b;stroke-width:3}</style><svg viewBox=\"0 0 600 480\"><rect x=\"10\" y=\"190\" width=\"100\" height=\"70\" rx=\"10\" fill=\"#dbeafe\"/><text x=\"60\" y=\"232\">Source</text><line x1=\"110\" y1=\"225\" x2=\"135\" y2=\"225\"/><rect x=\"135\" y=\"180\" width=\"130\" height=\"90\" rx=\"12\" fill=\"#fde68a\"/><text class=\"h\" x=\"200\" y=\"215\">Front end</text><text x=\"200\" y=\"248\" style=\"font-size:17px\">understands</text><line x1=\"265\" y1=\"225\" x2=\"290\" y2=\"225\"/><rect x=\"290\" y=\"190\" width=\"110\" height=\"70\" rx=\"10\" fill=\"#ede9fe\"/><text x=\"345\" y=\"220\" style=\"font-size:17px\">Intermediate</text><text x=\"345\" y=\"245\" style=\"font-size:17px\">language</text><g data-scene=\"1+\"><line x1=\"400\" y1=\"225\" x2=\"425\" y2=\"225\"/><rect x=\"425\" y=\"180\" width=\"165\" height=\"90\" rx=\"12\" fill=\"#dcfce7\"/><text class=\"h\" x=\"507\" y=\"215\">Back end</text><text x=\"507\" y=\"248\" style=\"font-size:17px\">for a laptop chip</text></g><g data-scene=\"2+\"><line x1=\"400\" y1=\"240\" x2=\"425\" y2=\"360\"/><rect x=\"425\" y=\"330\" width=\"165\" height=\"90\" rx=\"12\" fill=\"#bbf7d0\" stroke=\"#16a34a\" stroke-width=\"3\"/><text class=\"h\" x=\"507\" y=\"365\">New back end</text><text x=\"507\" y=\"398\" style=\"font-size:17px\">for a phone chip</text><text class=\"h\" x=\"200\" y=\"380\">Front end reused ✓</text></g></svg>"
+  }
+}

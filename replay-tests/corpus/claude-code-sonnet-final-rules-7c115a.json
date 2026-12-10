@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "7c115a8c7396e96d",
+  "knownModelFaults": [],
+  "box": {
+    "id": "rules",
+    "title": "Growing the tree with the rules",
+    "content": "<style>body{margin:0;font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100%}.w{width:94%;display:flex;flex-direction:column;gap:22px;align-items:center}.c{border:3px solid #4a7dfc;border-radius:12px;padding:16px;font:700 24px/1.8 monospace;width:100%;box-sizing:border-box;text-align:center}small{display:block;font:16px system-ui}</style><div class=\"w\"><div data-scene=\"1+\" class=\"c\">Assign<small>the whole line</small></div><div data-scene=\"2+\" class=\"c\">ID = Exp<br>result = <span style=\"color:#e8833a\">a + b * c / d</span></div><div data-scene=\"3\" class=\"c\">Exp + Exp<br>a + <span style=\"color:#e8833a\">(b * c / d)</span><small>an Exp is any piece that gives a value</small></div></div>"
+  }
+}

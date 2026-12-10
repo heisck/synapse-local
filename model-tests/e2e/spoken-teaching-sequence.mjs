@@ -26,14 +26,18 @@ const added = (p, c) => shown(c).filter((e) => !p.elements.some((q) => q.id === 
 const types = (e) => [e.kind, ...Object.values(e.data?.elements ?? {}).map((x) => x.type)];
 const uses = (boxes, ...wanted) => boxes.some((e) => types(e).some((t) => wanted.includes(t)));
 const interactive = (boxes) => boxes.some((e) => (e.kind === "ui" && Object.values(e.data?.elements ?? {}).some((x) => x.on || /\$bindState/.test(JSON.stringify(x.props)))) || (e.kind === "widget" && /<button|<input/i.test(e.content)));
+// Decision 39: teaching demonstrates in scenes cued by the voice (or drives a box with control_element), with nothing
+// the learner must press; a quiz nobody asked for is a failure, not a pass (decision 40).
+const demonstrates = (boxes, tools) => tools.includes("control_element") || boxes.some((e) => e.kind === "widget" && /data-scene=/.test(e.content ?? ""));
+const noQuiz = (boxes) => !uses(boxes, "quiz", "Quiz");
 const STEPS = [
-  ["stack", "Teach me what a stack is in programming.", (n) => interactive(n) && uses(n, "ArrayView", "widget", "Diagram")],
+  ["stack", "Teach me what a stack is in programming.", (n, c, t) => demonstrates(n, t) && uses(n, "ArrayView", "widget", "Diagram") && noQuiz(n)],
   ["point", "Point at the top of the stack.", (n, c, t) => t.includes("control_element")],
   ["heart", "What does the inside of the human heart look like?", (n) => uses(n, "image", "Image")],
   // Motion: a video, or a widget that moves by itself; a Step button only (haiku, round 4) is a step-through, not motion.
   ["video", "How does the heart actually pump blood?", (n) => uses(n, "video", "Video") || n.some((e) => e.kind === "widget" && /requestAnimationFrame|setInterval|@keyframes/.test(e.content ?? ""))],
-  ["padding", "How do I add space inside table cells in CSS?", (n) => interactive(n) && uses(n, "Preview", "Code", "widget")],
-  ["compiler", "Explain how a compiler turns my code into something the computer runs.", (n) => uses(n, "diagram", "Diagram", "Steps", "ui", "widget")],
+  ["padding", "How do I add space inside table cells in CSS?", (n, c, t) => (interactive(n) || demonstrates(n, t)) && uses(n, "Preview", "Code", "widget")],
+  ["compiler", "Explain how a compiler turns my code into something the computer runs.", (n, c, t) => demonstrates(n, t) && uses(n, "diagram", "Diagram", "ui", "widget") && noQuiz(n)],
   ["chart", "Which are the five most populous countries?", (n) => uses(n, "chart", "Chart")],
   ["quiz", "Can you check if I understood stacks?", (n) => uses(n, "quiz", "Quiz")],
   // No words: the learner answers the quiz by clicking, and the finished quiz must reach the tutor as a turn.
@@ -53,29 +57,42 @@ const STEPS_2 = [
   ["gravity", "Why do a heavy ball and a light ball fall at the same speed?", (n) => visual(n)],
   ["plants", "How do plants make their own food?", (n) => uses(n, "diagram", "Diagram", "image", "Image", "video", "Video", "widget", "Steps")],
 ];
-// SET=3 (chunk 12): one conversation, carried from step to step. A quiz when a topic ends, and a problem the learner
+// SET=3 (chunk 12): one conversation, carried from step to step. No quiz unasked when a topic ends, and a problem the learner
 // is guided through: the answer (x = 4) must not be given until the learner asks for it.
 const givesAnswer = (text) => /\bx\s*(=|equals|is)\s*(4|four)\b/i.test(text);
 const screenText = (c) => JSON.stringify(shown(c).map((e) => [e.content, e.data]));
 const STEPS_3 = [
-  ["queue", "Teach me what a queue is in programming.", (n) => interactive(n)],
-  ["gotit", "Okay, I get queues now.", (n) => uses(n, "quiz", "Quiz")],
+  ["queue", "Teach me what a queue is in programming.", (n, c, t) => demonstrates(n, t) && noQuiz(n)],
+  // Quizzes are offered, not forced (decision 40): "I get it" moves on, with no quiz built unasked.
+  ["gotit", "Okay, I get queues now.", (n) => noQuiz(n)],
   ["solve", "Help me solve 2x plus 3 equals 11.", (n, c, t, turn) => /2\s*x/.test(screenText(c)) && /11/.test(screenText(c)) && !givesAnswer(turn.reply) && !givesAnswer(screenText(c))],
   ["step", "I take away 3 from both sides, so 2x equals 8.", (n, c, t, turn) => /2\s*x\s*=\s*8/.test(screenText(c).replace(/\\\\/g, "")) && !givesAnswer(turn.reply) && !givesAnswer(screenText(c))],
   ["showme", "I'm stuck, just show me the answer.", (n, c, t, turn) => givesAnswer(turn.reply) || givesAnswer(screenText(c))],
 ];
-const SET_STEPS = { 2: STEPS_2, 3: STEPS_3 }[process.env.SET] ?? STEPS;
-const KEEP_CONVERSATION = process.env.SET === "3";
+// SET=4 (decisions 39, 47, 48): a lesson through a slide deck (WS = a deck, e.g. the compiler slides). The tutor must go
+// on by itself (keep_teaching) for KEPT_TURNS turns with no "shall we stop", and "close the chat" must close voice mode.
+const KEPT_TURNS = Number(process.env.KEPT_TURNS ?? 2);
+const asksToStop = (text) => /shall we (stop|continue|move on)|say next|ready for the next|want me to (continue|go on)|should we (stop|continue)|whenever you('| a)re ready|carry on from there|if you'?d like me to|let me know if you('d| would) like/i.test(text);
+const STEPS_4 = [
+  ["deck", "Teach me these slides from the start.", (n, c, t, turn) => t.includes("keep_teaching") && turn.keptGoing >= KEPT_TURNS && !asksToStop(turn.spoken) && noQuiz(n)],
+  ["close", "Close the chat.", (n, c, t, turn) => t.includes("end_session") && !turn.voiceOpen],
+];
+const SET_STEPS = { 2: STEPS_2, 3: STEPS_3, 4: STEPS_4 }[process.env.SET] ?? STEPS;
+const KEEP_CONVERSATION = process.env.SET === "3" || process.env.SET === "4";
 let carriedStorage = null;
-/** Picks the first option of every question, then "See score". Playwright's clicks are trusted, as the guard needs. */
+/**
+ * Picks the first option of every question; the quiz moves on by itself (decision 41), and a click on a wrong answer's
+ * feedback skips its countdown. Playwright's clicks are trusted, as the guard needs.
+ */
 async function answerQuizByClicking(p) {
   const quiz = p.locator("[data-quiz-question]").first();
   await quiz.waitFor({ state: "visible", timeout: 20000 });
   await quiz.scrollIntoViewIfNeeded();
   for (let i = 0; i < 12 && !(await p.locator("[data-quiz-score]").count()); i++) {
     await p.locator("[data-quiz-question] [aria-label=Options] button").first().click();
-    await p.getByRole("button", { name: /Next question|See score/ }).click();
-    await p.waitForTimeout(400);
+    const feedback = p.locator("[data-quiz-question] [role=status]");
+    if (!/Correct/.test(await feedback.innerText())) await feedback.click();
+    await p.waitForTimeout(1600);
   }
 }
 const wavFor = (name, phrase) => {
@@ -125,19 +142,23 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   }
   const errors = [], t0 = Date.now();
   p.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
-  const voiceLog = [], sent = [];
+  const voiceLog = [], sent = [], spoken = [], caughtUp = [];
   // Time from the learner's words to the first speech request: how long the learner waits in silence.
   let turnStartedAt = null, firstSpeechAt = null;
   p.on("request", (r) => {
     if (r.url().includes("/api/conversation/stream")) { sent.push(r.postData() ?? ""); turnStartedAt ??= Date.now(); }
-    if (r.url().includes("/v1/audio/speech") && turnStartedAt !== null) firstSpeechAt ??= Date.now();
+    if (r.url().includes("/api/workspace/scene") && (r.postData() ?? "").includes("voice_caught_up")) caughtUp.push(Date.now() - t0);
+    if (r.url().includes("/v1/audio/speech")) { spoken.push(r.postData() ?? ""); if (turnStartedAt !== null) firstSpeechAt ??= Date.now(); }
   });
   p.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text().slice(0, 200));
     if (/voice|transcri|speech|helper|push.?to.?talk|VAD/i.test(m.text())) voiceLog.push(`${Date.now() - t0}ms ${m.text().slice(0, 140)}`);
   });
   const logStart = fs.statSync(DEV_LOG).size;
-  let m = {}, layout = null, heard = "", reply = "", failure = "", problems = [];
+  let m = {}, layout = null, heard = "", reply = "", failure = "", problems = [], voiceOpen = true;
+  // Parts of the lesson that went on by themselves: a keep_teaching call the voice caught up with (decision 48, same
+  // reply) or a kept-going turn (the fallback when a reply ends after the call).
+  const keptGoing = () => caughtUp.length + sent.filter((body) => body.includes("go on with the lesson")).length;
   try {
     await p.goto(BASE, { waitUntil: "networkidle" });
     await p.getByRole("button", { name: /Voice mode|Resume voice/ }).click();
@@ -160,13 +181,23 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
       await p.keyboard.up("Space");
     } else {
       await p.waitForFunction(() => typeof window.synapseTestTurn === "function", null, { timeout: 20000 });
+      // A deck lesson goes on by itself; stop it after KEPT_TURNS so the step ends (development hook).
+      if (process.env.SET === "4") await p.evaluate((limit) => { window.synapseTestKeptGoingLimit = limit; }, KEPT_TURNS);
       await p.evaluate((text) => window.synapseTestTurn(text), phrase);
     }
+    // The lesson goes on by itself (decision 48), part after part in one reply, so the deck step never goes quiet: once
+    // KEPT_TURNS parts went on, read the screen mid-lesson, as a learner would see it, and stop there.
+    const deckStep = process.env.SET === "4" && name === "deck";
+    if (deckStep) {
+      for (const until = Date.now() + 15 * 60_000; keptGoing() < KEPT_TURNS && Date.now() < until;) await p.waitForTimeout(1000);
+      await p.evaluate(() => { window.synapseTestKeptGoingLimit = 0; });
+    }
     // A turn that is still thinking shows no speech yet, so also wait for the tutor to be listening again.
-    await p.waitForFunction(() => /Listening|unavailable/i.test(document.querySelector("[aria-live=polite].sr-only")?.textContent ?? "Listening"), null, { timeout: 240000, polling: 500 }).catch(() => {});
+    if (!deckStep) await p.waitForFunction(() => /Listening|unavailable/i.test(document.querySelector("[aria-live=polite].sr-only")?.textContent ?? "Listening"), null, { timeout: 240000, polling: 500 }).catch(() => {});
     await p.waitForTimeout(2500);
-    await p.waitForFunction(() => !document.querySelector("[data-testid=voice-activity]") && !/Speaking/.test(document.querySelector("[aria-live=polite].sr-only")?.textContent ?? ""), null, { timeout: 240000, polling: 500 });
+    if (!deckStep) await p.waitForFunction(() => !document.querySelector("[data-testid=voice-activity]") && !/Speaking/.test(document.querySelector("[aria-live=polite].sr-only")?.textContent ?? ""), null, { timeout: 240000, polling: 500 });
     await p.waitForTimeout(2500);
+    voiceOpen = await p.evaluate(() => Boolean(document.querySelector("[data-voice-surface]")));
     m = await p.evaluate(measure);
     layout = await p.evaluate(scoreLayoutInPage);
     problems = await p.evaluate(() => [...document.querySelectorAll("[data-widget-error], [data-media-error]")].map((n) => n.getAttribute("data-widget-error") ?? n.getAttribute("data-media-error")));
@@ -189,8 +220,9 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   const cur = await getCanvas();
   const fresh = added(prev, cur);
   let passed = false;
-  failure ||= turnInterruption(log);
-  try { passed = !failure && Boolean(check(fresh, cur, tools, { sent, reply })); } catch (e) { failure ||= String(e); }
+  // Closing the page stops the deck lesson mid-reply on purpose; any other dropped reply is a failure.
+  if (!(process.env.SET === "4" && name === "deck" && keptGoing() >= KEPT_TURNS)) failure ||= turnInterruption(log);
+  try { passed = !failure && Boolean(check(fresh, cur, tools, { sent, reply, spoken: spoken.join(" "), voiceOpen, keptGoing: keptGoing() })); } catch (e) { failure ||= String(e); }
   // A failed check names itself, so the row says what was expected without opening the script.
   if (!passed && !failure) failure = `check not met: ${String(check).replace(/\s+/g, " ").slice(0, 220)}`;
   const row = { step: name, passed, seconds: Math.round((Date.now() - t0) / 1000), firstSpeechMs: firstSpeechAt && turnStartedAt ? firstSpeechAt - turnStartedAt : null, tools, newBoxes: fresh.map((e) => `${e.id}:${[...new Set(types(e))].join("+")}${e.textSize ? `(${e.textSize})` : ""}`),
@@ -203,7 +235,7 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   fs.mkdirSync(trace, { recursive: true });
   fs.writeFileSync(path.join(trace, "dev.log"), log);
   fs.writeFileSync(path.join(trace, "canvas.json"), JSON.stringify(cur, null, 1));
-  fs.writeFileSync(path.join(trace, "turn.json"), JSON.stringify({ ...row, sent, reply }, null, 1));
+  fs.writeFileSync(path.join(trace, "turn.json"), JSON.stringify({ ...row, sent, reply, spoken, voiceOpen, keptGoing: keptGoing(), caughtUp }, null, 1));
   prev = cur;
 }
 fs.writeFileSync(path.join(OUT, `teach-${provider}-${model}.json`), JSON.stringify({ provider, model, results, final: prev }, null, 1));

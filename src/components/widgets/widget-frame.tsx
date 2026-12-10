@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buildWidgetDocument, readWidgetMessage, WIDGET_THEME_VARS } from "@/lib/widgets/build-widget-document";
-import { registerLiveWidget, type LiveWidget } from "@/lib/widgets/live-widgets";
+import { noteWidgetReady, registerLiveWidget, type LiveWidget } from "@/lib/widgets/live-widgets";
 import { FIT_SCALE_LIMITS, type BoxNeed } from "@/lib/workspace/fit-canvas-to-screen";
 
 const MAX_SHOWN_ERRORS = 3;
@@ -111,6 +111,7 @@ export function WidgetFrame({ id, html, onSend, onNeed }: { id: string; html: st
         ready = true;
         clearTimeout(readyTimer);
         queued.splice(0).forEach(({ name, args }) => post(name, args));
+        noteWidgetReady(id);
       } else if (message.type === "error") {
         console.warn("[Widget] custom widget error", { id, message: message.message });
         addError(message.message);

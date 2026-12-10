@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "ee87fa4cb69a9793",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_story",
+    "title": "A compiler is a translator",
+    "content": "<div style='font-family:sans-serif;text-align:center;padding:20px'><div data-scene='1'><p style='font-size:18px'>You write a program in a <b>high-level language</b>, close to human words:</p><div style='background:#eef;padding:14px;border-radius:8px;font-size:22px;margin:12px auto;width:60%'>total = 2 + 3</div></div><div data-scene='2'><p style='font-size:18px'>A <b>compiler</b> reads it and translates it.</p><div style='font-size:60px'>&#x1F9D1;&#x200D;&#x1F4BB; &rarr; &#x2699;&#xFE0F; &rarr;</div></div><div data-scene='3'><p style='font-size:18px'>It produces a <b>low-level language</b>, close to the computer's own instructions:</p><div style='background:#efe;padding:14px;border-radius:8px;font-family:monospace;font-size:20px;margin:12px auto;width:60%'>LOAD 2<br>ADD 3<br>STORE total</div></div></div><script>window.synapse&&window.synapse.on&&0;</script>"
+  }
+}

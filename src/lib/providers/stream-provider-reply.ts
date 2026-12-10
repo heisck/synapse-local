@@ -25,7 +25,7 @@ export interface StreamProviderReplyInput extends Omit<ProviderReplyRequest, "co
   apiBaseUrl?: string;
   /** Where the learner is in the document, and the board's size in CSS pixels (left out by older pages). */
   workspaceView?: Pick<WorkspaceUiState, "workstationId" | "page" | "mode" | "zoom" | "viewerVisible"> & { board?: BoardSize };
-  /** The learner's "Quiz after each topic" setting; on when the page doesn't say. */
+  /** The learner's "Offer a quiz after each topic" setting; off when the page doesn't say (decision 40). */
   quizAfterTopic?: boolean;
   /**
    * "talker" (decision 16): answer aloud fast with no screen tools, ending with a <brief> for the builder. The talker
@@ -78,7 +78,7 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
     const uiState = workspaceView
       ? sessionStore.syncContext(sessionKey, moved ? { ...workspaceView, panX: 0, panY: 0, focusElementId: null, focusBox: null } : workspaceView)
       : before;
-    const teaching = { quizAfterTopic: quizAfterTopic ?? true };
+    const teaching = { quizAfterTopic: quizAfterTopic ?? false };
     // What is on screen goes with the message, so a reused CLI process never works from an old screen.
     enrichedRequest = { ...enrichedRequest, prompt: `${describeWorkspaceNow(activeWs, uiState, board)}\n\n${request.prompt}` };
     if (role === "talker") {

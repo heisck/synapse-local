@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "3c2eacdf2873f4b5",
+  "knownModelFaults": [],
+  "box": {
+    "id": "eval_demo",
+    "title": "Evaluation: work the tree out",
+    "content": "<style>body{margin:0;font-family:sans-serif}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:18px;text-align:center}.code{font-family:monospace;font-size:28px;background:#e8f0ff;color:#1a2b5c;padding:12px 18px;border-radius:10px}.res{font-family:monospace;font-size:30px;background:#e9f7ec;color:#14532d;padding:12px 18px;border-radius:10px}.say{font-size:19px;color:#333}</style><div class='wrap'><div data-scene='1'><div class='say'>Step 1: work out the plus in the tree</div><div class='code'>5 + 3</div></div><div data-scene='2'><div class='say'>Step 2: the answer is 8, so store it</div><div class='res'>x = 8</div></div></div>"
+  }
+}

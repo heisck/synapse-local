@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "12181d428dc06c4c",
+  "knownModelFaults": [],
+  "box": {
+    "id": "vs",
+    "title": "Same line, run 1000 times",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;font-size:21px}.w{display:flex;flex-direction:column;justify-content:center;gap:26px;height:100%;padding:0 22px}.b{border:2px solid #4a7dff;border-radius:10px;padding:14px 18px}.o{border-color:#d9480f}</style><div class=\"w\"><div class=\"b\" data-scene=\"1+\"><b>Compiler</b> takes the entire program<br>translate once → run, run, run → <b>faster</b><br>translation errors reported before it runs</div><div class=\"b o\" data-scene=\"2+\"><b>Interpreter</b> takes one instruction at a time<br>read it again every time → <b>slower</b><br>stops right at the bad line: easy to debug</div><div data-scene=\"3\" style=\"text-align:center\"><b>Interpreters are used for</b><br><br>scripting: Python, JavaScript, PHP<br>trying ideas out: MATLAB, interactive shells<br>web servers running page scripts</div></div>"
+  }
+}

@@ -221,6 +221,37 @@ export function nextFitScale(
 }
 
 /**
+ * Measures a widget page at zoom 1: `box`, the body's own height; `span`, its children's extent plus its padding;
+ * `margins`, the body's top and bottom margins. The box alone is not enough: a body fixed to the frame
+ * (`height:100vh`) with its content centred measures exactly the frame however much spills out of it (2026-12-10
+ * replay: a compiler widget cut off top and bottom in a 300 px box). Runs in the widget page, so it is self-contained
+ * and uses only the DOM.
+ */
+export function measureWidgetContent(body: HTMLElement, scale: number): { box: number; span: number; margins: number } {
+  const style = getComputedStyle(body);
+  let top = Infinity, bottom = -Infinity;
+  for (const kid of Array.from(body.children)) {
+    if (/^(SCRIPT|STYLE)$/.test(kid.tagName)) continue;
+    const rect = kid.getBoundingClientRect();
+    if (!rect.width && !rect.height) continue;
+    const look = getComputedStyle(kid);
+    top = Math.min(top, rect.top - (parseFloat(look.marginTop) || 0) * scale);
+    bottom = Math.max(bottom, rect.bottom + (parseFloat(look.marginBottom) || 0) * scale);
+  }
+  const padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+  return {
+    box: body.getBoundingClientRect().height / scale,
+    span: bottom > top ? (bottom - top) / scale + padding : 0,
+    margins: (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0),
+  };
+}
+
+/** A widget page's content height at zoom 1 plus the body's margins, as the fit and the board's room-lending read it. */
+export function widgetContentHeight(measured: { box: number; span: number; margins: number }): number {
+  return Math.max(measured.box, measured.span) + measured.margins;
+}
+
+/**
  * The script a widget page runs to fill its frame the way other boxes do: the body is zoomed so its content fits the
  * frame's height (0.7× to 2×). A widget lays itself out in its own frame, so the board's scaling can't reach it
  * (2026-12-08 eval: a blood-flow widget used the top half of its box). Growing only magnifies: a scale where the content
@@ -232,18 +263,55 @@ export function widgetFitScript(limits: { min: number; max: number } = FIT_SCALE
   return `(() => {
   const nextFitScale = ${nextFitScale.toString()};
   const limits = ${JSON.stringify(limits)};
-  let scale = 1, ceiling = Infinity, frame = "", before = null;
-  const apply = (next) => { scale = next; document.body.style.zoom = String(next); document.body.dataset.fitScale = String(next); };
+  const measureWidgetContent = ${measureWidgetContent.toString()};
+  const widgetContentHeight = ${widgetContentHeight.toString()};
+  let scale = 1, ceiling = Infinity, frame = "", before = null, unpinned = null, grown = [];
+  // A body fixed to the frame (100vh) is zoomed with its content, so content spilling out of it stayed cut off at any
+  // zoom, and a flex column body squeezed its children to fit instead (2026-12-10 replay). Such a body is let grow
+  // with its content, never shorter than the frame at the current zoom, and the fit shrinks the whole to fit. The same
+  // goes for a wrapper inside the body fixed to the frame (a .w{height:100vh}, 2026-12-10 Sonnet replay).
+  const grow = (el, less) => {
+    el.style.setProperty("height", "auto", "important");
+    el.style.setProperty("max-height", "none", "important");
+    el.style.setProperty("min-height", "calc(" + 100 / scale + "vh - " + less + "px)", "important");
+  };
+  const unpin = () => {
+    if (unpinned) grow(document.body, measureWidgetContent(document.body, scale).margins);
+    for (const [el, less] of grown) grow(el, less);
+  };
+  const fixedToFrame = (el) => {
+    const look = getComputedStyle(el);
+    if (look.overflowY !== "visible" || Math.abs(el.getBoundingClientRect().height - innerHeight) > 1) return null;
+    if (el.scrollHeight <= el.clientHeight + 1) return null;
+    // Grown, it stays at least a frame high less what sits outside it (the body's padding, a title above) and its own
+    // padding, so the whole widget is one frame high when the content fits.
+    const px = (v) => parseFloat(v) || 0, body = measureWidgetContent(document.body, 1);
+    const outside = Math.max(0, body.box + body.margins - el.getBoundingClientRect().height);
+    return outside + (look.boxSizing === "border-box" ? 0
+      : px(look.paddingTop) + px(look.paddingBottom) + px(look.borderTopWidth) + px(look.borderBottomWidth));
+  };
+  const apply = (next) => { scale = next; document.body.style.zoom = String(next); document.body.dataset.fitScale = String(next); unpin(); };
   const fit = () => {
     const body = document.body;
     if (!body) return;
+    if (unpinned === null) {
+      const first = measureWidgetContent(body, scale);
+      unpinned = scale === 1 && Math.abs(first.box + first.margins - innerHeight) <= 1 && first.span > first.box + 1;
+      if (scale === 1 && !unpinned) {
+        for (const el of Array.from(body.querySelectorAll("*")).slice(0, 400)) {
+          if (el.namespaceURI !== "http://www.w3.org/1999/xhtml") continue;
+          const less = fixedToFrame(el);
+          if (less !== null) grown.push([el, less]);
+        }
+      }
+      if (unpinned || grown.length) { body.dataset.fitUnpinned = "1"; unpin(); }
+    }
     const size = innerWidth + "x" + innerHeight;
     if (size !== frame) { frame = size; ceiling = Infinity; before = null; }
     for (let step = 0; step < 12; step += 1) {
       // The body's own margins are zoomed with it but sit outside its box (2026-12-09 replay: \`body{margin:8px}\` left a
       // widget 8 px too tall for a 300 px frame at 1.527x).
-      const style = getComputedStyle(body);
-      const height = body.getBoundingClientRect().height / scale + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+      const height = widgetContentHeight(measureWidgetContent(body, scale));
       const wide = body.scrollWidth > body.clientWidth + 1;
       const reflowed = before !== null && height > before.height * 1.02 + 1;
       if ((wide || reflowed) && before !== null) { ceiling = Math.min(ceiling, scale); const back = before.scale; before = null; apply(back); continue; }

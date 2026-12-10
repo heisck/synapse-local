@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "08f4e2f7b034538b",
+  "knownModelFaults": [],
+  "box": {
+    "id": "passes",
+    "title": "One read-through, or several?",
+    "content": "<style>body{margin:0;font-family:sans-serif;font-size:25px;text-align:center;padding-top:40px}pre{font-size:30px;background:#dbeafe;border-radius:10px;padding:20px;margin:20px 90px;text-align:left}.v{border-radius:10px;padding:16px;margin:0 60px}</style><pre>greet();          ← used here\ndef greet(): ...  ← defined later</pre><div data-scene=\"1\" class=\"v\" style=\"background:#fee2e2\"><b>Single pass</b>: reads once<br>✗ \"what is greet?\"</div><div data-scene=\"2\" class=\"v\" style=\"background:#dcfce7\"><b>Multi pass</b>: pass 1 notes greet, pass 2 uses it ✓<br>(keeps more of the program in memory)</div>"
+  }
+}

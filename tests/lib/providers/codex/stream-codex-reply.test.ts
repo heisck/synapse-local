@@ -344,7 +344,8 @@ describe("streamCodexReply", () => {
     warm.stdin.on("data", () => {
       const req = warm.sentRequests.at(-1);
       if (!req) return;
-      const reply = (line: object, ms = 0) => setTimeout(() => warm.stdout.write(`${JSON.stringify(line)}\n`), ms);
+      // A reply timed after the fake process closed would throw "write after end" into a later test.
+      const reply = (line: object, ms = 0) => setTimeout(() => { if (!warm.stdout.writableEnded) warm.stdout.write(`${JSON.stringify(line)}\n`); }, ms);
       if (req.id === 1) reply({ id: 1, result: {} });
       else if (req.id === 2) reply({ id: 2, result: { thread: { id: SESSION_ID } } });
       // Codex connects to OpenAI before the spare opens: its id comes well after the learner's turn is over.

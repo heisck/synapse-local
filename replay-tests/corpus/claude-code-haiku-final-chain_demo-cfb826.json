@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "cfb826885334b24c",
+  "knownModelFaults": [],
+  "box": {
+    "id": "chain_demo",
+    "title": "From your file to a running program",
+    "content": "<style>body{margin:0;font-family:sans-serif}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:16px;text-align:center}.box{padding:14px 20px;border-radius:10px;font-size:22px;font-weight:bold;background:#1a2b5c;color:#fff}.file{font-family:monospace;font-size:20px;background:#e8f0ff;color:#1a2b5c;padding:10px 16px;border-radius:8px}.arr{font-size:26px;color:#555}.say{font-size:17px;color:#444;max-width:560px}</style><div class='wrap'><div data-scene='1+'><div class='file'>myprog.c</div><div class='say'>Your file, with its text and the words you wrote.</div></div><div data-scene='2+' class='arr'>&#8595;</div><div data-scene='2+'><div class='box'>PREPROCESSOR</div><div class='say'>Prepares the text first, for example by adding other files it refers to.</div></div><div data-scene='3+' class='arr'>&#8595;</div><div data-scene='3+'><div class='box'>COMPILER</div><div class='say'>Turns the source into assembly code.</div></div><div data-scene='4+' class='arr'>&#8595;</div><div data-scene='4+'><div class='box'>ASSEMBLER</div><div class='say'>Turns assembly into object code: pieces of machine code not yet placed in memory.</div></div><div data-scene='5+' class='arr'>&#8595;</div><div data-scene='5+'><div class='box'>LINKER</div><div class='say'>Joins your pieces with library code and fixes where each piece sits.</div></div><div data-scene='6+' class='arr'>&#8595;</div><div data-scene='6+'><div class='file'>a program the CPU can run</div></div></div>"
+  }
+}

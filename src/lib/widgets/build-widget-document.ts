@@ -3,7 +3,7 @@
  * <body>. Nothing the model writes can come before the CSP, and any CSP it adds can only tighten ours (browsers
  * enforce every policy). The iframe's sandbox (no allow-same-origin) does the rest: no app DOM, cookies or storage.
  */
-import { widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
+import { measureWidgetContent, widgetContentHeight, widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
 import { brokenValueWatchScript } from "./find-broken-values";
 
 export const WIDGET_CSP = [
@@ -63,6 +63,9 @@ a{color:var(--primary)}
 pre,code{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}pre{background:var(--muted);border-radius:8px;padding:10px 12px;overflow:auto;margin:0}
 .status{background:var(--muted);border-radius:8px;padding:6px 10px;font-size:.9em}
 input[type=range]{width:100%}label{display:block;font-size:.9em;color:var(--muted-foreground)}
+[data-scene]{transition:opacity .45s ease}.synapse-scene-off{opacity:0!important;pointer-events:none}
+.synapse-scene-off,.synapse-scene-off *{animation:none!important}
+.scenes{display:grid}.scenes>[data-scene]{grid-area:1/1}
 `;
 
 // Runs before the model's code. Plain ES2017 so it needs no build step.
@@ -96,27 +99,116 @@ const RUNTIME = `(() => {
     removeItem: (k) => void memory.delete(String(k)), clear: () => memory.clear(), key: (i) => Array.from(memory.keys())[i] ?? null, get length() { return memory.size; } };
   for (const name of ["localStorage", "sessionStorage"]) { try { Object.defineProperty(window, name, { value: storage, configurable: true }); } catch (e) { report("Could not set up " + name + " in memory: " + ((e && e.message) || e)); } }
   const handlers = new Map();
+  // Built-in scenes (decision 42): parts marked data-scene="2" show only in scene 2, data-scene="2+" from scene 2 on.
+  // A part that is off runs no animation, so each part plays only while the voice is on it, and starts over when shown.
+  const sceneParts = () => (document.querySelectorAll ? Array.from(document.querySelectorAll("[data-scene]")) : []);
+  // Parts that are never on together share one spot, so a part that is off leaves no gap: four stacked scenes left the
+  // top of a slide empty and squeezed the one on screen (2026-12-10). A run of sibling parts whose scenes never overlap
+  // ("1", "2", "3", or "1", "2+") moves into one grid wrapper, every part in its one cell; the parent keeps its own
+  // layout (block or flex), and the wrapper takes its alignment. Never in svg, tables or the widget's own grids.
+  const XHTML = "http://www.w3.org/1999/xhtml";
+  const sceneRange = (el) => {
+    const m = /^\\s*(\\d+)\\s*(\\+?)\\s*$/.exec((el.namespaceURI === XHTML && el.getAttribute("data-scene")) || "");
+    return m ? [Number(m[1]), m[2] ? Infinity : Number(m[1])] : null;
+  };
+  const FLEX_ALIGN = { center: "center", "flex-start": "start", start: "start", "flex-end": "end", end: "end" };
+  let stacked = false;
+  const stackScenes = () => {
+    stacked = true;
+    for (const parent of new Set(sceneParts().map((el) => el.parentElement).filter(Boolean))) {
+      const look = getComputedStyle(parent);
+      if (parent.namespaceURI !== XHTML || parent.classList.contains("scenes") || /^(table|inline$|contents|grid|inline-grid|none)/.test(look.display)) continue;
+      const flex = /flex/.test(look.display), column = flex && /column/.test(look.flexDirection);
+      const kids = Array.from(parent.children);
+      for (let i = 0; i < kids.length;) {
+        let j = i, end = -Infinity;
+        for (let r; j < kids.length && (r = sceneRange(kids[j])) && r[0] > end; j++) end = r[1];
+        if (j - i > 1) {
+          const run = kids.slice(i, j), wrap = document.createElement("div");
+          wrap.className = "synapse-scene-stack";
+          wrap.style.display = run.every((el) => getComputedStyle(el).display.startsWith("inline")) ? "inline-grid" : "grid";
+          wrap.style.gridTemplateColumns = "minmax(0, 1fr)";
+          if (flex) {
+            wrap.style.alignItems = "center";
+            wrap.style.justifyItems = (column && FLEX_ALIGN[look.alignItems]) || "stretch";
+            if (column || run.length === kids.length) wrap.style.width = "100%";
+          }
+          parent.insertBefore(wrap, run[0]);
+          for (const el of run) { wrap.appendChild(el); el.style.gridArea = "1 / 1"; }
+        }
+        i = Math.max(j, i + 1);
+      }
+    }
+  };
+  // The runtime owns scenes: a part that is on is seen even when the widget's own CSS or scene script hides it.
+  // 2026-12-10: sonnet hid every part with [data-scene]{display:none} and showed them with +el.dataset.scene <= n,
+  // which is NaN for "1+", so the box stayed blank all lesson.
+  const INLINE_TAGS = /^(a|abbr|b|code|em|i|img|kbd|label|mark|q|s|small|span|strong|sub|sup|u|var)$/;
+  const TABLE_DISPLAY = { table: "table", thead: "table-header-group", tbody: "table-row-group", tfoot: "table-footer-group", tr: "table-row", td: "table-cell", th: "table-cell" };
+  const naturalDisplay = (el) => {
+    if (el.namespaceURI !== XHTML) return "inline";
+    const tag = el.tagName.toLowerCase();
+    return TABLE_DISPLAY[tag] || (tag === "li" ? "list-item" : INLINE_TAGS.test(tag) ? "inline-block" : "block");
+  };
+  const reveal = (el) => {
+    if (getComputedStyle(el).display !== "none") return;
+    el.style.removeProperty("display");
+    if (getComputedStyle(el).display !== "none") return;
+    el.style.setProperty("display", naturalDisplay(el), "important");
+    el.setAttribute("data-synapse-shown", "");
+  };
+  const showScene = (n) => {
+    const parts = sceneParts();
+    if (!parts.length) return false;
+    if (!stacked) stackScenes();
+    for (const el of parts) {
+      const m = /^\\s*(\\d+)\\s*(\\+?)\\s*$/.exec(el.getAttribute("data-scene") || "");
+      if (!m) continue;
+      const on = m[2] ? n >= Number(m[1]) : n === Number(m[1]);
+      el.classList.toggle("synapse-scene-off", !on);
+      el.classList.toggle("on", on);
+      if (on) reveal(el);
+      else if (el.hasAttribute("data-synapse-shown")) { el.removeAttribute("data-synapse-shown"); el.style.removeProperty("display"); }
+    }
+    if (document.body) document.body.dataset.synapseScene = String(n);
+    return true;
+  };
+  const commandNames = () => Array.from(new Set((sceneParts().length ? ["scene"] : []).concat(Array.from(handlers.keys()))));
   window.synapse = Object.freeze({
     send: (text) => post({ type: "send", text: String(text).slice(0, 300) }),
-    on: (name, fn) => { handlers.set(String(name), fn); post({ type: "commands", names: Array.from(handlers.keys()) }); },
+    on: (name, fn) => { handlers.set(String(name), fn); post({ type: "commands", names: commandNames() }); },
+    scene: (n) => showScene(Number(n) || 1),
   });
   addEventListener("message", (e) => {
     const data = e.data;
     if (e.source !== parent || !data || data.synapseWidget !== 1 || data.type !== "command") return;
     const fn = handlers.get(data.name);
-    if (!fn) return report('No handler for command "' + data.name + '"; registered: ' + (Array.from(handlers.keys()).join(", ") || "none"));
-    try { const result = fn(data.args); if (result && typeof result.catch === "function") result.catch(report); } catch (err) { report((err && err.message) || err); }
+    const args = data.args && typeof data.args === "object" ? data.args : {};
+    // The built-in switch runs before the widget's own handler, so the handler finds its scene shown, and again after
+    // it, so the built-in has the last word on what is seen.
+    const sceneN = Number(args.n !== undefined ? args.n : args.scene) || 1;
+    const builtIn = data.name === "scene" && showScene(sceneN);
+    if (!fn && !builtIn) {
+      return report('No handler for command "' + data.name + '"; registered: ' + (commandNames().join(", ") || "none") +
+        (data.name === "scene" ? '. Mark the parts of each scene with data-scene="1", data-scene="2" (or "2+" to stay on) and scenes need no script.' : ""));
+    }
+    if (fn) {
+      try { const result = fn(data.args); if (result && typeof result.catch === "function") result.catch(report); } catch (err) { report((err && err.message) || err); }
+    }
+    if (builtIn && fn) showScene(sceneN);
   });
   // The visible size is read here with the content size, not by the page when the message lands: the frame can change
   // size in between, and a widget that fit was flagged cut off (2026-12-09: 659 px read at a 659 px frame, compared on
   // arrival with the frame's new 623 px). Resizing the frame re-reports, since the body may not change size with it.
-  // natural is measured as the fit script measures it: the body's height unzoomed, plus its own margins.
+  // natural is measured as the fit script measures it: the content's height unzoomed, plus the body's margins.
+  const measureWidgetContent = ${measureWidgetContent.toString()};
+  const widgetContentHeight = ${widgetContentHeight.toString()};
   const size = () => {
-    const root = document.documentElement, body = document.body, style = getComputedStyle(body), scale = Number(body.dataset.fitScale) || 1;
-    const natural = body.getBoundingClientRect().height / scale + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+    const root = document.documentElement, body = document.body, scale = Number(body.dataset.fitScale) || 1;
+    const natural = widgetContentHeight(measureWidgetContent(body, scale));
     post({ type: "size", height: root.scrollHeight, width: root.scrollWidth, viewHeight: root.clientHeight, viewWidth: root.clientWidth, natural });
   };
-  addEventListener("load", () => { post({ type: "ready" }); size(); new ResizeObserver(size).observe(document.body); addEventListener("resize", size); });
+  addEventListener("load", () => { if (sceneParts().length && !(document.body && document.body.dataset.synapseScene)) { showScene(1); post({ type: "commands", names: commandNames() }); } post({ type: "ready" }); size(); new ResizeObserver(size).observe(document.body); addEventListener("resize", size); });
 })();`;
 
 /**
@@ -131,7 +223,26 @@ const RUNTIME = `(() => {
 export function readableTextScript(dark: boolean): string {
   return `(() => {
   const board = ${dark ? "[18, 22, 20]" : "[255, 255, 255]"};
-  const parse = (value) => { const m = /rgba?\\(([^)]+)\\)/.exec(value || ""); if (!m) return null; const p = m[1].split(/[ ,\\/]+/).filter(Boolean).map(Number); return { rgb: p.slice(0, 3), alpha: p.length > 3 ? p[3] : 1 }; };
+  // The theme's colours are oklch(), which computed styles keep as written; a 1×1 canvas turns any CSS colour into
+  // sRGB pixels. Before this, only rgb() was read, so theme-coloured text was never checked (2026-12-10 compiler deck:
+  // light text on haiku's #eef code boxes).
+  const pixel = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const known = new Map();
+  const parse = (value) => {
+    if (!value || value === "none" || value === "transparent") return null;
+    const m = /^rgba?\\(([^)]+)\\)$/.exec(value);
+    if (m) { const p = m[1].split(/[ ,\\/]+/).filter(Boolean).map(Number); return { rgb: p.slice(0, 3), alpha: p.length > 3 ? p[3] : 1 }; }
+    if (!pixel || /url\\(|gradient/.test(value)) return null;
+    if (!known.has(value)) {
+      pixel.clearRect(0, 0, 1, 1);
+      pixel.fillStyle = "rgba(0, 0, 0, 0)";
+      pixel.fillStyle = value;
+      pixel.fillRect(0, 0, 1, 1);
+      const d = pixel.getImageData(0, 0, 1, 1).data;
+      known.set(value, d[3] ? { rgb: [d[0], d[1], d[2]], alpha: d[3] / 255 } : { rgb: [0, 0, 0], alpha: 0 });
+    }
+    return known.get(value);
+  };
   const luminance = (rgb) => { const [r, g, b] = rgb.map((c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const contrast = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   // WCAG AA: 4.5:1 for ordinary text, 3:1 for large text (24 px, or 18.66 px bold).
@@ -213,6 +324,20 @@ export function scopeScriptsThatRedeclareWindowNames(html: string): string {
   });
 }
 
+/**
+ * Moves each <script> written inside an <svg> to just after that </svg>. In HTML, an SVG's script text is parsed as
+ * markup, so a script building shapes as strings (`'<rect id="b' + i + '"/>'`) is cut into elements and never runs
+ * (2026-12-09: Sonnet's compiler pipeline showed "No handler for command scene" three times). Just after the SVG the
+ * same script runs as written, once the shapes it looks up exist.
+ */
+export function moveScriptsOutOfSvg(html: string): string {
+  return html.replace(/<svg\b[\s\S]*?<\/svg>/gi, (svg) => {
+    const scripts: string[] = [];
+    const drawing = svg.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, (script) => { scripts.push(script); return ""; });
+    return drawing + scripts.join("");
+  });
+}
+
 export function buildWidgetDocument(html: string, theme: Record<string, string> = {}, dark = false): string {
   const vars = Object.entries(theme).filter(([name]) => /^[\w-]+$/.test(name)).map(([name, value]) => `--${name}:${safeCssValue(value)}`).join(";");
   return [
@@ -225,7 +350,7 @@ export function buildWidgetDocument(html: string, theme: Record<string, string> 
     `<script>${readableTextScript(dark)}</script>`,
     `<script>${brokenValueWatchScript()}</script>`,
     "</head><body>",
-    scopeScriptsThatRedeclareWindowNames(html.slice(0, WIDGET_HTML_MAX_CHARS)),
+    scopeScriptsThatRedeclareWindowNames(moveScriptsOutOfSvg(html.slice(0, WIDGET_HTML_MAX_CHARS))),
     "</body></html>",
   ].join("");
 }

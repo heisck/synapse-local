@@ -1,14 +1,12 @@
-# phase-5-spatial-canvas-quizzes: handoff
+# Phase 5 handoff
 
-Done. All 23 chunks are built, the final opus review's 6 findings are fixed with tests, and it's committed (d58055d). The next phase is [phase 6](../phase-6-rust-engine-and-packaging/HANDOFF.md).
+**State, 2026-12-10:** chunk 33 (write on while the voice ends) and the phase review fixes are built, tested and documented, not committed. Chunk 34 (talker keeps talking while the builder builds) is planned, not built. Gates clean: 1026 unit tests, 903 replays, tsc, lint, docs.
 
-- **Open, not blocking:** Antigravity was not measured for chunk 15; the cell picture check fails when the model picks no image (a model choice, not a bug).
-- **Traps (PROGRESS has the detail):**
-  - gpt-6-luna calls every tool from a JS script (code mode); no setting turns that off;
-  - the app-server ignores unknown `-c` keys without a word, so test them with `codex debug prompt-input`;
-  - the owner's `~/.codex/AGENTS.md` goes into every lesson.
-- **To re-run an eval:**
-  - start the test server on :3917 with `SYNAPSE_WORKSTATIONS_PATH="/home/heisck/heisck codes/synapse-local-eval/.eval/workstations.json" npx next dev --hostname 127.0.0.1 -p 3917`, plus `uv run voice-helper/voice-helper.py --origin http://127.0.0.1:3917`;
-  - run `HELPER_ORIGIN=… BASE=http://127.0.0.1:3917 WS=ws-624cc48d DEV_LOG=<log> OUT_DIR=<dir> node model-tests/e2e/spoken-teaching-sequence.mjs codex gpt-6-luna` (`SET=2` for set 2);
-  - harvest, run `npm run test:replay` and read logProblems;
-  - switch the store back to ws-06638ffd "SOP" afterwards, and never run evals on :3001.
+**Last evals (`:3917`, eval store, deck ws-d57dbe82):** Haiku deck7 passed 2/2 (7.2 s silence per wait); Sonnet deck8 passed 2/2 after the review fixes (4.1 s per wait, first speech 2.3 s). The eval store is back on ws-06638ffd "SOP"; the eval server and voice helper are stopped.
+
+**Open:**
+1. The close can say goodbye twice in one reply (Sonnet deck8). The `end_session` text asks for one; a fix belongs in the prompt or in deduping the spoken goodbye.
+2. The last-page guard and the 4 s lead board hold are unit-tested only; no eval runs to slide 53 (the eval stops after 3 kept turns).
+3. Not checked: Claude Code's MCP tool timeout against the 100 s `keep_teaching` wait; Codex and Antigravity on the deck; whether the MCP child outlives a killed worker.
+
+**Next:** chunk 34 per PLAN.md, then phase 6. Commit only when the owner asks, with explicit paths.

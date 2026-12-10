@@ -139,7 +139,17 @@ export function putCanvasElements(canvas: CanvasState, rawItems: unknown, column
     else elements.push(next);
     if (movesCell || (existing?.hidden && !next.hidden)) priority.push(next.id);
   }
-  if (elements.length > CANVAS_LIMITS.elements) return { ok: false, error: `The canvas holds at most ${CANVAS_LIMITS.elements} elements; remove some first.` };
+  // Hidden boxes piled up over a lesson until put_elements refused (2026-12-09, Sonnet's compiler lesson): the oldest
+  // hidden boxes this call did not touch make room, and the note names them.
+  if (elements.length > CANVAS_LIMITS.elements) {
+    const touched = new Set(rawItems.map((raw) => (raw as Record<string, unknown>).id));
+    const spare = elements.filter((element) => element.hidden && !touched.has(element.id)).slice(0, elements.length - CANVAS_LIMITS.elements).map((element) => element.id);
+    if (elements.length - spare.length > CANVAS_LIMITS.elements) return { ok: false, error: `The canvas holds at most ${CANVAS_LIMITS.elements} elements; remove some first.` };
+    const dropped = new Set(spare);
+    elements.splice(0, elements.length, ...elements.filter((element) => !dropped.has(element.id)));
+    notes.push(`The canvas holds at most ${CANVAS_LIMITS.elements} boxes, so the oldest hidden ones were removed: ${spare.join(", ")}.`);
+    console.info("[CanvasState] removed old hidden boxes to make room", { removed: spare });
+  }
   return { ok: true, canvas: settle(grid, elements, priority), ...(notes.length ? { notes } : {}) };
 }
 

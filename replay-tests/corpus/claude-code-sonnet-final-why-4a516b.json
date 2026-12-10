@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "4a516b3e732940ce",
+  "knownModelFaults": [],
+  "box": {
+    "id": "why",
+    "title": "Why write high-level code?",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:16px;text-align:center;font-size:22px}pre{font-size:26px;border:3px solid #4a6cf7;border-radius:12px;padding:14px 22px;margin:0}.err{border:3px solid #d33;color:#d33;border-radius:12px;padding:12px;font-weight:bold}.r{display:flex;gap:24px;align-items:flex-start}</style><div data-scene=\"1\"><pre>result = a + * c</pre><br><div class=\"err\">Error: something is missing between + and *</div></div><div data-scene=\"2\"><div class=\"r\"><div>High-level: 1 line<pre>result = a + b * c / d</pre></div></div><br><div>Machine-style: 5 steps<pre>LOAD b\nMUL c\nDIV d\nADD a\nSTORE result</pre></div></div>"
+  }
+}

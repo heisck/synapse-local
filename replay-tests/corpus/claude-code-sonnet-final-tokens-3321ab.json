@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "3321abc33c59b162",
+  "knownModelFaults": [],
+  "box": {
+    "id": "tokens",
+    "title": "Sorting int a = 5; into tokens",
+    "content": "<style>body{margin:0;font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100%}.w{width:94%;display:flex;flex-direction:column;align-items:center;gap:26px}.src{font:700 30px monospace}.r{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.t{border:2px solid #4a7dfc;border-radius:12px;padding:10px 14px;text-align:center;min-width:70px;font:700 24px monospace}small{display:block;font:14px system-ui;margin-top:6px;color:#e8833a;font-weight:700}.err{border:2px solid #d9363e;color:#d9363e;border-radius:12px;padding:14px;font:700 24px monospace;text-align:center}</style><div class=\"w\"><div class=\"src\" data-scene=\"1+\">int a = 5;</div><div data-scene=\"2\" class=\"r\"><div class=\"t\">int<small>keyword</small></div><div class=\"t\">a<small>identifier</small></div><div class=\"t\">=<small>operator</small></div><div class=\"t\">5<small>literal</small></div><div class=\"t\">;<small>end mark</small></div></div><div data-scene=\"3\" class=\"err\">int a = 5 @<small>lexical error: @ is not a valid character here</small></div></div>"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "b9136d9e010febb0",
+  "knownModelFaults": [],
+  "box": {
+    "id": "design",
+    "title": "What compiler builders care about",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:520px;gap:14px;text-align:center;font-size:23px}.b{border:3px solid #4a6cf7;border-radius:12px;padding:12px 22px;width:75%}</style><div data-scene=\"1\" style=\"width:100%\"><div class=\"b\" style=\"margin:auto\"><b>Correct</b>: result is still 13</div><br><div class=\"b\" style=\"margin:auto\"><b>Fast</b>: to translate, and to run</div><br><div class=\"b\" style=\"margin:auto\"><b>Small</b>: uses little memory</div><br><div class=\"b\" style=\"margin:auto\"><b>Helpful</b>: \"line 3: missing )\" and debugging</div></div><div data-scene=\"2\" style=\"width:100%\"><p>Studying compilers brings together</p><div class=\"b\" style=\"margin:auto\">Data structures &amp; algorithms<br><small>the parse tree, the symbol table</small></div><br><div class=\"b\" style=\"margin:auto\">Formal languages<br><small>exact grammar rules</small></div><br><div class=\"b\" style=\"margin:auto\">Computer architecture<br><small>registers and chip instructions</small></div></div>"
+  }
+}

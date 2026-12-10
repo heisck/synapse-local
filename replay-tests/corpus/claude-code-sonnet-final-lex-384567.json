@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "384567011b41e07c",
+  "knownModelFaults": [],
+  "box": {
+    "id": "lex",
+    "title": "Step 1: chop the line into pieces",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;font-size:21px}.w{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:26px;height:100%}.s{font-family:monospace;font-size:30px}.r{display:flex;gap:8px}.t{font-family:monospace;font-size:28px;border:2px solid #4a7dff;border-radius:8px;padding:6px 11px;animation:u 1.8s infinite}.o{border-color:#d9480f}@keyframes u{50%{transform:translateY(-5px)}}</style><div class=\"w\"><div>Source program</div><div class=\"s\">result = a + b * c / d</div><div class=\"r\" data-scene=\"2+\"><span class=\"t\">result</span><span class=\"t o\">=</span><span class=\"t\">a</span><span class=\"t o\">+</span><span class=\"t\">b</span><span class=\"t o\">*</span><span class=\"t\">c</span><span class=\"t o\">/</span><span class=\"t\">d</span></div><div data-scene=\"3+\"><span style=\"color:#4a7dff\">■ identifiers (names)</span> &nbsp; <span style=\"color:#d9480f\">■ operators (actions)</span></div><div data-scene=\"4\"><code>int a = 5;</code> → keyword <b>int</b>, name <b>a</b>, operator <b>=</b>, literal <b>5</b>, symbol <b>;</b><br><br><code>int a@ = 5;</code> ✗ <b>@</b> is an invalid character</div></div>"
+  }
+}

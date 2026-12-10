@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "e7f7f6822b4f89e4",
+  "knownModelFaults": [],
+  "box": {
+    "id": "gens_demo",
+    "title": "Language generations: a ladder away from the machine",
+    "content": "<style>body{margin:0;font-family:sans-serif}.wrap{display:flex;flex-direction:column-reverse;align-items:center;justify-content:center;height:100%;gap:8px}.r{width:600px;display:flex;gap:14px;align-items:center;padding:10px 14px;border-radius:9px;background:#f7f7f9}.g{font-weight:bold;font-size:18px;color:#fff;background:#1a2b5c;padding:8px 12px;border-radius:8px;width:170px;text-align:center}.t{font-size:17px;color:#222}.ex{font-family:monospace;font-size:15px;color:#555}</style><div class='wrap'><div class='r'><div class='g'>1st: machine</div><div class='t'>Raw 0s and 1s the CPU runs <span class='ex'>(closest to the machine)</span></div></div><div class='r'><div class='g'>2nd: assembly</div><div class='t'>Short words such as MOV and ADD</div></div><div class='r'><div class='g'>3rd: high-level</div><div class='t'>C, C++, Java, Fortran, Lisp</div></div><div class='r'><div class='g'>4th: application</div><div class='t'>SQL for databases, PostScript for text</div></div><div class='r'><div class='g'>5th: constraints</div><div class='t'>Prolog, OPS5 <span class='ex'>(closest to people)</span></div></div></div>"
+  }
+}

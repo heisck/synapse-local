@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "f88cc28b8cf7742e",
+  "knownModelFaults": [],
+  "box": {
+    "id": "errors",
+    "title": "Run it, and who catches what",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:540px;gap:18px;text-align:center;font-size:23px}.b{border:3px solid #4a6cf7;border-radius:12px;padding:14px 22px}.e{display:flex;gap:16px;align-items:center;justify-content:center}code{font-size:25px}</style><div data-scene=\"1\"><div class=\"b\">Machine code + a=1, b=6, c=4, d=2</div><p>↓</p><div class=\"b\">Computer (the CPU runs it)</div><p>↓</p><div class=\"b\"><b>result = 13</b></div></div><div data-scene=\"2\"><div class=\"b\">Lexical (bad word)<br><code>a = 5 @ 2</code></div><br><div class=\"b\">Syntax (bad grammar)<br><code>a = (5 + 2</code></div><br><div class=\"b\">Semantic (bad meaning)<br><code>a = \"Kofi\" - 2</code></div></div>"
+  }
+}

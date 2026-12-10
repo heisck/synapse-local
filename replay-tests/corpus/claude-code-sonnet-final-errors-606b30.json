@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "606b3081c1456ed9",
+  "knownModelFaults": [],
+  "box": {
+    "id": "errors",
+    "title": "Who catches which mistake?",
+    "content": "<style>body{margin:0;font-family:sans-serif;font-size:24px;text-align:center;padding-top:30px}.b{border-radius:10px;padding:14px;margin:16px 40px;background:#fee2e2}code{font-size:27px}</style><div data-scene=\"1+\" class=\"b\"><b>Lexical</b> (bad symbol)<br><code>a = 5 @ 2</code></div><div data-scene=\"2+\" class=\"b\"><b>Syntax</b> (bad grammar)<br><code>a = 5 + * 2</code></div><div data-scene=\"3+\" class=\"b\"><b>Semantic</b> (bad meaning)<br><code>a = \"Ama\" - 2</code></div><div data-scene=\"4+\" class=\"b\" style=\"background:#fef3c7\"><b>Runtime</b> (only while running)<br><code>a = 5 / d &nbsp; when d is 0</code></div>"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "2c142b2758b8214e",
+  "knownModelFaults": [],
+  "box": {
+    "id": "gens",
+    "title": "Five generations of languages",
+    "content": "<style>body{margin:0;font-family:sans-serif;font-size:23px;padding-top:24px}.s{border-radius:10px;padding:14px;margin:12px 20px;background:#dbeafe}</style><div data-scene=\"1+\"><div class=\"s\" style=\"margin-right:200px\"><b>1st</b> Machine: 10110000 …</div><div class=\"s\" style=\"margin-left:50px;margin-right:150px\"><b>2nd</b> Assembly: ADD r1, r2</div></div><div data-scene=\"2+\"><div class=\"s\" style=\"margin-left:100px;margin-right:100px\"><b>3rd</b> High-level: C, Java</div><div class=\"s\" style=\"margin-left:150px;margin-right:50px\"><b>4th</b> Special jobs: SQL</div><div class=\"s\" style=\"margin-left:200px\"><b>5th</b> Logic rules: Prolog</div></div>"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "4023dacaec10029f",
+  "knownModelFaults": [],
+  "box": {
+    "id": "chain",
+    "title": "The full chain, in order",
+    "content": "<style>body{margin:0;font-family:sans-serif} .wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;height:100%;padding:16px;box-sizing:border-box} .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center} .b{border:2px solid #4a6fa5;border-radius:10px;padding:10px 14px;background:#f4f7fc;font-size:16px;text-align:center} .a{font-size:22px;color:#4a6fa5} .sym{border-color:#c98a00;background:#fff4d6}</style><div class=\"wrap\"><div class=\"row\" data-scene=\"1\"><div class=\"b\">Source<br>total = 2 + 3</div><div class=\"a\">&rarr;</div><div class=\"b\">Scanner<br>tokens</div><div class=\"a\">&rarr;</div><div class=\"b\">Parser<br>tree</div><div class=\"a\">&rarr;</div><div class=\"b\">Semantic check</div></div><div class=\"row\" data-scene=\"2\"><div class=\"b\">Intermediate code</div><div class=\"a\">&rarr;</div><div class=\"b\">Optimizer<br>(optional)</div><div class=\"a\">&rarr;</div><div class=\"b\">Code generator</div><div class=\"a\">&rarr;</div><div class=\"b\">Machine code</div></div><div class=\"row\" data-scene=\"2+\"><div class=\"b sym\">Symbol table: remembers each name, like total, and what it is</div></div></div>"
+  }
+}

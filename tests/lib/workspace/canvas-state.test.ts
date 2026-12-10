@@ -137,6 +137,27 @@ describe("putCanvasElements", () => {
     expect(change.ok).toBe(false);
   });
 
+  it("makes room past the limit by removing the oldest hidden boxes this call did not touch, and names them", () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const full = ok(putCanvasElements(EMPTY_CANVAS, Array.from({ length: CANVAS_LIMITS.elements }, (_, i) => ({ id: `e${i}`, hidden: i < 4 }))));
+    const change = putCanvasElements(full, [{ id: "e0", content: "kept: touched now" }, { id: "n1" }, { id: "n2" }]);
+    expect(change.ok).toBe(true);
+    if (!change.ok) return;
+    const ids = change.canvas.elements.map((element) => element.id);
+    expect(ids).toHaveLength(CANVAS_LIMITS.elements);
+    expect(ids).not.toContain("e1");
+    expect(ids).not.toContain("e2");
+    expect(ids).toEqual(expect.arrayContaining(["e0", "e3", "n1", "n2"]));
+    expect(change.notes?.join(" ")).toMatch(/oldest hidden ones were removed: e1, e2/);
+  });
+
+  it("still refuses when there are too few hidden boxes to make room", () => {
+    const full = ok(putCanvasElements(EMPTY_CANVAS, Array.from({ length: CANVAS_LIMITS.elements }, (_, i) => ({ id: `e${i}`, hidden: i === 0 }))));
+    const change = putCanvasElements(full, [{ id: "n1" }, { id: "n2" }]);
+    expect(change).toMatchObject({ ok: false, error: expect.stringMatching(/at most 24/) });
+    expect(full.elements).toHaveLength(CANVAS_LIMITS.elements);
+  });
+
   it("allows only one slide element", () => {
     const first = ok(putCanvasElements(EMPTY_CANVAS, [{ id: "slide", kind: "slide" }]));
     const change = putCanvasElements(first, [{ id: "page_two", kind: "slide" }]);

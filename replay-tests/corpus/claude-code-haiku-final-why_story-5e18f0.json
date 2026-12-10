@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "5e18f011b418caf6",
+  "knownModelFaults": [],
+  "box": {
+    "id": "why_story",
+    "title": "Why high-level is easier",
+    "content": "<div style='font-family:sans-serif;text-align:center;padding:20px;font-size:18px'><div data-scene='1'><p><b>1. Closer to how people think.</b></p><div style='background:#eef;padding:10px;font-size:20px;width:60%;margin:8px auto'>total = 2 + 3</div><p><b>2. The compiler spots mistakes</b> early, as we saw.</p></div><div data-scene='2'><p><b>3. Shorter programs.</b> The same adding task:</p><div style='display:flex;justify-content:center;gap:40px;align-items:flex-start'><div style='background:#eef;padding:10px;font-size:20px'>total = 2 + 3<br><small>1 line</small></div><div style='background:#fee;padding:10px;font-family:monospace;font-size:18px'>LOAD 2<br>ADD 3<br>STORE total<br><small style='font-family:sans-serif'>3 lines</small></div></div></div></div>"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "68a036babb803a14",
+  "knownModelFaults": [],
+  "box": {
+    "id": "tools_demo",
+    "title": "Tools that build compiler parts",
+    "content": "<style>body{margin:0;font-family:sans-serif}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;text-align:center}.n{padding:12px 16px;border-radius:10px;font-size:20px;font-weight:bold;color:#fff;background:#1a2b5c}.k{background:#2f6b3a;font-size:18px}.d{font-size:16px;color:#333;max-width:190px;margin-top:6px}.row{display:flex;gap:18px;justify-content:center}.col{display:flex;flex-direction:column;align-items:center;width:210px}.ln{width:2px;height:14px;background:#777}</style><div class='wrap'><div class='n'>Compiler-construction tools</div><div class='ln'></div><div class='row'><div class='col'><div class='n k'>Parser generator</div><div class='d'>Writes the syntax analyzer from the grammar rules</div></div><div class='col'><div class='n k'>Scanner generator</div><div class='d'>Writes the lexical analyzer from token patterns</div></div><div class='col'><div class='n k'>Translation engine</div><div class='d'>Writes routines that walk the tree and make intermediate code</div></div></div></div>"
+  }
+}

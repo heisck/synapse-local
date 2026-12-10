@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "2face10ea1b2e144",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pipe",
+    "title": "The stages inside",
+    "content": "<style>body{margin:0;font-family:sans-serif}svg{width:100%;height:100%}text{font-size:21px;text-anchor:middle;fill:#1f2937}rect{fill:#fde68a}.on{fill:#f59e0b}</style><svg viewBox=\"0 0 600 560\"><rect x=\"130\" y=\"10\" width=\"260\" height=\"48\" rx=\"10\" style=\"fill:#dbeafe\"/><text x=\"260\" y=\"41\">Source program</text><rect x=\"130\" y=\"80\" width=\"260\" height=\"48\" rx=\"10\"/><text x=\"260\" y=\"111\">1 Lexical analyser</text><rect x=\"130\" y=\"150\" width=\"260\" height=\"48\" rx=\"10\"/><text x=\"260\" y=\"181\">2 Syntax analyser</text><rect x=\"130\" y=\"220\" width=\"260\" height=\"48\" rx=\"10\"/><text x=\"260\" y=\"251\">3 Semantics + middle code</text><rect x=\"130\" y=\"290\" width=\"260\" height=\"48\" rx=\"10\"/><text x=\"260\" y=\"321\">4 Optimiser (optional)</text><rect x=\"130\" y=\"360\" width=\"260\" height=\"48\" rx=\"10\"/><text x=\"260\" y=\"391\">5 Code generator</text><rect x=\"130\" y=\"430\" width=\"260\" height=\"48\" rx=\"10\" style=\"fill:#dcfce7\"/><text x=\"260\" y=\"461\">Machine code</text><text x=\"260\" y=\"75\">↓</text><text x=\"260\" y=\"145\">↓</text><text x=\"260\" y=\"215\">↓</text><text x=\"260\" y=\"285\">↓</text><text x=\"260\" y=\"355\">↓</text><text x=\"260\" y=\"425\">↓</text><g data-scene=\"2+\"><rect x=\"440\" y=\"130\" width=\"150\" height=\"230\" rx=\"12\" style=\"fill:#ede9fe\"/><text x=\"515\" y=\"230\">Symbol</text><text x=\"515\" y=\"260\">table</text><text x=\"415\" y=\"111\">↔</text><text x=\"415\" y=\"181\">↔</text><text x=\"415\" y=\"251\">↔</text><text x=\"415\" y=\"321\">↔</text></g></svg>"
+  }
+}

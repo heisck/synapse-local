@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "bb6756b1a542c77f",
+  "knownModelFaults": [],
+  "box": {
+    "id": "ourtokens",
+    "title": "Our line: names and operators",
+    "content": "<style>body{margin:0;font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100%}.r{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;width:94%}.t{border:3px solid #4a7dfc;border-radius:12px;padding:12px;min-width:76px;text-align:center;font:700 28px monospace}.o{border-color:#e8833a}small{display:block;font:14px system-ui;margin-top:6px}</style><div class=\"r\"><div class=\"t\">result<small>identifier</small></div><div class=\"t o\">=<small>operator</small></div><div class=\"t\">a<small>identifier</small></div><div class=\"t o\">+<small>operator</small></div><div class=\"t\">b<small>identifier</small></div><div class=\"t o\">*<small>operator</small></div><div class=\"t\">c<small>identifier</small></div><div class=\"t o\">/<small>operator</small></div><div class=\"t\">d<small>identifier</small></div></div>"
+  }
+}

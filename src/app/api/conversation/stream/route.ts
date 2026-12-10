@@ -37,6 +37,11 @@ export async function POST(request: Request) {
     ? createStreamedCanvasPreviewer(() => getSharedWorkspaceSessionStore().getState(sessionKey).canvas ?? EMPTY_CANVAS, { providerId: input.providerId })
     : null;
   let cancelled = false;
+  // Spoken text is counted in the session, so a cue to a box can tell whether any words came before it (decision 43).
+  const enqueueText = (controller: ReadableStreamDefaultController<Uint8Array>, text: string) => {
+    if (input.workspaceTools) getSharedWorkspaceSessionStore().noteSpokenText(sessionKey, text.length);
+    controller.enqueue(serverSentEvent("text", { text }));
+  };
   let unsubscribeTools: (() => void) | null = null;
 
   const cleanup = () => {
@@ -62,7 +67,7 @@ export async function POST(request: Request) {
           const event = next.value;
           if (event.type === "text-delta" && briefSplitter) {
             const held = briefSplitter.push(event.text);
-            if (held) return controller.enqueue(serverSentEvent("text", { text: held }));
+            if (held) return enqueueText(controller, held);
           } else if (event.type === "tool-input" || event.type === "tool-finished") {
             const preview = previewCanvas?.(event);
             if (preview) return controller.enqueue(serverSentEvent("tool", preview));
@@ -75,11 +80,11 @@ export async function POST(request: Request) {
           return controller.close();
         }
         const event = next.value;
-        if (event.type === "text-delta") return controller.enqueue(serverSentEvent("text", { text: event.text }));
+        if (event.type === "text-delta") return enqueueText(controller, event.text);
         if (event.type !== "done") return;
         if (briefSplitter) {
           const { spoken, brief } = briefSplitter.finish();
-          if (spoken) controller.enqueue(serverSentEvent("text", { text: spoken }));
+          if (spoken) enqueueText(controller, spoken);
           controller.enqueue(serverSentEvent("brief", { brief }));
           console.info("[ConversationStreamRoute] talker brief", { providerId: input.providerId, chars: brief?.length ?? 0 });
         }

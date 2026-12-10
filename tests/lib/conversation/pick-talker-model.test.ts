@@ -31,6 +31,15 @@ describe("describeBuilderTask", () => {
     expect(task).toContain("The screen check outranks the brief: when put_elements says fix, fix it");
   });
 
+  it("asks the builder only to call end_session when the voice said goodbye and briefed to end the session", () => {
+    for (const brief of ["end the session", "medium: end the session."]) {
+      const task = describeBuilderTask("Close the chat.", "Goodbye, see you next time.", brief);
+      expect(task).toContain("call end_session now, build nothing and say nothing");
+      expect(task).toContain('already said goodbye aloud: "Goodbye, see you next time."');
+      expect(task).not.toContain("Build what the brief asks");
+    }
+  });
+
   it("asks only for the named changes and one sentence when the brief has nothing new to build", () => {
     for (const brief of ["nothing to build. Enlarge the text in stack_steps.", "medium: nothing to build. Hide the quiz."]) {
       const task = describeBuilderTask("Too small.", "Sure.", brief);

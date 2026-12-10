@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "844fbb5a57838f95",
+  "knownModelFaults": [],
+  "box": {
+    "id": "translate",
+    "title": "A compiler translates",
+    "content": "<style>body{margin:0;font-family:sans-serif;text-align:center}svg{width:100%;height:100%}text{font-size:22px;text-anchor:middle;fill:#1f2937}.m{font-family:monospace;font-size:21px}.h{font-weight:bold}@keyframes go{from{transform:translateY(0)}to{transform:translateY(22px)}}.a{animation:go 1.2s ease-in-out infinite alternate}</style><svg viewBox=\"0 0 600 620\"><g data-scene=\"1+\"><text class=\"h\" x=\"300\" y=\"30\">Source language (for humans)</text><rect x=\"110\" y=\"45\" width=\"380\" height=\"70\" rx=\"12\" fill=\"#dbeafe\"/></g><g data-scene=\"1\"><text class=\"m\" x=\"300\" y=\"88\">result = a + b * c / d</text></g><g data-scene=\"2\"><text class=\"m\" x=\"300\" y=\"88\">result = a + b * c / d</text></g><g data-scene=\"3\"><text class=\"m\" x=\"300\" y=\"88\">result = a + * c</text><text x=\"430\" y=\"88\" style=\"fill:#dc2626\">✗</text></g><g data-scene=\"2+\"><text class=\"a\" x=\"300\" y=\"145\">⬇</text><rect x=\"170\" y=\"195\" width=\"260\" height=\"75\" rx=\"38\" fill=\"#fde68a\"/><text class=\"h\" x=\"300\" y=\"240\">Compiler</text></g><g data-scene=\"2\"><text class=\"a\" x=\"300\" y=\"300\">⬇</text><text class=\"h\" x=\"300\" y=\"370\">Target language (for the machine)</text><rect x=\"110\" y=\"385\" width=\"380\" height=\"215\" rx=\"12\" fill=\"#dcfce7\"/><text class=\"m\" x=\"300\" y=\"420\">LOAD  b</text><text class=\"m\" x=\"300\" y=\"450\">MUL   c</text><text class=\"m\" x=\"300\" y=\"480\">DIV   d</text><text class=\"m\" x=\"300\" y=\"510\">ADD   a</text><text class=\"m\" x=\"300\" y=\"540\">STORE result</text><text x=\"300\" y=\"580\" style=\"font-size:16px\">(simplified)</text></g><g data-scene=\"3\"><text class=\"a\" x=\"300\" y=\"300\">⬇</text><rect x=\"90\" y=\"360\" width=\"420\" height=\"90\" rx=\"12\" fill=\"#fee2e2\"/><text class=\"h\" x=\"300\" y=\"398\" style=\"fill:#b91c1c\">Error message</text><text x=\"300\" y=\"430\">something is missing after +</text></g></svg>"
+  }
+}

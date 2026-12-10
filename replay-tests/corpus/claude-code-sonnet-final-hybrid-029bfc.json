@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "029bfcd9a33f94f4",
+  "knownModelFaults": [],
+  "box": {
+    "id": "hybrid",
+    "title": "Hybrid: compile halfway, then interpret",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;font-size:21px}.w{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;height:100%}.b{border:2px solid #888;border-radius:10px;padding:8px 20px;text-align:center;font-family:monospace}.t{background:#4a7dff;color:#fff;border-radius:10px;padding:10px 24px;font-weight:700}.r{display:flex;gap:30px}</style><div class=\"w\"><div class=\"b\">Hello.java</div><div data-scene=\"1+\">↓</div><div class=\"t\" data-scene=\"1+\">Compiler (javac)</div><div data-scene=\"1+\">↓</div><div class=\"b\" data-scene=\"1+\">Hello.class : intermediate program</div><div data-scene=\"2+\">↓ &nbsp; same file, any computer &nbsp; ↓</div><div class=\"r\" data-scene=\"2+\"><div class=\"t\">Virtual machine<br>on Kofi's Windows</div><div class=\"t\">Virtual machine<br>on Ama's Mac</div></div><div class=\"r\" data-scene=\"2+\"><div class=\"b\">input → output</div><div class=\"b\">input → output</div></div></div>"
+  }
+}

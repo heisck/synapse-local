@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "5b63f6f11514e2ab",
+  "knownModelFaults": [],
+  "box": {
+    "id": "ast_demo",
+    "title": "Read phase: the statement becomes a tree",
+    "content": "<style>body{margin:0;font-family:sans-serif}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:16px;text-align:center}.code{font-family:monospace;font-size:28px;background:#e8f0ff;color:#1a2b5c;padding:12px 18px;border-radius:10px}.say{font-size:19px;color:#333}.t{display:flex;flex-direction:column;align-items:center}.n{font-family:monospace;font-size:24px;background:#1a2b5c;color:#fff;padding:8px 14px;border-radius:8px}.kids{display:flex;gap:40px;margin-top:10px}.ln{width:2px;height:14px;background:#777}.leaf{background:#2f6b3a}</style><div class='wrap'><div data-scene='1'><div class='code'>x = 5 + 3</div><div class='say'>The interpreter reads this whole statement.</div></div><div data-scene='2'><div class='say'>Parts: a variable x, an operator =, and an expression 5 + 3</div></div><div data-scene='3' class='t'><div class='n'>=</div><div class='ln'></div><div class='kids'><div class='n leaf'>x</div><div class='t'><div class='n'>+</div><div class='kids'><div class='n leaf'>5</div><div class='n leaf'>3</div></div></div></div><div class='say' style='margin-top:14px'>The tree keeps the meaning, without the punctuation.</div></div></div>"
+  }
+}

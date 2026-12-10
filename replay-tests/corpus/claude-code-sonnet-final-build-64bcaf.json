@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "64bcafe4be97c0a3",
+  "knownModelFaults": [],
+  "box": {
+    "id": "build",
+    "title": "From your file to a program that runs",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:560px;gap:10px;text-align:center;font-size:21px}.b{border:3px solid #4a6cf7;border-radius:12px;padding:10px 20px;min-width:320px}.m{background:#4a6cf7;color:#fff;border-radius:30px;padding:8px 24px;font-weight:bold}code{font-size:22px}</style><div class=\"b\">myprog.c<br><code>#include &lt;stdio.h&gt;</code></div><div class=\"m\" data-scene=\"1+\">1. Preprocessor</div><div class=\"b\" data-scene=\"1+\">Full source, with the included text pasted in</div><div class=\"m\" data-scene=\"2+\">2. Compiler</div><div class=\"b\" data-scene=\"2+\">Assembly (readable machine steps)</div><div class=\"m\" data-scene=\"3+\">3. Assembler</div><div class=\"b\" data-scene=\"3+\">Object file myprog.o (0s and 1s, with gaps)</div><div class=\"m\" data-scene=\"4+\">4. Linker + libraries</div><div class=\"b\" data-scene=\"4+\">Executable: ready to run</div>"
+  }
+}

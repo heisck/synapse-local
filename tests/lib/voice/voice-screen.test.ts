@@ -33,15 +33,20 @@ describe("voice-screen prefs", () => {
   });
 });
 
-describe("voice-screen quiz after each topic", () => {
+describe("voice-screen offer a quiz after each topic", () => {
   afterEach(() => window.localStorage.clear());
 
-  it("is on by default, keeps a saved off, and ignores a stored value that is not true or false", () => {
-    expect(readVoiceScreen().quizAfterTopic).toBe(true);
-    saveVoiceScreen({ quizAfterTopic: false });
-    expect(readVoiceScreen().quizAfterTopic).toBe(false);
-    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ quizAfterTopic: "no" }));
-    expect(readVoiceScreen().quizAfterTopic).toBe(true);
+  it("is off by default, keeps a saved on, and ignores a stored value that is not true or false", () => {
+    expect(readVoiceScreen().offerQuiz).toBe(false);
+    saveVoiceScreen({ offerQuiz: true });
+    expect(readVoiceScreen().offerQuiz).toBe(true);
+    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ offerQuiz: "yes" }));
+    expect(readVoiceScreen().offerQuiz).toBe(false);
+  });
+
+  it("does not carry over the old default-on quizAfterTopic saved with the other settings (decision 40)", () => {
+    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ quizAfterTopic: true, showText: false }));
+    expect(readVoiceScreen()).toMatchObject({ offerQuiz: false, showText: false });
   });
 
   it("keeps fast replies (two models) off by default and remembers it when turned on", () => {

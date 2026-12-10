@@ -33,6 +33,17 @@ export function registerLiveWidget(id: string, widget: LiveWidget): () => void {
 
 export const getLiveWidget = (id: string) => live.get(id);
 
+const readyListeners = new Set<(id: string) => void>();
+/** A custom widget's page finished loading (its "ready" message): tells whoever waits, such as the build curtain. */
+export function noteWidgetReady(id: string) {
+  readyListeners.forEach((listener) => listener(id));
+}
+/** Calls `listener` with each widget id that reports ready from now on; the returned function stops it. */
+export function onWidgetReady(listener: (id: string) => void): () => void {
+  readyListeners.add(listener);
+  return () => { readyListeners.delete(listener); };
+}
+
 /** What the measurement tells the model about a widget: the commands it accepts and its (shortened) state. */
 export function describeLiveWidget(id: string, maxStateChars = 1500) {
   const entry = live.get(id);

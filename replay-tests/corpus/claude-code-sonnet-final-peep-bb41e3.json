@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "bb41e3947175f887",
+  "knownModelFaults": [],
+  "box": {
+    "id": "peep",
+    "title": "A = B + C, where C is the fixed number 2.3",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;font-size:21px}.w{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px;height:100%}.b{border:2px solid #4a7dff;border-radius:10px;padding:10px 20px;font-family:monospace;font-size:22px;white-space:pre}.g{border-color:#2a9d5c}</style><div class=\"w\"><div data-scene=\"1+\">Steps (B is a whole number)</div><div class=\"b\" data-scene=\"1+\">t1 = int2fp(B)   // 4 → 4.0\nt2 = t1 + 2.3\nA  = t2</div><div data-scene=\"2\">Assembly code</div><div class=\"b\" data-scene=\"2\">MOVF  #2.3, r1\nADDF2 r1, r2\nMOVF  r2, A</div><div data-scene=\"3\">After the peephole optimizer</div><div class=\"b g\" data-scene=\"3\">ADDF2 #2.3, r2\nMOVF  r2, A</div></div>"
+  }
+}

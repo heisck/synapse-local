@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "05e6573c40446131",
+  "knownModelFaults": [],
+  "box": {
+    "id": "run",
+    "title": "Translate first, run later",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:520px;gap:14px;text-align:center;font-size:22px}.b{border:3px solid #4a6cf7;border-radius:12px;padding:12px 22px}.m{background:#4a6cf7;color:#fff}.g{border-color:#292;font-weight:bold}</style><div class=\"b\">Source program<br><code>result = a + b * c / d</code></div><div>↓</div><div class=\"b m\">Compiler (translates once)</div><div>↓</div><div class=\"b\">Target program (same meaning)</div><div data-scene=\"2+\">↓ run it with input: a=1, b=6, c=4, d=2</div><div class=\"b g\" data-scene=\"2+\">Output: result = 13</div>"
+  }
+}

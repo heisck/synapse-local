@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "099ba39b47c153b2",
+  "knownModelFaults": [],
+  "box": {
+    "id": "short_compare",
+    "title": "Same task, two languages",
+    "content": "<style>body{margin:0;font-family:sans-serif} .wrap{display:flex;gap:30px;justify-content:center;align-items:center;height:100%;padding:20px;box-sizing:border-box} .col{border:2px solid #4a6fa5;border-radius:12px;padding:16px;background:#f4f7fc;min-width:260px} .h{font-weight:bold;margin-bottom:8px;font-size:16px} pre{margin:0;font-family:monospace;font-size:17px;line-height:1.5}</style><div class=\"wrap\"><div class=\"col\" data-scene=\"1\"><div class=\"h\">High-level (1 line)</div><pre>total = 2 + 3</pre></div><div class=\"col\" data-scene=\"2+\"><div class=\"h\">Machine language (many short lines, illustrative)</div><pre>10110 00010 ...\n01001 11100 ...\n11010 00101 ...\n10001 00110 ...</pre></div></div>"
+  }
+}

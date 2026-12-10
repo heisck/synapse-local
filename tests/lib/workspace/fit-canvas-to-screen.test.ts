@@ -255,7 +255,7 @@ describe("widgetFitScript", () => {
   /** Runs the real script on a fake page whose unzoomed size at each zoom comes from `layout`, and returns the zoom it settles on. */
   function settle(layout: (zoom: number) => { height: number; width: number }, frame = { width: 1335, height: 623 }, bodyMargin = 0) {
     const body = {
-      style: { zoom: "" }, dataset: {} as Record<string, string>,
+      style: { zoom: "" }, dataset: {} as Record<string, string>, children: [], querySelectorAll: () => [],
       get zoomNow() { return Number(this.style.zoom || 1); },
       getBoundingClientRect() { return { height: layout(this.zoomNow).height * this.zoomNow }; },
       get scrollWidth() { return Math.max(this.clientWidth, layout(this.zoomNow).width); },

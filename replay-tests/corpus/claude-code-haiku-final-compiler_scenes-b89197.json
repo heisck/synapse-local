@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "b891978a41bc4d77",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_scenes",
+    "title": "A compiler also checks for mistakes",
+    "content": "<style>body{margin:0;font-family:sans-serif} .wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;height:100vh;padding:20px;box-sizing:border-box} .row{display:flex;align-items:center;gap:18px;justify-content:center;flex-wrap:wrap} .box{border:2px solid #4a6fa5;border-radius:12px;padding:14px 20px;background:#f4f7fc;text-align:center} .lbl{font-size:14px;color:#555;margin-bottom:6px} pre{font-size:22px;margin:0;font-family:monospace} .comp{background:#fff4d6;border-color:#c98a00;font-weight:bold;font-size:20px;padding:14px 22px} .arrow{font-size:32px;color:#4a6fa5} .err{border-color:#b3261e;background:#fdecea;color:#b3261e;font-size:18px;font-weight:bold} .ok{border-color:#2e7d32;background:#e8f5e9;color:#2e7d32;font-size:18px;font-weight:bold}</style><div class=\"wrap\"><div class=\"row\"><div class=\"box\" data-scene=\"1\"><div class=\"lbl\">Program A (correct)</div><pre>total = 2 + 3</pre></div><div class=\"arrow\" data-scene=\"1\">&rarr;</div><div class=\"box comp\" data-scene=\"1\">COMPILER</div><div class=\"arrow\" data-scene=\"1\">&rarr;</div><div class=\"box ok\" data-scene=\"1\">Translated: 10110 01010 ...</div></div><div class=\"row\" data-scene=\"2+\"><div class=\"box\"><div class=\"lbl\">Program B (mistake)</div><pre>total = 2 +</pre></div><div class=\"arrow\">&rarr;</div><div class=\"box comp\">COMPILER</div><div class=\"arrow\">&rarr;</div><div class=\"box err\">Error: number missing after +</div></div></div>"
+  }
+}

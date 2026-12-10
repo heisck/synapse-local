@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "e5cd65e3fd860d41",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compare",
+    "title": "Same job, two languages",
+    "content": "<style>body{margin:0;font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100%}.w{display:flex;gap:16px;width:94%;align-items:stretch}.c{flex:1;border:2px solid #4a7dfc;border-radius:12px;padding:16px;font:600 20px/1.8 monospace}.m{border-color:#e8833a}small{display:block;font:700 15px system-ui}</style><div class=\"w\"><div class=\"c\"><small>High-level: 1 line</small>total = a + b * c</div><div data-scene=\"2+\" class=\"c m\"><small>Machine-style: 5 lines</small>LOAD R1, b<br>MUL R1, c<br>LOAD R2, a<br>ADD R2, R1<br>STORE total, R2</div></div>"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "530be838a953e3bb",
+  "knownModelFaults": [],
+  "box": {
+    "id": "errors",
+    "title": "Who catches which mistake",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;font-size:21px}.w{display:flex;flex-direction:column;justify-content:center;gap:22px;height:100%;padding:0 20px}.e{border:2px solid #d9480f;border-radius:10px;padding:12px 18px}code{font-size:23px}</style><div class=\"w\"><div class=\"e\" data-scene=\"1+\"><code>total = 2 @ 3</code><br><b>Lexical error</b>: a bad symbol</div><div class=\"e\" data-scene=\"2+\"><code>total = 2 + * 3</code><br><b>Syntax error</b>: breaks the grammar</div><div class=\"e\" data-scene=\"3+\"><code>total = 2 + \"Ama\"</code><br><b>Semantic error</b>: types don't match</div><div class=\"e\" data-scene=\"4+\"><code>total = 2 / x &nbsp; (user types x = 0)</code><br><b>Runtime error</b>: appears only while running</div></div>"
+  }
+}

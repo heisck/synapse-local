@@ -34,8 +34,11 @@ export function CanvasBoard({
   scrollRequest,
   onWidgetEvent,
   replyClearOf,
+  curtain,
 }: {
   onWidgetEvent?: WidgetEventHandler;
+  /** While the next part is built (decision 45): covers the grid, which keeps rendering underneath, but not the reply. */
+  curtain?: ReactNode;
   canvas: CanvasState;
   slide: ReactNode;
   /** The spoken reply, shown in its own full-width box under the grid. */
@@ -101,7 +104,8 @@ export function CanvasBoard({
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-3" data-testid="canvas">
       {/* With no reply box under the board, the mascot in a bottom corner would sit on the boxes: keep a strip clear. */}
-      <div ref={boardRef} data-canvas-board="" data-scene-panel="canvas" onWheel={() => setUserScrolled(scrollRequest)} onTouchMove={() => setUserScrolled(scrollRequest)} className={cn("relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]", !reply && replyClearOf && "mb-16")}>
+      <div className={cn("relative flex min-h-0 flex-1 flex-col", !reply && replyClearOf && "mb-16")}>
+      <div ref={boardRef} data-canvas-board="" data-scene-panel="canvas" inert={Boolean(curtain)} onWheel={() => setUserScrolled(scrollRequest)} onTouchMove={() => setUserScrolled(scrollRequest)} className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]">
         <div
           className="grid"
           style={{ gap: CANVAS_GAP_PX, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridAutoRows: `${rowHeight}px`, gridTemplateRows: rowHeights?.map((height) => `${height}px`).join(" ") }}
@@ -138,6 +142,12 @@ export function CanvasBoard({
             );
           })}
         </div>
+      </div>
+      {curtain && (
+        <div data-board-curtain="" className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 rounded-2xl bg-background">
+          {curtain}
+        </div>
+      )}
       </div>
       {reply && (
         <section data-scene-panel="response" aria-label="Reply" className={cn("max-h-[24%] min-h-0 shrink-0 overflow-auto rounded-2xl border border-border bg-card/80 px-4 py-3", replyClearOf === "left" && "pl-16", replyClearOf === "right" && "pr-16")}

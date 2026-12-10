@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "acc6137bb81b858e",
+  "knownModelFaults": [],
+  "box": {
+    "id": "lex",
+    "title": "Stage 1: cut the line into tokens",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;flex-direction:column;justify-content:center;align-items:center;height:100vh;gap:28px;font-size:22px}.m{font-family:monospace;font-size:30px;background:#dbeafe;padding:14px 20px;border-radius:10px}.row{display:flex;gap:7px;flex-wrap:wrap;justify-content:center}.c{font-family:monospace;font-size:24px;padding:10px 8px;border-radius:8px;background:#fde68a;animation:p .8s ease-out}.i{background:#bfdbfe}.o{background:#fecaca}@keyframes p{from{transform:translateY(-20px);opacity:0}}</style><div data-scene=\"1+\">Source program</div><div class=\"m\" data-scene=\"1+\">result = a + b * c / d</div><div class=\"row\" data-scene=\"2\"><span class=\"c\">result</span><span class=\"c\">=</span><span class=\"c\">a</span><span class=\"c\">+</span><span class=\"c\">b</span><span class=\"c\">*</span><span class=\"c\">c</span><span class=\"c\">/</span><span class=\"c\">d</span></div><div class=\"row\" data-scene=\"3\"><span class=\"c i\">result</span><span class=\"c o\">=</span><span class=\"c i\">a</span><span class=\"c o\">+</span><span class=\"c i\">b</span><span class=\"c o\">*</span><span class=\"c i\">c</span><span class=\"c o\">/</span><span class=\"c i\">d</span></div><div data-scene=\"3\"><span class=\"c i\">name (identifier)</span> <span class=\"c o\">action (operator)</span></div>"
+  }
+}

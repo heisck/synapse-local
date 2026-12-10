@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "c5f91f7dd00ae623",
+  "knownModelFaults": [],
+  "box": {
+    "id": "ci",
+    "title": "Translate first, or translate as you go",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;font-size:21px}.w{display:flex;flex-direction:column;justify-content:center;gap:34px;height:100%;align-items:center}.r{display:flex;align-items:center;gap:10px}.b{border:2px solid #2a9d5c;border-radius:10px;padding:10px 12px;text-align:center}.k{background:#2a9d5c;color:#fff}.t{font-weight:700;text-align:center;margin-bottom:8px}.m{animation:s 1.5s infinite}@keyframes s{50%{transform:translateX(7px)}}</style><div class=\"w\"><div data-scene=\"1+\"><div class=\"t\">Compiler: translate the whole letter first</div><div class=\"r\"><div class=\"b\">x + 3</div><span class=\"m\">→</span><div class=\"b k\">Compiler</div><span class=\"m\">→</span><div class=\"b\">Target<br>program</div></div></div><div data-scene=\"2+\"><div class=\"t\">Later, run it with an input</div><div class=\"r\"><div class=\"b\">x = 2</div><span class=\"m\">→</span><div class=\"b k\">Target program</div><span class=\"m\">→</span><div class=\"b\">output 5</div></div></div><div data-scene=\"3+\"><div class=\"t\">Interpreter: translate and act, line by line</div><div class=\"r\"><div class=\"b\">x + 3<br>and x = 2</div><span class=\"m\">→</span><div class=\"b k\">Interpreter</div><span class=\"m\">→</span><div class=\"b\">output 5</div></div></div></div>"
+  }
+}

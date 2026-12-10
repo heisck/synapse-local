@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "d6c0b1007d839069",
+  "knownModelFaults": [],
+  "box": {
+    "id": "meaning",
+    "title": "Stage 3: check meaning, then middle code",
+    "content": "<style>body{margin:0;font-family:sans-serif;font-size:24px;text-align:center;padding-top:30px}.b{font-family:monospace;font-size:28px;border-radius:10px;padding:16px;margin:14px 40px}</style><div data-scene=\"1\"><div class=\"b\" style=\"background:#fee2e2\">total = \"Kofi\" + 5</div><p>Grammar is fine ✓<br>Meaning is wrong ✗ (text + number)</p></div><div data-scene=\"2\"><div class=\"b\" style=\"background:#dbeafe\">result = a + b * c / d</div><p>⬇ one small action per line</p><div class=\"b\" style=\"background:#dcfce7;text-align:left\">t1 = b * c<br>t2 = t1 / d<br>t3 = a + t2<br>result = t3</div></div>"
+  }
+}

@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
 import { WIDGET_READY_TIMEOUT_MS, WidgetFrame, measureWidgetNeed } from "@/components/widgets/widget-frame";
-import { describeLiveWidget, getLiveWidget } from "@/lib/widgets/live-widgets";
+import { describeLiveWidget, getLiveWidget, onWidgetReady } from "@/lib/widgets/live-widgets";
 
 const fromFrame = (frame: HTMLIFrameElement, data: unknown, source: Window | null = frame.contentWindow) =>
   act(() => { window.dispatchEvent(new MessageEvent("message", { data, source })); });
@@ -73,6 +73,20 @@ describe("WidgetFrame", () => {
     expect(post).toHaveBeenCalledWith({ synapseWidget: 1, type: "command", name: "highlight", args: { index: 2 } }, "*");
     unmount();
     expect(getLiveWidget("cmd")).toBeUndefined();
+  });
+
+  it("tells ready listeners (the build curtain) when its page reports ready, and only for its own iframe", async () => {
+    const heard: string[] = [];
+    const stop = onWidgetReady((id) => heard.push(id));
+    const { container } = render(<WidgetFrame id="loads" html="" />);
+    const frame = container.querySelector("iframe")!;
+    await fromFrame(frame, { synapseWidget: 1, type: "ready" }, window);
+    expect(heard).toEqual([]);
+    await fromFrame(frame, { synapseWidget: 1, type: "ready" });
+    expect(heard).toEqual(["loads"]);
+    stop();
+    await fromFrame(frame, { synapseWidget: 1, type: "ready" });
+    expect(heard).toEqual(["loads"]);
   });
 
   it("holds commands sent before the widget is ready, and runs them in order once it is", async () => {

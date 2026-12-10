@@ -170,3 +170,6 @@
 /* A video file fits the frame both ways at its own shape (--video-ratio, read from its metadata). Percent sizes resolved against nothing in the
    grid's auto row, so a 480p file drew at full size over its caption and was cut off (2026-12-09 luna, round 4). */
 [data-fill-box] [data-video-frame] > video { width: min(100cqw, calc(100cqh * var(--video-ratio, 16 / 9))); height: auto; max-height: 100cqh; }
+
+/* The quiz's wait after a wrong answer (QUIZ_WRONG_ADVANCE_MS): the bar empties as the next question nears. */
+@keyframes quiz-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }

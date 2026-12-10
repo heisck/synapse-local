@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "bb9af2e3ee4a2489",
+  "knownModelFaults": [],
+  "box": {
+    "id": "hybrid",
+    "title": "Hybrid: translate, then interpret",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:540px;gap:14px;text-align:center;font-size:22px}.b{border:3px solid #4a6cf7;border-radius:12px;padding:11px 22px}.m{background:#4a6cf7;color:#fff}.r{display:flex;gap:14px}</style><div class=\"b\">Source program</div><div>↓</div><div class=\"b m\">Compiler</div><div>↓</div><div class=\"b\">Intermediate program (halfway language)</div><div data-scene=\"2+\">↓ + input</div><div class=\"r\" data-scene=\"2+\"><div class=\"b m\">Virtual machine<br>on Windows</div><div class=\"b m\">Virtual machine<br>on a phone</div></div><div data-scene=\"2+\">↓</div><div class=\"b\" data-scene=\"2+\">Output</div>"
+  }
+}

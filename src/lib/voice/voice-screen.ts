@@ -20,8 +20,11 @@ export interface VoiceScreenPrefs {
   showControls: boolean;
   visualWidth: VisualWidth;
   mascotCorner: MascotCorner;
-  /** The tutor offers a short quiz when it finishes a topic (chunk 12). */
-  quizAfterTopic: boolean;
+  /**
+   * The tutor offers a quick quiz aloud when a topic ends and builds it only on a yes (decision 40). Off by default; a
+   * new name from "quizAfterTopic" so the old default-on value saved with every other setting does not carry over.
+   */
+  offerQuiz: boolean;
   /** Two models per turn (decision 16): a fast talker answers aloud while the chosen model builds. Off until evals pass. */
   fastReplies: boolean;
 }
@@ -42,7 +45,7 @@ export const DEFAULT_VOICE_SCREEN: VoiceScreenPrefs = {
   showControls: true,
   visualWidth: null,
   mascotCorner: "bottom-left",
-  quizAfterTopic: true,
+  offerQuiz: false,
   fastReplies: false,
 };
 
@@ -79,8 +82,7 @@ function parse(raw: string | null): VoiceScreenPrefs {
       mascotCorner: MASCOT_CORNERS.includes(saved.mascotCorner as MascotCorner)
         ? (saved.mascotCorner as MascotCorner)
         : DEFAULT_VOICE_SCREEN.mascotCorner,
-      quizAfterTopic:
-        typeof saved.quizAfterTopic === "boolean" ? saved.quizAfterTopic : DEFAULT_VOICE_SCREEN.quizAfterTopic,
+      offerQuiz: typeof saved.offerQuiz === "boolean" ? saved.offerQuiz : DEFAULT_VOICE_SCREEN.offerQuiz,
       fastReplies: typeof saved.fastReplies === "boolean" ? saved.fastReplies : DEFAULT_VOICE_SCREEN.fastReplies,
     };
   } catch (error) {

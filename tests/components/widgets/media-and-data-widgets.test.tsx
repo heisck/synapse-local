@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { TellTutorContext } from "@/components/widgets/tell-tutor-context";
-import { IMAGE_RETRY_MS, ImageWidget, QuizWidget, VideoWidget } from "@/components/widgets/media-and-data-widgets";
+import { IMAGE_RETRY_MS, ImageWidget, QUIZ_RIGHT_ADVANCE_MS, QUIZ_WRONG_ADVANCE_MS, QuizWidget, VideoWidget } from "@/components/widgets/media-and-data-widgets";
 import { InlineText } from "@/components/workspace/teaching-blocks";
 
 const QUESTIONS = [
@@ -11,29 +11,60 @@ const QUESTIONS = [
 ];
 
 describe("QuizWidget", () => {
-  it("gives instant feedback, then tells the tutor the score and what was missed", () => {
-    const tell = vi.fn();
-    render(<TellTutorContext.Provider value={tell}><QuizWidget title="Stacks" questions={QUESTIONS} /></TellTutorContext.Provider>);
-    fireEvent.click(screen.getByRole("button", { name: "Bottom" }));
-    expect(screen.getByRole("status").textContent).toContain("Not quite. Last in, first out.");
-    expect((screen.getByRole("button", { name: "Top" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Next question" }));
-    fireEvent.click(screen.getByRole("button", { name: "Adds on top" }));
-    expect(screen.getByRole("status").textContent).toContain("Correct.");
-    fireEvent.click(screen.getByRole("button", { name: "See score" }));
-    expect(screen.getByText("1 / 2")).toBeTruthy();
-    expect(tell).toHaveBeenCalledTimes(1);
-    expect(tell.mock.calls[0][0]).toBe('I finished the quiz "Stacks": 1 of 2 right. Missed: "Which end of a stack do you pop from?" (chose "Bottom", answer "Top").');
+  const renderQuiz = (questions = QUESTIONS, tell = vi.fn()) => {
+    render(<TellTutorContext.Provider value={tell}><QuizWidget title="Stacks" questions={questions} /></TellTutorContext.Provider>);
+    return tell;
+  };
+
+  it("explains a wrong answer, moves on by itself after the countdown, and has no Next or See score button", () => {
+    vi.useFakeTimers();
+    try {
+      const tell = renderQuiz();
+      fireEvent.click(screen.getByRole("button", { name: "Bottom" }));
+      expect(screen.getByRole("status").textContent).toContain("Not quite. Last in, first out.");
+      expect((screen.getByRole("button", { name: "Top" }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.queryByRole("button", { name: /Next question|See score/ })).toBeNull();
+      act(() => { vi.advanceTimersByTime(QUIZ_WRONG_ADVANCE_MS - 1); });
+      expect(screen.getByText(/Question 1 of 2/)).toBeTruthy();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(screen.getByText(/Question 2 of 2/)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Adds on top" }));
+      expect(screen.getByRole("status").textContent).toContain("Correct.");
+      act(() => { vi.advanceTimersByTime(QUIZ_RIGHT_ADVANCE_MS); });
+      expect(screen.getByText("1 / 2")).toBeTruthy();
+      expect(tell).toHaveBeenCalledTimes(1);
+      expect(tell.mock.calls[0][0]).toBe('I finished the quiz "Stacks": 1 of 2 right. Missed: "Which end of a stack do you pop from?" (chose "Bottom", answer "Top").');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("skips the countdown when the feedback is clicked, and does not skip a right answer twice", () => {
+    vi.useFakeTimers();
+    try {
+      renderQuiz();
+      fireEvent.click(screen.getByRole("button", { name: "Bottom" }));
+      fireEvent.click(screen.getByRole("status"));
+      expect(screen.getByText(/Question 2 of 2/)).toBeTruthy();
+      act(() => { vi.advanceTimersByTime(QUIZ_WRONG_ADVANCE_MS); });
+      expect(screen.getByText(/Question 2 of 2/)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("starts over on Try again without telling the tutor again", () => {
-    const tell = vi.fn();
-    render(<TellTutorContext.Provider value={tell}><QuizWidget questions={[QUESTIONS[1]]} /></TellTutorContext.Provider>);
-    fireEvent.click(screen.getByRole("button", { name: "Adds on top" }));
-    fireEvent.click(screen.getByRole("button", { name: "See score" }));
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(screen.getByText(/Question 1 of 1/)).toBeTruthy();
-    expect(tell).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers();
+    try {
+      const tell = renderQuiz([QUESTIONS[1]]);
+      fireEvent.click(screen.getByRole("button", { name: "Adds on top" }));
+      act(() => { vi.advanceTimersByTime(QUIZ_RIGHT_ADVANCE_MS); });
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(screen.getByText(/Question 1 of 1/)).toBeTruthy();
+      expect(tell).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -109,6 +109,47 @@ describe("workspace tools", () => {
     await executeWorkspaceTool("hide_page", {}, deps);
     expect(session.getState("s1").viewerVisible).toBe(false);
 
+    // Decisions 47, 48: browser-only commands, run after the turn's speech; the screen state is left as it was.
+    const before = session.getState("s1");
+    const ended = await executeWorkspaceTool("end_session", {}, deps);
+    expect(ended).toMatchObject({ ok: true, command: { type: "end_session" } });
+    expect(JSON.stringify(ended.result)).toContain("short goodbye");
+    // Haiku said goodbye, called end_session and said it again (2026-12-10).
+    expect(JSON.stringify(ended.result)).toContain("If you already said goodbye, end this reply with no more words");
+    const kept = await executeWorkspaceTool("keep_teaching", {}, deps);
+    expect(kept).toMatchObject({ ok: true, command: { type: "keep_teaching" } });
+    expect(JSON.stringify(kept.result)).toContain("next turn starts when your voice ends");
+    expect(session.getState("s1")).toEqual(before);
+    expect((await executeWorkspaceTool("keep_teaching", { now: true }, deps)).ok).toBe(false);
+
+    // Decision 48: with a page to wait on, the call returns only once the voice caught up, and the lesson goes on in the same reply.
+    const waitForVoice = vi.fn(async () => "voice_caught_up" as const);
+    const waited = await executeWorkspaceTool("keep_teaching", {}, { ...deps, waitForVoice });
+    expect(waitForVoice).toHaveBeenCalledTimes(1);
+    expect(waited).toMatchObject({ ok: true });
+    expect(waited).not.toHaveProperty("command");
+    expect(JSON.stringify(waited.result)).toContain("Go on now in this same reply");
+    expect(JSON.stringify(waited.result)).toContain("finishing");
+    const behind = await executeWorkspaceTool("keep_teaching", {}, { ...deps, waitForVoice: async () => "still_speaking" as const });
+    expect(JSON.stringify(behind.result)).toContain("still speaking");
+    const gone = await executeWorkspaceTool("keep_teaching", {}, { ...deps, waitForVoice: async () => "workspace_disconnected" as const });
+    expect(gone.ok).toBe(false);
+    expect(JSON.stringify(gone.result)).toContain("End this reply");
+    // The learner spoke or stopped the lesson while the call waited (review): the model stops, it is not told the screen is gone.
+    const stopped = await executeWorkspaceTool("keep_teaching", {}, { ...deps, waitForVoice: async () => "cancelled" as const });
+    expect(stopped.ok).toBe(false);
+    expect(JSON.stringify(stopped.result)).toContain("the learner spoke or stopped the lesson");
+    // A deck taught to its last slide does not go on by itself (Haiku deck eval, 2026-12-10): no wait, a word to close.
+    await executeWorkspaceTool("show_page", { page: WS.pageCount }, deps);
+    const lastWait = vi.fn(async () => "voice_caught_up" as const);
+    const atEnd = await executeWorkspaceTool("keep_teaching", {}, { ...deps, waitForVoice: lastWait });
+    expect(lastWait).not.toHaveBeenCalled();
+    expect(atEnd.ok).toBe(true);
+    expect(JSON.stringify(atEnd.result)).toContain("do not call keep_teaching again");
+    await executeWorkspaceTool("show_page", { page: WS.pageCount - 1 }, deps);
+    await executeWorkspaceTool("keep_teaching", {}, { ...deps, waitForVoice: lastWait });
+    expect(lastWait).toHaveBeenCalledOnce();
+
     const prompt = describeWorkspaceNow(WS, session.getState("s1")) + buildWorkspaceSystemPrompt();
     expect(prompt).toContain("streaming voice interface");
     expect(prompt).toContain("Physiology II");
@@ -185,6 +226,25 @@ describe("workspace geometry tools", () => {
     expect(deps.applyCommand).toHaveBeenCalledWith(expect.objectContaining({ type: "set_viewport", mode: "fill", scroll: "bottom", zoom: 1 }));
     expect(result.result).toMatchObject({ mode: "fill", status: "measured", actualMode: "fill", scroll: { y: 742, maxY: 742 }, clippedEdges: { top: true, bottom: false } });
     expect(deps.getUiState().mode).toBe("fill");
+  });
+
+  it("does not report a zoom the page still holds for the voice as measured (chunk 33)", async () => {
+    // The page measures at once, before the held zoom ran, so its edges and mode are the old view's.
+    const inspectScene = vi.fn(async () => ({ status: "measured", heldForVoice: true, mode: "fit", scroll: { y: 0, maxY: 0 }, clippedEdges: { top: false, bottom: false } }));
+    const result = await executeWorkspaceTool("set_viewport", { mode: "fill", scroll: "bottom" }, geometryDeps({ inspectScene }));
+    expect(result.ok).toBe(true);
+    expect(result.result).toMatchObject({ mode: "fill", note: expect.stringContaining("when your voice gets there") });
+    expect(result.result).not.toHaveProperty("actualMode");
+    expect(result.result).not.toHaveProperty("clippedEdges");
+  });
+
+  it("does not report a board the page still holds for the voice as measured (review)", async () => {
+    const inspectScene = vi.fn(async () => ({ status: "measured", heldForVoice: true, canvas: { columns: 1, rows: 1, elements: [] } }));
+    const result = await executeWorkspaceTool("put_elements", { elements: [{ id: "lexer", kind: "text", content: "Tokens" }] }, geometryDeps({ inspectScene }));
+    expect(result.ok).toBe(true);
+    expect(result.result).toMatchObject({ note: expect.stringContaining("when your voice gets there") });
+    expect(result.result).not.toHaveProperty("screen");
+    expect(result.result).not.toHaveProperty("status");
   });
 
   it("resets to fit and rejects an unknown sizing mode or scroll edge", async () => {
@@ -373,7 +433,34 @@ describe("canvas tools", () => {
   it("refuses an unknown argument with the right call signature, listing the box fields", async () => {
     const { deps } = canvasDeps();
     const result = await executeWorkspaceTool("put_elements", { boxes: [] }, deps);
-    expect(result.result.error).toContain("put_elements(elements: [{id, kind?, title?, content?, column?, row?, columnSpan?, rowSpan?, hidden?, data?, textSize?}]");
+    expect(result.result.error).toContain("hide?: [string], elements?: [{id, kind?, title?, content?, column?, row?, columnSpan?, rowSpan?, hidden?, data?, textSize?}], element?: {id, kind?, title?");
+  });
+
+  it("takes one box as element and hides listed boxes in the same change (decision 46)", async () => {
+    const { deps, session } = canvasDeps();
+    await executeWorkspaceTool("put_elements", { elements: [{ id: "scene_one", content: "lexer" }, { id: "keep", content: "kept" }] }, deps);
+    const result = await executeWorkspaceTool("put_elements", { hide: ["scene_one"], element: { id: "pipeline", kind: "text", content: "parser" } }, deps);
+    expect(result.ok).toBe(true);
+    const elements = session.getState("s1").canvas?.elements ?? [];
+    expect(elements.find((e) => e.id === "scene_one")?.hidden).toBe(true);
+    expect(elements.find((e) => e.id === "pipeline")).toMatchObject({ content: "parser" });
+    expect(elements.find((e) => e.id === "keep")?.hidden).toBeUndefined();
+  });
+
+  it("does not add a hidden empty box for a hide id that is not on the board, and says so (review)", async () => {
+    const { deps, session } = canvasDeps();
+    await executeWorkspaceTool("put_elements", { elements: [{ id: "keep", content: "kept" }] }, deps);
+    const result = await executeWorkspaceTool("put_elements", { hide: ["scene_typo"], element: { id: "pipeline", kind: "text", content: "parser" } }, deps);
+    expect(result.ok).toBe(true);
+    expect(session.getState("s1").canvas?.elements.map((e) => e.id)).toEqual(["keep", "pipeline"]);
+    expect(JSON.stringify(result.result)).toContain("scene_typo is not on the board");
+  });
+
+  it("refuses an element that is not one box and a hide that is not a list of ids", async () => {
+    const { deps } = canvasDeps();
+    expect((await executeWorkspaceTool("put_elements", { element: [{ id: "a" }] }, deps)).result.error).toMatch(/element must be one box object/);
+    expect((await executeWorkspaceTool("put_elements", { hide: [1] }, deps)).result.error).toMatch(/hide must be a list of box ids/);
+    expect((await executeWorkspaceTool("put_elements", {}, deps)).ok).toBe(false);
   });
 
   it("takes boxes and other object arguments sent as JSON text, and checks them like real lists (antigravity-cli#1529)", async () => {
@@ -529,6 +616,28 @@ describe("control_element", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     return deps;
   }
+
+  it("tells the model when it cues a box again with no words in between, and not when it spoke", async () => {
+    const session = new WorkspaceSessionStore();
+    const deps = {
+      getActiveWorkstation: vi.fn(async () => null),
+      setWorkstationPage: vi.fn(async () => null),
+      processPage: vi.fn(async () => { throw new Error("unused"); }),
+      getUiState: () => session.getState("s1"),
+      applyCommand: (cmd: Parameters<WorkspaceSessionStore["applyCommand"]>[1]) => session.applyCommand("s1", cmd),
+      recordCue: (id: string) => session.recordCue("s1", id),
+    };
+    await executeWorkspaceTool("put_elements", { elements: [{ id: "pipe", kind: "widget", content: "<div data-scene=\"1\">a</div>" }] }, deps);
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const cue = async (n: number) => (await executeWorkspaceTool("control_element", { id: "pipe", command: "scene", args: { n } }, deps)).result.held as string;
+    session.noteSpokenText("s1", 30);
+    expect(await cue(1)).not.toMatch(/said nothing/);
+    expect(await cue(2)).toMatch(/said nothing since your last cue to pipe/);
+    session.noteSpokenText("s1", 50);
+    expect(await cue(3)).not.toMatch(/said nothing/);
+    session.deleteSession("s1");
+    expect(session.recordCue("s1", "pipe")).toBe(false);
+  });
 
   it("sends state paths for a ui box and a command for a widget box, without changing the saved canvas", async () => {
     const deps = await withBoxes();
@@ -748,22 +857,45 @@ describe("canvas tool result without a measurement", () => {
 describe("teaching prompt: quizzes and guided solving", () => {
   it("holds the owner's teaching rules once each: running story, analogy table, letter anchors, medium by content, brevity", () => {
     const prompt = buildWorkspaceSystemPrompt();
-    for (const rule of ["CONNECTED LEARNING", "two-column table box (the real thing | its part in the story)", "memory anchor made from letters already in the term", "Be brief: one clear sentence", "a code trace", "a worked example with the learner's numbers", "a tree or ladder Diagram", "When a brief names a medium, build that one"])
+    for (const rule of ["CONNECTED LEARNING", "not a table matching story to parts", "memory anchor made from letters already in the term", "Be brief: one clear sentence", "a code trace", "a worked example with the learner's numbers", "a tree or ladder Diagram", "When a brief names a medium, build that one"])
       expect(prompt.split(rule)).toHaveLength(2);
     for (const [content, medium] of MEDIUM_BY_CONTENT) expect(prompt).toContain(`${content}: ${medium}`);
   });
 
 
-  it("offers a quiz when a topic ends by default, and only on request when the learner turned that off", () => {
-    const on = buildWorkspaceSystemPrompt();
-    expect(on).toContain("After each part (one idea taught and shown): a quiz box (kind quiz) of 1 or 2 quick multiple-choice questions");
-    expect(on).toContain("when you finish a topic, 2 or 3 on the whole topic");
-    // luna set 3: "Okay, I get queues now." got praise and no quiz.
-    expect(on).toContain('The learner saying they get it ("I get it", "got it", "makes sense") ends that part or topic: the quiz comes in this reply.');
-    expect(on).not.toContain("Quiz only when the learner asks");
-    const off = buildWorkspaceSystemPrompt({ quizAfterTopic: false });
-    expect(off).toContain("Quiz only when the learner asks");
-    expect(off).not.toContain("After each part");
+  it("never quizzes by itself: offers one aloud when a topic ends only with the setting on, and builds it on a yes (decision 40)", () => {
+    const off = buildWorkspaceSystemPrompt();
+    expect(off).toContain("Quiz only when the learner asks to be tested");
+    expect(off).not.toContain("offer a quick check");
+    const on = buildWorkspaceSystemPrompt({ quizAfterTopic: true });
+    expect(on).toContain("when a whole topic ends (not after each part), offer a quick check in one spoken sentence");
+    expect(on).toContain("go on teaching unless the learner says yes");
+    for (const prompt of [on, off]) {
+      expect(prompt).not.toMatch(/After each part|quiz after each part/);
+      expect(prompt).toContain("It plays itself");
+    }
+  });
+
+  it("teaches in scenes cued by the voice, with nothing to press, no analogy table, and keeps going through a document (decision 39)", () => {
+    const prompt = buildWorkspaceSystemPrompt();
+    expect(prompt).toContain("DEMONSTRATE IN SCENES");
+    expect(prompt).toContain('command "scene" and args {"n": 2}');
+    expect(prompt).toContain("never two cues with nothing said between them");
+    expect(prompt).toContain("never a long timed autoplay");
+    expect(prompt).not.toContain("two-column table");
+    expect(prompt).not.toMatch(/Step button|buttons that do the steps/);
+    expect(prompt).toContain('Never ask "shall we stop here?", "say next"');
+    expect(prompt).toContain("call keep_teaching (it waits until your voice has said that part), then show_page the next one");
+    // Sonnet wrote each slide's ~750-token box before a word about it: 8.3 s of silence per slide (2026-12-10).
+    expect(prompt).toContain("say one sentence about it before you build its box");
+    // Haiku ended a reply with "Slide 9 is next and I can carry on whenever you're ready", and drew a parse tree as text art.
+    expect(prompt).toContain("no recap of the slides covered and no offer");
+    expect(prompt).toContain("never as text art in a code box");
+    // Sonnet: 40 s of silence before its first words, a jump from slide 25 to 38, the last slides summed up, and a scene script that hid every part.
+    expect(prompt).toContain("Your first words come before any tool call");
+    expect(prompt).toContain("never skip slides or sum up the rest");
+    expect(prompt).toContain("write no CSS or script of your own that hides them");
+    expect(prompt).not.toContain("Check that it landed");
   });
 
   it("tells the model the screen never scrolls and to explain by showing things work, not with boxes to fill in", () => {
@@ -795,9 +927,9 @@ describe("talker prompt", () => {
     expect(prompt).toContain("<brief>nothing to build</brief>");
     expect(prompt).toContain("[Now: …]");
     expect(prompt).not.toContain("put_elements");
-    expect(prompt).toContain("After each part (one idea taught and shown), ask in your brief for a quiz of 1 or 2");
-    expect(prompt).toContain("The learner saying they get it ends that part or topic.");
-    expect(buildTalkerSystemPrompt({ quizAfterTopic: false })).toContain("only when the learner asks to be tested");
+    expect(prompt).toContain("Ask for a quiz in your brief only when the learner asks to be tested.");
+    expect(buildTalkerSystemPrompt({ quizAfterTopic: true })).toContain("When a whole topic ends, offer a quick check in one spoken sentence");
+    expect(buildTalkerSystemPrompt()).toContain("say a short goodbye and write <brief>end the session</brief>");
   });
 });
 

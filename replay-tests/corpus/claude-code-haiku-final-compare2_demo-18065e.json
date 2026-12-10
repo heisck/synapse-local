@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "18065ec9d930ee54",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compare2_demo",
+    "title": "Compiler vs interpreter, in more ways",
+    "content": "<div style='font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100%'><table style='border-collapse:collapse;font-size:18px'><tr style='background:#1a2b5c;color:#fff'><th style='padding:8px 12px'></th><th style='padding:8px 12px'>Compiler</th><th style='padding:8px 12px'>Interpreter</th></tr><tr><td style='padding:8px 12px;border:1px solid #ccc;font-weight:bold'>Input taken</td><td style='padding:8px 12px;border:1px solid #ccc'>Entire program</td><td style='padding:8px 12px;border:1px solid #ccc'>One instruction</td></tr><tr><td style='padding:8px 12px;border:1px solid #ccc;font-weight:bold'>Speed</td><td style='padding:8px 12px;border:1px solid #ccc'>Faster</td><td style='padding:8px 12px;border:1px solid #ccc'>Slower</td></tr><tr><td style='padding:8px 12px;border:1px solid #ccc;font-weight:bold'>Memory</td><td style='padding:8px 12px;border:1px solid #ccc'>More, for the code it keeps</td><td style='padding:8px 12px;border:1px solid #ccc'>Less</td></tr><tr><td style='padding:8px 12px;border:1px solid #ccc;font-weight:bold'>Translation</td><td style='padding:8px 12px;border:1px solid #ccc'>Done once</td><td style='padding:8px 12px;border:1px solid #ccc'>Every time it runs</td></tr><tr><td style='padding:8px 12px;border:1px solid #ccc;font-weight:bold'>Errors shown</td><td style='padding:8px 12px;border:1px solid #ccc'>After the entire program is checked</td><td style='padding:8px 12px;border:1px solid #ccc'>For each instruction</td></tr><tr><td style='padding:8px 12px;border:1px solid #ccc;font-weight:bold'>Debugging</td><td style='padding:8px 12px;border:1px solid #ccc'>Harder</td><td style='padding:8px 12px;border:1px solid #ccc'>Easier</td></tr><tr><td style='padding:8px 12px;border:1px solid #ccc;font-weight:bold'>Examples</td><td style='padding:8px 12px;border:1px solid #ccc'>C, C++</td><td style='padding:8px 12px;border:1px solid #ccc'>Python, Ruby, BASIC</td></tr></table></div>"
+  }
+}

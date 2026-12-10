@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "601a9974ad6cc206",
+  "knownModelFaults": [],
+  "box": {
+    "id": "interp",
+    "title": "Interpreter: one line at a time",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:540px;gap:16px;text-align:center;font-size:22px}pre{font-size:28px;border:3px solid #4a6cf7;border-radius:12px;padding:12px 28px;margin:0;text-align:left}.s{display:flex;gap:10px}.s span{border:3px solid #bbb;border-radius:30px;padding:8px 16px}.s span.on{background:#4a6cf7;border-color:#4a6cf7;color:#fff}.o{font-family:monospace;font-size:28px;border:3px solid #292;border-radius:12px;padding:10px 26px;min-width:200px}</style><pre>x = 10 + 5\nprint(x)</pre><div data-scene=\"1\"><div class=\"s\"><span class=\"on\">Read</span><span>Evaluate</span><span>Print</span><span>Loop</span></div><p>reads: x = 10 + 5</p></div><div data-scene=\"2\"><div class=\"s\"><span>Read</span><span class=\"on\">Evaluate</span><span>Print</span><span>Loop</span></div><p>works out 10 + 5, remembers x = 15</p></div><div data-scene=\"3\"><div class=\"s\"><span>Read</span><span>Evaluate</span><span class=\"on\">Print</span><span>Loop</span></div><p>next line, print(x), shows:</p><div class=\"o\">15</div></div><div data-scene=\"4\"><div class=\"s\"><span>Read</span><span>Evaluate</span><span>Print</span><span class=\"on\">Loop</span></div><p>↻ back to Read for the next line</p></div>"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "c6ca2e6c9155c405",
+  "knownModelFaults": [],
+  "box": {
+    "id": "as",
+    "title": "Take apart, then rebuild",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;font-size:21px}.w{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;height:100%;text-align:center}.b{border:2px solid #4a7dff;border-radius:10px;padding:8px 20px;font-family:monospace;font-size:23px;white-space:pre}.g{border-color:#2a9d5c}</style><div class=\"w\"><div data-scene=\"1+\"><div class=\"b\">2 + 3</div><br><b>Analysis</b> ↓ record the operations in a tree<div class=\"b\">   +\n  / \\\n 2   3</div></div><div data-scene=\"2\"><b>Synthesis</b> ↓ build the target program<div class=\"b g\">LOAD R1, 2\nADD  R1, 3</div></div><div data-scene=\"3\"><b>Tools that also analyse code</b><br><br>code editors (colouring) · pretty printers (doxygen)<br>static checkers (lint, splint) · interpreters<br>text formatters (LaTeX) · chip design (VHDL)<br>database queries</div></div>"
+  }
+}

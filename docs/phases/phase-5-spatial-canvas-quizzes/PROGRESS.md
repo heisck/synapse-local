@@ -613,3 +613,87 @@ One opus review (code-review high + security-review) over the uncommitted range 
 - **Spare thread:** Codex usually answers the spare `thread/start` after the turn ends, while nothing reads the worker. So the spare id sat in the buffer and the next new conversation started a new process. Before deciding on reuse, an idle worker's waiting lines now go through `onWaitingLine`, which takes only the spare's reply.
 - **Fit:** the smallest-scale measurement is kept only for the same width and the same smallest scale. A text size change forgets it.
 - Gates: vitest 975, tsc, lint, check:docs, test:replay 412, all clean.
+
+## Continuation chunk 24: scenes in widgets (decision 42), 2026-12-09
+- Widgets mark parts `data-scene="2"` (or `"2+"`). Scene 1 shows at load, and the runtime handles `scene` with `{n}` before the widget's own handler. Parts that are off run no animations.
+- **Root cause of "No handler for command scene":** Sonnet's compiler pipeline (s6) wrote its `<script>` inside `<svg>`. The HTML parser read `'<rect id="b'+i+'"…'` in it as markup, so the script died before `synapse.on`. `moveScriptsOutOfSvg` now puts such scripts after `</svg>`.
+- **Replay:** `replay-tests/widget-scenes.replay.test.ts` drives Sonnet's real s4–s6 widgets (`replay-tests/scene-corpus/`) through scenes 2–7 in Chromium. s6 fails without the move: 5 "No handler" errors. It passes with it.
+- Trap: the runtime first set `body.dataset.scene`, so the body matched `[data-scene]` and scene 2 would have hidden the page. It is now `data-synapse-scene`, with a regression test.
+- The put_elements and control_element descriptions teach scenes, short loops per scene, and scripts after `</svg>`.
+
+## Continuation chunk 25: cues with no words between them (decision 43), 2026-12-09
+- The browser runs cues to one box at the same speech point at least 2.5 s apart. When the voice ends, `drain` keeps that spacing for up to 15 s, then flushes. A stopped turn still flushes at once.
+- The server counts the streamed reply text per session. A cue to a box with no words since its last cue gets a note in the result: talk before the next cue.
+- Gates: vitest 988, tsc, lint, check:docs, test:replay 416, all clean.
+
+## Continuation chunk 26: the canvas never refuses for count (decision 44), 2026-12-09
+- Over 24 boxes, the oldest hidden boxes this call did not touch are dropped, and a note names them. With too few hidden boxes it still refuses and nothing changes.
+
+## Continuation chunk 27: one box per call (decision 46), 2026-12-09
+- `put_elements` takes `element` (one box) and `hide` (ids), merged into `elements` before every check (`mergeOneBoxCall`). The schema lists `hide` before `element`, so a one-box call ends on the box's own `}`.
+- The description says to send a big box alone as `element`, and to resend a box refused as unparseable JSON that way. Argument-error signatures now show `hide?: [string]` and `element?: {id, …}`.
+- Not yet measured on a model: the refused-call count on Sonnet and Haiku is part of the chunk 32 eval.
+
+## Continuation chunk 28: the quiz plays itself (decision 41), 2026-12-09
+- Options are sized to their text and centred. A right answer goes green, says "Correct" and moves on after 1.2 s. A wrong one goes red, shows the right one green with the explanation centred, and moves on after a 6 s countdown bar; a click on the feedback skips it. The score card is centred, with no Next or See-score button.
+- The auto-advance uses `useEffectEvent`: writing a ref during render fails the React lint.
+- The eval's quiz clicker now clicks an option and waits, since there is no button.
+
+## Continuation chunk 29: teaching prompt (decisions 39, 40), 2026-12-09
+- New sections: DEMONSTRATE IN SCENES (one box, `data-scene` parts, a sentence or two before each cue, short loops with meaning, nothing to press) and TEACHING A DOCUMENT (keep going, chain slides that tell one story, never "shall we stop"/"say next", `keep_teaching` last).
+- Removed: the two-column analogy table, the Step button and learner-operated buttons as the default, the quiz after each part, and "check that it landed". Labs: Luna moves the slider herself with `control_element`.
+- The setting is now "Offer a quiz after each topic", off by default. It is stored as `offerQuiz`, so the old `quizAfterTopic: true` saved with every setting does not carry over. The request and both prompt builders default to off.
+- The eval counts a demonstration (scenes or `control_element`) and fails a quiz nobody asked for. "I get queues now" must not build a quiz.
+- Trap: unescaped `"` inside a double-quoted prompt string again (see the own-mistakes log).
+- Gates: vitest 995, tsc, lint, test:replay 416, all clean.
+
+## Continuation chunk 30: build out of sight (decision 45), 2026-12-10
+- Half-built previews are no longer drawn. A `put_elements` call still being written after 0.4 s raises a curtain over the grid: the big mascot and "Putting the next part on screen…". The reply text stays in view. The one mascot moves from its corner into the curtain and back, so it never appears twice.
+- When the call lands, the new boxes render under the curtain. It lifts once every new, changed or re-shown widget has posted "ready", or after 2.5 s with a `[BuildCurtain]` warning. Plain boxes cut in at once. The first board of a lesson also waits for its widgets. A quick small change (under 0.4 s) never raises the curtain.
+- A `set_canvas` that hides everything mid-turn keeps the last boxes until the turn ends (after its speech and held cues). A later `set_canvas` replaces it.
+- `widget-frame` tells `onWidgetReady` listeners when its own iframe reports ready.
+- Gates: vitest 1004, tsc, lint, check:docs, test:replay 416, all clean.
+
+## Continuation chunk 31: `end_session` and `keep_teaching` (decisions 47, 48), 2026-12-10
+- Two tools with no arguments. They send browser-only commands, and the session store leaves its state unchanged.
+- `end_session` closes voice mode when its turn is over, after the goodbye has been spoken. A stopped or interrupted turn does not close.
+- `keep_teaching` starts the next turn 0.8 s after the voice ends, with "(Not spoken: go on with the lesson.)", shown to the learner as "(going on with the lesson)". It skips if the learner spoke or stopped the turn: the turn token changes. After 12 turns in a row it waits; the learner speaking or acting starts the count again.
+- The talker has no tools. For "close the chat" it says goodbye and writes `<brief>end the session</brief>`, and the builder is told only to call `end_session`.
+- Mutation-checked: without the turn-token guard, the "learner speaks during the pause" test fails.
+- Gates: vitest 1008, tsc, lint, check:docs, test:replay 416, all clean.
+
+## Continuation chunk 32: compiler deck eval and what it found, 2026-12-10
+- **`keep_teaching` waits for the voice** (decision 48 revised). Before the change, Sonnet taught the whole deck in one reply (44 calls) with boxes landing slides ahead of the voice, and Haiku spoke a recap after each call. Now the tool sends the page a request (`waitForVoice` in the session store). The page holds it like a timed control and answers on `/api/workspace/scene` once the voice has said the words before the call. The tool then says to go on in the same reply. The wait is capped at 100 s, under the page's 120 s turn deadline. The page re-arms its deadline on the answer, and an aborted tool call stops waiting. The drop-text-after-the-call rule from earlier today is gone, since it silenced Sonnet's chain.
+- The prompt and tool now agree: teach a part, call `keep_teaching`, then the next slide in the same reply. Banned: ending with a recap or an offer ("whenever you're ready", "tell me if you'd like me to go on"), skipping or summing up slides, text-art diagrams, a box that repeats the slide's words, and a tool call before the first spoken sentence.
+- **Scene runtime.** Sibling parts with distinct single scene numbers share a grid row, so a part that is off leaves no gap. A part that is on is revealed even if the widget's own CSS or script hides it (Sonnet's `+"1+"` was NaN, so the box stayed blank). The built-in switch runs before and after the widget's own handler. The contrast mender reads any CSS colour (oklch included) through a canvas pixel: 9 corpus widgets went from failing to passing.
+- Eval: SET=4 counts parts that went on (voice caught up, or a kept-going turn), reads the deck screen mid-lesson, and lets closing the page stop the lesson without failing the step. `read-dev-log` sees the waiting `keep_teaching`.
+- Measured, Haiku (deck + close, KEPT_TURNS=2): 12 waits in 2 replies, each caught up 16–54 s after the call. First speech 2.5 s. 1 malformed `put_elements` (a missing `]`), retried at once. Text boxes only, and one parse tree as text art. Reply 1 ended with "I can carry on from there whenever you're ready".
+- Measured, Sonnet (KEPT_TURNS=3), before the prompt fixes: passed 2/2. 12 waits in one reply, 11–36 s apart, with no refused tools and no log problems. First speech 42.8 s (index, page and box calls before any words). Pages 1, 4, 8, 13–16, 18, 20, 23, 25, 38, 42, 44, then the rest summed up with "Tell me if you'd like me to go through them too". The eval's regex missed that offer, so the pass was false. The one widget was blank.
+- Trap: a pull that enqueues nothing may not be pulled again, so a dropped stream event must be skipped inside the read-ahead loop, not in the enqueue.
+- Measured, Sonnet after the prompt fixes (eval-deck4, KEPT_TURNS=3): passed 2/2 in 709 s + 20 s. First speech 1.9 s, down from 42.8 s. 19 waits in one reply, caught up 46–674 s into it. Slides 1–53 shown in order; 12 never went on screen (6, 7, 9, 10, 12, 17, 19, 21, 26, 33, 38, 41), but their words partly appear in the speech, and 17, 19 and 21 repeat one diagram, so they look merged rather than skipped. No recap and no offer at the end; it ended on the grammar of slide 13. No refused tools, no log problems, no blank box. The last box carried the running example (`result = a + b * c / d`) through all seven phases. Close: 2.7 s to speech.
+- The harvest added 18 widgets (corpus 91), and 4 replays failed. Fixed (decision 49): scene parts now share a grid wrapper, not a parent turned grid. A body fixed to the frame whose content spills grows with it and is shrunk, instead of staying cut off at any zoom. Two regression replays (flex-row stacking, fixed body) each fail with their fix removed. Gates: vitest 1013, test:replay 577, tsc, lint, check:docs clean.
+- Trap: zoom shrinks a `100vh` body along with its content, and a flex column body squeezes its children to fit, so neither the body's box nor its children's span showed the overflow until the body was let grow.
+- Measured, Haiku after the prompt fixes (eval-deck4-haiku, KEPT_TURNS=3): passed 2/2 in 2326 s. First speech 3.3 s. All 53 slides fetched in order, 71 `keep_teaching` calls (70 caught up), 35 `put_elements`, 38 `control_element`, 1 new box, no log problems. Two faults: after slide 53 it kept going and said "there is nothing left to teach", and the close said goodbye twice, because the `end_session` result asked for "a short goodbye" after one was said. Both fixed in chunk 33. The harvest took the replay suite to 669, all passing.
+- Measured, Sonnet (eval-deck4): each `keep_teaching` returned only once the voice was done, and the model then took 4–18 s (a `show_page`, up to 3 `perceive_page`, then a ~570-token `put_elements`) before its next words. That silence is chunk 33's target. Also `show_page` ran at once, so slide 3 came up while the voice was on slide 2.
+
+## Continuation chunk 33: write on while the voice ends, 2026-12-10
+- `keep_teaching` is answered `KEEP_TEACHING_LEAD_S` (4 s) before the voice has said the words before it (`hold(..., lead)`). `show_page`, `hide_page` and `set_viewport` are held in the same queue as box controls, so the slide turns when the voice gets there and a zoom is never undone by the slide change called before it. While one waits, `inspect_scene` marks the measurement `heldForVoice`, and `set_viewport` returns a note instead of the old view's edges.
+- On the active document's last page `keep_teaching` does not wait: it says to close in a sentence or two and not call it again. `end_session` says to add no second goodbye.
+- Trap: the shared test `AudioContext` fake has a still clock (`currentTime = 0` as a class field, which also hides a subclass getter), so held commands only run at the turn's drain. The new test defines a moving `currentTime` on the instance.
+- Measured, Sonnet (silence = deck wall time - audio played - first speech, over the waits): eval-deck4 10.8 s per wait (709 s wall, 501 s of audio); eval-deck5 with the lead and held slide changes 8.3 s (562 s, 394 s); eval-deck6 with "one sentence about it before you build its box" 3.2 s (672 s, 608 s). First speech 2.1 s; the close 16 s. Both runs passed 2/2. The remaining gap in deck5 was the model writing a ~750-token box before any word about its slide.
+- Eval-deck6: 35 `show_page`, 20 `put_elements`, 44 `control_element`, 19 waits. One refused diagram (no nodes), redrawn as a widget on the next call.
+- The deck6 harvest found a widget cut off at every zoom: an inner wrapper at `height:100vh` with a centred column taller than the box. Decision 49 now lets such a wrapper grow too, less what sits outside it (the runtime's 2 px body padding kept the first try at zoom 0.7). Two replays: the wrapper shrinks until its content shows; a wrapper whose content fits is left alone. Replay suite 831.
+- Fixed a flaky Codex test: a fake reply timed after the fake process closed threw "write after end" into a later test (1 in 3 full runs).
+
+## Phase review fixes, 2026-12-10
+One opus review (`code-review` high plus `security-review`) over the phase 5 continuation. No security findings. Fixed, each with a regression test that fails without the fix:
+- `keepGoing` was set by every `keep_teaching` and never cleared, so a reply that went on after a waited call and closed the lesson or asked a question still started a kept-going turn. Now later text or any other call clears it.
+- The turn-end drain kept waiting (up to 15 s) after the learner stopped the turn, so the old turn's cues landed in the new one; it now flushes at once when the turn is stale, and when no spoken chunk will ever reach the next cue.
+- `set_canvas` ran at once while `show_page` was held, so the next slide's boxes appeared while the voice was still on the old slide (and a slide box showed "No document open"). Board changes now wait in the same queue while a slide change is held or within the 4 s lead; `put_elements` measured while held returns "Saved; it shows when your voice gets there".
+- A held `keep_teaching` flushed on interrupt posted `voice_caught_up`, telling the stopped model to go on, and armed a deadline timer. It now posts `interrupted`, which the store resolves as `cancelled`, and the tool says the learner spoke or stopped the lesson.
+- `hide` with an id not on the board added an empty hidden box; it is dropped with a note.
+- The "Putting it on screen" pill was hidden whenever the curtain was up, but the curtain only shows over a board with boxes.
+- Accepted: wrapping scenes in a part breaks a widget's child selectors (`.r>div`); 2 of 67 corpus scene widgets use them and their replays pass.
+- Haiku eval-deck7 (before these fixes): passed 2/2, 363 s, first speech 3.5 s, 14 waits, 7.2 s silence per wait; the eval stops after 3 kept turns, so the last-page guard was not reached (unit-tested only). Close: one goodbye.
+- Test trap: the voice-mode `startVoice` helper serves no speech, so the voice is lost and every held control runs at once; the interrupt test makes speech hang until aborted. `sseStream` takes a `hang` event that keeps the stream open until the request aborts.
+- Sonnet eval-deck8 (with these fixes): passed 2/2; deck 366 s, 302 s of audio, first speech 2.3 s, 15 waits, 4.1 s silence per wait (deck6: 3.2 s); 15 `show_page`, 13 `put_elements`, 20 `control_element`, no refused change. The close said goodbye twice in one reply ("Goodbye for now, … Goodbye, and see you next time!"). Harvesting deck7 and deck8 took the replay suite to 903, all passing.

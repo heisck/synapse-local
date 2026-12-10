@@ -27,6 +27,15 @@ export function describeBuilderTask(learnerWords: string, talkerSaid: string, br
   const medium = readBriefMedium(brief);
   // haiku's talker wrote "nothing to build. Enlarge the text …" with no medium: label (2026-12-09).
   const nothingNew = /^\s*(medium\s*:\s*)?nothing to build\b/i.test(brief);
+  // Decision 47: the talker has no tools, so "close the chat" reaches end_session through the builder.
+  if (/^\s*(medium\s*:\s*)?end the session\b/i.test(brief)) {
+    return [
+      learnerWords,
+      "",
+      `[Synapse's voice already said goodbye aloud: "${talkerSaid.trim()}"]`,
+      "[The learner asked to end the session: call end_session now, build nothing and say nothing.]",
+    ].join("\n");
+  }
   return [
     learnerWords,
     "",

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "d6c8d5329fc317f2",
+  "knownModelFaults": [],
+  "box": {
+    "id": "order",
+    "title": "a=2, b=3, c=3, d=2 (whole numbers)",
+    "content": "<style>body{margin:0;font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100%}.w{width:94%;display:flex;flex-direction:column;gap:18px;text-align:center}.c{border:3px solid #2a9d54;border-radius:12px;padding:14px;font:700 25px/1.8 monospace}.e{border-color:#d9363e}small{display:block;font:700 16px system-ui}</style><div class=\"w\"><div data-scene=\"1+\" class=\"c\"><small>Left to right: (b * c) / d first</small>2 + 3 * 3 / 2<br>2 + 9 / 2<br>2 + 4<br>= 6</div><div data-scene=\"2+\" class=\"c e\"><small>Grouped the other way: b * (c / d)</small>2 + 3 * (3 / 2)<br>2 + 3 * 1<br>= 5</div></div>"
+  }
+}

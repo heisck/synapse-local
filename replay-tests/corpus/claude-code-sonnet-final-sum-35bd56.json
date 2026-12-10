@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "35bd56892e56cb60",
+  "knownModelFaults": [],
+  "box": {
+    "id": "sum",
+    "title": "The whole journey of total = 2 + 3",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;font-size:19px}.w{display:flex;flex-direction:column;justify-content:center;gap:9px;height:100%;padding:0 16px}.r{display:flex;gap:12px;align-items:center}.n{width:250px;font-weight:700}.v{flex:1;border:2px solid #4a7dff;border-radius:8px;padding:6px 12px;font-family:monospace}</style><div class=\"w\"><div class=\"r\"><span class=\"n\">1 Lexical analyzer</span><span class=\"v\">total | = | 2 | + | 3</span></div><div class=\"r\"><span class=\"n\">2 Syntax analyzer</span><span class=\"v\">=(total, +(2, 3))</span></div><div class=\"r\"><span class=\"n\">3 Semantic analyzer</span><span class=\"v\">number + number ✓</span></div><div class=\"r\"><span class=\"n\">4 Intermediate code</span><span class=\"v\">t1 = 2 + 3; total = t1</span></div><div class=\"r\"><span class=\"n\">5 Machine-independent optimizer</span><span class=\"v\">total = 5</span></div><div class=\"r\"><span class=\"n\">6 Code generator</span><span class=\"v\">MOV R1, 5</span></div><div class=\"r\"><span class=\"n\">7 Machine-dependent optimizer</span><span class=\"v\">MOV total, 5</span></div><div data-scene=\"2\" style=\"text-align:center;margin-top:12px\"><b>Language processors:</b> compiler · interpreter · assembler · linker<br>loader (puts it in memory) · debugger (finds bugs) · profiler (finds slow parts)</div></div>"
+  }
+}

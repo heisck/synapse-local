@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "13175e0353cecdfa",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pipeline",
+    "title": "One line through the compiler",
+    "content": "<style>body{margin:0;font-family:system-ui;display:flex;align-items:center;justify-content:center;height:100%}.w{width:94%;display:flex;flex-direction:column;align-items:center;gap:18px;font-size:20px;text-align:center}h3{margin:0;font-size:24px;color:#4a7dfc}.chips{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.chips b,.code{border:2px solid #4a7dfc;border-radius:9px;padding:8px 12px;font-family:monospace}.code{font-size:22px;line-height:1.7;text-align:left}svg{width:100%;max-width:460px}svg text{font:700 18px monospace;fill:currentColor;text-anchor:middle}</style><div class=\"w\"><div class=\"code\">result = a + b * c / d</div><div data-scene=\"1\" class=\"w\"><h3>1. Scanner: split into words</h3><div class=\"chips\"><b>result</b><b>=</b><b>a</b><b>+</b><b>b</b><b>*</b><b>c</b><b>/</b><b>d</b></div></div><div data-scene=\"2\" class=\"w\"><h3>2. Parser: build a tree</h3><svg viewBox=\"0 0 400 250\"><g stroke=\"#888\" stroke-width=\"2\"><path d=\"M200 30L100 85M200 30L260 85M260 85L190 135M260 85L310 135M310 135L260 185M310 135L360 185M260 185L230 230M260 185L290 230\"/></g><g><text x=\"200\" y=\"28\">=</text><text x=\"100\" y=\"100\">result</text><text x=\"260\" y=\"100\">+</text><text x=\"190\" y=\"150\">a</text><text x=\"310\" y=\"150\">/</text><text x=\"260\" y=\"200\">*</text><text x=\"360\" y=\"200\">d</text><text x=\"230\" y=\"246\">b</text><text x=\"290\" y=\"246\">c</text></g></svg></div><div data-scene=\"3\" class=\"w\"><h3>3. Meaning check + in-between code</h3><div class=\"code\">t1 = b * c<br>t2 = t1 / d<br>t3 = a + t2<br>result = t3</div></div><div data-scene=\"4\" class=\"w\"><h3>4. Optimizer: tidy up</h3><div class=\"code\">t1 = b * c<br>t2 = t1 / d<br>result = a + t2</div></div><div data-scene=\"5\" class=\"w\"><h3>5. Code generator: machine steps</h3><div class=\"code\">LOAD R1, b<br>MUL R1, c<br>DIV R1, d<br>ADD R1, a<br>STORE result, R1</div></div></div>"
+  }
+}

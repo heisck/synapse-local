@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "46b553103202b486",
+  "knownModelFaults": [],
+  "box": {
+    "id": "translate",
+    "title": "Kofi's line gets translated",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif}.w{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;height:100vh;text-align:center;font-size:22px}.c{font-family:monospace;font-size:26px;border:2px solid #4a7dff;border-radius:10px;padding:10px 18px}.m{font-family:monospace;font-size:22px;border:2px solid #2a9d5c;border-radius:10px;padding:10px 18px;text-align:left;white-space:pre}.k{background:#4a7dff;color:#fff;border-radius:10px;padding:12px 28px;font-weight:700}.a{animation:d 1.5s infinite}@keyframes d{50%{transform:translateY(7px)}}.e{border:2px solid #d9480f;color:#d9480f;border-radius:10px;padding:10px 18px;font-family:monospace}</style><div class=\"w\"><div>Kofi writes (source language)</div><div class=\"c\" data-scene=\"1+\">total = 2 + 3</div><div class=\"a\" data-scene=\"2+\">↓</div><div class=\"k\" data-scene=\"2+\">Compiler</div><div class=\"a\" data-scene=\"2+\">↓</div><div data-scene=\"2+\">Machine reads (target language)</div><div class=\"m\" data-scene=\"2+\">LOAD  R1, 2\nADD   R1, 3\nSTORE total, R1</div><div class=\"e\" data-scene=\"3\">total = 2 +   ✗ error: something is missing after +</div></div>"
+  }
+}

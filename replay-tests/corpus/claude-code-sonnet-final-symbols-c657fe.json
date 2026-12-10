@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "c657fec1dd7cabc9",
+  "knownModelFaults": [],
+  "box": {
+    "id": "symbols",
+    "title": "The shared notebook of names",
+    "content": "<style>body{margin:0;font-family:sans-serif;font-size:22px;text-align:center}table{border-collapse:collapse;margin:24px auto}td,th{border:2px solid #94a3b8;padding:9px 16px}th{background:#ede9fe}</style><div style=\"font-family:monospace;font-size:28px;padding-top:30px\">result = a + b * c / d</div><table><tr><th>name</th><th>type</th><th>scope</th><th>memory</th></tr><tr><td>result</td><td>int</td><td>main</td><td>100</td></tr><tr><td>a</td><td>int</td><td>main</td><td>104</td></tr><tr><td>b</td><td>int</td><td>main</td><td>108</td></tr><tr><td>c</td><td>int</td><td>main</td><td>112</td></tr><tr><td>d</td><td>int</td><td>main</td><td>116</td></tr></table><p>(example values)</p>"
+  }
+}

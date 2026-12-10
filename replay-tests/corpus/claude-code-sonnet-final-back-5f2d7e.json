@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "5f2d7ef067738756",
+  "knownModelFaults": [],
+  "box": {
+    "id": "back",
+    "title": "Tidy, translate, run",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;font-size:21px}.w{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:18px;height:100%;text-align:center}.b{border:2px solid #4a7dff;border-radius:10px;padding:12px 22px;font-family:monospace;font-size:23px;white-space:pre;text-align:left}s{color:#d9480f}</style><div class=\"w\"><div data-scene=\"1\">Wasteful:<div class=\"b\">x = b * c\ny = <s>b * c</s>   ← worked out twice</div><br>Tidied:<div class=\"b\">x = b * c\ny = x</div></div><div data-scene=\"2+\">Machine orders for our line<div class=\"b\">MOV   R1, b\nMUL   R1, c\nDIV   R1, d\nADD   R1, a\nSTORE result, R1</div></div><div data-scene=\"3+\">Computer runs it with a=2, b=6, c=4, d=3<br><b style=\"font-size:30px\">result = 2 + 6 × 4 ÷ 3 = 10</b></div></div>"
+  }
+}

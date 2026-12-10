@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "33995b4506b4db3b",
+  "knownModelFaults": [],
+  "box": {
+    "id": "chain",
+    "title": "The compiler's teammates",
+    "content": "<style>body{margin:0;font-family:sans-serif;font-size:21px;text-align:center;padding-top:10px}.s{border-radius:10px;padding:10px;margin:8px 70px;background:#fde68a}.f{font-family:monospace;background:#dbeafe;border-radius:8px;padding:6px;margin:6px 130px}</style><div class=\"f\">myprog.c &nbsp;(#include, #define)</div><div data-scene=\"1+\"><div class=\"s\"><b>1 Preprocessor</b>: pastes in files, expands shortcuts</div><div class=\"f\">pure source code</div></div><div data-scene=\"2+\"><div class=\"s\"><b>2 Compiler</b>: translates</div><div class=\"f\">assembly</div></div><div data-scene=\"3+\"><div class=\"s\"><b>3 Assembler</b>: words → machine numbers</div><div class=\"f\">object file .o (has gaps)</div></div><div data-scene=\"4+\"><div class=\"s\"><b>4 Linker</b>: fills gaps using libraries</div><div class=\"f\" style=\"background:#dcfce7\">executable: a.out / .exe</div></div>"
+  }
+}

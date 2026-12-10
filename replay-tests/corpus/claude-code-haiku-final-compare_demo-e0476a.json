@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "e0476ac920011594",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compare_demo",
+    "title": "Compilation vs interpretation",
+    "content": "<div style='font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100%'><table style='border-collapse:collapse;font-size:20px'><tr style='background:#1a2b5c;color:#fff'><th style='padding:10px 14px'></th><th style='padding:10px 14px'>Compilation</th><th style='padding:10px 14px'>Interpretation</th></tr><tr><td style='padding:10px 14px;border:1px solid #ccc;font-weight:bold'>When translated</td><td style='padding:10px 14px;border:1px solid #ccc'>All at once, before running</td><td style='padding:10px 14px;border:1px solid #ccc'>Line by line, while running</td></tr><tr><td style='padding:10px 14px;border:1px solid #ccc;font-weight:bold'>Output</td><td style='padding:10px 14px;border:1px solid #ccc'>An executable file</td><td style='padding:10px 14px;border:1px solid #ccc'>No file: runs directly</td></tr><tr><td style='padding:10px 14px;border:1px solid #ccc;font-weight:bold'>Speed of running</td><td style='padding:10px 14px;border:1px solid #ccc'>Faster</td><td style='padding:10px 14px;border:1px solid #ccc'>Slower</td></tr><tr><td style='padding:10px 14px;border:1px solid #ccc;font-weight:bold'>Errors found</td><td style='padding:10px 14px;border:1px solid #ccc'>Before running</td><td style='padding:10px 14px;border:1px solid #ccc'>Right at the line, as it runs</td></tr></table></div>"
+  }
+}

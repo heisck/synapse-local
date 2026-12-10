@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-sonnet",
+    "step": "final",
+    "harvested": "2026-12-10"
+  },
+  "contentHash": "3bc09e46ec7f64d2",
+  "knownModelFaults": [],
+  "box": {
+    "id": "versus",
+    "title": "Same program, two ways",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:520px;gap:18px;text-align:center;font-size:21px}pre{font-size:23px;margin:0;text-align:left;border:2px solid #999;border-radius:10px;padding:10px 20px}.r{display:flex;gap:18px;width:94%}.r>div{flex:1;border:3px solid #4a6cf7;border-radius:12px;padding:14px}.r>div+div{border-color:#e8801a}.x{color:#d33;font-weight:bold}</style><pre>1  print(\"Hi Ama\")\n2  x = (5 + 3\n3  print(x)</pre><div class=\"r\"><div><b>Compiler</b><p>checks and translates everything first</p><p class=\"x\">Error on line 2.<br>Nothing runs.</p><p data-scene=\"2+\">Once fixed: runs <b>fast</b></p></div><div><b>Interpreter</b><p>goes line by line</p><p>Hi Ama</p><p class=\"x\">Error on line 2.<br>Stops there.</p><p data-scene=\"2+\">Runs <b>slower</b>, easy to debug</p></div></div>"
+  }
+}
