@@ -488,3 +488,57 @@ describe("SpeechFeed takenUpTo", () => {
     expect(feed.takenUpTo).toBeLessThanOrEqual(feed.caption.spoken.length);
   });
 });
+
+describe("SpeechFeed gates (phase 8 decision 11)", () => {
+  it("says the words before a closed gate and holds the rest until it opens", async () => {
+    const feed = new SpeechFeed();
+    feed.push("A compiler reads your code first. ");
+    const open = feed.gateAt(feed.caption.spoken.trimEnd().length);
+    feed.push("Here is its front end. It turns letters into tokens.");
+    feed.finish();
+    expect(feed.take()).toBe("A compiler reads your code first.");
+    expect(feed.take()).toBe("");
+    expect(feed.done).toBe(false);
+    const woken = feed.next();
+    open();
+    await woken;
+    expect(feed.takeAll().join(" ")).toBe("Here is its front end. It turns letters into tokens.");
+    expect(feed.done).toBe(true);
+  });
+
+  it("holds even when the voice is exactly at the gate already", () => {
+    const feed = new SpeechFeed();
+    feed.push("One. ");
+    expect(feed.take()).toBe("One.");
+    const open = feed.gateAt(feed.takenUpTo);
+    feed.push("Two.");
+    feed.finish();
+    expect(feed.take()).toBe("");
+    open();
+    expect(feed.take()).toBe("Two.");
+  });
+
+  it("does nothing for a point the voice has already said past, and opening twice is harmless", () => {
+    const feed = new SpeechFeed();
+    feed.push("One. Two. ");
+    expect(feed.take()).toBe("One. Two.");
+    const open = feed.gateAt(2);
+    feed.push("Three.");
+    feed.finish();
+    expect(feed.take()).toBe("Three.");
+    open();
+    open();
+  });
+
+  it("drops its gates when the learner talks over the voice", () => {
+    const feed = new SpeechFeed();
+    feed.push("One. ");
+    feed.gateAt(feed.caption.spoken.trimEnd().length);
+    feed.push("Two. ");
+    expect(feed.take()).toBe("One.");
+    feed.skip();
+    feed.push("Three.");
+    feed.finish();
+    expect(feed.take()).toBe("Three.");
+  });
+});

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "6885f03c6874924c",
+  "knownModelFaults": [],
+  "box": {
+    "id": "expr_tokens",
+    "title": "A longer line, in tokens",
+    "content": "<style>@keyframes drop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}.grid{display:grid;justify-items:center}.grid>*{grid-area:1/1}.row{display:flex;justify-content:center;flex-wrap:wrap;gap:6px}.chip{display:inline-flex;align-items:center;justify-content:center;min-width:44px;border:2px solid #4a6fa5;border-radius:8px;padding:4px 8px;font-family:monospace;font-size:18px;background:rgba(74,111,165,0.08);animation:drop 0.4s ease both}.id{border-color:#2a7fbf;background:rgba(42,127,191,0.18);color:#1d5c8c}.op{border-color:#c97a1a;background:rgba(201,122,26,0.18);color:#8a4f0a}.leg{display:flex;justify-content:center;gap:24px;font-size:13px;margin-top:6px}.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:middle}</style><div style=\"display:flex;flex-direction:column;justify-content:center;gap:12px;height:100%;box-sizing:border-box;padding:10px;font-family:system-ui,sans-serif;color:inherit\"><div data-scene=\"1+\" style=\"font-family:monospace;font-size:20px;text-align:center\">result = a + b * c / d</div><div class=\"grid\"><div class=\"row\" data-scene=\"2\"><span class=\"chip\" style=\"animation-delay:0s\">result</span><span class=\"chip\" style=\"animation-delay:0.15s\">=</span><span class=\"chip\" style=\"animation-delay:0.3s\">a</span><span class=\"chip\" style=\"animation-delay:0.45s\">+</span><span class=\"chip\" style=\"animation-delay:0.6s\">b</span><span class=\"chip\" style=\"animation-delay:0.75s\">*</span><span class=\"chip\" style=\"animation-delay:0.9s\">c</span><span class=\"chip\" style=\"animation-delay:1.05s\">/</span><span class=\"chip\" style=\"animation-delay:1.2s\">d</span></div><div class=\"row\" data-scene=\"3+\"><span class=\"chip id\">result</span><span class=\"chip op\">=</span><span class=\"chip id\">a</span><span class=\"chip op\">+</span><span class=\"chip id\">b</span><span class=\"chip op\">*</span><span class=\"chip id\">c</span><span class=\"chip op\">/</span><span class=\"chip id\">d</span></div></div><div class=\"leg\" data-scene=\"3+\"><span><span class=\"sw\" style=\"background:#2a7fbf\"></span>identifier = a name</span><span><span class=\"sw\" style=\"background:#c97a1a\"></span>operator = a symbol that does something</span></div></div>"
+  }
+}

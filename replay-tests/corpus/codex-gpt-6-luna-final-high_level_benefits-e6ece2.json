@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "e6ece2c23da57514",
+  "knownModelFaults": [],
+  "box": {
+    "id": "high_level_benefits",
+    "title": "Why use a high-level language?",
+    "content": "<style>\n*{box-sizing:border-box}.wrap{height:100%;display:flex;align-items:center;justify-content:center;padding:20px;color:var(--foreground);font-family:system-ui,sans-serif}.card{border:1px solid var(--border);background:var(--card);border-radius:16px;padding:28px 36px;text-align:center;min-width:430px}.tag{color:var(--muted-foreground);font-size:16px;margin-bottom:16px}.code{font:25px ui-monospace,monospace;background:var(--border);border-radius:10px;padding:16px;margin:10px}.thought{font-size:23px;color:var(--primary)}.bad{font-size:20px;color:#c62828}.stack{font:18px/1.65 ui-monospace,monospace;text-align:left;display:inline-block;background:var(--border);padding:14px 26px;border-radius:10px}.compare{display:flex;align-items:center;justify-content:center;gap:22px;flex-wrap:wrap}.arrow{font-size:24px;color:var(--primary)}\n</style>\n<div class=\"wrap\">\n<div class=\"card\" data-scene=\"1\"><div class=\"tag\">Think in a person-friendly way</div><div class=\"thought\">“add two and three”</div><div class=\"code\">print(2 + 3)</div></div>\n<div class=\"card\" data-scene=\"2\"><div class=\"tag\">Compiler catches some mistakes</div><div class=\"code\">print(2 + )</div><div class=\"bad\">▲ some mistakes detected</div></div>\n<div class=\"card\" data-scene=\"3\"><div class=\"tag\">Shorter equivalent program</div><div class=\"compare\"><div class=\"code\">print(2 + 3)</div><div class=\"arrow\">⇄</div><div class=\"stack\">LOAD 2<br>LOAD 3<br>ADD<br>PRINT<br>HALT</div></div></div>\n</div>"
+  }
+}

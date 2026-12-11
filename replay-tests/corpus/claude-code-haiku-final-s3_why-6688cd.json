@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "6688cd0b238d45e6",
+  "knownModelFaults": [],
+  "box": {
+    "id": "s3_why",
+    "title": "Why high-level languages are better for people",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;background:transparent}.wrap{display:flex;align-items:center;justify-content:space-around;height:100%;padding:20px;box-sizing:border-box;gap:30px}.box{border:2px solid #888;border-radius:12px;padding:18px 22px;background:#fff;color:#111;min-width:300px;text-align:left}.lbl{font-size:15px;color:#666;margin-bottom:10px}.code{font-family:monospace;font-size:22px;line-height:1.6;white-space:pre}.n{font-size:40px;font-weight:700;color:#2563eb;margin-top:12px}.hi{border-color:#2563eb}</style><div class=\"wrap\"><div class=\"box hi\"><div class=\"lbl\">High-level: the way a person thinks</div><div class=\"code\">total = 2 + 3</div><div class=\"n\">1 line</div></div><div class=\"box\"><div class=\"lbl\">Machine language: the same sum</div><div class=\"code\">LOAD 2\nADD 3\nSTORE total</div><div class=\"n\">3 lines</div></div></div>"
+  }
+}

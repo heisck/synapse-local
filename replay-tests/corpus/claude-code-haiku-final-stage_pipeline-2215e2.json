@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "2215e2679ec83c0c",
+  "knownModelFaults": [],
+  "box": {
+    "id": "stage_pipeline",
+    "title": "Stages, one after another",
+    "content": "<style>.row{display:flex;gap:6px}.s{position:relative;flex:1;border:2px solid #4a6fa5;border-radius:8px;padding:6px 4px 10px;background:rgba(74,111,165,0.08);text-align:center;font-size:12px;font-weight:600;color:inherit}.bar{position:absolute;left:0;right:0;bottom:-6px;height:5px;border-radius:3px;background:#e09f3e}.chip{display:inline-block;border:2px solid #4a6fa5;border-radius:6px;padding:3px 8px;margin:2px;font-family:monospace;font-size:15px}.m{font-family:monospace;font-size:15px}.note{font-size:12px;opacity:0.85}</style><div style=\"display:flex;flex-direction:column;gap:8px;height:100%;box-sizing:border-box;padding:8px;font-family:system-ui,sans-serif;color:inherit\"><div class=\"row\"><div class=\"s\">Scanner (lexical analysis)<div class=\"bar\" data-scene=\"1\"></div></div><div class=\"s\">Parser (syntax analysis)<div class=\"bar\" data-scene=\"2\"></div></div><div class=\"s\">Semantic analysis<div class=\"bar\" data-scene=\"3\"></div></div><div class=\"s\">Intermediate code generator<div class=\"bar\" data-scene=\"4\"></div></div><div class=\"s\">Optimizer<div class=\"bar\" data-scene=\"5\"></div></div><div class=\"s\">Code generator<div class=\"bar\" data-scene=\"6\"></div></div></div><div style=\"font-size:11px;text-align:center\"><span style=\"border:1px dashed #4a6fa5;border-radius:6px;padding:2px 8px\">Symbol table: shared by the first three stages</span></div><div style=\"flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px\"><div style=\"font-size:12px;opacity:0.8\">Output of this stage</div><div data-scene=\"1\"><span class=\"chip\">total</span><span class=\"chip\">=</span><span class=\"chip\">2</span><span class=\"chip\">+</span><span class=\"chip\">3</span></div><div data-scene=\"2\" style=\"display:flex;flex-direction:column;align-items:center\"><span class=\"chip\">+</span><div style=\"display:flex;gap:30px\"><span class=\"chip\">2</span><span class=\"chip\">3</span></div><div class=\"m\" style=\"margin-top:4px\">total =</div></div><div data-scene=\"3\" class=\"m\">total &#10003; <span class=\"note\">name is known</span></div><div data-scene=\"4\" class=\"m\">ADD 2, 3 -&gt; total</div><div data-scene=\"5\" class=\"m\">total = 5 <span class=\"note\">(sum done in advance)</span></div><div data-scene=\"6\" class=\"m\">LOAD 2<br>ADD 3<br>STORE total</div></div></div>"
+  }
+}

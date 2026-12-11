@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "2d417ab7213b9884",
+  "knownModelFaults": [],
+  "box": {
+    "id": "high_level_benefits",
+    "title": "Why use a high-level language?",
+    "content": "<style>\n*{box-sizing:border-box}.wrap{height:100%;display:flex;flex-direction:column;justify-content:center;gap:18px;color:var(--foreground);font-family:inherit}.compare{display:flex;align-items:stretch;justify-content:center;gap:28px}.side{border:1px solid var(--border);background:var(--card);border-radius:14px;padding:16px 22px;flex:1;max-width:480px}.label{font-size:14px;color:var(--muted-foreground);margin-bottom:9px}.code{font-family:monospace;font-size:19px;font-weight:600}.steps{font:15px/1.55 monospace}.calls{display:flex;justify-content:center;gap:14px;flex-wrap:wrap}.pill{border:1px solid var(--border);border-radius:999px;padding:9px 14px;font-size:14px;background:var(--card);text-align:center}\n</style><div class=\"wrap\"><div class=\"compare\"><div class=\"side\"><div class=\"label\">High-level language</div><div class=\"code\">total = 2 + 3</div></div><div class=\"side\"><div class=\"label\">Machine-like steps</div><div class=\"steps\">LOAD 2<br>ADD 3<br>STORE total</div></div></div><div class=\"calls\"><div class=\"pill\">closer to human thinking</div><div class=\"pill\">some mistakes flagged</div><div class=\"pill\">shorter programs</div></div></div>"
+  }
+}

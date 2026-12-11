@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "2bfd1ce514fe6f90",
+  "knownModelFaults": [],
+  "box": {
+    "id": "architecture_stages",
+    "title": "Compiler stages",
+    "content": "<div class=\"stages\">\n  <div class=\"source\"><b>Source</b><code>total = a + b</code></div>\n  <div class=\"arrow\">→</div>\n  <div class=\"stage\" data-scene=\"1\"><b>Scanner</b><small>tokens</small><div class=\"chips\"><i>total</i><i>=</i><i>a</i><i>+</i><i>b</i></div></div>\n  <div class=\"arrow\" data-scene=\"1\">→</div>\n  <div class=\"stage\" data-scene=\"2\"><b>Parser</b><small>syntax tree</small><div class=\"tree\"><span>+</span><div><i>a</i><i>b</i></div></div></div>\n  <div class=\"arrow\" data-scene=\"2\">→</div>\n  <div class=\"stage\" data-scene=\"3\"><b>Semantic Analysis</b><small>names / types</small><div class=\"symbol\">Symbol Table<br><code>a, b: numbers</code></div><div class=\"ir\">Intermediate Code<br><code>total ← a + b</code></div></div>\n  <div class=\"arrow\" data-scene=\"3\">→</div>\n  <div class=\"stage\" data-scene=\"4\"><b>Optimizer</b><small>improve code</small><div class=\"arrow\">→ Code Generator</div><code class=\"target\">LOAD a<br>ADD b<br>STORE total</code></div>\n</div>\n<style>\n.stages{height:100%;display:flex;align-items:center;justify-content:center;gap:clamp(4px,.7vw,10px);font:clamp(.78em,1vw,1em) system-ui,sans-serif;color:var(--foreground)}\n.stage,.source{border:1px solid var(--border);border-radius:12px;padding:12px;text-align:center;background:var(--card);min-width:115px}\n.source{min-width:130px}.source code{display:block;margin-top:12px}\nb{display:block;font-size:1.05em}.arrow{color:var(--primary);font-size:1.3em;font-weight:800}\nsmall{display:block;color:var(--muted-foreground);margin:5px}\ncode{font-family:monospace}\n.chips i{display:inline-block;padding:5px;margin:2px;border:1px solid var(--border);border-radius:7px;font-style:normal;font-family:monospace}\n.tree{margin:10px auto}.tree span{display:inline-block;border-radius:50%;background:var(--primary);color:var(--card);padding:5px 10px}.tree div{display:flex;justify-content:center;gap:24px;margin-top:8px}\n.tree i{font-style:normal;border:1px solid var(--border);border-radius:8px;padding:4px 8px}\n.symbol,.ir{margin-top:7px;padding:6px;border-radius:7px;background:var(--card);border:1px solid var(--border);font-size:.78em}\n.target{display:block;margin-top:8px;padding:8px;border-radius:8px;border:1px solid var(--border)}\n</style>\n<script>synapse.on(\"scene\", ({n}) => {});</script>"
+  }
+}

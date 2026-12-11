@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "a86a249f17bf0e36",
+  "knownModelFaults": [],
+  "box": {
+    "id": "why_high",
+    "title": "Why use a high-level language?",
+    "content": "<style>\n*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;color:var(--foreground)}.wrap{height:100%;min-height:330px;padding:24px;display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:center}.card{border:1px solid var(--border);border-radius:16px;background:var(--card);padding:18px}.tag{font-size:13px;color:var(--chart-2);font-weight:700;text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px}pre{font:600 17px ui-monospace,monospace;line-height:1.6;margin:0}.callouts{grid-column:1/-1;display:flex;justify-content:center;gap:12px;flex-wrap:wrap}.pill{padding:10px 14px;border-radius:999px;background:color-mix(in srgb,var(--chart-2) 16%,var(--card));font-weight:600;text-align:center}\n</style><div class=\"wrap\">\n<div class=\"card\"><div class=\"tag\">High-level · easy to read</div><pre>total = 2 + 3</pre></div>\n<div class=\"card\"><div class=\"tag\">Machine-like · many steps</div><pre>LOAD 2<br>ADD 3<br>STORE total<br>CHECK result</pre></div>\n<div class=\"callouts\"><div class=\"pill\">Closer to human thinking</div><div class=\"pill\">Compiler can spot some mistakes</div><div class=\"pill\">Shorter programs</div></div>\n</div>"
+  }
+}

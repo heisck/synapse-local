@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "de278586d441f019",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_flow",
+    "title": "Source in, target out",
+    "content": "<style>\n.wrap{display:flex;align-items:center;justify-content:center;gap:18px;height:100%;font-family:system-ui,sans-serif;padding:16px;box-sizing:border-box;flex-wrap:wrap}\n.box{border:2px solid currentColor;border-radius:12px;padding:14px 16px;min-width:180px;background:transparent;text-align:left}\n.box h3{margin:0 0 10px;font-size:15px;font-weight:600;opacity:.8}\ncode,.line{font-family:ui-monospace,monospace;font-size:15px;display:block;line-height:1.7}\n.arrow{font-size:28px;opacity:.7}\n.gear{font-size:44px;text-align:center;line-height:1.2}\n.cap{text-align:center;font-size:14px;opacity:.75;margin-top:6px}\n</style>\n<div class=\"wrap\">\n  <div class=\"box\">\n    <h3>Source language</h3>\n    <code>total = 2 + 3</code>\n  </div>\n  <div class=\"arrow\">&#8594;</div>\n  <div class=\"box\" style=\"text-align:center\">\n    <h3>Compiler</h3>\n    <div class=\"gear\">&#9881;</div>\n    <div class=\"cap\">translates</div>\n  </div>\n  <div class=\"arrow\">&#8594;</div>\n  <div class=\"box\">\n    <h3>Target language</h3>\n    <span class=\"line\">LOAD 2</span>\n    <span class=\"line\">ADD 3</span>\n    <span class=\"line\">STORE total</span>\n  </div>\n</div>"
+  }
+}

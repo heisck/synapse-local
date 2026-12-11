@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "8e4d0deee6288adc",
+  "knownModelFaults": [],
+  "box": {
+    "id": "expression_tokens",
+    "title": "Tokens in an expression",
+    "content": "<div class=\"source\"><b>Input</b><code>result = a + b * c / d</code></div>\n<div class=\"arrow\">↓ Scanner splits the text into ordered tokens ↓</div>\n<div class=\"tokens\">\n  <div class=\"token\"><strong>result</strong><small>identifier</small></div>\n  <div class=\"token\"><strong>=</strong><small>operator</small></div>\n  <div class=\"token\"><strong>a</strong><small>identifier</small></div>\n  <div class=\"token\"><strong>+</strong><small>operator</small></div>\n  <div class=\"token\"><strong>b</strong><small>identifier</small></div>\n  <div class=\"token\"><strong>*</strong><small>operator</small></div>\n  <div class=\"token\"><strong>c</strong><small>identifier</small></div>\n  <div class=\"token\"><strong>/</strong><small>operator</small></div>\n  <div class=\"token\"><strong>d</strong><small>identifier</small></div>\n</div>\n<style>\n.source{text-align:center;font-family:system-ui,sans-serif;color:var(--foreground)}\n.source code{display:inline-block;margin:10px;font:700 clamp(1.2em,2.4vw,1.8em) monospace;padding:12px 18px;border-radius:10px;background:var(--card);border:1px solid var(--border)}\n.arrow{text-align:center;margin:14px;color:var(--primary);font:700 1.05em system-ui}\n.tokens{display:flex;justify-content:center;gap:clamp(5px,1vw,14px);flex-wrap:wrap;font-family:system-ui,sans-serif}\n.token{min-width:82px;padding:12px 8px;border:1px solid var(--border);border-radius:12px;text-align:center;background:var(--card);color:var(--foreground)}\n.token strong{font:700 clamp(1.1em,1.8vw,1.5em) monospace}.token small{display:block;margin-top:7px;color:var(--muted-foreground);font-size:.9em}\n</style>"
+  }
+}

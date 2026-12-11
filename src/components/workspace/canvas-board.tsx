@@ -10,7 +10,11 @@ import { DATA_KINDS, type CanvasElement, type CanvasState, type TextSize } from 
 import { placeElementsInGrid } from "@/lib/workspace/place-elements-in-grid";
 import { CANVAS_GAP_PX, MIN_COLUMN_PX, growBoxesIntoEmptyCells, measureRowNeeds, packUsedRows, shareRowHeights, type BoxNeed } from "@/lib/workspace/fit-canvas-to-screen";
 import { FitContentToBox } from "@/components/workspace/fit-content-to-box";
+import { measureDrawnExtent } from "@/lib/workspace/centre-drawn-content";
+import { CAPTION_INSET_PX, measureBoardDrawing, pickCaptionSpot, type CaptionPlace, type CaptionSpot } from "@/lib/workspace/pick-caption-spot";
 import { cn } from "@/lib/utils";
+import { drawInPieces } from "@/lib/workspace/draw-in-pieces";
+import { getLiveWidget } from "@/lib/widgets/live-widgets";
 
 /** On a narrow screen (columns reflowed), a row never gets shorter than this and the board scrolls instead. */
 const MIN_ROW_PX = 220;
@@ -33,10 +37,13 @@ export function CanvasBoard({
   reply,
   scrollRequest,
   onWidgetEvent,
-  replyClearOf,
+  mascotCorner,
   curtain,
   pointAt,
+  waiting,
 }: {
+  /** Parts built but not yet reached by the voice (phase 8 decision 11): each keeps its cell, unseen and unread. */
+  waiting?: ReadonlySet<string>;
   onWidgetEvent?: WidgetEventHandler;
   /** Boxes the voice has just reached glow once (phase 7 chunk 6); a new key glows them again. */
   pointAt?: { ids: readonly string[]; key: number };
@@ -44,13 +51,34 @@ export function CanvasBoard({
   curtain?: ReactNode;
   canvas: CanvasState;
   slide: ReactNode;
-  /** The spoken reply, shown in its own full-width box under the grid. */
+  /** The spoken reply: a caption card floating over the boxes where it hides least of what they draw. */
   reply?: ReactNode;
   scrollRequest?: { id: string };
-  /** The bottom corner the floating mascot sits in: kept clear in the reply box, or under the board when there is none. */
-  replyClearOf?: "left" | "right";
+  /** The corner the floating mascot sits in, over the board (owner, 2026-12-11): the reply card keeps clear of it. */
+  mascotCorner?: string;
 }) {
   const boardRef = useRef<HTMLDivElement>(null);
+  // A part leaving `waiting` draws in (decision 11): the frame fades in, then its pieces in reading order. Before paint,
+  // so the box never shows whole first.
+  const wasWaiting = useRef<ReadonlySet<string>>(new Set());
+  useLayoutEffect(() => {
+    const before = wasWaiting.current;
+    wasWaiting.current = waiting ?? new Set();
+    const board = boardRef.current;
+    if (!board) return;
+    before.forEach((id) => {
+      if (waiting?.has(id)) return;
+      const box = board.querySelector<HTMLElement>(`[data-canvas-element="${CSS.escape(id)}"]`);
+      if (!box) return;
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      if (!reduced && typeof box.animate === "function") box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out", fill: "backwards" });
+      const body = box.querySelector("[data-canvas-body]") ?? box;
+      const pieces = drawInPieces(body, 120);
+      // A custom widget draws in inside its own frame.
+      getLiveWidget(id)?.send?.("synapse:reveal", {});
+      console.info("[Parts] drew in", { id, pieces, reduced: Boolean(reduced) });
+    });
+  }, [waiting]);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
     const el = boardRef.current;
@@ -104,10 +132,56 @@ export function CanvasBoard({
     scrollBoxIntoBoard(boardRef.current, scrollRequest.id, "instant");
   }, [size.height, scrollRequest, userScrolled]);
 
+  const replyRef = useRef<HTMLElement>(null);
+  const [replyPlace, setReplyPlace] = useState<CaptionPlace>({ spot: "bottom-centre", nudge: 0 });
+  const replySpot = replyPlace.spot;
+  const hasReply = Boolean(reply);
+  // The box being taught: the last one pointed at or landed. It stays the focus after its glow fades, because the talk
+  // stays on it, and the card keeps off it (FOCUS_WEIGHT).
+  const focusRef = useRef<readonly string[]>([]);
+  const placeRef = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    if (!pointAt?.ids.length) return;
+    focusRef.current = pointAt.ids;
+    placeRef.current?.();
+  }, [pointAt]);
+  useLayoutEffect(() => {
+    const board = boardRef.current, card = replyRef.current, area = board?.parentElement;
+    if (!hasReply || !board || !card || !area || typeof ResizeObserver === "undefined") return;
+    let spot: CaptionSpot | undefined;
+    const place = () => {
+      const space = area.getBoundingClientRect();
+      if (!space.width || !space.height) return;
+      const mascot = document.querySelector("[data-testid=corner-mascot]")?.getBoundingClientRect();
+      const blocked = mascot && mascot.width ? [{ left: mascot.left - space.left, top: mascot.top - space.top, width: mascot.width, height: mascot.height }] : [];
+      const next = pickCaptionSpot(space, { width: card.offsetWidth, height: card.offsetHeight }, measureBoardDrawing(board, space, measureDrawnExtent, focusRef.current), spot, blocked);
+      spot = next.spot;
+      setReplyPlace((was) => (was.spot === next.spot && was.nudge === next.nudge ? was : next));
+    };
+    place();
+    placeRef.current = place;
+    // Boxes land, fit, centre and scroll over many frames: look again a moment after things settle.
+    let queued = 0;
+    const soon = () => { if (!queued) queued = window.setTimeout(() => { queued = 0; place(); }, 250); };
+    const sizes = new ResizeObserver(soon);
+    sizes.observe(area);
+    sizes.observe(card);
+    const changes = new MutationObserver(soon);
+    changes.observe(board, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-drawn", "data-centre-shift", "data-fit-scale", "data-waiting"] });
+    board.addEventListener("scroll", soon, { passive: true });
+    return () => {
+      placeRef.current = undefined;
+      sizes.disconnect();
+      changes.disconnect();
+      board.removeEventListener("scroll", soon);
+      clearTimeout(queued);
+    };
+  }, [hasReply, mascotCorner]);
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-3" data-testid="canvas">
-      {/* With no reply box under the board, the mascot in a bottom corner would sit on the boxes: keep a strip clear. */}
-      <div className={cn("relative flex min-h-0 flex-1 flex-col", !reply && replyClearOf && "mb-16")}>
+      {/* The mascot floats over the board (owner, 2026-12-11: "put the mascot on top of the canvas so the canvas is taller"). */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={boardRef} data-canvas-board="" data-scene-panel="canvas" inert={Boolean(curtain)} onWheel={() => setUserScrolled(scrollRequest)} onTouchMove={() => setUserScrolled(scrollRequest)} className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]">
         <div
           className="grid"
@@ -126,7 +200,10 @@ export function CanvasBoard({
                 aria-label={element.title || element.id.replaceAll("_", " ")}
                 style={{ gridColumn: `${cell.column} / span ${cell.columnSpan}`, gridRow: `${cell.row} / span ${cell.rowSpan}` }}
                 data-pointed={pointAt?.ids.includes(element.id) ? "" : undefined}
-                className="relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card/80 p-3 text-left"
+                data-waiting={waiting?.has(element.id) ? "" : undefined}
+                aria-hidden={waiting?.has(element.id) || undefined}
+                // A class, not an inline style: the layout animation owns the box's inline visibility and clears it.
+                className={cn("relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card/80 p-3 text-left", waiting?.has(element.id) && "invisible")}
               >
                 {pointAt?.ids.includes(element.id) && (
                   <span key={pointAt.key} data-point-ring="" aria-hidden className="pointer-events-none absolute inset-0 z-10 rounded-2xl" />
@@ -155,13 +232,28 @@ export function CanvasBoard({
           {curtain}
         </div>
       )}
-      </div>
       {reply && (
-        <section data-scene-panel="response" aria-label="Reply" className={cn("max-h-[24%] min-h-0 shrink-0 overflow-auto rounded-2xl border border-border bg-card/80 px-4 py-3", replyClearOf === "left" && "pl-16", replyClearOf === "right" && "pr-16")}
-          data-reply-clear-of={replyClearOf}>
+        // Floats over the boxes (owner, 2026-12-11: "isolate the message box and make it overlap the div"); a solid card
+        // with the one shadow on the board, since it is the one thing that floats. It glides between spots.
+        <motion.section
+          ref={replyRef}
+          layout="position"
+          transition={{ duration: 0.25, ease: "easeOut" }}
+          data-scene-panel="response"
+          data-caption-spot={replySpot}
+          aria-label="Reply"
+          // Stepped in from its edge to clear the floating mascot (pickCaptionSpot's nudge).
+          style={replyPlace.nudge ? { [replySpot.startsWith("top") ? "top" : "bottom"]: CAPTION_INSET_PX + replyPlace.nudge } : undefined}
+          className={cn(
+            "absolute z-30 max-h-[45%] w-[min(44rem,calc(100%-1.5rem))] overflow-auto rounded-2xl border border-border bg-card px-4 py-3 shadow-lg",
+            replySpot.startsWith("top") ? "top-3" : "bottom-3",
+            replySpot.endsWith("left") ? "left-3" : replySpot.endsWith("right") ? "right-3" : "left-1/2 -translate-x-1/2",
+          )}
+        >
           {reply}
-        </section>
+        </motion.section>
       )}
+      </div>
     </div>
   );
 }

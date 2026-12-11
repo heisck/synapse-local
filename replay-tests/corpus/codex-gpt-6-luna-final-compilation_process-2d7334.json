@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "2d733418556ca2c0",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compilation_process",
+    "title": "Compilation preserves meaning",
+    "content": "<style>\n*{box-sizing:border-box}.wrap{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:16px;color:var(--foreground);font-family:inherit}.row{display:flex;align-items:stretch;justify-content:center;gap:12px;width:100%}.box{border:1px solid var(--border);background:var(--card);border-radius:12px;padding:14px 16px;text-align:center;min-width:160px}.label{font-size:13px;color:var(--muted-foreground);margin-bottom:8px}.code{font:15px/1.5 monospace;font-weight:600}.arrow{align-self:center;color:var(--primary);font-size:26px}.note{border:1px solid var(--border);border-radius:10px;padding:9px 14px;color:var(--muted-foreground);font-size:14px}\n</style><div class=\"wrap\"><div class=\"row\"><div class=\"box\"><div class=\"label\">Input Program</div><div class=\"code\">total = 2 + 3</div></div><div class=\"arrow\">→</div><div class=\"box\"><div class=\"label\">Compiler</div><div class=\"code\">translate</div></div><div class=\"arrow\">→</div><div class=\"box\"><div class=\"label\">Target Program</div><div class=\"code\">LOAD 2;<br>ADD 3;<br>STORE total</div></div></div><div class=\"row\"><div class=\"box\"><div class=\"label\">Output</div><div class=\"code\">5</div></div><div class=\"box\"><div class=\"label\">Error messages</div><div class=\"code\">reported if found</div></div></div><div class=\"note\">Source and target programs have the same meaning.</div></div>"
+  }
+}

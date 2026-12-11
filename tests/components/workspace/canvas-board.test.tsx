@@ -102,13 +102,45 @@ describe("CanvasBoard", () => {
     expect(narrow.container.querySelector('[data-canvas-element="tall"] [data-canvas-content]')!.className).not.toContain("my-auto");
   });
 
-  it("keeps a strip under the boxes clear for the mascot when there is no reply box, and none when the reply box is there", () => {
+  it("gives the boxes the full height: the mascot floats over the board, with no strip kept for it", () => {
     sizeBoard(1200, 612);
-    const alone = render(<CanvasBoard canvas={GRID} slide={null} replyClearOf="left" />);
-    expect(alone.container.querySelector("[data-canvas-board]")!.parentElement!.className).toContain("mb-16");
-    alone.unmount();
-    const withReply = render(<CanvasBoard canvas={GRID} slide={null} replyClearOf="left" reply={<p>hi</p>} />);
-    expect(withReply.container.querySelector("[data-canvas-board]")!.parentElement!.className).not.toContain("mb-16");
+    const { container } = render(<CanvasBoard canvas={GRID} slide={null} mascotCorner="bottom-left" reply={<p>hi</p>} />);
+    expect(container.querySelector("[data-canvas-board]")!.parentElement!.className).not.toContain("mb-16");
+  });
+
+  it("keeps a waiting part in its cell, unseen and unread, then draws it in when the voice reaches it (phase 8 decision 11)", () => {
+    sizeBoard(1200, 612);
+    const animate = vi.fn(() => ({}) as Animation);
+    HTMLElement.prototype.animate = animate as unknown as HTMLElement["animate"];
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const { container, rerender } = render(<CanvasBoard canvas={GRID} slide={null} waiting={new Set(["notes"])} />);
+    const notes = () => container.querySelector<HTMLElement>("[data-canvas-element='notes']")!;
+    expect(notes().classList.contains("invisible")).toBe(true);
+    expect(notes().getAttribute("aria-hidden")).toBe("true");
+    expect(notes().style.gridColumn).toContain("3");
+    expect(animate).not.toHaveBeenCalled();
+    rerender(<CanvasBoard canvas={GRID} slide={null} waiting={new Set()} />);
+    expect(notes().classList.contains("invisible")).toBe(false);
+    expect(notes().hasAttribute("aria-hidden")).toBe(false);
+    expect(animate.mock.contexts).toContain(notes());
+    expect(info.mock.calls.some(([message, context]) => message === "[Parts] drew in" && (context as { id: string }).id === "notes")).toBe(true);
+    // Nothing draws in again on the next render.
+    animate.mockClear();
+    rerender(<CanvasBoard canvas={GRID} slide={null} waiting={new Set()} />);
+    expect(animate).not.toHaveBeenCalled();
+    delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
+  });
+
+  it("shows a released part at once under reduced motion", () => {
+    sizeBoard(1200, 612);
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), addEventListener() {}, removeEventListener() {} }));
+    const animate = vi.fn(() => ({}) as Animation);
+    HTMLElement.prototype.animate = animate as unknown as HTMLElement["animate"];
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const { rerender } = render(<CanvasBoard canvas={GRID} slide={null} waiting={new Set(["notes"])} />);
+    rerender(<CanvasBoard canvas={GRID} slide={null} waiting={new Set()} />);
+    expect(animate).not.toHaveBeenCalled();
+    delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
   });
 
   it("lights only the pointed boxes, and lights them again for a new point at the same box", () => {
@@ -187,15 +219,14 @@ describe("CanvasBoard", () => {
   });
 });
 
-describe("CanvasBoard reply box and the floating mascot", () => {
-  it("keeps the mascot's side of the reply box clear, and pads nothing when the mascot is at the top", () => {
-    const { rerender } = render(<CanvasBoard canvas={EMPTY_CANVAS} slide={null} reply={<p>words</p>} replyClearOf="left" />);
+describe("CanvasBoard reply card", () => {
+  it("floats the reply over the boxes, centred at the bottom until something is measured there", () => {
+    render(<CanvasBoard canvas={EMPTY_CANVAS} slide={null} reply={<p>words</p>} mascotCorner="bottom-left" />);
     const reply = screen.getByRole("region", { name: "Reply" });
-    expect(reply.className).toContain("pl-16");
-    rerender(<CanvasBoard canvas={EMPTY_CANVAS} slide={null} reply={<p>words</p>} replyClearOf="right" />);
-    expect(screen.getByRole("region", { name: "Reply" }).className).toContain("pr-16");
-    rerender(<CanvasBoard canvas={EMPTY_CANVAS} slide={null} reply={<p>words</p>} />);
-    expect(screen.getByRole("region", { name: "Reply" }).className).not.toMatch(/p[lr]-16/);
+    expect(reply.className).toContain("absolute");
+    expect(reply.getAttribute("data-caption-spot")).toBe("bottom-centre");
+    expect(reply.className).not.toMatch(/p[lr]-16/);
+    expect(reply.parentElement!.querySelector("[data-canvas-board]")).toBeTruthy();
   });
 });
 

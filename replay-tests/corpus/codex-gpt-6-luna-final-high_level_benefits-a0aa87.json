@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "a0aa87d0f3d7c788",
+  "knownModelFaults": [],
+  "box": {
+    "id": "high_level_benefits",
+    "title": "Why high-level code helps",
+    "content": "<style>\n.compare{display:flex;align-items:center;justify-content:center;gap:20px;height:100%;font:17px system-ui;color:var(--foreground)}\n.panel{border:1px solid var(--border);border-radius:12px;padding:18px 22px;background:var(--card);min-width:285px}\n.label{color:var(--muted-foreground);margin-bottom:10px}\n.code{font-family:ui-monospace,monospace;font-size:18px;padding:12px;border-radius:8px;background:var(--border);margin:8px 0}\n.bridge{text-align:center;color:var(--primary);font-weight:600;max-width:145px}\n</style>\n<div class=\"compare\">\n<div class=\"panel\"><div class=\"label\">High-level source · add two numbers</div><div class=\"code\">total = 2 + 3</div><div>Familiar notation · short</div></div>\n<div class=\"bridge\">compiler<br>✓ checks obvious mistakes<br>translates →</div>\n<div class=\"panel\"><div class=\"label\">Machine-like target · same task</div><div class=\"code\">load 2<br>load 3<br>add<br>store total</div><div>Longer sequence</div></div>\n</div>"
+  }
+}

@@ -46,6 +46,32 @@ describe("WorkstationRail", () => {
     expect(screen.getByTestId("rail-extra").textContent).toBe("claude-code · haiku");
   });
 
+  it("splits the open rail in two equal halves that scroll on their own, with no scrollbar, when voice options show (owner, 2026-12-11)", () => {
+    setup({ extra: <p>claude-code · haiku</p> });
+    const options = screen.getByTestId("rail-extra");
+    const list = screen.getByRole("navigation", { name: "Workstation list" });
+    for (const half of [options, list]) {
+      expect(half.className).toContain("flex-1");
+      expect(half.className).toContain("basis-0");
+      expect(half.className).toContain("overflow-y-auto");
+      expect(half.className).toContain("scrollbar-hidden");
+    }
+  });
+
+  it("opens a row's menu upward when the row sits in the lower half of the list", () => {
+    setup();
+    const list = screen.getByRole("navigation", { name: "Workstation list" });
+    const button = screen.getByRole("button", { name: "Actions for deck" });
+    list.getBoundingClientRect = () => ({ top: 0, height: 400, bottom: 400, left: 0, right: 300, width: 300, x: 0, y: 0, toJSON: () => ({}) });
+    button.getBoundingClientRect = () => ({ top: 300, height: 32, bottom: 332, left: 250, right: 282, width: 32, x: 250, y: 300, toJSON: () => ({}) });
+    fireEvent.click(button);
+    expect(screen.getByRole("menu", { name: "deck actions" }).getAttribute("data-opens")).toBe("up");
+    fireEvent.click(button);
+    button.getBoundingClientRect = () => ({ top: 20, height: 32, bottom: 52, left: 250, right: 282, width: 32, x: 250, y: 20, toJSON: () => ({}) });
+    fireEvent.click(button);
+    expect(screen.getByRole("menu", { name: "deck actions" }).getAttribute("data-opens")).toBe("down");
+  });
+
   it("hides the extra slot while collapsed", () => {
     setup({ expanded: false, extra: <p>claude-code · haiku</p> });
     expect(screen.queryByTestId("rail-extra")).toBeNull();

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "8ab7a90e26566cfb",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_mistake",
+    "title": "The compiler reports a mistake",
+    "content": "<style>\n:root{--ink:#1f2933;--muted:#6b7785;--line:#9aa5b1;--accent:#2563eb;--red:#dc2626;--redsoft:#fee2e2}\n*{box-sizing:border-box}\nbody{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);background:transparent}\n.wrap{display:flex;align-items:center;justify-content:center;gap:14px;height:100%;min-height:160px;padding:12px}\n.box{border:2px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:200px;transition:all .4s}\n.box h3{margin:0 0 10px;font-size:14px;color:var(--muted);font-weight:600;text-align:center}\ncode.line{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:20px;background:#f3f4f6;padding:8px 10px;border-radius:8px}\n.machine{width:120px;text-align:center;transition:opacity .4s}\n.funnel{width:0;height:0;margin:0 auto;border-left:36px solid transparent;border-right:36px solid transparent;border-top:20px solid var(--accent);opacity:.7}\n.body{width:100px;height:56px;border:2px solid var(--accent);border-radius:10px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;margin:0 auto;transition:box-shadow .4s}\n.lit .body{box-shadow:0 0 18px rgba(37,99,235,.6)}\n.arrow{font-size:24px;color:var(--red);flex:0 0 auto;opacity:0;transition:opacity .4s}\n.msg{border:2px solid var(--red);background:var(--redsoft);color:var(--red);border-radius:12px;padding:12px 16px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;font-weight:700;opacity:0;transition:opacity .4s}\n.on{opacity:1 !important}\n</style>\n<div class=\"wrap\">\n  <div class=\"box\" id=\"src\" data-scene=\"1\">\n    <h3>Source language</h3>\n    <code class=\"line\">total = 2 + </code>\n  </div>\n  <div class=\"arrow\" id=\"arr\" data-scene=\"3\">&#8594;</div>\n  <div class=\"machine\" id=\"mach\" data-scene=\"2\">\n    <div class=\"funnel\"></div>\n    <div class=\"body\" id=\"body\">Compiler</div>\n  </div>\n  <div class=\"msg\" id=\"msg\" data-scene=\"3\">Error: missing number after +</div>\n</div>\n<script>\n(function(){\n  var body=document.getElementById('body');\n  var mach=document.getElementById('mach');\n  var arr=document.getElementById('arr');\n  var msg=document.getElementById('msg');\n  if(body){body.style.boxShadow='0 0 18px rgba(37,99,235,.6)';}\n  var t=0;\n  setInterval(function(){\n    if(!body)return;\n    t=(t+1)%2;\n    body.style.boxShadow=t?'0 0 18px rgba(37,99,235,.6)':'none';\n  },1100);\n})();\n</script>"
+  }
+}

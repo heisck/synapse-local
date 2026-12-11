@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "46f15ed830af4360",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_checks",
+    "title": "Translate and catch mistakes",
+    "content": "<div class=\"wrap\">\n<div class=\"stage\" data-scene=\"1\"><div class=\"code\"><small>HIGH-LEVEL · SOURCE</small><pre>result = 2 + 3</pre></div><div class=\"compiler\">COMPILER<br><b>→</b></div><div class=\"code low\"><small>LOW-LEVEL · TARGET</small><pre>LOAD 2<br>ADD 3<br>STORE result</pre></div></div>\n<div class=\"stage\" data-scene=\"2\"><div class=\"code error\"><small>HIGH-LEVEL · SOURCE</small><pre>result = 2 +</pre></div><div class=\"compiler bad\">COMPILER<br><b>⚠</b></div><div class=\"code detected\"><small>DETECTED ERROR</small><pre>Expected a value<br>after +</pre></div></div>\n</div><style>\n.wrap{height:100%;display:flex;align-items:center;justify-content:center;font-family:system-ui;color:var(--foreground)}\n.stage{width:100%;display:flex;align-items:center;justify-content:center;gap:24px}\n.code{border:1px solid var(--border);border-radius:14px;background:var(--card);padding:24px;min-width:260px}\nsmall{color:var(--muted-foreground);font-size:14px;font-weight:700}pre{font-size:20px;line-height:1.5;margin:14px 0 0}\n.compiler{text-align:center;font-weight:700;color:var(--primary)}.compiler b{font-size:42px}\n.low{border-color:var(--chart-2)}.error{border-color:var(--chart-3)}.detected{border-color:var(--chart-3);color:var(--chart-3)}.bad{color:var(--chart-3)}\n</style>"
+  }
+}

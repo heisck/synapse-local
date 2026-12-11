@@ -17,7 +17,9 @@
     "test": "vitest run",
     "test:models": "vitest run --config vitest.model-tests.config.ts --passWithNoTests",
     "test:replay": "vitest run --config vitest.replay.config.ts",
-    "check:docs": "node scripts/check-docs.mjs"
+    "check:docs": "node scripts/check-docs.mjs",
+    "test:browser": "vitest run --config vitest.browser.config.ts",
+    "shots:board": "BOARD_SHOTS=1 vitest run --config vitest.browser.config.ts"
   },
   "dependencies": {
     "@json-render/core": "^0.23.2",
@@ -47,6 +49,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitest/browser-playwright": "^4.1.10",
     "eslint": "^9",
     "eslint-config-next": "^16.4.6",
     "jsdom": "^30.0.1",
@@ -54,6 +57,7 @@
     "tailwindcss": "4.3.2",
     "typescript": "^5",
     "vite": "8.1.4",
-    "vitest": "4.1.10"
+    "vitest": "4.1.10",
+    "vitest-browser-react": "^2.3.0"
   }
 }

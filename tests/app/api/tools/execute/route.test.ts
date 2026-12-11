@@ -39,6 +39,19 @@ describe("POST /api/tools/execute", () => {
     expect(json.result.screenSharingEnabled).toBe(true);
   });
 
+  it("runs a call as the role its MCP server names, and ignores a role it does not know (phase 8)", async () => {
+    const call = (role: unknown) => POST(new Request("http://127.0.0.1:3000/api/tools/execute", {
+      method: "POST",
+      headers: { host: "127.0.0.1:3000", "content-type": "application/json", "x-synapse-tool-token": getToolExecToken() },
+      body: JSON.stringify({ sessionKey: "test-exec-role", name: "set_screen_sharing", arguments: { enabled: true }, role }),
+    }));
+    const builder = await call("builder");
+    expect(builder.status).toBe(400);
+    expect(((await builder.json()) as { result: { error: string } }).result.error).toContain("not one of your tools");
+    expect((await call("voice")).status).toBe(200);
+    expect((await call("admin")).status).toBe(200);
+  });
+
   it("logs each tool's name, outcome, box count and duration, so dispatch time can be measured from real runs", async () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
     try {

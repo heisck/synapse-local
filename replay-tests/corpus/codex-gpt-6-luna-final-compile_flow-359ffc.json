@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "359ffc3e2d025b82",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compile_flow",
+    "title": "Compilation flow",
+    "content": "<div class=\"flow\">\n  <div class=\"node\">\n    <div class=\"label\">Input · source</div>\n    <div class=\"code\">total = 2 + 3</div>\n  </div>\n  <div class=\"arrow\" data-scene=\"1\">→</div>\n  <div class=\"node compiler\">\n    <div class=\"label\">Compiler</div>\n    <div class=\"hint\" data-scene=\"2\">checks and translates</div>\n  </div>\n  <div class=\"arrow\" data-scene=\"2\">→</div>\n  <div class=\"outputs\" data-scene=\"2\">\n    <div class=\"error\">Error messages<br><small>if needed</small></div>\n    <div class=\"node\">\n      <div class=\"label\">Target program</div>\n      <div class=\"code\">LOAD 2<br>ADD 3<br>STORE total</div>\n    </div>\n  </div>\n</div>\n<div class=\"equiv\" data-scene=\"2\">Source ≡ Target · same result</div>\n<style>\n.flow{height:85%;display:flex;align-items:center;justify-content:center;gap:clamp(10px,2vw,28px);font-family:system-ui,sans-serif;color:var(--foreground)}\n.node{border:1px solid var(--border);border-radius:16px;padding:clamp(14px,2vw,24px);background:var(--card);text-align:center}\n.label{font-weight:800;margin-bottom:12px}\n.code{font:700 clamp(1em,1.7vw,1.35em) monospace;padding:12px;border-radius:10px;background:var(--background,#f3f4f6);white-space:nowrap}\n.compiler{background:var(--card);border:2px solid var(--primary);font-size:1.15em}\n.hint{color:var(--muted-foreground);font-size:.85em}\n.arrow{font-size:2em;color:var(--primary);font-weight:800}\n.outputs{display:flex;align-items:center;gap:12px}\n.error{color:#be123c;border:1px solid #fb7185;border-radius:12px;padding:10px;font-weight:700;text-align:center}\n.equiv{text-align:center;font:700 1.1em system-ui;color:var(--primary)}\nsmall{font-weight:500}\n</style>\n<script>synapse.on(\"scene\", ({n}) => {});</script>"
+  }
+}

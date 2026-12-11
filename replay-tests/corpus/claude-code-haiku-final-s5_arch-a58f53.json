@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "a58f53c910d2c534",
+  "knownModelFaults": [],
+  "box": {
+    "id": "s5_arch",
+    "title": "Inside the compiler: three parts",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;background:transparent}.wrap{display:flex;flex-direction:column;justify-content:center;height:100%;padding:20px;box-sizing:border-box;gap:28px}.row{display:flex;align-items:center;justify-content:center;gap:18px}.box{border:2px solid #888;border-radius:12px;padding:16px 20px;background:#fff;color:#111;min-width:220px;text-align:center;font-size:18px}.sub{font-size:14px;color:#666;margin-top:6px}.fe{border-color:#2563eb;color:#2563eb;font-weight:600}.mid{border-color:#7c3aed;color:#7c3aed;font-weight:600}.be{border-color:#059669;color:#059669;font-weight:600}.arrow{font-size:30px;color:#888}.note{font-size:17px;color:#444;text-align:center}</style><div class=\"wrap\"><div class=\"row\"><div class=\"box\" data-scene=\"1+\">Source program<div class=\"sub\">total = 2 + 3</div></div><div class=\"arrow\" data-scene=\"1+\">➜</div><div class=\"box fe\" data-scene=\"1+\">Front end<div class=\"sub\">language specific</div></div><div class=\"arrow\" data-scene=\"2+\">➜</div><div class=\"box mid\" data-scene=\"2+\">Intermediate language<div class=\"sub\">a shared middle form</div></div><div class=\"arrow\" data-scene=\"3+\">➜</div><div class=\"box be\" data-scene=\"3+\">Back end<div class=\"sub\">machine specific</div></div><div class=\"arrow\" data-scene=\"3+\">➜</div><div class=\"box\" data-scene=\"3+\">Target program<div class=\"sub\">LOAD 2 ADD 3 STORE total</div></div></div><div class=\"note\" data-scene=\"4+\">Retargeting: to run on a new computer, swap only the back end.</div></div><script>(function(){var s=document.querySelectorAll('[data-scene]');function show(n){s.forEach(function(e){var k=e.getAttribute('data-scene');var on=(k.indexOf('+')>-1)?parseInt(k)<=n:parseInt(k)===n;e.style.display=on?'':'none';});}if(window.synapse&&synapse.on){synapse.on('scene',function(a){show(a.n)});}show(1);})();</script>"
+  }
+}

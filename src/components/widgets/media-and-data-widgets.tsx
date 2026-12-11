@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from "react";
 import { LabelList, Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis } from "recharts";
 import { MarkerType, ReactFlow, type Edge, type Node, type ReactFlowInstance } from "@xyflow/react";
+import { Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTellTutor } from "@/components/widgets/tell-tutor-context";
 import { InlineText } from "@/components/workspace/teaching-blocks";
@@ -282,7 +283,9 @@ export function QuizWidget({ title, questions }: QuizProps) {
     setIndex(questions.length);
     const missed = questions.map((q, i) => ({ q, pick: chosen[i] })).filter(({ q, pick }) => pick !== q.answer)
       .map(({ q, pick }) => `"${q.question.slice(0, 60)}" (chose "${q.options[pick ?? 0]?.slice(0, 30)}", answer "${q.options[q.answer].slice(0, 30)}")`);
-    tellTutor(`I finished the quiz${title ? ` "${title.slice(0, 40)}"` : ""}: ${score} of ${questions.length} right.${missed.length ? ` Missed: ${missed.join("; ")}.` : ""}`);
+    // A perfect score shows a trophy (phase 8 decision 12); the tutor is told it is on screen so it can say well done.
+    const perfect = missed.length ? ` Missed: ${missed.join("; ")}.` : " All right: the box shows a trophy.";
+    tellTutor(`I finished the quiz${title ? ` "${title.slice(0, 40)}"` : ""}: ${score} of ${questions.length} right.${perfect}`);
   };
   const advanceLater = useEffectEvent(advance);
   useEffect(() => {
@@ -294,9 +297,12 @@ export function QuizWidget({ title, questions }: QuizProps) {
   if (finished) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-sm" data-quiz-score={`${score}/${questions.length}`}>
+        {score === questions.length && (
+          <Trophy data-quiz-trophy="" aria-hidden strokeWidth={1.6} className="size-14 text-[var(--chart-4)] [animation:quiz-trophy_600ms_cubic-bezier(0.34,1.56,0.64,1)_both]" />
+        )}
         {title && <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{title}</p>}
         <p className="text-4xl font-semibold tabular-nums">{score} / {questions.length}</p>
-        <p className="text-muted-foreground">{score === questions.length ? "All right. Nice work." : "Next, the ones you missed."}</p>
+        <p className="text-muted-foreground">{score === questions.length ? "Every answer right. Trophy earned." : "Next, the ones you missed."}</p>
         <Button size="sm" variant="ghost" className="mt-1 text-muted-foreground" onClick={() => { setChosen(questions.map(() => null)); setIndex(0); }}>Try again</Button>
       </div>
     );

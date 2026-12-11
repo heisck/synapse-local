@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "75044f8d853be40c",
+  "knownModelFaults": [],
+  "box": {
+    "id": "high_vs_low",
+    "title": "High-level and low-level code",
+    "content": "<style>\n.wrap{font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;height:100%;padding:16px;box-sizing:border-box;color:#1f2937}\n.cols{display:flex;gap:32px;justify-content:center;width:100%}\n.col{display:flex;flex-direction:column;gap:12px;flex:1;max-width:420px;align-items:stretch}\n.hd{font-size:20px;font-weight:700;text-align:center}\n.sub{font-size:15px;color:#6b7280;text-align:center}\n.code{background:#f3f4f6;border:1px solid #d1d5db;border-radius:10px;padding:14px 18px;font-family:ui-monospace,monospace;font-size:20px}\n.lo{background:#ecfdf5;border-left:4px solid #10b981}\n.marker{background:#fee2e2;border:2px solid #dc2626;color:#991b1b}\n.note{font-size:18px;text-align:center;color:#374151}\n.rep{font-size:18px;font-weight:700;color:#991b1b;text-align:center}\n</style>\n<div class=\"wrap\">\n <div class=\"cols\">\n  <div class=\"col\">\n   <div class=\"hd\">High-level</div>\n   <div class=\"sub\">people write it</div>\n   <div class=\"code\">total = 2 + 3</div>\n  </div>\n  <div class=\"col\">\n   <div class=\"hd\">Low-level</div>\n   <div class=\"sub\">the machine runs it</div>\n   <div class=\"code lo\">LOAD 2</div>\n   <div class=\"code lo\">ADD 3</div>\n   <div class=\"code lo\">STORE total</div>\n  </div>\n </div>\n <div class=\"note\">same job, different detail</div>\n <div data-scene=\"2\" style=\"display:flex;flex-direction:column;gap:8px;align-items:center;width:100%\">\n  <div class=\"code marker\" style=\"width:420px;box-sizing:border-box\">total = 2 +</div>\n  <div class=\"rep\">Compiler reports: missing number</div>\n </div>\n</div>"
+  }
+}

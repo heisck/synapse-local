@@ -14,6 +14,11 @@ export interface ProviderReplyRequest {
   workspaceTools?: boolean;
   /** The fast voice of a two-model turn (decision 16): it speaks first and builds nothing, so it asks for low effort. */
   talker?: boolean;
+  /**
+   * Phase 8 decision 11: a "voice" session talks and plans parts, a "builder" session builds them. Each gets only its
+   * own tools, and its own warm worker. Left out, one model talks and builds.
+   */
+  toolRole?: "voice" | "builder";
   /** Workspace session key for live UI command routing. */
   workspaceSessionKey?: string;
   /** Ephemeral MCP config path for Claude Code when workspaceTools is enabled. */

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "77fbc8b154f36401",
+  "knownModelFaults": [],
+  "box": {
+    "id": "high_level_reasons",
+    "title": "Why write high-level code?",
+    "content": "<div class=\"wrap\">\n<div class=\"benefits\"><div>Closer to human thinking</div><div>Compiler can spot some obvious mistakes</div><div>Shorter code</div></div>\n<div class=\"compare\">\n<section><label>HIGH-LEVEL · READABLE</label><pre>2 + 3</pre><small>result → 5</small></section>\n<div class=\"arrow\">same result →</div>\n<section class=\"machine\"><label>MACHINE INSTRUCTIONS</label><div class=\"chips\"><i>LOAD</i><i>2</i><i>MOVE</i><i>R1</i><i>LOAD</i><i>3</i><i>ADD</i><i>R1</i><i>STORE</i><i>5</i></div><small>Many tiny steps · result → 5</small></section>\n</div></div>\n<style>\n.wrap{height:100%;display:flex;flex-direction:column;justify-content:center;gap:18px;font-family:system-ui;color:var(--foreground)}\n.benefits{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}\n.benefits div{border:1px solid var(--border);background:var(--card);border-radius:99px;padding:10px 15px;color:var(--primary);font-size:15px}\n.compare{display:flex;align-items:center;justify-content:center;gap:24px;flex-wrap:wrap}\nsection{border:1px solid var(--border);background:var(--card);border-radius:16px;padding:20px;min-width:220px}\nlabel{display:block;font-size:12px;letter-spacing:.08em;color:var(--muted-foreground);margin-bottom:14px}\npre{font-size:34px;margin:0 0 8px}small{color:var(--muted-foreground)}\n.arrow{color:var(--chart-2);font-weight:700}\n.chips{display:grid;grid-template-columns:repeat(5,auto);gap:7px;margin:10px 0 14px}\ni{font-style:normal;background:var(--chart-1);color:var(--foreground);border-radius:6px;padding:6px 9px;text-align:center;font-size:12px}\n</style>"
+  }
+}

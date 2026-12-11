@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "ac2c966d899a4e24",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_translation",
+    "title": "A compiler translates",
+    "content": "<div class=\"stage\">\n  <div class=\"panel\" data-scene=\"1\">\n    <div class=\"tag\">Source language</div>\n    <div class=\"level\">high-level</div>\n    <div class=\"code\">total = 2 + 3</div>\n  </div>\n  <div class=\"panel target\" data-scene=\"2\">\n    <div class=\"tag\">Target language</div>\n    <div class=\"level\">low-level</div>\n    <div class=\"code\">LOAD 2<br>ADD 3<br>STORE total</div>\n  </div>\n  <div class=\"arrow\" data-scene=\"2\">compiler →</div>\n</div>\n<style>\n.stage{height:100%;display:flex;align-items:center;justify-content:center;gap:24px;font-family:system-ui,sans-serif;color:var(--foreground)}\n.panel{border:1px solid var(--border);border-radius:16px;padding:24px;min-width:250px;text-align:center;background:var(--card)}\n.tag{font-size:1.1em;font-weight:700}.level{color:var(--muted-foreground);margin:10px}\n.code{font-family:monospace;font-size:1.35em;padding:14px;border-radius:10px;background:var(--background,#f3f4f6)}\n.arrow{font-size:1.25em;font-weight:700;color:var(--primary)}\n.target{min-width:220px}\n</style>\n<script>\nsynapse.on(\"scene\", ({n}) => {});\n</script>"
+  }
+}

@@ -48,7 +48,7 @@ export function buildAntigravityStdinMessage(request: Pick<ProviderReplyRequest,
 /** Streams a reply from the signed-in Antigravity CLI, keeping the worker warm across matching turns. */
 export function streamAntigravityReply(request: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
   const command = request.command ?? "agy";
-  const toolsKey = request.mcpServers ? `tools:${request.workspaceSessionKey ?? "default"}` : "";
+  const toolsKey = request.mcpServers ? `tools:${request.workspaceSessionKey ?? "default"}${request.toolRole ? `:${request.toolRole}` : ""}` : "";
   return runWarmProviderCliTurn({
     providerId: "antigravity",
     providerName: "Antigravity",

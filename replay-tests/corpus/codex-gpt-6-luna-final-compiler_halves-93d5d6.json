@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "93d5d6c69c17122a",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_halves",
+    "title": "Two sides of a compiler",
+    "content": "<div class=\"pipeline\">\n  <div class=\"box\"><b>Source code</b></div>\n  <div class=\"arrow\">→</div>\n  <div class=\"box focus\"><b>Front end</b><small>language-specific</small></div>\n  <div class=\"arrow\">→</div>\n  <div class=\"box ir\"><b>Intermediate<br>language</b></div>\n  <div class=\"arrow\">→</div>\n  <div class=\"box focus\"><b>Back end</b><small>machine-specific</small></div>\n  <div class=\"arrow\">→</div>\n  <div class=\"box\"><b>Target code</b></div>\n</div>\n<div class=\"note\">separation of concerns: change one side without rebuilding the other</div>\n<style>\n.pipeline{height:78%;display:flex;align-items:center;justify-content:center;gap:clamp(5px,1vw,14px);font-family:system-ui,sans-serif;color:var(--foreground)}\n.box{padding:clamp(12px,1.5vw,20px);border:1px solid var(--border);border-radius:14px;text-align:center;background:var(--card);font-size:clamp(.9em,1.35vw,1.2em);min-width:110px}\n.focus{border:2px solid var(--primary)}\nsmall{display:block;margin-top:8px;color:var(--muted-foreground);font-size:.75em}\n.ir{background:color-mix(in srgb,var(--primary) 10%,var(--card))}\n.arrow{font-size:1.7em;font-weight:800;color:var(--primary)}\n.note{text-align:center;color:var(--muted-foreground);font:600 clamp(.9em,1.2vw,1em) system-ui}\n</style>"
+  }
+}

@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { DocumentKind } from "./document-types";
 
-const MAX_DOCUMENT_BYTES = 512 * 1024 * 1024;
+export const MAX_DOCUMENT_BYTES = 512 * 1024 * 1024;
 
 const EXT_TO_KIND: Record<string, DocumentKind> = {
   ".pdf": "pdf",
@@ -14,6 +14,14 @@ const EXT_TO_KIND: Record<string, DocumentKind> = {
   ".jpeg": "image",
   ".webp": "image",
 };
+
+/** The kind of document a file name says it is, or undefined for a type Synapse can't open. */
+export function documentKindForFileName(fileName: string): DocumentKind | undefined {
+  return EXT_TO_KIND[path.extname(fileName).toLowerCase()];
+}
+
+export const SUPPORTED_DOCUMENT_TYPES = "PDF, PPTX, PNG, JPG, or WEBP";
+export const SUPPORTED_DOCUMENT_EXTENSIONS = Object.keys(EXT_TO_KIND);
 
 export interface ValidatedLocalDocument {
   filePath: string;
@@ -75,7 +83,7 @@ export async function validateLocalDocumentPath(rawPath: unknown): Promise<Valid
   const ext = path.extname(realPath).toLowerCase();
   const format = EXT_TO_KIND[ext];
   if (!format) {
-    throw new InvalidDocumentPathError(`Unsupported file type "${ext || "(none)"}". Use PDF, PPTX, PNG, JPG, or WEBP.`);
+    throw new InvalidDocumentPathError(`Unsupported file type "${ext || "(none)"}". Use ${SUPPORTED_DOCUMENT_TYPES}.`);
   }
 
   const fingerprint = await fingerprintFileStream(realPath);

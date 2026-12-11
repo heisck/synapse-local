@@ -9,6 +9,7 @@ layer that can hold it, so it is never found twice the slow way.
 | Gates | `npx tsc --noEmit`, `npm run lint`, `npm run check:docs` | seconds | Type errors, lint, docs that lie (see below) | Behaviour |
 | CLI streams | part of `npx vitest run` | `tests/fixtures/*-stream/*.jsonl` | How each provider CLI's recorded JSON events become text, tool calls and errors | A CLI update that changes its output (refresh the fixtures; see Planned) |
 | Replay | `npm run test:replay` | `replay-tests/`, real Chromium, about 35 s, no model | Every widget a real model ever made, run in our widget runtime at three box sizes; every spec it sent for our components, run through today's checker | Anything the model has not made yet |
+| Browser | `npm run test:browser` (`npm run shots:board` saves board screenshots to `browser-tests/shots/out/`) | `browser-tests/`, our components in real Chromium, seconds, no model, no server | Layout and motion jsdom fakes: real measuring, captions, a waiting box really hidden, the draw-in | A whole app page; what a model would draw |
 | Canvas check | `node model-tests/e2e/show-canvas-in-browser.mjs <canvas.json> [steps.json]` | The real app in Chromium, a hand-made canvas, no model; needs a dev server | Our layout of a whole board: boxes cut off or showing NaN, in both themes, at a set screen size and after the board shrinks | What a model would draw |
 | Model tests | `npm run test:models` | `model-tests/`, real CLIs and TTS, minutes, costs usage | Our calls to the real CLIs and Pocket TTS still work end to end | The whole app in a browser |
 | Evals | `node model-tests/e2e/spoken-teaching-sequence.mjs <provider> <model>` | Real app, real browser, real model; see [model-tests/README.md](../model-tests/README.md) | Whether the model picks the right medium and the screen ends up right, with a raw trace and a log audit of every step | Faults in boxes it did not happen to make this run |
@@ -50,6 +51,13 @@ on the owner's app on :3001 unless the eval workstation is the active one.
 A step whose page dropped the reply says so in its row: `failure` names a turn cut off because the dev server
 recompiled (src was edited during the run; that step says nothing about the model) or dropped for another reason, and
 `recompiled: true` marks any step that recompiled. A step that failed its check with no other reason quotes the check.
+
+## Browser: components in real Chromium
+
+jsdom has no layout and no real styles, so a test there can pass while Chromium shows something else.
+`browser-tests/` renders single components in Chromium (vitest browser mode with Playwright). It caught a waiting box
+that jsdom called hidden while Chromium showed it: framer-motion's layout animation had cleared its inline
+`visibility`. Run it after touching the canvas board, box fit or captions.
 
 ## Canvas check: our layout, no model
 

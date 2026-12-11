@@ -26,8 +26,13 @@ a chart, a quiz (answered by clicking), a plain fact, bigger text. It never name
 the model built. `SET=2` runs eight other subjects. Run it against an isolated copy of the app on :3001 with its own
 workstation list, so it never touches the owner's canvases:
 
-    SYNAPSE_WORKSTATIONS_PATH=$PWD/.eval/workstations.json node scripts/dev-with-voice-helper.mjs --port 3001
-    HELPER_ORIGIN=http://127.0.0.1:3001 BASE=http://127.0.0.1:3001 WS=<workstation id> DEV_LOG=<that app's log> \
+    SYNAPSE_VOICE_HELPER_PORT=18240 SYNAPSE_WORKSTATIONS_PATH=$PWD/.eval/workstations.json \
+      node scripts/dev-with-voice-helper.mjs --port 3001
+    SYNAPSE_VOICE_HELPER_PORT=18240 BASE=http://127.0.0.1:3001 WS=<workstation id> DEV_LOG=<that app's log> \
       node model-tests/e2e/spoken-teaching-sequence.mjs claude-code haiku
 
-Turns are injected through `window.synapseTestTurn` (the reply is still spoken); `SPOKEN=1` uses the fake microphone.
+`SYNAPSE_VOICE_HELPER_PORT` gives the eval app its own voice helper (the page and the helper both use it), so it runs
+beside the owner's app on the default 18230 and audio streams as it does for a learner. Without it the eval shares
+the one helper; set `HELPER_ORIGIN` to the origin that helper was started for, and audio is relayed whole.
+
+Turns are injected through `window.synapseTestTurn` (the reply is still spoken); `SPOKEN=1` uses the fake microphone. `FAST=1` turns on the fast talker; `PARTS=1` turns on "Talk while building" (a second session builds each part, the voice shows it).

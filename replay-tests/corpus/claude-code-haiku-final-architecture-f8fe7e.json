@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "f8fe7ee6aed29184",
+  "knownModelFaults": [],
+  "box": {
+    "id": "architecture",
+    "title": "Three parts in a row",
+    "content": "<div style=\"display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;box-sizing:border-box;padding:16px;font-family:system-ui,sans-serif;gap:10px\"><div style=\"display:flex;align-items:center;justify-content:center;gap:10px\"><div data-scene=\"1+\" style=\"border:2px solid #2563eb;border-radius:10px;padding:12px;width:210px;box-sizing:border-box\"><div style=\"font-size:14px;font-weight:600\">Front end (language specific)</div><div style=\"font-family:monospace;font-size:18px;margin-top:8px\">total = 2 + 3</div></div><svg data-scene=\"2+\" width=\"44\" height=\"24\" viewBox=\"0 0 44 24\"><line x1=\"2\" y1=\"12\" x2=\"34\" y2=\"12\" stroke=\"currentColor\" stroke-width=\"3\" opacity=\".4\"/><polygon points=\"32,5 42,12 32,19\" fill=\"currentColor\" opacity=\".4\"/></svg><div data-scene=\"2+\" style=\"border:2px solid currentColor;border-radius:10px;padding:12px;width:190px;box-sizing:border-box\"><div style=\"font-size:14px;font-weight:600\">Intermediate language</div><div style=\"font-family:monospace;font-size:17px;margin-top:8px\">ADD 2, 3 -&gt; total</div></div><svg data-scene=\"3+\" width=\"44\" height=\"24\" viewBox=\"0 0 44 24\"><line x1=\"2\" y1=\"12\" x2=\"34\" y2=\"12\" stroke=\"currentColor\" stroke-width=\"3\" opacity=\".4\"/><polygon points=\"32,5 42,12 32,19\" fill=\"currentColor\" opacity=\".4\"/></svg><div data-scene=\"3+\" style=\"border:2px solid #16a34a;border-radius:10px;padding:12px;width:220px;box-sizing:border-box\"><div style=\"font-size:14px;font-weight:600\">Back end (machine specific)</div><div style=\"font-family:monospace;font-size:17px;margin-top:8px\">LOAD 2<br>ADD 3<br>STORE total</div></div></div><div data-scene=\"4+\" style=\"border:2px dashed currentColor;border-radius:10px;padding:12px;width:220px;box-sizing:border-box;opacity:.45\"><div style=\"font-size:14px;font-weight:600\">Back end for another machine</div><div style=\"font-family:monospace;font-size:17px;margin-top:8px\">PUSH 3<br>PUSH 2<br>SUM</div></div></div>"
+  }
+}

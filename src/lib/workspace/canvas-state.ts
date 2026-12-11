@@ -199,6 +199,16 @@ export function clearScreenForBiggerText(before: CanvasState, after: CanvasState
   return { canvas: { ...after, elements: after.elements.map((e) => (hidden.includes(e.id) ? { ...e, hidden: true } : e)) }, hidden, enlarged };
 }
 
+/**
+ * A new plan of parts clears the screen (decision 11): every shown box but the slide and the ones the voice keeps is
+ * hidden, so the builder lays its parts out on a clean grid. Hidden boxes can be shown again later.
+ */
+export function hideBoxesExcept(canvas: CanvasState, keep: ReadonlySet<string>): { canvas: CanvasState; hidden: string[] } {
+  const hidden = canvas.elements.filter((e) => !e.hidden && e.kind !== "slide" && !keep.has(e.id)).map((e) => e.id);
+  if (!hidden.length) return { canvas, hidden };
+  return { canvas: settle(canvas.grid, canvas.elements.map((e) => (hidden.includes(e.id) ? { ...e, hidden: true } : e))), hidden };
+}
+
 export function makeRoomOnScreen(canvas: CanvasState, justPut: ReadonlySet<string>): { canvas: CanvasState; hidden: string[] } {
   const hidden: string[] = [];
   const rowsUsed = () => packUsedRows(new Map(canvas.elements.filter((e) => !e.hidden && !hidden.includes(e.id)).map((e) => [e.id, e.cell]))).rows;

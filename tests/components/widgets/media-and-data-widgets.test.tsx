@@ -53,6 +53,36 @@ describe("QuizWidget", () => {
     }
   });
 
+  it("shows a trophy only for a perfect score, and tells the tutor it is on screen (phase 8 decision 12)", () => {
+    vi.useFakeTimers();
+    try {
+      const tell = renderQuiz([QUESTIONS[1]]);
+      fireEvent.click(screen.getByRole("button", { name: "Adds on top" }));
+      act(() => { vi.advanceTimersByTime(QUIZ_RIGHT_ADVANCE_MS); });
+      expect(document.querySelector("[data-quiz-trophy]")).toBeTruthy();
+      expect(screen.getByText("Every answer right. Trophy earned.")).toBeTruthy();
+      expect(tell).toHaveBeenCalledTimes(1);
+      expect(tell.mock.calls[0][0]).toBe('I finished the quiz "Stacks": 1 of 1 right. All right: the box shows a trophy.');
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(document.querySelector("[data-quiz-trophy]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows no trophy when an answer was missed", () => {
+    vi.useFakeTimers();
+    try {
+      renderQuiz([QUESTIONS[0]]);
+      fireEvent.click(screen.getByRole("button", { name: "Bottom" }));
+      act(() => { vi.advanceTimersByTime(QUIZ_WRONG_ADVANCE_MS); });
+      expect(screen.getByText("0 / 1")).toBeTruthy();
+      expect(document.querySelector("[data-quiz-trophy]")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("starts over on Try again without telling the tutor again", () => {
     vi.useFakeTimers();
     try {

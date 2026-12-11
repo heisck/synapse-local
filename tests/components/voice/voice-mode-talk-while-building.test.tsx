@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { KEEP_TEACHING_PROMPT } from "@/lib/tools/lesson-pacing";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VoiceMode } from "@/components/voice/voice-mode";
@@ -185,7 +186,8 @@ describe("VoiceMode: talking while the next part is built (chunk 34)", () => {
       builder.reply!.end();
     });
     await waitFor(() => expect(screen.getAllByText(/source → front end/).length).toBeGreaterThan(0));
-    expect(turns.filter((t) => t.body.role !== "talker")).toHaveLength(1);
+    // The build was never sent again; a lesson turn chained after it may follow (phase 8 decision 13).
+    expect(turns.filter((t) => t.body.role !== "talker" && !String(t.body.prompt).startsWith(KEEP_TEACHING_PROMPT))).toHaveLength(1);
   });
 
   it("stops only the voice when the learner talks over it during a build: the talker answers, then the held build words are spoken", async () => {
@@ -214,7 +216,8 @@ describe("VoiceMode: talking while the next part is built (chunk 34)", () => {
       builder.reply!.end();
     });
     await waitFor(() => expect(screen.getAllByText(/source → front end/).length).toBeGreaterThan(0));
-    expect(turns.filter((t) => t.body.role !== "talker")).toHaveLength(1);
+    // The build was never sent again; a lesson turn chained after it may follow (phase 8 decision 13).
+    expect(turns.filter((t) => t.body.role !== "talker" && !String(t.body.prompt).startsWith(KEEP_TEACHING_PROMPT))).toHaveLength(1);
     info.mockRestore();
   });
 
@@ -287,11 +290,14 @@ describe("VoiceMode: talking while the next part is built (chunk 34)", () => {
     expect(spoken.join(" ").indexOf("front end")).toBeLessThan(spoken.join(" ").indexOf("Here is the pipeline."));
     expect(window.localStorage.getItem("synapse-local-talker-session:ws-1:claude-code")).toBe("talker-1");
 
-    // The next turn of the learner's model hears what was said during its build, once.
-    await waitFor(() => expect(screen.queryByText(/Listening/i) ?? true).toBeTruthy());
+    // The next request of the learner's model hears what was said during its build, once. That request is the lesson
+    // going on by itself or the learner's next words, whichever comes first: under load either can (review: flaky).
     await speak();
-    await waitFor(() => expect(turns).toHaveLength(3));
-    expect(String(turns[2].body.prompt)).toContain('[While you were building, the learner said "is this the front end?" and the voice answered "Yes, that\'s the front end."]');
+    await waitFor(() => expect(turns.some((turn) => String(turn.body.prompt).startsWith("go on"))).toBe(true));
+    const aside = '[While you were building, the learner said "is this the front end?" and the voice answered "Yes, that\'s the front end."]';
+    const heard = turns.slice(2).filter((turn) => String(turn.body.prompt).includes(aside));
+    expect(heard).toHaveLength(1);
+    expect(turns.indexOf(heard[0])).toBe(2);
   });
 
   it("holds the builder's words while the talker answers, so the two never talk over each other", async () => {

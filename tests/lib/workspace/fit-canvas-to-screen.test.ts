@@ -264,8 +264,9 @@ describe("widgetFitScript", () => {
     const listeners: Record<string, () => void> = {};
     class FakeResizeObserver { observe() {} }
     const getComputedStyle = () => ({ marginTop: `${bodyMargin}px`, marginBottom: `${bodyMargin}px` });
-    new Function("addEventListener", "innerWidth", "innerHeight", "document", "ResizeObserver", "getComputedStyle", widgetFitScript())(
-      (name: string, run: () => void) => { listeners[name] = run; }, frame.width, frame.height, { body }, FakeResizeObserver, getComputedStyle);
+    class FakeMutationObserver { observe() {} }
+    new Function("addEventListener", "innerWidth", "innerHeight", "document", "ResizeObserver", "MutationObserver", "getComputedStyle", widgetFitScript())(
+      (name: string, run: () => void) => { listeners[name] = run; }, frame.width, frame.height, { body }, FakeResizeObserver, FakeMutationObserver, getComputedStyle);
     listeners.load();
     listeners.resize();
     return body.zoomNow;

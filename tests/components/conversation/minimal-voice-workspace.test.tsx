@@ -221,7 +221,7 @@ describe("MinimalVoiceWorkspace", () => {
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = init?.method ?? "GET";
-      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      const body = init?.body instanceof File ? init.body : init?.body ? JSON.parse(String(init.body)) : undefined;
       if (method !== "GET") calls.push({ url, method, body });
       if (url === "/api/providers") {
         return Response.json({ providers: [{ id: "claude-code", displayName: "Claude Code", command: "claude", installed: true, version: "2" }] });
@@ -229,8 +229,8 @@ describe("MinimalVoiceWorkspace", () => {
       if (url.startsWith("/api/providers/models")) {
         return Response.json({ modelList: { providerId: "claude-code", source: "aliases", models: [{ id: "haiku", label: "Claude Haiku" }, { id: "sonnet", label: "Claude Sonnet" }] } });
       }
-      if (url === "/api/workstations" && method === "POST") {
-        const created = ws("ws-c", body.name, { active: true });
+      if (url.startsWith("/api/workstations/upload?") && method === "POST") {
+        const created = ws("ws-c", new URL(url, "http://local").searchParams.get("name")!, { active: true });
         records = [...records.map((w) => ({ ...w, active: false })), created];
         return Response.json({ workstation: created });
       }
@@ -276,16 +276,17 @@ describe("MinimalVoiceWorkspace", () => {
     expect(await screen.findByRole("heading", { name: "Renal notes" })).toBeTruthy();
     await waitFor(() => expect(calls).toContainEqual({ url: "/api/workstations/ws-b/activate", method: "POST", body: undefined }));
 
-    // A new workstation is made on the main page: the mascot shrinks, then a name and a file path.
+    // A new workstation is made on the main page: the mascot shrinks, then a name and the Upload button.
     fireEvent.click(within(rail).getByRole("button", { name: "New workstation" }));
     expect(screen.getByRole("heading", { name: "New workstation" })).toBeTruthy();
     expect(screen.getByTestId("hero-mascot").getAttribute("data-shrunk")).toBe("true");
     expect(screen.queryByRole("button", { name: "Voice mode" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Workstation name"), { target: { value: "Neuro" } });
-    fireEvent.change(screen.getByLabelText("File path"), { target: { value: "/docs/neuro.pdf" } });
+    fireEvent.change(screen.getByLabelText("Document"), { target: { files: [new File(["%PDF-1.4"], "neuro lecture.pdf", { type: "application/pdf" })] } });
+    expect(screen.getByText("neuro lecture.pdf")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Create workstation" }));
     expect(await screen.findByRole("heading", { name: "Neuro" })).toBeTruthy();
-    expect(calls).toContainEqual({ url: "/api/workstations", method: "POST", body: { filePath: "/docs/neuro.pdf", name: "Neuro", activate: true } });
+    expect(calls).toContainEqual(expect.objectContaining({ url: "/api/workstations/upload?fileName=neuro+lecture.pdf&name=Neuro", method: "POST" }));
     expect(screen.getByTestId("hero-mascot").getAttribute("data-shrunk")).toBe("false");
 
     // Clear history and remove live in the row's three-dot menu.
@@ -299,9 +300,9 @@ describe("MinimalVoiceWorkspace", () => {
     expect(window.localStorage.getItem("synapse-local:history:ws-b")).toBe("[]");
     expect(screen.getByText(/History of Cardiac deck cleared. The model.s context and your layout are kept/)).toBeTruthy();
 
-    // Forget model context drops this workstation's sessions under every model, and only this workstation's.
+    // Forget model context drops this workstation's sessions under every model and reply style, and only this workstation's.
     const prefs = JSON.parse(window.localStorage.getItem("synapse-local:workspace") ?? "{}");
-    window.localStorage.setItem("synapse-local:workspace", JSON.stringify({ ...prefs, sessionIdsByKey: { "claude-code:haiku:ws-a": "s1", "claude-code:sonnet:ws-a": "s2", "claude-code:haiku:ws-b": "s3" } }));
+    window.localStorage.setItem("synapse-local:workspace", JSON.stringify({ ...prefs, sessionIdsByKey: { "claude-code:haiku:ws-a": "s1", "claude-code:sonnet:ws-a": "s2", "claude-code:haiku:parts:ws-a": "s4", "claude-code:haiku:ws-b": "s3" } }));
     window.dispatchEvent(new StorageEvent("storage", { key: "synapse-local:workspace" }));
     fireEvent.click(within(rail).getByRole("button", { name: "Actions for Cardiac deck" }));
     fireEvent.click(within(rail).getByRole("menuitem", { name: /Forget model context/ }));

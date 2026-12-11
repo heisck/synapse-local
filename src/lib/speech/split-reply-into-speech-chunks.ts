@@ -234,6 +234,8 @@ export class SpeechFeed {
   private waiting: Array<() => void> = [];
   /** Positions in the spoken text where a screen change waits for the voice: no chunk runs past one (phase 7 chunk 1). */
   private cues: number[] = [];
+  /** Closed gates: the voice says nothing past one until it opens (phase 8 decision 11: a part not built yet). */
+  private gates = new Set<number>();
   /** Called when a cut up to a cue holds nothing to say (a stray quote or Markdown mark), so the cue is reached now. */
   onSilentReach?: (upTo: number) => void;
 
@@ -254,6 +256,20 @@ export class SpeechFeed {
     this.cues.push(at);
     this.cues.sort((a, b) => a - b);
     this.wake();
+  }
+
+  /**
+   * The voice stops at `at` until the returned opener is called: the words before it are said, the rest wait. The voice
+   * reached a part that is still being built, and must not talk about what is not on screen. A point already said
+   * past holds nothing.
+   */
+  gateAt(at: number): () => void {
+    if (!Number.isFinite(at) || at < this.queued) return () => {};
+    this.gates.add(at);
+    this.cueAt(at);
+    return () => {
+      if (this.gates.delete(at)) this.wake();
+    };
   }
 
   /** Appends a streamed delta (small token deltas from Claude/Antigravity, or a whole message from Codex). */
@@ -301,7 +317,7 @@ export class SpeechFeed {
       this.dropToSentenceEnd = false;
     }
     while (this.pendingChunks.length === 0) {
-      if (this.stuck) return "";
+      if (this.stuck || this.gates.has(this.queued)) return "";
       const rest = this.spoken.slice(this.queued);
       if (!rest) return "";
 
@@ -331,6 +347,7 @@ export class SpeechFeed {
    * `skips`, so a speaker part-way through a dropped chunk can tell and stop.
    */
   skip(): void {
+    this.gates.clear();
     this.queued = this.spoken.length;
     this.pendingChunks = [];
     this.lastTakenUpTo = this.spoken.length;

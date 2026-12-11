@@ -31,7 +31,8 @@ export async function POST(request: Request) {
   const originUrl = new URL(request.url);
   const apiBaseUrl = `${originUrl.protocol}//${originUrl.host}`;
   const sessionKey = input.workspaceSessionKey || "default";
-  const reply = streamProviderReply({ ...input, apiBaseUrl, signal: abortController.signal });
+  const { continuesLesson, ...replyInput } = input;
+  const reply = streamProviderReply({ ...replyInput, apiBaseUrl, signal: abortController.signal });
   const briefSplitter = input.role === "talker" ? createTalkerBriefSplitter() : null;
   const previewCanvas = input.workspaceTools
     ? createStreamedCanvasPreviewer(() => getSharedWorkspaceSessionStore().getState(sessionKey).canvas ?? EMPTY_CANVAS, { providerId: input.providerId })
@@ -39,10 +40,15 @@ export async function POST(request: Request) {
   let cancelled = false;
   // A talker aside runs beside the builder's reply on the same session, so it must not reset that reply's part count
   // or reopen a reply keep_teaching ended (review).
-  if (input.workspaceTools && input.role !== "talker") getSharedWorkspaceSessionStore().startReply(sessionKey);
+  // The builder works for the voice's reply (phase 8 decision 11): it must not reset that reply's count or plan either.
+  // A chained lesson reply keeps the last reply's plan: its builder may still be building a part (p11h eval).
+  if (input.workspaceTools && input.role !== "talker" && input.role !== "builder") {
+    getSharedWorkspaceSessionStore().startReply(sessionKey, { keepPlan: continuesLesson === true });
+  }
   // Spoken text is counted in the session, so a cue to a box can tell whether any words came before it (decision 43).
+  // The builder's text is never spoken.
   const enqueueText = (controller: ReadableStreamDefaultController<Uint8Array>, text: string) => {
-    if (input.workspaceTools) getSharedWorkspaceSessionStore().noteSpokenText(sessionKey, text.length);
+    if (input.workspaceTools && input.role !== "builder") getSharedWorkspaceSessionStore().noteSpokenText(sessionKey, text.length);
     controller.enqueue(serverSentEvent("text", { text }));
   };
   let unsubscribeTools: (() => void) | null = null;
@@ -58,7 +64,7 @@ export async function POST(request: Request) {
       if (input.workspaceTools) {
         unsubscribeTools = getSharedWorkspaceSessionStore().subscribe(sessionKey, (command) => {
           if (!cancelled) controller.enqueue(serverSentEvent("tool", command));
-        });
+        }, input.role === "builder" ? "builder" : "voice");
       }
     },
     async pull(controller) {

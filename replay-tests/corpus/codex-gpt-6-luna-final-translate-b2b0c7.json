@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "b2b0c7ee893b957f",
+  "knownModelFaults": [],
+  "box": {
+    "id": "translate",
+    "title": "Compiler: source to target",
+    "content": "<style>\n*{box-sizing:border-box} .flow{height:100%;width:100%;display:flex;align-items:center;justify-content:center;gap:3%;font-family:system-ui,sans-serif;color:var(--foreground)}\n.card{border:1px solid var(--border);border-radius:14px;padding:18px 16px;background:var(--card);min-width:25%;text-align:center}\n.label{font-size:14px;color:var(--muted-foreground);margin-bottom:12px}.code{font-family:ui-monospace,monospace;font-size:18px;font-weight:650;line-height:1.7}\n.compiler{border:2px solid var(--chart-1);border-radius:14px;padding:16px 18px;text-align:center;background:var(--card);font-weight:700;min-width:18%}\n.arrow{font-size:28px;color:var(--chart-2);animation:move 1s ease-in-out infinite alternate}\n@keyframes move{to{transform:translateX(8px)}}\n[data-scene=\"2\"] .compiler{box-shadow:0 0 0 5px color-mix(in srgb,var(--chart-1) 20%,transparent)}\n[data-scene=\"3\"] .target{border-color:var(--chart-2);box-shadow:0 0 0 4px color-mix(in srgb,var(--chart-2) 20%,transparent)}\n</style>\n<div class=\"flow\">\n<div class=\"card\"><div class=\"label\">Source language</div><div class=\"code\">total = 2 + 3</div></div>\n<div class=\"arrow\" data-scene=\"2\">→</div>\n<div class=\"compiler\" data-scene=\"2\">Compiler</div>\n<div class=\"arrow\" data-scene=\"2\">→</div>\n<div class=\"card target\" data-scene=\"3\"><div class=\"label\">Target language</div><div class=\"code\">load 2;<br>add 3;<br>store total</div></div>\n</div>"
+  }
+}

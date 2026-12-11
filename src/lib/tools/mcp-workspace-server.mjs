@@ -11,6 +11,8 @@ const TOKEN = process.env.SYNAPSE_TOOL_TOKEN_FILE
   ? readFileSync(process.env.SYNAPSE_TOOL_TOKEN_FILE, "utf-8").trim()
   : process.env.SYNAPSE_TOOL_TOKEN || "";
 const SESSION_KEY = process.env.SYNAPSE_WORKSPACE_SESSION || "default";
+// A voice or builder session (phase 8 decision 11): the tool route limits the tools and routes the screen commands by it.
+const ROLE = process.env.SYNAPSE_TOOL_ROLE || undefined;
 
 const TOOLS = JSON.parse(process.env.SYNAPSE_MCP_TOOLS_JSON || "[]");
 
@@ -32,7 +34,7 @@ async function callTool(name, args) {
       "content-type": "application/json",
       "x-synapse-tool-token": TOKEN,
     },
-    body: JSON.stringify({ sessionKey: SESSION_KEY, name, arguments: args ?? {} }),
+    body: JSON.stringify({ sessionKey: SESSION_KEY, name, arguments: args ?? {}, ...(ROLE ? { role: ROLE } : {}) }),
   });
   const payload = await res.json().catch(() => ({ ok: false, result: { error: "Invalid tool bridge response." } }));
   const content = [{ type: "text", text: JSON.stringify(payload.result ?? payload) }];

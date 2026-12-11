@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "07dee924860d4f82",
+  "knownModelFaults": [],
+  "box": {
+    "id": "s8_outline",
+    "title": "The textbook names for the same pipeline",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;background:transparent}.wrap{display:flex;flex-direction:column;justify-content:center;height:100%;padding:16px;box-sizing:border-box;gap:18px}.row{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}.b{border:2px solid #2563eb;border-radius:10px;padding:10px 12px;background:#fff;color:#111;text-align:center;min-width:120px;font-size:15px}.p{font-size:13px;color:#666}.a{font-size:22px;color:#888}.m{border-color:#059669}</style><div class=\"wrap\"><div class=\"row\"><div class=\"b\">Source program<div class=\"p\">total = 2 + 3</div></div><div class=\"a\">➜</div><div class=\"b\">Lexical analyzer<div class=\"p\">= lexical units (tokens)</div></div><div class=\"a\">➜</div><div class=\"b\">Syntax analyzer<div class=\"p\">= parse tree</div></div><div class=\"a\">➜</div><div class=\"b\">Semantic analyzer<div class=\"p\">uses symbol table</div></div><div class=\"a\">➜</div><div class=\"b\">Intermediate code generator</div><div class=\"a\">➜</div><div class=\"b\">Optimizer (optional)</div><div class=\"a\">➜</div><div class=\"b\">Code generator<div class=\"p\">= machine language</div></div></div><div class=\"row\"><div class=\"b m\">Computer<div class=\"p\">input data in, results out</div></div></div></div>"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "bfe7451dcb13bd2c",
+  "knownModelFaults": [],
+  "box": {
+    "id": "parse_tree",
+    "title": "3. Syntax analyzer",
+    "content": "<div class=\"input\"><b>Tokens</b><code>result = a + b * c / d</code></div>\n<div class=\"layout\">\n  <div class=\"tree\">\n    <div class=\"node assign\">=</div>\n    <div class=\"children\">\n      <div class=\"leaf\">result</div>\n      <div class=\"node plus\">+</div>\n      <div class=\"children right\">\n        <div class=\"leaf\">a</div>\n        <div class=\"node divide\">/</div>\n        <div class=\"children nested\">\n          <div class=\"node multiply\">*</div>\n          <div class=\"children\">\n            <div class=\"leaf\">b</div><div class=\"leaf\">c</div>\n          </div>\n          <div class=\"leaf\">d</div>\n        </div>\n      </div>\n    </div>\n    <div class=\"caption\">Assignment tree · multiplication and division bind before addition</div>\n  </div>\n</div>\n<div class=\"error\"><code>if (a &gt; b</code><b>syntax error: missing )</b></div>\n<style>\n.input{text-align:center;font:1em system-ui,sans-serif;color:var(--foreground)}\n.input code{display:inline-block;margin:8px;padding:8px 14px;border:1px solid var(--border);border-radius:8px;background:var(--card);font:700 1.2em monospace}\n.layout{display:flex;justify-content:center}\n.tree{display:flex;flex-direction:column;align-items:center;gap:10px;color:var(--foreground);font-family:system-ui,sans-serif}\n.node,.leaf{padding:7px 12px;border:1px solid var(--border);border-radius:9px;background:var(--card);font:700 1em monospace}\n.assign{background:var(--primary);color:var(--card)}\n.children{display:flex;align-items:center;gap:10px}\n.right{margin-left:10px}.nested{gap:8px}\n.caption{color:var(--muted-foreground);font-size:.9em;text-align:center;margin-top:3px}\n.error{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:14px;color:#be123c;font-family:system-ui,sans-serif}\n.error code{padding:7px 12px;border:1px solid #fb7185;border-radius:8px;font:700 1.2em monospace}\n.error b{padding:7px 12px;border:2px solid #e11d48;border-radius:8px}\n</style>"
+  }
+}

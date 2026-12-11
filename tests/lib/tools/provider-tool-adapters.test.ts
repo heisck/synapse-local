@@ -6,7 +6,7 @@ import { stripOffVoiceTokens, toSpeakableText } from "@/lib/speech/split-reply-i
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { antigravityWorkspaceDirectory, buildMcpServerConfig, getToolExecToken, sweepAbandonedRuntimeDirs, toCodexDynamicTools, toMcpToolDefinitions } from "@/lib/tools/provider-tool-adapters";
+import { antigravityWorkspaceDirectory, buildMcpServerConfig, getToolExecToken, sweepAbandonedRuntimeDirs, toCodexDynamicTools, toMcpToolDefinitions, writeEphemeralMcpConfig } from "@/lib/tools/provider-tool-adapters";
 
 describe("provider tool adapters and off-voice filtering", () => {
   it("exposes matching canonical schemas for Codex dynamicTools and MCP", () => {
@@ -31,6 +31,33 @@ describe("provider tool adapters and off-voice filtering", () => {
       "end_session",
       "keep_teaching",
     ]);
+  });
+
+  it("gives a voice session no box writing and a builder session only box building, and parts only to the voice (phase 8)", () => {
+    const voice = toMcpToolDefinitions("voice").map((t) => t.name);
+    expect(voice).toEqual(expect.arrayContaining(["show_page", "control_element", "keep_teaching", "build_parts", "show_part"]));
+    for (const name of ["put_elements", "arrange_elements", "remove_elements", "find_images", "find_videos"]) expect(voice).not.toContain(name);
+    expect(toCodexDynamicTools("builder").map((t) => t.name)).toEqual(["get_workspace_state", "get_page_index", "perceive_page", "put_elements", "find_images", "find_videos"]);
+    expect(toMcpToolDefinitions().map((t) => t.name)).not.toContain("build_parts");
+  });
+
+  it("tells the tool route who calls through the MCP server's environment, and keeps one Claude config file per role", async () => {
+    const voice = await buildMcpServerConfig("ws-test", "http://127.0.0.1:3000", "voice");
+    expect(voice.synapse_workspace.env).toMatchObject({ SYNAPSE_TOOL_ROLE: "voice", SYNAPSE_WORKSPACE_SESSION: "ws-test" });
+    expect(JSON.parse(voice.synapse_workspace.env.SYNAPSE_MCP_TOOLS_JSON).map((t: { name: string }) => t.name)).toContain("build_parts");
+    expect((await buildMcpServerConfig("ws-test")).synapse_workspace.env).not.toHaveProperty("SYNAPSE_TOOL_ROLE");
+    const cacheHome = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-role-"));
+    vi.stubEnv("XDG_CACHE_HOME", cacheHome);
+    try {
+      const voicePath = await writeEphemeralMcpConfig("ws-test", "http://127.0.0.1:3000", "voice");
+      const builderPath = await writeEphemeralMcpConfig("ws-test", "http://127.0.0.1:3000", "builder");
+      expect(voicePath).not.toBe(builderPath);
+      const builder = JSON.parse(await fs.readFile(builderPath, "utf8"));
+      expect(builder.mcpServers.synapse_workspace.env.SYNAPSE_TOOL_ROLE).toBe("builder");
+    } finally {
+      vi.unstubAllEnvs();
+      await fs.rm(cacheHome, { recursive: true, force: true });
+    }
   });
 
   it("handles Codex item/tool/call in-process when workspaceTools is enabled", async () => {

@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { AudioLines, Bot, Check, ChevronDown, FolderOpen, Mic, RotateCcw, RotateCw, TerminalSquare, Volume2 } from "lucide-react";
+import { AudioLines, Bot, Check, ChevronDown, FileUp, FolderOpen, Mic, RotateCcw, RotateCw, TerminalSquare, Volume2 } from "lucide-react";
 import { ThemeSwitch } from "@/components/brand/theme-switch";
 import { ControlLabel, ControlSection, SidePanel, SidePanelToggle, useSidePanel } from "@/components/workspace/side-controls-panel";
 import { SynapseLogo } from "@/components/brand/synapse-logo";
@@ -16,7 +16,7 @@ import { SynapseMascot } from "@/components/mascot/synapse-mascot";
 import { VoiceMode } from "@/components/voice/voice-mode";
 import { WorkstationRail } from "@/components/workspace/workstation-rail";
 import { clearLocalTurns, historyKeyFor } from "@/components/workspace/conversation-history";
-import { keepVoiceScreenFor } from "@/lib/voice/voice-screen";
+import { keepVoiceScreenFor, readVoiceScreen, subscribeVoiceScreen } from "@/lib/voice/voice-screen";
 import type { DetectedProviderCli, ProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import type { ProviderModelList } from "@/lib/providers/list-provider-models";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
@@ -41,6 +41,8 @@ import {
 import { cn } from "@/lib/utils";
 
 const subscribeNoop = () => () => {};
+const readPartsMode = () => readVoiceScreen().partsMode;
+const readNoPartsMode = () => false;
 const getClientOrigin = () => window.location.origin;
 const getServerOrigin = () => "http://127.0.0.1:3000";
 
@@ -300,7 +302,7 @@ export function MinimalVoiceWorkspace() {
   // New workstation form on the main page: a name, then the local file.
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
-  const [newPath, setNewPath] = useState("");
+  const [newFile, setNewFile] = useState<File | null>(null);
   const [createBusy, setCreateBusy] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -455,11 +457,13 @@ export function MinimalVoiceWorkspace() {
     setActiveWorkstationId(data.activeId ?? null);
   }
 
-  async function addWorkstation(filePath: string, name?: string) {
-    const res = await fetch("/api/workstations", {
+  /** The Upload button: the picked file goes to this machine's own server, which keeps a copy and opens it. */
+  async function addWorkstation(file: File, name?: string) {
+    const query = new URLSearchParams({ fileName: file.name, ...(name ? { name } : {}) });
+    const res = await fetch(`/api/workstations/upload?${query}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ filePath, ...(name ? { name } : {}), activate: true }),
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
     });
     const data = (await res.json().catch(() => ({}))) as { workstation?: WorkstationRecord; error?: string };
     if (!res.ok) throw new Error(data.error ?? "Failed to open local file.");
@@ -608,7 +612,12 @@ export function MinimalVoiceWorkspace() {
     }
   }
 
-  const activeSessionKey = `${sessionKeyFor(providerId, model)}${activeWorkstation ? `:${activeWorkstation.id}` : ""}`;
+  // Talk & build gives the voice other tools, and a Codex thread keeps the tools it started with, so each reply style
+  // keeps its own session (phase 8 review). Parts mode needs a workstation, like the voice's turn.
+  const partsReplies = useSyncExternalStore(subscribeVoiceScreen, readPartsMode, readNoPartsMode);
+  const sessionKeyForStyle = (style: { partsMode: boolean }) =>
+    `${sessionKeyFor(providerId, model, { partsMode: style.partsMode && Boolean(activeWorkstation) })}${activeWorkstation ? `:${activeWorkstation.id}` : ""}`;
+  const activeSessionKey = sessionKeyForStyle({ partsMode: partsReplies });
   const activeSessionId = model.trim() ? prefs.sessionIdsByKey[activeSessionKey] : undefined;
   const providerItems: PickerItem[] = providers.map((p) => ({
     value: p.id,
@@ -916,7 +925,7 @@ export function MinimalVoiceWorkspace() {
             </h2>
             <p className="text-xs text-muted-foreground">
               {creating
-                ? "Name it, then point to a document on this computer. Nothing is uploaded."
+                ? "Pick a document. Synapse keeps a copy on this computer; nothing leaves it."
                 : selectedWorkstation
                   ? `Page ${selectedWorkstation.currentPage} of ${selectedWorkstation.pageCount}`
                   : "Add a document from the menu to study it together."}
@@ -935,14 +944,14 @@ export function MinimalVoiceWorkspace() {
               className="w-full max-w-sm space-y-3 text-left"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!newPath.trim() || createBusy) return;
+                if (!newFile || createBusy) return;
                 setCreateBusy(true);
                 setCreateError(null);
-                void addWorkstation(newPath.trim(), newName.trim() || undefined)
+                void addWorkstation(newFile, newName.trim() || undefined)
                   .then(() => {
                     setCreating(false);
                     setNewName("");
-                    setNewPath("");
+                    setNewFile(null);
                   })
                   .catch((error) => setCreateError(error instanceof Error ? error.message : "Could not open that file."))
                   .finally(() => setCreateBusy(false));
@@ -953,20 +962,20 @@ export function MinimalVoiceWorkspace() {
                 <input id="new-workstation-name" autoFocus value={newName} maxLength={80} onChange={(e) => setNewName(e.target.value)}
                   placeholder="e.g. Cardiac physiology" disabled={createBusy} className={FIELD_CLASS} />
               </div>
-              <div>
-                <label htmlFor="new-workstation-path" className="mb-1.5 block text-xs font-medium text-muted-foreground">File path</label>
-                <input id="new-workstation-path" value={newPath} onChange={(e) => setNewPath(e.target.value)}
-                  placeholder="/home/you/Documents/lecture-slides.pdf" disabled={createBusy} className={cn(FIELD_CLASS, "font-mono text-xs")} />
-              </div>
+              <DocumentPicker file={newFile} disabled={createBusy} onPick={(file) => {
+                setNewFile(file);
+                setCreateError(null);
+                if (!newName.trim()) setNewName(file.name.replace(/\.[^.]+$/, "").slice(0, 80));
+              }} />
               {createError && <p role="alert" className="text-xs text-amber-600 dark:text-amber-300">{createError}</p>}
               <div className="flex justify-center gap-2 pt-1">
                 <button type="button" onClick={() => setCreating(false)} disabled={createBusy}
                   className="rounded-full border border-border/80 px-5 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
                   Cancel
                 </button>
-                <button type="submit" disabled={createBusy || !newPath.trim()}
+                <button type="submit" disabled={createBusy || !newFile}
                   className="rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50">
-                  {createBusy ? "Opening…" : "Create workstation"}
+                  {createBusy ? "Saving…" : "Create workstation"}
                 </button>
               </div>
             </form>
@@ -1039,10 +1048,10 @@ export function MinimalVoiceWorkspace() {
           }}
           origin={origin}
           helperProbe={helperProbe}
-          onSessionIdChange={(nextId) => {
+          onSessionIdChange={(nextId, style) => {
             updateWorkspacePrefs((prev) => ({
               ...prev,
-              sessionIdsByKey: { ...prev.sessionIdsByKey, [activeSessionKey]: nextId },
+              sessionIdsByKey: { ...prev.sessionIdsByKey, [sessionKeyForStyle(style)]: nextId },
             }));
           }}
           onClose={() => {
@@ -1053,4 +1062,42 @@ export function MinimalVoiceWorkspace() {
       )}
     </main>
   );
+}
+
+const DOCUMENT_ACCEPT = ".pdf,.pptx,.png,.jpg,.jpeg,.webp";
+
+/** One button (or a drop) picks the document; its name and size show once chosen. */
+function DocumentPicker({ file, disabled, onPick }: { file: File | null; disabled: boolean; onPick: (file: File) => void }) {
+  const [dragging, setDragging] = useState(false);
+  return (
+    <label
+      htmlFor="new-workstation-file"
+      onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragging(false);
+        const dropped = event.dataTransfer.files[0];
+        if (dropped && !disabled) onPick(dropped);
+      }}
+      className={cn(
+        "flex cursor-pointer items-center gap-3 rounded-xl border border-border bg-background px-3 py-3 transition-colors hover:bg-accent/50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+        dragging && "border-primary bg-primary/5",
+        disabled && "pointer-events-none opacity-60",
+      )}
+    >
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><FileUp className="h-5 w-5" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">{file ? file.name : "Choose a document"}</span>
+        <span className="block text-xs text-muted-foreground">{file ? formatFileSize(file.size) : "PDF, PPTX or an image, up to 512 MB. Or drop it here."}</span>
+      </span>
+      <input id="new-workstation-file" type="file" accept={DOCUMENT_ACCEPT} disabled={disabled} aria-label="Document" className="sr-only"
+        onChange={(event) => { const picked = event.currentTarget.files?.[0]; if (picked) onPick(picked); }} />
+    </label>
+  );
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }

@@ -153,6 +153,15 @@
   background-color: var(--rail-surface);
 }
 
+/* A list that scrolls without a scrollbar or arrow buttons (owner, 2026-12-11): the fade at an edge says more is there. */
+@utility scrollbar-hidden {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+[data-scroll-fade="top"] { mask-image: linear-gradient(to bottom, transparent, black 1.5rem); }
+[data-scroll-fade="bottom"] { mask-image: linear-gradient(to top, transparent, black 1.5rem); }
+[data-scroll-fade="both"] { mask-image: linear-gradient(to bottom, transparent, black 1.5rem, black calc(100% - 1.5rem), transparent); }
+
 
 /* Shiki code (dual themes, no default colour): the box supplies the background. */
 .shiki-box pre { margin: 0; background: transparent !important; }
@@ -173,6 +182,11 @@
 
 /* The quiz's wait after a wrong answer (QUIZ_WRONG_ADVANCE_MS): the bar empties as the next question nears. */
 @keyframes quiz-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+/* A perfect quiz's trophy rises in with a small overshoot (phase 8 decision 12). With reduced motion it is simply there. */
+@keyframes quiz-trophy { from { opacity: 0; transform: translateY(10px) scale(0.6); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-quiz-trophy] { animation: none !important; }
+}
 
 /* The box the voice has just reached glows, then fades (phase 7 chunk 6, POINT_GLOW_MS). With reduced motion it stays
    lit without the fade and goes when the voice screen clears it. */

@@ -104,3 +104,20 @@ describe("findFreePort", () => {
     }
   });
 });
+
+describe("the voice helper's port (a second checkout beside the first)", () => {
+  it("listens on the default port when none is given, and on the given one otherwise", async () => {
+    const { voiceHelperFor } = await import(SCRIPT);
+    expect(voiceHelperFor(3919).args).not.toContain("--port");
+    expect(voiceHelperFor(3919, 18240).args.slice(-2)).toEqual(["--port", "18240"]);
+    expect(voiceHelperFor(3919, 18240).args).toContain("http://127.0.0.1:3919");
+  });
+
+  it("reads SYNAPSE_VOICE_HELPER_PORT, ignoring it when unset and refusing a bad value with a clear error", async () => {
+    const { helperPortFromEnv } = await import(SCRIPT);
+    expect(helperPortFromEnv(undefined)).toBeUndefined();
+    expect(helperPortFromEnv(" ")).toBeUndefined();
+    expect(helperPortFromEnv("18240")).toBe(18240);
+    for (const bad of ["abc", "0", "70000", "18.5"]) expect(() => helperPortFromEnv(bad)).toThrow(/SYNAPSE_VOICE_HELPER_PORT must be a port number/);
+  });
+});

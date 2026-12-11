@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "17484b6a58ef1a8a",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_error_check",
+    "title": "Translation can catch mistakes",
+    "content": "<div class=\"flow\">\n  <section data-scene=\"1\">\n    <div class=\"caption\">Valid source</div>\n    <div class=\"code\">total = 2 + 3</div>\n    <div class=\"arrow\">↓ compiler</div>\n    <div class=\"machine\">LOAD 2 &nbsp; ADD 3 &nbsp; STORE total</div>\n    <div class=\"caption\">Machine instructions</div>\n  </section>\n  <section data-scene=\"2\">\n    <div class=\"caption\">Source with a missing value</div>\n    <div class=\"code\">total = 2 + <span class=\"missing\">;</span></div>\n    <div class=\"arrow\">↓ compiler</div>\n    <div class=\"warning\">syntax error — expected a value after +</div>\n  </section>\n</div>\n<style>\n.flow{height:100%;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;color:var(--foreground)}\nsection{text-align:center;min-width:min(680px,90vw)}\n.caption{font-weight:700;color:var(--muted-foreground);margin:8px}\n.code,.machine{padding:16px 22px;border:1px solid var(--border);border-radius:12px;background:var(--card);font:700 1.35em monospace}\n.arrow{font-size:1.25em;font-weight:700;color:var(--primary);margin:12px}\n.machine{font-size:1.08em}\n.missing{color:#e11d48;border-bottom:4px solid #e11d48;padding:0 5px}\n.warning{display:inline-block;margin-top:14px;padding:12px 20px;border:2px solid #e11d48;border-radius:12px;color:#e11d48;font-weight:800}\n</style>\n<script>synapse.on(\"scene\", ({n}) => {});</script>"
+  }
+}

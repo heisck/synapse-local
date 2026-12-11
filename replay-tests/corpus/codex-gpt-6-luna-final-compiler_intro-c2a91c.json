@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "c2a91c0a4ca65aca",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_intro",
+    "title": "A compiler translates code",
+    "content": "<style>\n*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;color:var(--foreground)}\n.canvas{height:100%;min-height:330px;display:flex;align-items:center;justify-content:center;gap:24px;padding:24px}\n.panel{padding:22px 28px;border:1px solid var(--border);border-radius:16px;background:var(--card);text-align:center;min-width:255px}\n.label{font-size:14px;color:var(--muted-foreground);margin-bottom:12px;text-transform:uppercase;letter-spacing:.08em}\npre{font:600 22px ui-monospace,monospace;margin:0;white-space:pre-wrap}\n.compiler{font-weight:700;text-align:center;color:var(--chart-2);font-size:19px}\n.arrow{font-size:30px;color:var(--muted-foreground);margin:6px}\n@media(max-width:650px){.canvas{flex-direction:column;gap:12px}.arrow{transform:rotate(90deg)}}\n</style>\n<div class=\"canvas\">\n<div class=\"panel\" data-scene=\"1\"><div class=\"label\">Source language</div><pre>total = 2 + 3</pre></div>\n<div class=\"compiler\" data-scene=\"2\"><div>↓</div>compiler<br><small>transforms code</small></div>\n<div class=\"panel\" data-scene=\"3\"><div class=\"label\">Target language</div><pre>ADD 2, 3;<br>STORE total</pre></div>\n</div>\n<script>\nsynapse.on(\"scene\", ({n}) => {});\n</script>"
+  }
+}

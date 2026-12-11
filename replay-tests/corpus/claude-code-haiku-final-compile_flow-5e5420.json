@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "5e54209b097a55d8",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compile_flow",
+    "title": "From source to output",
+    "content": "<div style=\"display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;box-sizing:border-box;padding:16px;font-family:system-ui,sans-serif;gap:10px\"><div style=\"display:flex;align-items:center;justify-content:center;gap:10px\"><div data-scene=\"1+\" style=\"border:2px solid currentColor;border-radius:10px;padding:12px;width:190px;box-sizing:border-box\"><div style=\"font-size:13px;opacity:.7\">Source program</div><div style=\"font-family:monospace;font-size:19px;margin-top:8px\">total = 2 + 3</div></div><svg data-scene=\"2+\" width=\"50\" height=\"24\" viewBox=\"0 0 50 24\"><line x1=\"2\" y1=\"12\" x2=\"40\" y2=\"12\" stroke=\"currentColor\" stroke-width=\"3\" opacity=\".4\"/><polygon points=\"38,5 48,12 38,19\" fill=\"currentColor\" opacity=\".4\"/></svg><div data-scene=\"2+\" style=\"border:2px solid #2563eb;border-radius:10px;padding:12px;width:150px;box-sizing:border-box;text-align:center\"><div style=\"font-size:18px;font-weight:600\">Compiler</div></div><svg data-scene=\"2+\" width=\"50\" height=\"24\" viewBox=\"0 0 50 24\"><line x1=\"2\" y1=\"12\" x2=\"40\" y2=\"12\" stroke=\"currentColor\" stroke-width=\"3\" opacity=\".4\"/><polygon points=\"38,5 48,12 38,19\" fill=\"currentColor\" opacity=\".4\"/></svg><div data-scene=\"2+\" style=\"border:2px solid currentColor;border-radius:10px;padding:12px;width:220px;box-sizing:border-box\"><div style=\"font-size:13px;opacity:.7\">Target program</div><div style=\"font-family:monospace;font-size:17px;margin-top:8px\">LOAD 2<br>ADD 3<br>STORE total</div></div><svg data-scene=\"3+\" width=\"50\" height=\"24\" viewBox=\"0 0 50 24\"><line x1=\"2\" y1=\"12\" x2=\"40\" y2=\"12\" stroke=\"currentColor\" stroke-width=\"3\" opacity=\".4\"/><polygon points=\"38,5 48,12 38,19\" fill=\"currentColor\" opacity=\".4\"/></svg><div data-scene=\"3+\" style=\"border:2px solid #16a34a;border-radius:10px;padding:12px;width:150px;box-sizing:border-box\"><div style=\"font-size:13px;opacity:.7\">Output</div><div style=\"font-family:monospace;font-size:22px;margin-top:8px\">total = 5</div></div></div><div style=\"display:flex;align-items:center;gap:10px\"><svg data-scene=\"2+\" width=\"24\" height=\"50\" viewBox=\"0 0 24 50\"><line x1=\"12\" y1=\"2\" x2=\"12\" y2=\"40\" stroke=\"currentColor\" stroke-width=\"3\" opacity=\".4\"/><polygon points=\"5,38 12,48 19,38\" fill=\"currentColor\" opacity=\".4\"/></svg><div data-scene=\"2+\" style=\"font-size:14px;opacity:.8\">Error messages: none</div></div></div>"
+  }
+}

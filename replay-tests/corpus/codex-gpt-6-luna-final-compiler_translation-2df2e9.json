@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "2df2e939395395eb",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_translation",
+    "title": "A compiler translates a program",
+    "content": "<style>\n*{box-sizing:border-box} .wrap{height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:20px;color:var(--foreground);font-family:inherit}.flow{display:flex;align-items:center;justify-content:center;gap:18px;width:100%}.box{border:1px solid var(--border);background:var(--card);border-radius:14px;padding:22px 24px;min-width:220px;text-align:center}.label{font-size:15px;color:var(--muted-foreground);margin-bottom:10px}.code{font-family:monospace;font-size:20px;font-weight:600}.arrow{display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--primary);font-weight:700}.arr{font-size:32px;line-height:1}.caption{font-size:16px;color:var(--muted-foreground);letter-spacing:.04em}\n</style><div class=\"wrap\"><div class=\"flow\"><div class=\"box\"><div class=\"label\">Source language</div><div class=\"code\">total = 2 + 3</div></div><div class=\"arrow\"><span>compiler</span><span class=\"arr\">→</span></div><div class=\"box\"><div class=\"label\">Target language</div><div class=\"code\">ADD 2, 3 → total</div></div></div><div class=\"caption\">high-level → low-level</div></div>"
+  }
+}

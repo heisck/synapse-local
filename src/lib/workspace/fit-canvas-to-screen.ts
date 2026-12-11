@@ -4,6 +4,7 @@
  * - `packUsedRows` drops the grid rows that no shown box covers, so the boxes in use share the full screen height;
  * - `nextFitScale` finds the scale at which a box's content fills its box without being cut off.
  */
+import { centringShiftX, measureDrawnExtent } from "./centre-drawn-content";
 import type { GridCell } from "./place-elements-in-grid";
 
 /**
@@ -265,6 +266,8 @@ export function widgetFitScript(limits: { min: number; max: number } = FIT_SCALE
   const limits = ${JSON.stringify(limits)};
   const measureWidgetContent = ${measureWidgetContent.toString()};
   const widgetContentHeight = ${widgetContentHeight.toString()};
+  const measureDrawnExtent = ${measureDrawnExtent.toString()};
+  const centringShiftX = ${centringShiftX.toString()};
   let scale = 1, ceiling = Infinity, frame = "", before = null, unpinned = null, grown = [];
   // A body fixed to the frame (100vh) is zoomed with its content, so content spilling out of it stayed cut off at any
   // zoom, and a flex column body squeezed its children to fit instead (2026-12-10 replay). Such a body is let grow
@@ -334,7 +337,39 @@ export function widgetFitScript(limits: { min: number; max: number } = FIT_SCALE
       apply(next);
     }
   };
-  addEventListener("load", () => { fit(); new ResizeObserver(fit).observe(document.body); addEventListener("resize", fit); });
+  // Content drawn to one side (three small cards at the left of a wide box) is moved to the middle (owner, 2026-12-11).
+  // The page itself moves, not the layout, so the model's own coordinates and clicks still line up. Content that does
+  // not fit across is never moved, and the page clips sideways only while it is moved.
+  let shiftX = 0, centred = false, lastExtent = "";
+  const centre = () => {
+    const body = document.body, html = document.documentElement;
+    const drawn = body.scrollWidth > body.clientWidth + 1 ? null : measureDrawnExtent(body);
+    // Less the move as it stands this frame: computed style follows a running glide, the target does not.
+    const moved = parseFloat(getComputedStyle(html).translate) || 0;
+    const next = drawn ? centringShiftX({ left: 0, right: innerWidth }, { left: drawn.left - moved, right: drawn.right - moved }) : 0;
+    // Where it draws once moved, so the board can float the caption where it hides least (the board cannot look inside).
+    const extent = drawn ? [drawn.left - moved + next, drawn.top, drawn.right - moved + next, drawn.bottom].map(Math.round) : null;
+    if (extent && extent.join() !== lastExtent) { lastExtent = extent.join(); parent.postMessage({ synapseWidget: 1, type: "drawn", left: extent[0], top: extent[1], right: extent[2], bottom: extent[3] }, "*"); }
+    if (next === shiftX) return;
+    shiftX = next;
+    // The first placement jumps; later moves (the model adds a card) glide, unless the learner asked for less motion.
+    if (centred && !matchMedia("(prefers-reduced-motion: reduce)").matches) html.style.transition = "translate .2s ease";
+    centred = true;
+    html.style.translate = next ? next + "px 0" : "";
+    html.style.overflowX = next ? "hidden" : "";
+    body.dataset.centreShift = String(next);
+  };
+  const settle = () => { fit(); centre(); };
+  // A widget's own script can add parts without resizing the page (a card into a row); such changes are measured at
+  // most every 150 ms, so a widget that updates every frame does not measure every frame.
+  let queued = 0;
+  const settleSoon = () => { if (!queued) queued = setTimeout(() => { queued = 0; settle(); }, 150); };
+  addEventListener("load", () => {
+    settle();
+    new ResizeObserver(settle).observe(document.body);
+    new MutationObserver(settleSoon).observe(document.body, { childList: true, subtree: true, characterData: true });
+    addEventListener("resize", settle);
+  });
 })();`;
 }
 

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "6d94258cbc02d01e",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compile_flow",
+    "title": "Compilation keeps the meaning",
+    "content": "<div class=\"flow\">\n<div class=\"side\" data-scene=\"1\"><label>INPUT</label><small>Source Program</small><pre>result = 2 + 3</pre></div>\n<div class=\"compiler\" data-scene=\"2\"><label>COMPILER</label><div class=\"gear\">⚙</div><small>checks & translates</small></div>\n<div class=\"note\" data-scene=\"2\"><b>Error-message note</b><span>If an obvious mistake is found</span></div>\n<div class=\"side target\" data-scene=\"3\"><label>OUTPUT</label><small>Target Program</small><pre>LOAD 2<br>ADD 3<br>STORE result</pre><strong>Same meaning → result = 5</strong></div>\n</div>\n<style>\n.flow{height:100%;display:flex;align-items:center;justify-content:center;gap:22px;flex-wrap:wrap;font-family:system-ui;color:var(--foreground)}\n.side,.compiler{padding:18px;border:1px solid var(--border);border-radius:15px;background:var(--card);min-width:220px}\nlabel{display:block;color:var(--primary);font-weight:700;font-size:12px;letter-spacing:.09em;margin-bottom:9px}\nsmall{color:var(--muted-foreground)}\npre{font-size:18px;margin:10px 0}\n.compiler{text-align:center;min-width:135px}\n.gear{font-size:32px;color:var(--chart-2);margin:8px}\n.note{padding:12px;border:1px dashed var(--border);border-radius:10px;color:var(--chart-3);max-width:140px}\n.note span{display:block;font-size:12px;margin-top:5px}\nstrong{display:block;font-size:13px;color:var(--chart-2);margin-top:10px}\n</style>"
+  }
+}

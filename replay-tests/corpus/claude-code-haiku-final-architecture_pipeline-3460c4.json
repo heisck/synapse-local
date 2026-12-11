@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "3460c4a83115198c",
+  "knownModelFaults": [],
+  "box": {
+    "id": "architecture_pipeline",
+    "title": "Front end, middle, back end",
+    "content": "<style>\n.wrap{font-family:system-ui,sans-serif;height:100%;padding:14px;box-sizing:border-box;color:#1f2937;display:flex;align-items:center;justify-content:center}\n.row{display:flex;align-items:center;gap:12px}\n.col{display:flex;flex-direction:column;gap:12px;align-items:center}\n.bx{border-radius:12px;padding:12px;text-align:center;box-sizing:border-box;width:190px;font-size:16px;font-weight:700}\n.hd{font-size:15px;color:#4b5563;margin-bottom:6px}\n.code{font-family:ui-monospace,monospace;font-size:17px;font-weight:400;background:#f3f4f6;border-radius:8px;padding:6px;margin-top:4px}\n.src{background:#eef2ff;border:2px solid #6366f1}\n.fe{background:#fef3c7;border:2px solid #d97706}\n.mid{background:#f5f3ff;border:2px solid #7c3aed}\n.be{background:#fde68a;border:2px solid #b45309}\n.tgt{background:#ecfdf5;border:2px solid #10b981}\n.tag{display:inline-block;font-size:13px;background:#fff;border-radius:999px;padding:2px 8px;margin-top:6px;font-weight:600}\n.arr{font-size:28px;color:#6366f1}\n.note{font-size:15px;color:#374151;font-weight:600;text-align:center;margin-top:10px}\n</style>\n<div class=\"wrap\"><div style=\"display:flex;flex-direction:column;align-items:center\">\n <div class=\"row\">\n  <div class=\"col\">\n   <div class=\"bx src\"><div class=\"hd\">Source language</div><div class=\"code\">total = 2 + 3</div></div>\n   <div class=\"bx src\" data-scene=\"2\" style=\"background:#fdf2f8;border-color:#db2777\"><div class=\"hd\">Another language</div><div class=\"code\">total := 2 + 3</div></div>\n  </div>\n  <div class=\"arr\">→</div>\n  <div class=\"bx fe\"><div class=\"hd\">Front End</div><div>reads the source language</div><span class=\"tag\">language specific</span></div>\n  <div class=\"arr\">→</div>\n  <div class=\"bx mid\"><div class=\"hd\">Intermediate Language</div><div class=\"code\">t1 = 2 + 3<br>total = t1</div><div style=\"font-weight:400;font-size:14px\">neutral</div></div>\n  <div class=\"arr\">→</div>\n  <div class=\"bx be\"><div class=\"hd\">Back End</div><div>writes the machine code</div><span class=\"tag\">machine specific</span></div>\n  <div class=\"arr\">→</div>\n  <div class=\"col\">\n   <div class=\"bx tgt\"><div class=\"hd\">Target Language</div><div class=\"code\">LOAD 2<br>ADD 3<br>STORE total</div></div>\n   <div class=\"bx tgt\" data-scene=\"3\" style=\"background:#f0f9ff;border-color:#0284c7\"><div class=\"hd\">Retargeting: new machine</div><div class=\"code\">different instructions</div><div style=\"font-weight:400;font-size:14px\">same front end</div></div>\n  </div>\n </div>\n</div></div>"
+  }
+}

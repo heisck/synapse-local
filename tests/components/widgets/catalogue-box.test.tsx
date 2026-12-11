@@ -27,6 +27,20 @@ describe("CatalogueBox", () => {
     expect(describeLiveWidget("stack_demo")?.state).toBe('{"stack":[1,2]}');
   });
 
+  it("lets cards in a row share its width while badges keep their own size (phase 7 r11 eval)", () => {
+    const spec = checked({ root: "r", elements: {
+      r: { type: "Row", props: { gap: "lg" }, children: ["c1", "c2", "b"] },
+      c1: { type: "Card", props: { title: "C" }, children: [] },
+      c2: { type: "Card", props: { title: "Java" }, children: [] },
+      b: { type: "Badge", props: { text: "new" }, children: [] },
+    } });
+    const { container } = render(<CatalogueBox id="langs" spec={spec} />);
+    const row = container.querySelector("section")!.parentElement!;
+    expect(row.className).toContain("[&>section]:grow");
+    expect(row.className).toContain("[&>section]:basis-48");
+    expect(row.className).toContain("flex-wrap");
+  });
+
   it("sends tell_tutor to the tutor with the box id", () => {
     const onTellTutor = vi.fn();
     const spec = checked({ root: "b", elements: { b: { type: "Button", props: { label: "Done" }, on: { press: { action: "tell_tutor", params: { message: "I finished" } } } } } });

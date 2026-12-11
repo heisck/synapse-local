@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "e1f9bb2419cfc9d1",
+  "knownModelFaults": [],
+  "box": {
+    "id": "two_halves",
+    "title": "Front end and back end",
+    "content": "<style>.b{border:2px solid #4a6fa5;border-radius:10px;padding:8px 10px;background:rgba(74,111,165,0.08);text-align:center;font-size:12px;min-width:110px}.t{font-size:12px;font-weight:600;color:#4a6fa5;margin-bottom:4px}.m{font-family:monospace;font-size:13px;line-height:1.4}.a{font-size:22px;color:#4a6fa5}.n{font-size:11px;color:inherit;opacity:0.85;margin-top:6px;font-style:italic}</style><div style=\"display:flex;flex-direction:column;justify-content:center;gap:8px;height:100%;box-sizing:border-box;padding:10px;font-family:system-ui,sans-serif;color:inherit\"><div style=\"display:flex;align-items:center;justify-content:center;gap:6px\"><div class=\"b\" data-scene=\"1+\"><div class=\"t\">Source language</div><div class=\"m\">total = 2 + 3</div></div><div class=\"a\" data-scene=\"1+\">&#8594;</div><div class=\"b\" data-scene=\"1+\"><div class=\"t\">Front end</div><div class=\"n\" data-scene=\"2+\">language specific: knows Python-style rules</div></div><div class=\"a\" data-scene=\"1+\">&#8594;</div><div class=\"b\" data-scene=\"1+\"><div class=\"t\">Intermediate language</div><div class=\"m\">ADD 2, 3 -&gt; total</div></div><div class=\"a\" data-scene=\"2+\">&#8594;</div><div class=\"b\" data-scene=\"2+\"><div class=\"t\">Back end</div><div class=\"n\">machine specific: knows this computer's chip</div></div><div class=\"a\" data-scene=\"2+\">&#8594;</div><div class=\"b\" data-scene=\"2+\"><div class=\"t\">Target language</div><div class=\"m\">LOAD 2<br>ADD 3<br>STORE total</div></div></div></div>"
+  }
+}

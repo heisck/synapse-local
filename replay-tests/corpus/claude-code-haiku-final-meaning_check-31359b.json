@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "31359bd3ca1f7eb0",
+  "knownModelFaults": [],
+  "box": {
+    "id": "meaning_check",
+    "title": "Checking meaning",
+    "content": "<div style=\"display:flex;gap:14px;align-items:stretch;justify-content:center;height:100%;box-sizing:border-box;padding:10px;font-family:system-ui,sans-serif;color:inherit\"><div data-scene=\"1+\" style=\"flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:2px solid #2a9d5c;border-radius:10px;background:rgba(42,157,92,0.08);padding:10px\"><div style=\"font-size:13px;font-weight:600;color:#2a9d5c\">&#10003; OK</div><div style=\"font-family:monospace;font-size:18px\">total = 2 + 3</div><div style=\"font-size:12px\">number + number: valid</div></div><div data-scene=\"2\" style=\"flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:2px solid #d62828;border-radius:10px;background:rgba(214,40,40,0.08);padding:10px;color:#d62828\"><div style=\"font-size:13px;font-weight:600\">Error</div><div style=\"font-family:monospace;font-size:18px;color:inherit\">total = <span style=\"color:#e07b1a;font-weight:700\">&quot;two&quot;</span> + 3</div><div style=\"font-size:12px;font-weight:600\">semantic error: cannot add text and a number</div></div></div>"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "016da3a436f5ad75",
+  "knownModelFaults": [],
+  "box": {
+    "id": "why_short",
+    "title": "Same job, fewer lines",
+    "content": "<style>@keyframes fadein{from{opacity:0}to{opacity:1}}.col{display:flex;flex-direction:column;align-items:center;flex:1}.panel{border:2px solid #4a6fa5;border-radius:12px;padding:12px 18px;background:rgba(74,111,165,0.08);text-align:center;min-width:200px}.ttl{font-size:14px;font-weight:600;color:#4a6fa5;margin-bottom:8px}.code{font-family:monospace;font-size:18px;line-height:1.6}.br{width:100%;border-bottom:2px solid #4a6fa5;margin-top:6px;position:relative}.cnt{font-size:16px;font-weight:600;margin-top:8px}</style><div style=\"display:flex;gap:40px;align-items:flex-start;justify-content:center;height:100%;box-sizing:border-box;padding:12px;font-family:system-ui,sans-serif;color:inherit\"><div class=\"col\" data-scene=\"1+\"><div class=\"panel\"><div class=\"ttl\">High-level (your code)</div><div class=\"code\">total = 2 + 3</div></div><div data-scene=\"2+\" style=\"width:100%;text-align:center\"><div class=\"br\"></div><div class=\"cnt\">1 line</div></div></div><div class=\"col\" data-scene=\"1+\"><div class=\"panel\"><div class=\"ttl\">Low-level (machine)</div><div class=\"code\">LOAD 2<br>ADD 3<br>STORE total</div></div><div data-scene=\"2+\" style=\"width:100%;text-align:center\"><div class=\"br\"></div><div class=\"cnt\">3 lines</div></div></div></div>"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "6044c39c218ff47c",
+  "knownModelFaults": [],
+  "box": {
+    "id": "grammar_tree",
+    "title": "Grammar rules build the tree",
+    "content": "<div class=\"source\"><code>result = a + b * c / d</code></div>\n<div class=\"rules\">\n  <div><code>Assign ::= ID = Exp</code><small>ID = identifier · Exp = expression</small></div>\n  <div><code>Exp ::= Exp + Exp | Exp - Exp | Exp * Exp | Exp / Exp | ID</code></div>\n</div>\n<div class=\"tree\">\n  <div class=\"node root\">Assign</div>\n  <div class=\"children\">\n    <div class=\"leaf\">ID<br><small>result</small></div>\n    <div class=\"node\">=</div>\n    <div class=\"node\">+</div>\n    <div class=\"children expr\">\n      <div class=\"leaf\">ID<br><small>a</small></div>\n      <div class=\"node\">/</div>\n      <div class=\"children multiply\">\n        <div class=\"node\">*</div>\n        <div class=\"children\"><div class=\"leaf\">ID<br><small>b</small></div><div class=\"leaf\">ID<br><small>c</small></div></div>\n        <div class=\"leaf\">ID<br><small>d</small></div>\n      </div>\n    </div>\n  </div>\n  <div class=\"caption\">a + ((b * c) / d)</div>\n</div>\n<style>\n.source{text-align:center}.source code{display:inline-block;padding:8px 14px;border:1px solid var(--border);border-radius:9px;background:var(--card);font:700 1.2em monospace;color:var(--foreground)}\n.rules{display:flex;justify-content:center;gap:14px;margin:10px auto;font: .9em system-ui,sans-serif;color:var(--foreground)}\n.rules>div{padding:8px 12px;border:1px solid var(--border);border-radius:9px;background:var(--card)}\n.rules code{font:700 .95em monospace}.rules small{display:block;margin-top:5px;color:var(--muted-foreground)}\n.tree{display:flex;flex-direction:column;align-items:center;gap:8px;font-family:system-ui,sans-serif;color:var(--foreground)}\n.node,.leaf{padding:6px 10px;border:1px solid var(--border);border-radius:8px;text-align:center;background:var(--card)}\n.node{font:700 1em monospace}.root{background:var(--primary);color:var(--card)}\n.leaf{font:700 .9em monospace}.leaf small{color:var(--muted-foreground);font: .8em system-ui}\n.children{display:flex;align-items:center;gap:8px}.expr{margin-left:8px}.multiply{gap:7px}\n.caption{font:700 .9em system-ui;color:var(--primary);margin-top:3px}\n</style>"
+  }
+}

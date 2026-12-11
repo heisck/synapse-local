@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "4d93efa42c0bd153",
+  "knownModelFaults": [],
+  "box": {
+    "id": "mistake_check",
+    "title": "Compiler reports a mistake",
+    "content": "<style>@keyframes spin{to{transform:rotate(360deg)}}.gear{display:inline-block;font-size:40px;line-height:1;animation:spin 2s linear infinite}</style><div style=\"display:flex;flex-direction:column;gap:12px;height:100%;box-sizing:border-box;padding:12px;font-family:system-ui,sans-serif;color:inherit\"><div style=\"border:2px solid #4a6fa5;border-radius:12px;padding:12px 16px;background:rgba(74,111,165,0.08);text-align:center\"><div style=\"font-size:13px;font-weight:600;color:#4a6fa5;margin-bottom:6px\">Source language (high-level)</div><div style=\"font-family:monospace;font-size:20px\">total = 2 +<span style=\"border-bottom:3px solid #d62828;padding-bottom:2px\">&nbsp;</span></div></div><div style=\"display:flex;align-items:center;justify-content:center;gap:20px;flex:1\"><div data-scene=\"1+\" style=\"text-align:center\"><div class=\"gear\">&#9881;</div><div style=\"font-size:15px;font-weight:600;margin-top:6px\">Compiler</div></div><div data-scene=\"2+\" style=\"border:2px solid #d62828;border-radius:12px;padding:14px 18px;background:rgba(214,40,40,0.1);color:#d62828;font-family:monospace;font-size:17px;font-weight:600\">Error: expected a number after +</div></div></div>"
+  }
+}

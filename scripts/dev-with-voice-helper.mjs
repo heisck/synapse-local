@@ -97,10 +97,25 @@ export function hasUv() {
   return found.status === 0;
 }
 
-/** The voice helper, allowed to answer only the app's own address on `port` (or its default :3000 when unset). */
-export function voiceHelperFor(port) {
+/**
+ * The voice helper, allowed to answer only the app's own address on `port` (or its default :3000 when unset). It
+ * listens on `helperPort` when given, else its default 18230.
+ */
+export function voiceHelperFor(port, helperPort) {
   const origins = port ? ["--origin", `http://127.0.0.1:${port}`, "--origin", `http://localhost:${port}`] : [];
-  return { name: "voice helper", command: "uv", args: ["run", "voice-helper/voice-helper.py", ...origins] };
+  const listen = helperPort ? ["--port", String(helperPort)] : [];
+  return { name: "voice helper", command: "uv", args: ["run", "voice-helper/voice-helper.py", ...origins, ...listen] };
+}
+
+/**
+ * `SYNAPSE_VOICE_HELPER_PORT`, when set to a valid port: a second checkout runs its own helper there, since the
+ * default 18230 belongs to the first one. Throws on a bad value rather than silently using the default.
+ */
+export function helperPortFromEnv(value) {
+  if (value === undefined || value.trim() === "") return undefined;
+  const port = Number(value);
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error(`SYNAPSE_VOICE_HELPER_PORT must be a port number from 1 to 65535 (got "${value}").`);
+  return port;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -118,7 +133,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } else {
     // The helper only answers this app's own address; a custom --port needs that address too.
     const portAt = nextArgs.findIndex((arg) => arg === "--port" || arg === "-p");
-    helper = voiceHelperFor(portAt > 0 ? nextArgs[portAt + 1] : process.env.PORT);
+    const helperPort = helperPortFromEnv(process.env.SYNAPSE_VOICE_HELPER_PORT);
+    // The page is built with the same port, so it calls this helper (Next inlines NEXT_PUBLIC_ values).
+    if (helperPort) {
+      process.env.NEXT_PUBLIC_SYNAPSE_VOICE_HELPER_PORT = String(helperPort);
+      log(`the voice helper listens on ${helperPort} (SYNAPSE_VOICE_HELPER_PORT).`);
+    }
+    helper = voiceHelperFor(portAt > 0 ? nextArgs[portAt + 1] : process.env.PORT, helperPort);
     log("starting the app and the voice helper. The first run downloads the speech models, which takes a while.");
   }
   runTogether(app, helper).then((code) => process.exit(code));

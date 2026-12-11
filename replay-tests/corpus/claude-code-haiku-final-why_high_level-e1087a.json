@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "e1087a5bf8fbc793",
+  "knownModelFaults": [],
+  "box": {
+    "id": "why_high_level",
+    "title": "Why high-level is easier",
+    "content": "<style>\n:root{--ink:#1f2933;--muted:#6b7785;--line:#9aa5b1;--accent:#2563eb;--ok:#0f766e;--soft:#e8f0fe}\n*{box-sizing:border-box}\nbody{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);background:transparent}\n.wrap{height:100%;padding:12px;display:flex;flex-direction:column;gap:12px;justify-content:center}\n.cols{display:flex;gap:14px}\n.col{flex:1;border:2px solid var(--line);border-radius:12px;padding:12px;background:#fff;transition:all .4s}\n.col h3{margin:0 0 8px;font-size:14px;color:var(--muted);font-weight:600;text-align:center}\n.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:17px;background:#f3f4f6;padding:6px 10px;border-radius:6px;margin:4px 0;text-align:center}\n.hl{border-color:var(--accent);background:var(--soft);box-shadow:0 0 14px rgba(37,99,235,.35)}\n.hl .code{background:#fff}\n.reasons{display:flex;gap:10px}\n.r{flex:1;border:2px solid var(--line);border-radius:10px;padding:8px 10px;font-size:15px;background:#fff;transition:all .4s;position:relative}\n.r.on{border-color:var(--ok);background:#ecfdf5;font-weight:700}\n.tick{color:var(--ok);font-weight:800;margin-left:6px;opacity:0;transition:opacity .4s}\n.tick.on{opacity:1}\n</style>\n<div class=\"wrap\">\n  <div class=\"cols\">\n    <div class=\"col\" id=\"hl\" data-scene=\"1\">\n      <h3>High-level</h3>\n      <div class=\"code\">total = 2 + 3</div>\n    </div>\n    <div class=\"col\" id=\"ml\" data-scene=\"1\">\n      <h3>Machine language</h3>\n      <div class=\"code\">LOAD 2</div>\n      <div class=\"code\">ADD 3</div>\n      <div class=\"code\">STORE total</div>\n    </div>\n  </div>\n  <div class=\"reasons\">\n    <div class=\"r\" id=\"r1\" data-scene=\"2\">1. Closer to how people think<span class=\"tick\" id=\"t1\" data-scene=\"2\">&#10003;</span></div>\n    <div class=\"r\" id=\"r2\" data-scene=\"3\">2. Compiler catches mistakes</div>\n    <div class=\"r\" id=\"r3\" data-scene=\"3\">3. Shorter programs</div>\n  </div>\n</div>\n<script>\n(function(){\n  var hl=document.getElementById('hl');\n  var r2=document.getElementById('r2');\n  var r3=document.getElementById('r3');\n  var r1=document.getElementById('r1');\n  var t1=document.getElementById('t1');\n  var i=0,seq=[r2,r3];\n  setInterval(function(){\n    if(!r2||!r3)return;\n    r2.classList.toggle('on',i===0);\n    r3.classList.toggle('on',i===1);\n    i=(i+1)%2;\n  },1400);\n  if(hl){hl.classList.add('hl');}\n  if(r1){r1.classList.add('on');}\n  if(t1){t1.classList.add('on');}\n})();\n</script>"
+  }
+}

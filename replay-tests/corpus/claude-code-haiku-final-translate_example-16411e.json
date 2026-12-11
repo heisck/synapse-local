@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "16411e7b8d2b4e33",
+  "knownModelFaults": [],
+  "box": {
+    "id": "translate_example",
+    "title": "A compiler translates one line",
+    "content": "<div style=\"display:flex;align-items:center;justify-content:center;gap:10px;height:100%;box-sizing:border-box;padding:16px;font-family:system-ui,sans-serif\"><div data-scene=\"1+\" style=\"border:2px solid currentColor;border-radius:10px;padding:14px 16px;width:230px;box-sizing:border-box\"><div style=\"font-size:13px;opacity:.7\">Source language (high-level)</div><div style=\"font-family:monospace;font-size:22px;margin-top:10px\">total = 2 + 3</div></div><svg data-scene=\"1\" width=\"70\" height=\"24\" viewBox=\"0 0 70 24\"><line x1=\"2\" y1=\"12\" x2=\"58\" y2=\"12\" stroke=\"currentColor\" stroke-width=\"3\" opacity=\".35\"/><polygon points=\"56,5 68,12 56,19\" fill=\"currentColor\" opacity=\".35\"/></svg><svg data-scene=\"2+\" width=\"70\" height=\"24\" viewBox=\"0 0 70 24\"><line x1=\"2\" y1=\"12\" x2=\"58\" y2=\"12\" stroke=\"#2563eb\" stroke-width=\"4\"/><polygon points=\"56,4 68,12 56,20\" fill=\"#2563eb\"/></svg><div data-scene=\"1+\" style=\"border:2px solid #2563eb;border-radius:10px;padding:14px 16px;width:190px;box-sizing:border-box;text-align:center\"><div style=\"font-size:20px;font-weight:600\">Compiler</div><div data-scene=\"2+\" style=\"font-size:14px;color:#2563eb;margin-top:8px\">reads and translates</div></div><svg data-scene=\"3+\" width=\"70\" height=\"24\" viewBox=\"0 0 70 24\"><line x1=\"2\" y1=\"12\" x2=\"58\" y2=\"12\" stroke=\"currentColor\" stroke-width=\"3\" opacity=\".35\"/><polygon points=\"56,5 68,12 56,19\" fill=\"currentColor\" opacity=\".35\"/></svg><div data-scene=\"3+\" style=\"border:2px solid currentColor;border-radius:10px;padding:14px 16px;width:230px;box-sizing:border-box\"><div style=\"font-size:13px;opacity:.7\">Target language (low-level)</div><div data-scene=\"3+\" style=\"font-family:monospace;font-size:20px;margin-top:10px\">LOAD 2</div><div data-scene=\"4+\" style=\"font-family:monospace;font-size:20px;margin-top:6px\">ADD 3</div><div data-scene=\"5+\" style=\"font-family:monospace;font-size:20px;margin-top:6px\">STORE total</div></div></div>"
+  }
+}

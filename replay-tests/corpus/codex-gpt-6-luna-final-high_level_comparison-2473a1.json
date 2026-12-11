@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "2473a1a1ce23c313",
+  "knownModelFaults": [],
+  "box": {
+    "id": "high_level_comparison",
+    "title": "One task, two forms",
+    "content": "<div class=\"compare\">\n  <section class=\"panel\">\n    <div class=\"label\">High-level</div>\n    <div class=\"source\">total = 2 + 3</div>\n  </section>\n  <div class=\"bridge\">compiler →</div>\n  <section class=\"panel\">\n    <div class=\"label\">Machine language</div>\n    <div class=\"chip\">LOAD 2</div>\n    <div class=\"chip\">ADD 3</div>\n    <div class=\"chip\">STORE total</div>\n  </section>\n</div>\n<style>\n.compare{height:100%;display:flex;align-items:center;justify-content:center;gap:clamp(14px,3vw,42px);font-family:system-ui,sans-serif;color:var(--foreground)}\n.panel{min-width:31%;padding:clamp(18px,3vw,34px);border:1px solid var(--border);border-radius:18px;background:var(--card);text-align:center}\n.label{font-size:1.2em;font-weight:800;margin-bottom:18px}\n.source{font:700 clamp(1.25em,2.3vw,2em) monospace;padding:18px 10px;border-radius:12px;background:var(--background,#f3f4f6)}\n.chip{font:700 clamp(1em,1.6vw,1.3em) monospace;padding:10px;margin:8px auto;border:1px solid var(--border);border-radius:10px;max-width:280px}\n.bridge{font-size:1.2em;font-weight:800;color:var(--primary);white-space:nowrap}\n</style>"
+  }
+}

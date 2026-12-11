@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "1dcc4fed3938bc96",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_checks",
+    "title": "Translation and error checks",
+    "content": "<style>\n.wrap{display:flex;align-items:center;justify-content:center;gap:24px;height:100%;font:20px system-ui;color:var(--foreground)}\n.card{border:1px solid var(--border);border-radius:12px;padding:24px;background:var(--card);text-align:center;min-width:220px}\n.arrow{font-size:30px;color:var(--primary)}\n.badge{margin-top:14px;padding:8px 12px;border-radius:8px;background:var(--chart-5);color:var(--foreground)}\n</style>\n<div class=\"wrap\">\n<div class=\"card\" data-scene=\"1\">Source line<br><b>x = 2 + 3</b></div>\n<div class=\"arrow\" data-scene=\"2+\">→</div>\n<div class=\"card\" data-scene=\"2+\">Compiler<br>checks + translates</div>\n<div class=\"arrow\" data-scene=\"3\">→</div>\n<div class=\"card\" data-scene=\"3\">Target instructions<br><b>load 2; add 3; store x</b><div class=\"badge\">⚠ Obvious mistakes may be flagged</div></div>\n</div>"
+  }
+}

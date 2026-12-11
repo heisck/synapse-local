@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "6cee37fce18ebc5b",
+  "knownModelFaults": [],
+  "box": {
+    "id": "high_level_benefits",
+    "title": "Why use a high-level language?",
+    "content": "<div class=\"grid\">\n<section class=\"high\"><h3>HIGH-LEVEL · HUMAN-READABLE</h3><pre>result = 2 + 3</pre><p>↗ Closer to human problem-solving</p><p>↗ Shorter to write</p><aside>⚠ Compiler can flag obvious typos<br><code>result = 2 +</code></aside></section>\n<div class=\"same\">same task<br><b>2 + 3</b><br>⇄</div>\n<section class=\"low\"><h3>LOW-LEVEL · MACHINE-STYLE</h3><pre>LOAD 2<br>LOAD 3<br>ADD<br>STORE result</pre></section>\n</div><style>\n.grid{height:100%;display:flex;align-items:center;justify-content:center;gap:20px;font-family:system-ui;color:var(--foreground)}\nsection{padding:22px;border:1px solid var(--border);border-radius:14px;background:var(--card);width:40%}\nh3{font-size:14px;color:var(--muted-foreground);margin:0 0 15px}\npre{font-size:22px;line-height:1.45;margin:0 0 12px}\np{margin:5px 0;color:var(--chart-2)}\naside{margin-top:12px;padding:9px;border-radius:8px;color:var(--chart-3);background:var(--card);font-size:14px}\n.same{text-align:center;color:var(--muted-foreground);min-width:110px}\n@media(max-width:700px){.grid{gap:6px}section{padding:10px;width:42%}h3{font-size:10px}pre{font-size:14px}p,aside{font-size:11px}.same{min-width:60px;font-size:12px}}\n</style>"
+  }
+}

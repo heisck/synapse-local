@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "388e6ec91d51cb10",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_error",
+    "title": "Translation can report mistakes",
+    "content": "<style>\n*{box-sizing:border-box}.wrap{font-family:system-ui,sans-serif;color:var(--foreground);height:100%;display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;padding:18px}.card{border:1px solid var(--border);background:var(--card);border-radius:14px;padding:20px;text-align:center;min-width:250px}.code{font:22px ui-monospace,monospace;padding:12px;border-radius:8px;background:var(--border)}.good{color:#16803c;font-size:24px;margin-top:12px}.bad{color:#c62828;font-size:18px;margin-top:12px}.arrow{font-size:24px;color:var(--primary)}.note{font-size:14px;color:var(--muted-foreground);max-width:220px;margin:12px auto 0}\n</style>\n<div class=\"wrap\">\n<div class=\"card\" data-scene=\"1\"><div class=\"code\">print(2 + 3)</div><div class=\"good\">✓ valid expression</div></div>\n<div class=\"card\" data-scene=\"2\"><div class=\"code\">print(2 + )</div><div class=\"bad\">▲ missing value</div></div>\n<div class=\"arrow\" data-scene=\"3\">⟶ compiler ⟶</div>\n<div class=\"card\" data-scene=\"3\"><div class=\"bad\">syntax error: missing value</div><div class=\"note\">Compilers catch some errors—not every mistake.</div></div>\n</div>"
+  }
+}

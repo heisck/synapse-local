@@ -40,7 +40,7 @@ Nothing is written twice. A chunk is one idea a reviewer can hold in their head:
 
 1. **Build a chunk** with the smallest change that works.
 2. **Test it.** Unit, integration boundary, and failure/edge cases (empty, huge, malformed, network/storage errors). Test names state the behaviour: `it("rejects a corrupt zip header with a clear error")`.
-3. **Gates:** `npx vitest run`, `npx tsc --noEmit`, `npm run lint`, `npm run check:docs` all clean; after touching widgets, the canvas fit or the teaching prompt, also `npm run test:replay`. Then add the `PROGRESS.md` entry and move on. What each test layer catches: [docs/TESTING.md](docs/TESTING.md).
+3. **Gates:** `npx vitest run`, `npx tsc --noEmit`, `npm run lint`, `npm run check:docs` all clean; after touching widgets, the canvas fit or the teaching prompt, also `npm run test:replay`; after touching the canvas board, box fit or captions, also `npm run test:browser`. Then add the `PROGRESS.md` entry and move on. What each test layer catches: [docs/TESTING.md](docs/TESTING.md).
 4. **One review after the whole phase**: one fresh agent runs `code-review` (high) and `security-review` over the range. `sonnet`, or `opus` for technical ranges (auth, secrets, concurrency, process spawning).
 5. **Fix every real finding** with a regression test, re-run the gates, then commit. If the reviewer stops on a usage limit, resume that same agent.
 

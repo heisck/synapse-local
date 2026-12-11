@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import {
   CONTROLS_AWAKE_MS,
   CONTROLS_REVEAL_ZONE_PX,
-  ReadAlongText,
   VoiceControls,
   VoiceMascot,
   VoiceShell,
@@ -42,15 +41,6 @@ describe("VoiceStage", () => {
     expect(container.querySelector('[data-layout="visual-only"]')).not.toBeNull();
     expect(screen.getByLabelText("On screen").textContent).toContain("const x = 1;");
     expect(screen.getByTestId("voice-mascot").getAttribute("data-compact")).toBe("true");
-  });
-
-  it("highlights the spoken word and fades prior words in ReadAlongText", () => {
-    const { container } = render(
-      <ReadAlongText text="One two three" words={["One", "two", "three"]} current={1} />,
-    );
-    expect(container.querySelector('[data-word="0"]')?.getAttribute("data-state")).toBe("said");
-    expect(container.querySelector('[data-word="1"]')?.getAttribute("data-state")).toBe("saying");
-    expect(container.querySelector('[data-word="2"]')?.getAttribute("data-state")).toBe("ahead");
   });
 
   it("traps focus inside VoiceShell and wires VoiceControls buttons", () => {
@@ -198,7 +188,7 @@ describe("VoiceStage canvas mode and mascot navigation", () => {
     expect(bar.className).toContain("absolute");
     expect(bar.className).toContain("z-40");
     expect(screen.getByTestId("voice-controls").className).toContain("focus-within:opacity-100");
-    expect(screen.getByTestId("corner-mascot").className).toContain("z-30");
+    expect(screen.getByTestId("corner-mascot").className).toContain("z-35");
   });
 
   it("opens the workstations when the corner mascot is tapped, clicked with Enter, or the big mascot is clicked", () => {

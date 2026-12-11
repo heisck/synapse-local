@@ -152,6 +152,9 @@ describe("codexTurnEffort", () => {
     expect(codexTurnEffort({ workspaceTools: true })).toBe("medium");
     expect(codexTurnEffort({ talker: true })).toBe("low");
     expect(codexTurnEffort({})).toBeUndefined();
+    // Phase 8: the builder only writes the planned parts; the voice that plans keeps medium.
+    expect(codexTurnEffort({ workspaceTools: true, toolRole: "builder" })).toBe("low");
+    expect(codexTurnEffort({ workspaceTools: true, toolRole: "voice" })).toBe("medium");
     const line = (effort?: "low" | "medium") => JSON.parse(buildCodexTurnStartLine(4, "t-1", "gpt-6-luna", "hi", effort)).params;
     expect(line("low").effort).toBe("low");
     expect(line()).not.toHaveProperty("effort");

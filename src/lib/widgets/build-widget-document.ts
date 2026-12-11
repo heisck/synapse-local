@@ -5,6 +5,7 @@
  */
 import { measureWidgetContent, widgetContentHeight, widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
 import { brokenValueWatchScript } from "./find-broken-values";
+import { drawInPieces } from "@/lib/workspace/draw-in-pieces";
 
 export const WIDGET_CSP = [
   "default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", "img-src https: data: blob:",
@@ -29,6 +30,8 @@ export type WidgetMessage =
   /** Content size and the widget's own visible size, read in the same moment inside the widget. */
   /** `natural`: the content's height at scale 1 (the fit script zooms the body), so the board can lend the box room. */
   | { synapseWidget: 1; type: "size"; height: number; width: number; viewHeight: number; viewWidth: number; natural?: number }
+  /** Where the widget's content is drawn, in frame px, once the runtime has centred it. */
+  | { synapseWidget: 1; type: "drawn"; left: number; top: number; right: number; bottom: number }
   | { synapseWidget: 1; type: "broken"; values: string[] }
   | { synapseWidget: 1; type: "ready" }
   | { synapseWidget: 1; type: "leaving" };
@@ -179,9 +182,12 @@ const RUNTIME = `(() => {
     on: (name, fn) => { handlers.set(String(name), fn); post({ type: "commands", names: commandNames() }); },
     scene: (n) => showScene(Number(n) || 1),
   });
+  // The voice reached this part (phase 8 decision 11): its pieces appear in reading order.
+  const drawInPieces = ${drawInPieces.toString()};
   addEventListener("message", (e) => {
     const data = e.data;
     if (e.source !== parent || !data || data.synapseWidget !== 1 || data.type !== "command") return;
+    if (data.name === "synapse:reveal") { if (document.body) drawInPieces(document.body); return; }
     const fn = handlers.get(data.name);
     const args = data.args && typeof data.args === "object" ? data.args : {};
     // The built-in switch runs before the widget's own handler, so the handler finds its scene shown, and again after
@@ -370,6 +376,10 @@ export function readWidgetMessage(data: unknown): WidgetMessage | null {
       if (![height, width, viewHeight, viewWidth].every(Number.isFinite)) return null;
       const natural = Number.isFinite(message.natural) && Number(message.natural) >= 0 ? { natural: Number(message.natural) } : {};
       return { synapseWidget: 1, type: "size", height: Number(height), width: Number(width), viewHeight: Number(viewHeight), viewWidth: Number(viewWidth), ...natural };
+    }
+    case "drawn": {
+      const [left, top, right, bottom] = [message.left, message.top, message.right, message.bottom].map(Number);
+      return [left, top, right, bottom].every(Number.isFinite) && right >= left && bottom >= top ? { synapseWidget: 1, type: "drawn", left, top, right, bottom } : null;
     }
     case "broken": return Array.isArray(message.values) ? { synapseWidget: 1, type: "broken", values: message.values.map(text).filter((v): v is string => v !== null).slice(0, 3) } : null;
     case "ready": return { synapseWidget: 1, type: "ready" };

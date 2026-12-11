@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "ac280c776ace11d5",
+  "knownModelFaults": [],
+  "box": {
+    "id": "architecture_parts",
+    "title": "Front end, middle, back end",
+    "content": "<style>\n:root{--ink:#1f2933;--muted:#6b7785;--line:#9aa5b1;--accent:#2563eb;--soft:#e8f0fe;--ok:#0f766e}\n*{box-sizing:border-box}\nbody{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);background:transparent}\n.wrap{height:100%;padding:12px;display:flex;flex-direction:column;justify-content:center;gap:12px}\n.pipe{display:flex;align-items:center;justify-content:center;gap:10px}\n.blk{flex:1;border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;opacity:0;transition:all .4s;min-height:120px}\n.blk.vis{opacity:1}\n.blk h3{margin:0 0 8px;font-size:14px;color:var(--muted);font-weight:600;text-align:center}\n.mid{border-color:var(--accent);background:var(--soft)}\n.mid h3{color:var(--accent)}\n.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;background:#f3f4f6;padding:5px 8px;border-radius:6px;margin:3px 0;text-align:center}\n.mid .code{background:#fff}\n.arr{font-size:22px;color:var(--line);opacity:0;transition:opacity .4s}\n.arr.vis{opacity:1}\n.notes{display:flex;gap:10px}\n.note{flex:1;font-size:14px;color:var(--ink);border-left:4px solid var(--ok);padding:6px 10px;background:#f0fdfa;border-radius:6px}\n.note.hide{opacity:.35}\n</style>\n<div class=\"wrap\">\n  <div class=\"pipe\">\n    <div class=\"blk\" id=\"fe\" data-scene=\"1\">\n      <h3>Front end: language specific</h3>\n      <div class=\"code\">total = 2 + 3</div>\n    </div>\n    <div class=\"arr\" id=\"a1\" data-scene=\"2\">&#8594;</div>\n    <div class=\"blk mid\" id=\"ir\" data-scene=\"2\">\n      <h3>Intermediate language</h3>\n      <div class=\"code\">assign total = add 2 3</div>\n    </div>\n    <div class=\"arr\" id=\"a2\" data-scene=\"3\">&#8594;</div>\n    <div class=\"blk\" id=\"be\" data-scene=\"3\">\n      <h3>Back end: machine specific</h3>\n      <div class=\"code\">LOAD 2</div>\n      <div class=\"code\">ADD 3</div>\n      <div class=\"code\">STORE total</div>\n    </div>\n  </div>\n  <div class=\"notes\">\n    <div class=\"note\">Separation of concerns: each block does one job</div>\n    <div class=\"note\">Retargeting: swap only the back end to make the same program run on a different machine</div>\n  </div>\n</div>\n<script>\n(function(){\n  var ids=['fe','a1','ir','a2','be'];\n  var scene=1;\n  function apply(){\n    var map={fe:1,a1:2,ir:2,a2:3,be:3};\n    ids.forEach(function(id){\n      var el=document.getElementById(id);\n      if(el){el.classList.toggle('vis', map[id]<=scene);}\n    });\n  }\n  window.__synapseScene=function(n){scene=n;apply();};\n  apply();\n})();\n</script>"
+  }
+}

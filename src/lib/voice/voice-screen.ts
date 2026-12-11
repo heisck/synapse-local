@@ -28,6 +28,11 @@ export interface VoiceScreenPrefs {
   /** Two models per turn (decision 16): a fast talker answers aloud while the chosen model builds. Off until evals pass. */
   fastReplies: boolean;
   /**
+   * Phase 8 decision 11: the chosen model talks while a second session of it builds, and each part shows when the voice
+   * reaches it. Off until the live check (P6) passes.
+   */
+  partsMode: boolean;
+  /**
    * The learner hid the document's slides with the Slides option (phase 7). It sticks, per document: the tutor may
    * still turn the page, but only the learner shows the slides again (2026-12-10: the model kept bringing them back).
    */
@@ -52,6 +57,7 @@ export const DEFAULT_VOICE_SCREEN: VoiceScreenPrefs = {
   mascotCorner: "bottom-left",
   offerQuiz: false,
   fastReplies: false,
+  partsMode: false,
   hideSlides: false,
 };
 
@@ -90,6 +96,7 @@ function parse(raw: string | null): VoiceScreenPrefs {
         : DEFAULT_VOICE_SCREEN.mascotCorner,
       offerQuiz: typeof saved.offerQuiz === "boolean" ? saved.offerQuiz : DEFAULT_VOICE_SCREEN.offerQuiz,
       fastReplies: typeof saved.fastReplies === "boolean" ? saved.fastReplies : DEFAULT_VOICE_SCREEN.fastReplies,
+      partsMode: typeof saved.partsMode === "boolean" ? saved.partsMode : DEFAULT_VOICE_SCREEN.partsMode,
       hideSlides: typeof saved.hideSlides === "boolean" ? saved.hideSlides : DEFAULT_VOICE_SCREEN.hideSlides,
     };
   } catch (error) {
@@ -150,6 +157,9 @@ export function keepVoiceScreenFor(workstationId: string): () => void {
   try {
     const saved = window.localStorage.getItem(key);
     if (saved) saveVoiceScreen(parse(saved));
+    // A new document keeps the current layout but shows its own slides: hiding them is a per-document choice
+    // (decision 6), and the last document's hidden slides were carried into the next one (phase 7 review).
+    else if (readVoiceScreen().hideSlides) saveVoiceScreen({ hideSlides: false });
   } catch (error) {
     console.warn("[VoiceScreen] could not read this workstation's layout; keeping the current one.", error);
   }

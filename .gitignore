@@ -16,3 +16,9 @@ __pycache__/
 
 # written by install.ps1
 /synapse-local.cmd
+
+# Board screenshots from npm run shots:board
+browser-tests/shots/out/
+.vitest-attachments/
+# Failure screenshots from npm run test:browser
+browser-tests/**/__screenshots__/

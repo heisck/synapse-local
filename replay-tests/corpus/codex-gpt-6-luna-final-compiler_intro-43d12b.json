@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "43d12bf0dea83256",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_intro",
+    "title": "A compiler translates code",
+    "content": "<div class=\"flow\">\n  <section class=\"source\"><small>Source language · human-readable</small><pre>result = 2 + 3</pre></section>\n  <div class=\"compiler\"><span>COMPILER</span><b>→</b></div>\n  <section class=\"target\"><small>Target language · low-level</small><pre>LOAD 2\nADD 3\nSTORE result</pre></section>\n</div>\n<style>\n.flow{height:100%;display:flex;align-items:center;justify-content:center;gap:22px;font-family:system-ui;color:var(--foreground)}\nsection{padding:22px;border:1px solid var(--border);border-radius:14px;background:var(--card);min-width:230px}\nsmall{color:var(--muted-foreground);font-size:14px}\npre{font-size:19px;line-height:1.5;margin:14px 0 0}\n.compiler{display:flex;flex-direction:column;align-items:center;gap:16px;color:var(--primary);font-weight:700}\n.compiler b{font-size:46px;animation:pulse 1.5s ease-in-out infinite}\n@keyframes pulse{50%{transform:translateX(8px)}}\n@media(max-width:700px){.flow{flex-direction:column;gap:8px}section{min-width:0;width:85%;padding:10px}.compiler{flex-direction:row}.compiler b{font-size:28px}pre{font-size:15px}}\n</style>"
+  }
+}

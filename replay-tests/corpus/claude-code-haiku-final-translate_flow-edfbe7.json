@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "edfbe71fb937de3a",
+  "knownModelFaults": [],
+  "box": {
+    "id": "translate_flow",
+    "title": "Source to target",
+    "content": "<div style=\"display:flex;align-items:center;justify-content:center;gap:16px;height:100%;box-sizing:border-box;padding:16px;font-family:system-ui,sans-serif;color:inherit\"><div data-scene=\"1+\" style=\"border:2px solid #4a6fa5;border-radius:12px;padding:16px;background:rgba(74,111,165,0.08);text-align:center;min-width:170px\"><div style=\"font-size:13px;font-weight:600;color:#4a6fa5;margin-bottom:8px\">Source language (high-level)</div><div style=\"font-family:monospace;font-size:20px\">total = 2 + 3</div></div><div data-scene=\"2+\" style=\"font-size:34px;color:#4a6fa5\">&#8594;</div><div data-scene=\"2+\" style=\"border:2px solid #4a6fa5;border-radius:12px;padding:16px;background:rgba(74,111,165,0.08);text-align:center;min-width:130px\"><div style=\"font-size:44px;line-height:1\">&#9881;</div><div style=\"font-size:15px;font-weight:600;margin-top:8px\">Compiler</div></div><div data-scene=\"3+\" style=\"font-size:34px;color:#4a6fa5\">&#8594;</div><div data-scene=\"3+\" style=\"border:2px solid #4a6fa5;border-radius:12px;padding:16px;background:rgba(74,111,165,0.08);text-align:center;min-width:170px\"><div style=\"font-size:13px;font-weight:600;color:#4a6fa5;margin-bottom:8px\">Target language (low-level)</div><div style=\"font-family:monospace;font-size:18px;line-height:1.6\">LOAD 2<br>ADD 3<br>STORE total</div></div></div>"
+  }
+}

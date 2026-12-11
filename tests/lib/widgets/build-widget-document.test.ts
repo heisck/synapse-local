@@ -62,6 +62,12 @@ describe("readWidgetMessage", () => {
     expect(readWidgetMessage({ synapseWidget: 1, type: "broken", values: "NaN" })).toBeNull();
   });
 
+  it("reads where a widget draws, refusing inside-out or non-numeric extents", () => {
+    expect(readWidgetMessage({ synapseWidget: 1, type: "drawn", left: 300, top: 20, right: 900, bottom: 400 })).toEqual({ synapseWidget: 1, type: "drawn", left: 300, top: 20, right: 900, bottom: 400 });
+    expect(readWidgetMessage({ synapseWidget: 1, type: "drawn", left: 900, top: 20, right: 300, bottom: 400 })).toBeNull();
+    expect(readWidgetMessage({ synapseWidget: 1, type: "drawn", left: "a", top: 20, right: 300, bottom: 400 })).toBeNull();
+  });
+
   it("ignores untagged, unknown, empty and malformed messages", () => {
     for (const data of [null, "hi", { type: "send", text: "x" }, { synapseWidget: 1, type: "launch" }, { synapseWidget: 1, type: "send", text: "  " }, { synapseWidget: 1, type: "size", height: "big", width: 1 }, { synapseWidget: 1, type: "size", height: 300, width: 200 }, { synapseWidget: 1, type: "commands", names: "a" }]) {
       expect(readWidgetMessage(data)).toBeNull();

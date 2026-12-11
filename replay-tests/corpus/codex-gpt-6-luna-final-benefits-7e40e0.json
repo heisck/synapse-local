@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "7e40e067398b4209",
+  "knownModelFaults": [],
+  "box": {
+    "id": "benefits",
+    "title": "Why high-level code helps",
+    "content": "<style>\n*{box-sizing:border-box}.wrap{height:100%;display:flex;flex-direction:column;justify-content:center;gap:16px;font-family:system-ui,sans-serif;color:var(--foreground)}\n.compare{display:flex;align-items:center;justify-content:center;gap:8%;}.card{border:1px solid var(--border);border-radius:14px;padding:16px;background:var(--card);text-align:center;min-width:30%}\n.label{color:var(--muted-foreground);font-size:14px;margin-bottom:10px}.src{font:700 21px ui-monospace,monospace;color:var(--chart-1)}.chips{display:flex;flex-direction:column;gap:5px;font:600 14px ui-monospace,monospace}\n.chip{padding:5px 10px;border-radius:7px;background:color-mix(in srgb,var(--chart-2) 15%,var(--card));border:1px solid var(--border)}\n.arrow{font-size:27px;color:var(--chart-2)}\n.points{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}.point{border:1px solid var(--border);border-radius:10px;padding:9px 12px;background:var(--card);font-size:14px}\n[data-scene=\"2\"] .warning{color:var(--chart-4);border-color:var(--chart-4)}[data-scene=\"3\"] .compact{box-shadow:0 0 0 3px color-mix(in srgb,var(--chart-1) 25%,transparent)}\n</style>\n<div class=\"wrap\"><div class=\"compare\">\n<div class=\"card compact\"><div class=\"label\">Human-oriented source</div><div class=\"src\">total = 2 + 3</div></div><div class=\"arrow\">→</div>\n<div class=\"card\"><div class=\"label\">Machine-oriented instructions</div><div class=\"chips\"><div class=\"chip\">load 2</div><div class=\"chip\">add 3</div><div class=\"chip\">store total</div></div></div></div>\n<div class=\"points\"><div class=\"point\">1 · Closer to human thinking</div><div class=\"point warning\" data-scene=\"2\">2 · Compiler can flag some obvious mistakes ⚠</div><div class=\"point\">3 · Fewer lines than machine language</div></div></div>"
+  }
+}

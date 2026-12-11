@@ -355,6 +355,23 @@ describe("streamProviderReply with the live workspace view", () => {
     expect(request.prompt).toMatch(/^\[Now: Active document: "Worksheet"[^\]]*Canvas[^\]]*\]\n\nWhat is a queue\?$/);
   });
 
+  it("gives the voice the parts prompt and the builder the box prompt, each with its own tools (phase 8 decision 11)", async () => {
+    streamClaudeCodeReplyMock.mockClear();
+    delete (globalThis as Record<string, unknown>).__synapseLocalEphemeralMcpDir__;
+    for (const role of ["voice", "builder"] as const) {
+      await collect(streamProviderReply(
+        { providerId: "claude-code", model: "haiku", prompt: "Teach stacks", workspaceTools: true, workspaceSessionKey: `roles-${role}`, role }, settingsPath));
+    }
+    const [voice, builder] = streamClaudeCodeReplyMock.mock.calls.map(([request]) => request as { systemPrompt: string; mcpConfigPath?: string; toolRole?: string });
+    expect(voice.systemPrompt).toContain("PLAN THE SCREEN IN PARTS.");
+    expect(voice.systemPrompt).not.toContain("put_elements");
+    expect(builder.systemPrompt).toContain("You are never heard");
+    expect(builder.systemPrompt).not.toContain("keep_teaching");
+    expect([voice.toolRole, builder.toolRole]).toEqual(["voice", "builder"]);
+    expect(voice.mcpConfigPath).toMatch(/-voice\.json$/);
+    expect(builder.mcpConfigPath).toMatch(/-builder\.json$/);
+  });
+
   it("continues a board turn once, in the same session, when its reply promised something on screen and nothing changed", async () => {
     streamClaudeCodeReplyMock.mockClear();
     delete (globalThis as Record<string, unknown>).__synapseLocalEphemeralMcpDir__;

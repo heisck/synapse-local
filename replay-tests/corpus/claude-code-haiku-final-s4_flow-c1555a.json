@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "c1555aa62b695dd6",
+  "knownModelFaults": [],
+  "box": {
+    "id": "s4_flow",
+    "title": "Compilation: source in, target out",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;background:transparent}.wrap{display:flex;flex-direction:column;justify-content:center;height:100%;padding:20px;box-sizing:border-box;gap:30px}.row{display:flex;align-items:center;justify-content:center;gap:20px}.box{border:2px solid #888;border-radius:12px;padding:16px 20px;background:#fff;color:#111;min-width:200px;text-align:center;font-size:18px}.code{font-family:monospace;font-size:18px;white-space:pre;margin-top:6px}.comp{border:3px solid #2563eb;color:#2563eb;border-radius:12px;padding:18px 26px;font-size:22px;font-weight:600}.arrow{font-size:34px;color:#888}.err{border-color:#dc2626;color:#dc2626}.eq{font-size:17px;color:#444;text-align:center}</style><div class=\"wrap\"><div class=\"row\"><div class=\"box\" data-scene=\"1+\">Source program<div class=\"code\">total = 2 + 3</div></div><div class=\"arrow\" data-scene=\"1+\">➜</div><div class=\"comp\" data-scene=\"1+\">Compiler</div><div class=\"arrow\" data-scene=\"2+\">➜</div><div class=\"box\" data-scene=\"2+\">Target program<div class=\"code\">LOAD 2 ADD 3 STORE total</div></div></div><div class=\"row\"><div class=\"box err\" data-scene=\"3+\">Error messages<div class=\"code\">(none if the code is correct)</div></div></div><div class=\"eq\" data-scene=\"4+\">Equivalent: both give total = 5.</div></div><script>(function(){var s=document.querySelectorAll('[data-scene]');function show(n){s.forEach(function(e){var k=e.getAttribute('data-scene');var on=(k.indexOf('+')>-1)?parseInt(k)<=n:parseInt(k)===n;e.style.display=on?'':'none';});}if(window.synapse&&synapse.on){synapse.on('scene',function(a){show(a.n)});}show(1);})();</script>"
+  }
+}

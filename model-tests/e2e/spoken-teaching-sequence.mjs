@@ -2,13 +2,14 @@
 // which medium to use; the checks only look at what it chose. Screenshots are kept so the result can be judged by eye.
 //
 // Needs: an app (an isolated copy on :3001 is best; see PROGRESS chunk 11) with its dev output in DEV_LOG, the voice
-// helper on :18230, a workstation id in WS that is active in that app.
+// helper on :18230 (or SYNAPSE_VOICE_HELPER_PORT), a workstation id in WS that is active in that app.
 // Usage: node model-tests/e2e/spoken-teaching-sequence.mjs <provider> <model> [step,step]
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { labelSilences } from "./label-silence-causes.mjs";
 import { isTypingOnlyWidget, measure, scoreLayoutInPage } from "./measure-canvas-in-page.mjs";
 import { auditDevLog, readLogSince, recompiledDuring, toolsCalledInLog, turnInterruption } from "./read-dev-log.mjs";
 import { shareVoiceHelper } from "./share-voice-helper.mjs";
@@ -109,13 +110,29 @@ const wavFor = (name, phrase) => {
  */
 function watchVoiceAndBoard() {
   if (window !== window.top) return;
-  const watch = { audio: [], samples: [], hideAt: null, caughtUp: [] };
+  const watch = { audio: [], samples: [], hideAt: null, caughtUp: [], events: [] };
   window.synapseWatch = watch;
   // When keep_teaching is told the voice caught up: from then the model writes the next part while the last words play.
+  // Reply requests and the page's parts lines too: they label each silence's cause (label-silence-causes.mjs).
   const send = window.fetch;
   window.fetch = function (input, init) {
-    if (String(input).includes("/api/workspace/scene") && String(init?.body ?? "").includes("voice_caught_up")) watch.caughtUp.push(performance.now());
+    const body = typeof init?.body === "string" ? init.body : "";
+    if (String(input).includes("/api/workspace/scene") && body.includes("voice_caught_up")) {
+      watch.caughtUp.push(performance.now());
+      watch.events.push({ at: performance.now(), kind: "caughtUp" });
+    }
+    if (String(input).includes("/api/conversation/stream")) watch.events.push({ at: performance.now(), kind: "turn", role: /"role":"builder"/.test(body) ? "builder" : "voice" });
     return send.call(this, input, init);
+  };
+  const info = console.info;
+  console.info = function (...args) {
+    const text = String(args[0] ?? "");
+    if (/^\[Parts\]|keep_teaching/.test(text)) watch.events.push({ at: performance.now(), kind: "log", text: text.slice(0, 80) });
+    if (text === "[Speech] chunk queued" && args[1]) {
+      const { aheadS, dryS, waitedS } = args[1];
+      watch.events.push({ at: performance.now(), kind: "speech", aheadS, dryS, waitedS });
+    }
+    return info.apply(this, args);
   };
   const start = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (when = 0, ...rest) {
@@ -139,7 +156,8 @@ function syncReport(watch) {
     if (last && from - last[1] < 250) last[1] = Math.max(last[1], to); else merged.push([from, to]);
   }
   const first = merged[0][0];
-  const silences = merged.slice(1).map(([from], i) => ({ afterS: Math.round((merged[i][1] - first) / 100) / 10, ms: Math.round(from - merged[i][1]) })).filter((g) => g.ms >= 2500);
+  const gaps = merged.slice(1).map(([to], i) => ({ afterS: Math.round((merged[i][1] - first) / 100) / 10, ms: Math.round(to - merged[i][1]), from: merged[i][1], to })).filter((g) => g.ms >= 2500);
+  const silences = labelSilences(gaps, watch.events ?? []);
   // A box shown for under a second and then gone is a flash the learner sees as flicker.
   const runs = new Map(), flashes = [];
   watch.samples.forEach((sample) => {
@@ -204,14 +222,16 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   // The page keeps its conversation id in localStorage; a fresh browser per step would start a new conversation.
   if (carriedStorage) await p.addInitScript((saved) => { if (window !== window.top) return; for (const [k, v] of Object.entries(saved)) localStorage.setItem(k, v); }, carriedStorage);
   // FAST=1: the two-model turn (decision 16), a fast talker plus the chosen model building from its brief.
-  if (process.env.FAST === "1") {
-    await p.addInitScript(() => {
+  // PARTS=1: talk while building (decision 11), the voice releases each part a second session builds.
+  const prefs = { ...(process.env.FAST === "1" ? { fastReplies: true } : {}), ...(process.env.PARTS === "1" ? { partsMode: true } : {}) };
+  if (Object.keys(prefs).length) {
+    await p.addInitScript((set) => {
       if (window !== window.top) return;
       const key = "synapse-local-voice-screen";
       let saved = {};
       try { saved = JSON.parse(localStorage.getItem(key) ?? "{}"); } catch { saved = {}; }
-      localStorage.setItem(key, JSON.stringify({ ...saved, fastReplies: true }));
-    });
+      localStorage.setItem(key, JSON.stringify({ ...saved, ...set }));
+    }, prefs);
   }
   const errors = [], t0 = Date.now();
   p.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
@@ -225,7 +245,7 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   });
   p.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text().slice(0, 200));
-    if (/voice|transcri|speech|helper|push.?to.?talk|VAD/i.test(m.text())) voiceLog.push(`${Date.now() - t0}ms ${m.text().slice(0, 140)}`);
+    if (/voice|transcri|speech|helper|push.?to.?talk|VAD|\[Parts\]/i.test(m.text())) voiceLog.push(`${Date.now() - t0}ms ${m.text().slice(0, 140)}`);
   });
   const logStart = fs.statSync(DEV_LOG).size;
   let sync = null, m = {}, layout = null, heard = "", reply = "", failure = "", problems = [], voiceOpen = true;

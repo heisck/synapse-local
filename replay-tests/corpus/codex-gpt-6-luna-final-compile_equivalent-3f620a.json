@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "3f620a25b5578b25",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compile_equivalent",
+    "title": "Same meaning, new language",
+    "content": "<style>\n.wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font:18px system-ui;color:var(--foreground)}\n.row{display:flex;align-items:center;justify-content:center;gap:20px}\n.card{border:1px solid var(--border);border-radius:12px;padding:15px 20px;background:var(--card);text-align:center;min-width:210px}\n.arrow{font-size:26px;color:var(--primary)}\n.sub{color:var(--muted-foreground);font-size:15px}\n.err{border:1px solid var(--chart-5);border-radius:8px;padding:8px 14px;color:var(--foreground)}\n</style>\n<div class=\"wrap\">\n<div class=\"row\">\n<div class=\"card\" data-scene=\"1\">Source program<br><b>total = 2 + 3</b></div>\n<div class=\"arrow\" data-scene=\"2+\">→</div>\n<div class=\"card\" data-scene=\"2+\">Compiler<br><span class=\"sub\">translates before running</span></div>\n<div class=\"arrow\" data-scene=\"3\">→</div>\n<div class=\"card\" data-scene=\"3\">Target instructions<br><b>load 2; load 3;<br>add; store total</b></div>\n</div>\n<div class=\"sub\" data-scene=\"3\">Same meaning: total = <b>5</b></div>\n<div class=\"err\" data-scene=\"3\">↘ If source has an error → error message</div>\n</div>"
+  }
+}

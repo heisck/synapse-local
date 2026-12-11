@@ -55,6 +55,14 @@ describe("voice-screen offer a quiz after each topic", () => {
     expect(readVoiceScreen().fastReplies).toBe(true);
   });
 
+  it("keeps talking while building (phase 8 parts) off by default, remembers it, and ignores a malformed saved value", () => {
+    expect(readVoiceScreen().partsMode).toBe(false);
+    saveVoiceScreen({ partsMode: true });
+    expect(readVoiceScreen().partsMode).toBe(true);
+    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ partsMode: "yes" }));
+    expect(readVoiceScreen().partsMode).toBe(false);
+  });
+
   it("shows the slides by default, remembers the learner turning them off, and ignores a malformed saved value", () => {
     expect(readVoiceScreen().hideSlides).toBe(false);
     saveVoiceScreen({ hideSlides: true });
@@ -81,6 +89,19 @@ describe("keepVoiceScreenFor", () => {
     const stop = keepVoiceScreenFor("ws-new");
     expect(readVoiceScreen().layout).toBe("text-top");
     stop();
+  });
+
+  it("shows a new document's slides even when the last document had them hidden, and keeps each one's choice (review)", () => {
+    const stopA = keepVoiceScreenFor("ws-a");
+    saveVoiceScreen({ hideSlides: true, layout: "text-top" });
+    stopA();
+    const stopB = keepVoiceScreenFor("ws-b");
+    expect(readVoiceScreen()).toMatchObject({ hideSlides: false, layout: "text-top" });
+    stopB();
+    expect(JSON.parse(window.localStorage.getItem("synapse-local-voice-screen:ws-a")!).hideSlides).toBe(true);
+    const stopA2 = keepVoiceScreenFor("ws-a");
+    expect(readVoiceScreen().hideSlides).toBe(true);
+    stopA2();
   });
 });
 

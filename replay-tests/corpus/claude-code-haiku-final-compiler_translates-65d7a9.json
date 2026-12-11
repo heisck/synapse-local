@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "65d7a968301807ff",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_translates",
+    "title": "A compiler translates one language into another",
+    "content": "<style>\n.wrap{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:28px;height:100%;padding:16px;box-sizing:border-box;color:#1f2937}\n.col{display:flex;flex-direction:column;align-items:center;gap:10px;min-width:220px}\n.lbl{font-size:14px;color:#6b7280;text-transform:uppercase;letter-spacing:.05em}\n.code{background:#f3f4f6;border:1px solid #d1d5db;border-radius:10px;padding:16px 20px;font-family:ui-monospace,monospace;font-size:20px;width:100%;box-sizing:border-box}\n.box{background:#eef2ff;border:2px solid #6366f1;border-radius:12px;padding:18px;font-size:20px;font-weight:600;text-align:center;width:100%;box-sizing:border-box}\n.arrow{font-size:34px;color:#6366f1}\n.line{font-family:ui-monospace,monospace;font-size:20px;padding:8px 14px;background:#ecfdf5;border-left:4px solid #10b981;border-radius:6px;width:100%;box-sizing:border-box;opacity:0;animation:appear .5s forwards}\n.line:nth-child(1){animation-delay:0s}.line:nth-child(2){animation-delay:.7s}.line:nth-child(3){animation-delay:1.4s}\n@keyframes appear{to{opacity:1}}\n.tag{display:inline-block;background:#fde68a;border:2px solid #d97706;border-radius:999px;padding:4px 12px;font-family:ui-monospace,monospace;font-size:18px;font-weight:700}\n.hint{font-size:16px;color:#374151;text-align:center}\n</style>\n<div class=\"wrap\">\n <div class=\"col\">\n  <div class=\"lbl\">Source language</div>\n  <div class=\"code\">total = 2 + 3</div>\n </div>\n <div class=\"col\" style=\"min-width:auto\">\n  <div class=\"arrow\">→</div>\n  <div class=\"box\">Compiler</div>\n  <div class=\"arrow\">→</div>\n </div>\n <div class=\"col\">\n  <div class=\"lbl\">Target language</div>\n  <div style=\"display:flex;flex-direction:column;gap:10px;width:100%\" data-scene=\"2\">\n   <div class=\"line\">LOAD 2</div>\n   <div class=\"line\">ADD 3</div>\n   <div class=\"line\">STORE total</div>\n  </div>\n </div>\n <div class=\"col\" data-scene=\"3\" style=\"position:absolute;bottom:14px;left:0;right:0;flex-direction:row;justify-content:center\">\n  <span class=\"tag\">total</span><span class=\"hint\">same name on both sides</span><span class=\"tag\">total</span>\n </div>\n</div>"
+  }
+}

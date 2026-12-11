@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "b316af6dfcfd27dc",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compilation_overview",
+    "title": "From source to executable",
+    "content": "<div class=\"process\">\n  <div class=\"stage\"><b>Source program</b><code>result = a + b</code><small>source text</small></div>\n  <div class=\"arrow\"><span>→</span></div>\n  <div class=\"stage\"><b>Lexical analyzer</b><code>result · = · a · + · b</code><small>tokens</small></div>\n  <div class=\"arrow\"><span>→</span></div>\n  <div class=\"stage\"><b>Syntax analyzer</b><code>result = (a + b)</code><small>structure</small></div>\n  <div class=\"arrow\"><span>→</span></div>\n  <div class=\"stage\"><b>Semantic analysis<br>&amp; intermediate code</b><code>result ← a + b</code><small>checked intermediate form</small></div>\n  <div class=\"arrow\"><span>→</span></div>\n  <div class=\"stage optional\"><b>Optimization</b><code>optional</code><small>refined form</small></div>\n  <div class=\"arrow\"><span>→</span></div>\n  <div class=\"stage\"><b>Code generator</b><code>LOAD a · ADD b<br>STORE result</code><small>target instructions</small></div>\n  <div class=\"arrow\"><span>→</span></div>\n  <div class=\"stage\"><b>Executable code</b><code>run</code><small>ready to execute</small></div>\n</div>\n<style>\n.process{height:100%;display:flex;align-items:center;justify-content:center;gap:clamp(3px,.45vw,7px);font:clamp(.68em,.85vw,.95em) system-ui,sans-serif;color:var(--foreground)}\n.stage{width:12%;min-width:90px;min-height:150px;box-sizing:border-box;padding:10px 7px;border:1px solid var(--border);border-radius:12px;background:var(--card);text-align:center;display:flex;flex-direction:column;justify-content:center}\n.stage b{font-size:1.05em;line-height:1.2}.stage code{display:block;margin:9px 0;padding:7px 4px;border-radius:7px;background:var(--background,#f3f4f6);font: .92em monospace;overflow-wrap:anywhere}\n.stage small{color:var(--muted-foreground);font-size:.9em}.arrow{font-size:1.3em;font-weight:800;color:var(--primary)}\n.optional{border-style:dashed}\n</style>"
+  }
+}

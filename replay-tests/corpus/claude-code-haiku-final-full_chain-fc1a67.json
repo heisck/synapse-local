@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "fc1a67be65377cb1",
+  "knownModelFaults": [],
+  "box": {
+    "id": "full_chain",
+    "title": "The whole chain",
+    "content": "<style>.c{display:flex;flex-direction:column;align-items:center;flex:1;min-width:0}.b{border:2px solid #4a6fa5;border-radius:8px;padding:4px 3px;background:rgba(74,111,165,0.08);text-align:center;font-size:10px;font-weight:600;width:100%;box-sizing:border-box;min-height:44px;display:flex;align-items:center;justify-content:center}.r{font-family:monospace;font-size:10px;margin-top:4px;text-align:center;line-height:1.3}.a{font-size:14px;color:#4a6fa5;align-self:center;margin-top:12px}</style><div style=\"display:flex;flex-direction:column;justify-content:center;height:100%;box-sizing:border-box;padding:8px;font-family:system-ui,sans-serif;color:inherit\"><div style=\"display:flex;align-items:flex-start;gap:2px\"><div class=\"c\"><div class=\"b\">Source program</div><div class=\"r\">total = 2 + 3</div></div><div class=\"a\">&#8594;</div><div class=\"c\"><div class=\"b\">Lexical analyzer</div><div class=\"r\">total, =, 2, +, 3</div></div><div class=\"a\">&#8594;</div><div class=\"c\"><div class=\"b\">Syntax analyzer</div><div class=\"r\">tree, + on top</div></div><div class=\"a\">&#8594;</div><div class=\"c\"><div class=\"b\">Semantic analyzer + symbol table</div><div class=\"r\">&#10003; total known</div></div><div class=\"a\">&#8594;</div><div class=\"c\"><div class=\"b\">Intermediate code generator</div><div class=\"r\">ADD 2, 3 -&gt; total</div></div><div class=\"a\">&#8594;</div><div class=\"c\"><div class=\"b\">Optimizer (optional)</div><div class=\"r\">total = 5</div></div><div class=\"a\">&#8594;</div><div class=\"c\"><div class=\"b\">Code generator</div><div class=\"r\">LOAD 2, ADD 3, STORE total</div></div><div class=\"a\" data-scene=\"2\">&#8594;</div><div class=\"c\" data-scene=\"2\"><div class=\"b\">Machine language</div><div class=\"r\">LOAD, ADD, STORE</div></div></div><div data-scene=\"2\" style=\"display:flex;justify-content:center;align-items:center;gap:12px;margin-top:10px;font-size:12px\"><div style=\"border:2px solid #4a6fa5;border-radius:8px;padding:4px 10px\">Input data: (empty)</div><div style=\"font-size:18px;color:#4a6fa5\">&#8594;</div><div style=\"border:2px solid #4a6fa5;border-radius:8px;padding:4px 10px;background:rgba(74,111,165,0.08)\"><b>Computer</b></div><div style=\"font-size:18px;color:#4a6fa5\">&#8594;</div><div style=\"border:2px solid #4a6fa5;border-radius:8px;padding:4px 10px;font-family:monospace\">Results: total = 5</div></div></div>"
+  }
+}

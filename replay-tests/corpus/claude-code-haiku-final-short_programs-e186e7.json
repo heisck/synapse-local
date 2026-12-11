@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "e186e73ab9470577",
+  "knownModelFaults": [],
+  "box": {
+    "id": "short_programs",
+    "title": "High-level programs are shorter",
+    "content": "<style>\n.wrap{font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;height:100%;padding:16px;box-sizing:border-box;color:#1f2937}\n.row{display:flex;align-items:center;gap:16px;width:100%;max-width:820px}\n.name{width:150px;text-align:right;font-size:20px;font-weight:700}\n.bar{display:flex;height:64px}\n.seg{height:100%;background:#6366f1;border-right:3px solid #fff;box-sizing:border-box;width:150px;display:flex;align-items:center;justify-content:center;color:#fff;font-family:ui-monospace,monospace;font-size:17px}\n.lo .seg{background:#10b981}\n.lo .seg:nth-child(2){opacity:0;animation:grow .6s forwards .8s}\n.lo .seg:nth-child(3){opacity:0;animation:grow .6s forwards 1.6s}\n.lo .seg:nth-child(1){opacity:0;animation:grow .6s forwards 0s}\n@keyframes grow{to{opacity:1}}\n.code{font-family:ui-monospace,monospace;font-size:18px;color:#374151;width:100%;text-align:center}\n.cap{font-size:20px;text-align:center;color:#374151;font-weight:600}\n</style>\n<div class=\"wrap\">\n <div class=\"row\">\n  <div class=\"name\">High-level<br><span style=\"font-size:15px;font-weight:400;color:#6b7280\">1 line</span></div>\n  <div class=\"bar\"><div class=\"seg\">total = 2 + 3</div></div>\n </div>\n <div class=\"row lo\">\n  <div class=\"name\">Low-level<br><span style=\"font-size:15px;font-weight:400;color:#6b7280\">3 lines</span></div>\n  <div class=\"bar\" data-scene=\"2\" style=\"display:flex\">\n   <div class=\"seg\">LOAD 2</div><div class=\"seg\">ADD 3</div><div class=\"seg\">STORE total</div>\n  </div>\n </div>\n <div class=\"cap\">Same job, fewer lines to write</div>\n</div>"
+  }
+}

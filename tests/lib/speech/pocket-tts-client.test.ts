@@ -11,7 +11,9 @@ import {
   PcmQueue,
   SPEECH_ENGINES,
   VOICE_HELPER_BASE,
+  DEFAULT_VOICE_HELPER_PORT,
   VOICE_HELPER_PORT,
+  voiceHelperPortFrom,
   VoiceHelperError,
   collectSpeech,
   helperSpeechStream,
@@ -398,7 +400,17 @@ describe("voice-helper.py and client stay in sync", () => {
     for (const voice of KOKORO_VOICES) expect(acceptedKokoro).toContain(voice);
 
     for (const engine of SPEECH_ENGINES) expect(script).toContain(`"${engine.id}"`);
-    expect(script).toContain(`DEFAULT_PORT = ${VOICE_HELPER_PORT}`);
+    expect(script).toContain(`DEFAULT_PORT = ${DEFAULT_VOICE_HELPER_PORT}`);
     expect(script).toContain(`MAX_SPEECH_CHARS = ${HELPER_MAX_SPEECH_CHARS.toLocaleString("en").replace(",", "_")}`);
+  });
+});
+
+describe("voiceHelperPortFrom", () => {
+  it("uses the default port unless the launcher handed over a valid one", () => {
+    expect(VOICE_HELPER_PORT).toBe(DEFAULT_VOICE_HELPER_PORT);
+    expect(voiceHelperPortFrom(undefined)).toBe(DEFAULT_VOICE_HELPER_PORT);
+    expect(voiceHelperPortFrom("")).toBe(DEFAULT_VOICE_HELPER_PORT);
+    expect(voiceHelperPortFrom("18240")).toBe(18240);
+    for (const bad of ["abc", "0", "70000", "1.5"]) expect(voiceHelperPortFrom(bad)).toBe(DEFAULT_VOICE_HELPER_PORT);
   });
 });

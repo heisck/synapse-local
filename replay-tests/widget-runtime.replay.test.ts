@@ -63,15 +63,60 @@ async function replay(content: string, frame: { width: number; height: number })
       body.style.zoom = "1";
       const heightUnzoomed = body.getBoundingClientRect().height;
       body.style.zoom = String(scale);
-      return { scale, height, heightUnzoomed, wide, tall };
+      // Where the drawn content sits after the runtime centred it, in frame pixels.
+      let left = Infinity, right = -Infinity;
+      for (const el of body.querySelectorAll("*")) {
+        const r = el.getBoundingClientRect();
+        if (r.width && r.height && !["SCRIPT", "STYLE"].includes(el.tagName) && getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)") { left = Math.min(left, r.left); right = Math.max(right, r.right); }
+      }
+      return { scale, height, heightUnzoomed, wide, tall, shift: Number(body.dataset.centreShift ?? 0), drawn: { left, right }, view: innerWidth };
     });
     const messages = await page.evaluate(() => (window as unknown as { replayMessages: unknown[] }).replayMessages);
     const faults = messages.map(readWidgetMessage).flatMap((m) => (m?.type === "error" ? [m.message] : m?.type === "broken" ? m.values.map((v) => `shows ${v}`) : []));
-    return { ...measured, faults: [...new Set(faults)] };
+    return { ...measured, faults: [...new Set(faults)], messages: messages.filter((m) => (m as { type?: string })?.type === "drawn").slice(-1) };
   } finally {
     await page.close();
   }
 }
+
+const LEFT_CARDS = `<div style="display:flex;gap:12px;padding:16px">${["C", "Java", "Python"].map((name) => `<div style="background:#1d2b22;padding:12px;width:140px">${name}</div>`).join("")}</div>`;
+const WIDE_TABLE = `<table style="width:100%;background:#1d2b22"><tr><td>Stage</td><td>Input</td><td>Output</td></tr><tr><td>Lexer</td><td>characters</td><td>tokens</td></tr></table>`;
+
+describe("our widget runtime centres what a model drew to one side (owner, 2026-12-11)", () => {
+  it("moves three small cards at the left of a full box to its middle", async () => {
+    const result = await replay(LEFT_CARDS, FRAMES[0]);
+    expect(result.shift).toBeGreaterThan(0);
+    const slackLeft = result.drawn.left, slackRight = result.view - result.drawn.right;
+    expect(Math.abs(slackLeft - slackRight), `left ${slackLeft} right ${slackRight}`).toBeLessThanOrEqual(14);
+  });
+
+  it("counts parts a later scene will show, so a centred row with its back half hidden stays put (Haiku arch_split)", async () => {
+    const card = (name: string, hidden = false) => `<div style="background:#1d2b22;padding:12px;width:140px${hidden ? ";visibility:hidden" : ""}">${name}</div>`;
+    const result = await replay(`<div style="display:flex;justify-content:center;gap:12px">${card("Front end")}${card("IR")}${card("Back end", true)}${card("Target", true)}</div>`, FRAMES[0]);
+    expect(result.shift).toBe(0);
+  });
+
+  it("re-centres when the widget's own script adds cards to the row after it loads", async () => {
+    const growing = LEFT_CARDS.replace('<div style="display:flex', '<div id="row" style="display:flex') +
+      `<script>setTimeout(() => { for (const name of ["Go", "Rust"]) { const card = document.createElement("div"); card.style.cssText = "background:#1d2b22;padding:12px;width:140px"; card.textContent = name; document.getElementById("row").append(card); } }, 300);</script>`;
+    const result = await replay(growing, FRAMES[0]);
+    const slackLeft = result.drawn.left, slackRight = result.view - result.drawn.right;
+    expect(Math.abs(slackLeft - slackRight), `left ${slackLeft} right ${slackRight}`).toBeLessThanOrEqual(14);
+  });
+
+  it("tells the board where the centred content is drawn", async () => {
+    const result = await replay(LEFT_CARDS, FRAMES[0]);
+    const drawn = result.messages.find((m) => (m as { type?: string })?.type === "drawn") as { left: number; right: number } | undefined;
+    expect(drawn, "no drawn message").toBeDefined();
+    expect(Math.abs(drawn!.left - result.drawn.left)).toBeLessThanOrEqual(2);
+    expect(Math.abs(drawn!.right - result.drawn.right)).toBeLessThanOrEqual(2);
+  });
+
+  it("leaves a table that already spans the box where it is", async () => {
+    const result = await replay(WIDE_TABLE, FRAMES[0]);
+    expect(result.shift).toBe(0);
+  });
+});
 
 describe.skipIf(!entries.length)("real model widgets replayed through our widget runtime", () => {
   for (const { name, entry } of entries) {
@@ -84,6 +129,8 @@ describe.skipIf(!entries.length)("real model widgets replayed through our widget
         expect(canShrink && result.tall, `cut off while it could still shrink: ${where}`).toBe(false);
         expect(canShrink && result.wide, `spills sideways while it could still shrink: ${where}`).toBe(false);
         // A full or half box is big enough for any one idea at the smallest zoom; a quarter box may hold too much.
+        expect(result.drawn.left >= -1 || result.shift === 0, `centring pushed content off the left: ${where}`).toBe(true);
+        expect(result.drawn.right <= result.view + 1 || result.shift === 0, `centring pushed content off the right: ${where}`).toBe(true);
         if (frame.name !== "quarter") expect(result.tall, `taller than its box even at the smallest zoom: ${where}`).toBe(false);
         const unexpected = result.faults.filter((fault) => !entry.knownModelFaults.some((known) => fault.startsWith(known)));
         expect(unexpected, `runtime faults not known for this box: ${where}`).toEqual([]);

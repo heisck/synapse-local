@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "3a1cee14e4bb7f52",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compilation_io",
+    "title": "Compilation: input, compiler, output",
+    "content": "<style>\n:root{--ink:#1f2933;--muted:#6b7785;--line:#9aa5b1;--accent:#2563eb;--soft:#e8f0fe;--ok:#0f766e}\n*{box-sizing:border-box}\nbody{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);background:transparent}\n.wrap{height:100%;padding:12px;display:flex;align-items:center;justify-content:center;gap:12px}\n.box{border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;min-width:150px;transition:all .4s;opacity:0}\n.box h3{margin:0 0 8px;font-size:14px;color:var(--muted);font-weight:600;text-align:center}\n.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;background:#f3f4f6;padding:5px 8px;border-radius:6px;margin:3px 0;text-align:center}\n.note{font-size:14px;color:var(--muted);text-align:center}\n.arr{font-size:22px;color:var(--line);opacity:0;transition:opacity .4s}\n.col{display:flex;flex-direction:column;gap:14px;align-items:center}\n.comp{width:170px;min-height:150px;border:2px solid var(--accent);border-radius:14px;background:var(--soft);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--accent);font-size:17px;transition:all .4s;opacity:0}\n.comp.lit{background:var(--accent);color:#fff;box-shadow:0 0 18px rgba(37,99,235,.55)}\n.vis{opacity:1 !important}\n</style>\n<div class=\"wrap\">\n  <div class=\"box\" id=\"src\" data-scene=\"1\">\n    <h3>Source program</h3>\n    <div class=\"code\">total = 2 + 3</div>\n  </div>\n  <div class=\"arr\" id=\"a1\" data-scene=\"2\">&#8594;</div>\n  <div class=\"comp\" id=\"comp\" data-scene=\"2\">Compiler</div>\n  <div class=\"col\">\n    <div class=\"arr\" id=\"a2\" data-scene=\"3\">&#8594;</div>\n    <div class=\"arr\" id=\"a3\" data-scene=\"3\">&#8594;</div>\n  </div>\n  <div class=\"col\">\n    <div class=\"box\" id=\"tgt\" data-scene=\"3\">\n      <h3>Target program</h3>\n      <div class=\"code\">LOAD 2</div>\n      <div class=\"code\">ADD 3</div>\n      <div class=\"code\">STORE total</div>\n    </div>\n    <div class=\"box\" id=\"err\" data-scene=\"3\">\n      <h3>Error messages</h3>\n      <div class=\"note\">none for this program</div>\n    </div>\n  </div>\n</div>\n<script>\n(function(){\n  var comp=document.getElementById('comp');\n  var t=0;\n  setInterval(function(){\n    if(!comp)return;\n    t=(t+1)%2;\n    comp.classList.toggle('lit',t===1);\n  },1100);\n})();\n</script>"
+  }
+}

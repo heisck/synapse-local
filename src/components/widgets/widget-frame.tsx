@@ -124,6 +124,8 @@ export function WidgetFrame({ id, html, onSend, onNeed }: { id: string; html: st
         if (need) needRef.current?.(id, need);
       }
       else if (message.type === "send") sendRef.current?.(id, message.text);
+      // Read by the board when it floats the caption (pick-caption-spot); kept on the element, so no re-render.
+      else if (message.type === "drawn") frame.dataset.drawn = [message.left, message.top, message.right, message.bottom].join(" ");
     };
     window.addEventListener("message", onMessage);
     return () => { clearTimeout(readyTimer); frame.removeEventListener("load", onLoad); window.removeEventListener("message", onMessage); unregister(); };

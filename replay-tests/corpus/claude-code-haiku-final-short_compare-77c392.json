@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "77c3928ecc42b4e6",
+  "knownModelFaults": [],
+  "box": {
+    "id": "short_compare",
+    "title": "Same job, fewer lines",
+    "content": "<div style=\"display:flex;align-items:stretch;justify-content:center;gap:24px;height:100%;box-sizing:border-box;padding:16px;font-family:system-ui,sans-serif\"><div data-scene=\"1+\" style=\"width:340px;box-sizing:border-box;display:flex;flex-direction:column\"><div style=\"border:2px solid #2563eb;border-radius:10px;padding:16px;flex:1;display:flex;flex-direction:column\"><div style=\"font-size:14px;opacity:.7\">High-level (1 line)</div><div style=\"font-family:monospace;font-size:24px;margin-top:14px\">total = 2 + 3</div></div><div data-scene=\"3+\" style=\"text-align:center;font-size:20px;margin-top:10px;color:#2563eb;font-weight:600\">lines: 1</div></div><div data-scene=\"2+\" style=\"width:340px;box-sizing:border-box;display:flex;flex-direction:column\"><div style=\"border:2px solid currentColor;border-radius:10px;padding:16px;flex:1;display:flex;flex-direction:column\"><div style=\"font-size:14px;opacity:.7\">Machine language (3 lines)</div><div data-scene=\"2+\" style=\"font-family:monospace;font-size:24px;margin-top:14px\">LOAD 2</div><div data-scene=\"3+\" style=\"font-family:monospace;font-size:24px;margin-top:8px\">ADD 3</div><div data-scene=\"4+\" style=\"font-family:monospace;font-size:24px;margin-top:8px\">STORE total</div></div><div data-scene=\"5+\" style=\"text-align:center;font-size:20px;margin-top:10px;font-weight:600\">lines: 3</div></div></div>"
+  }
+}

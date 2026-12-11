@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "f8dcdf49a6112b42",
+  "knownModelFaults": [],
+  "box": {
+    "id": "missing_paren",
+    "title": "A syntax error",
+    "content": "<div style=\"display:flex;gap:16px;align-items:stretch;justify-content:center;height:100%;box-sizing:border-box;padding:10px;font-family:system-ui,sans-serif;color:inherit\"><div data-scene=\"1+\" style=\"flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:2px solid #2a9d5c;border-radius:10px;background:rgba(42,157,92,0.08);padding:10px\"><div style=\"font-size:13px;font-weight:600;color:#2a9d5c\">&#10003; OK</div><div style=\"font-family:monospace;font-size:20px\">if (a &gt; b)</div></div><div data-scene=\"2\" style=\"flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:2px solid #d62828;border-radius:10px;background:rgba(214,40,40,0.08);padding:10px;color:#d62828\"><div style=\"font-size:13px;font-weight:600\">Error</div><div style=\"font-family:monospace;font-size:20px;color:inherit\">if (a &gt; b<span style=\"display:inline-block;min-width:22px;border:2px dashed #d62828;border-radius:4px;text-align:center\">&nbsp;</span></div><div style=\"font-size:13px;font-weight:600\">syntax error: missing )</div></div></div>"
+  }
+}

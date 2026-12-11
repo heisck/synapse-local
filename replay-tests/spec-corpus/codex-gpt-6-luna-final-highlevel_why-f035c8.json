@@ -1,0 +1,57 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "f035c8d970c2ea15",
+  "box": {
+    "id": "highlevel_why",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "direction": "right",
+            "nodes": [
+              {
+                "id": "high",
+                "label": "High-level\n total = 2 + 3\ncloser to human thinking • shorter"
+              },
+              {
+                "id": "compiler",
+                "label": "Compiler"
+              },
+              {
+                "id": "machine",
+                "label": "Computer-ready\n10110000 00000010\n00000101 10000011"
+              },
+              {
+                "id": "warning",
+                "label": "⚠ Can catch some\nobvious mistakes"
+              }
+            ],
+            "edges": [
+              {
+                "from": "high",
+                "to": "compiler"
+              },
+              {
+                "from": "compiler",
+                "to": "machine"
+              },
+              {
+                "from": "compiler",
+                "to": "warning",
+                "label": "checks"
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "e7667c530e1f4d57",
+  "knownModelFaults": [],
+  "box": {
+    "id": "translator",
+    "title": "A compiler translates",
+    "content": "<div class=\"flow\">\n<section class=\"panel\" data-scene=\"1\"><div class=\"tag\">SOURCE LANGUAGE · HIGH-LEVEL</div><pre>result = 2 + 3</pre></section>\n<div class=\"arrow\" data-scene=\"2\"><span>compiler</span><b>⟶</b></div>\n<section class=\"panel target\" data-scene=\"2\"><div class=\"tag\">TARGET LANGUAGE · LOW-LEVEL</div><pre>LOAD 2\nADD 3\nSTORE result</pre></section>\n<div class=\"answer\" data-scene=\"3\"><strong>Same meaning</strong><span>result = 5</span></div>\n</div>\n<style>\n.flow{height:100%;display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap;font-family:system-ui;color:var(--foreground)}\n.panel{padding:20px;border:1px solid var(--border);border-radius:14px;background:var(--card);min-width:235px}\n.tag{font-size:12px;letter-spacing:.08em;color:var(--muted-foreground);margin-bottom:14px}\npre{font-size:20px;margin:0;color:var(--foreground)}\n.arrow{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--primary);font-size:18px}\n.arrow b{font-size:38px;line-height:1}\n.answer{width:100%;text-align:center;padding:14px;color:var(--chart-2);font-size:21px}\n.answer span{margin-left:16px;font-weight:700}\n</style>"
+  }
+}

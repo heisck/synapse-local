@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "2a8de522f6892550",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_intro",
+    "title": "Compiler: source to target",
+    "content": "<style>\n*{box-sizing:border-box} .flow{font-family:system-ui,sans-serif;color:var(--foreground);height:100%;display:flex;align-items:center;justify-content:center;gap:20px;flex-wrap:wrap;padding:18px}.panel{border:1px solid var(--border);background:var(--card);border-radius:14px;padding:18px;min-width:220px;text-align:center}.label{font-size:14px;color:var(--muted-foreground);margin-bottom:12px}.code{font:22px ui-monospace,monospace;background:var(--border);border-radius:8px;padding:12px}.arrow{font-size:24px;text-align:center;color:var(--primary)}.arrow small{display:block;font-size:15px}\n</style>\n<div class=\"flow\">\n<div class=\"panel\" data-scene=\"1\"><div class=\"label\">Source language · human-readable</div><div class=\"code\">print(2 + 3)</div></div>\n<div class=\"arrow\" data-scene=\"2\">⟶<small>compiler</small></div>\n<div class=\"panel\" data-scene=\"3\"><div class=\"label\">Target language · lower-level</div><div class=\"code\">LOAD 2<br>ADD 3<br>PRINT</div></div>\n</div>"
+  }
+}

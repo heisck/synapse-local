@@ -43,7 +43,12 @@ async function lowContrastText(content: string): Promise<string[]> {
     }, buildWidgetDocument(content, theme, true));
     await page.waitForTimeout(SETTLE_MS);
     const widget = page.frames().find((frame) => frame !== page.mainFrame())!;
-    return await widget.evaluate(() => {
+    return await widget.evaluate(async () => {
+      // Measure the rest state, not a frame inside a fade: a box that toggles a class on a timer (haiku's blinking
+      // "Compiler", 0.4 s transition every 1.1 s) read 1.23:1 when sampled mid-fade. Finite animations only; an
+      // endless one never finishes. Measuring runs in the same task, so no timer can start a new fade in between.
+      const finite = document.getAnimations().filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime)));
+      await Promise.race([Promise.all(finite.map((a) => a.finished.catch(() => undefined))), new Promise((done) => setTimeout(done, 2_000))]);
       const pixel = document.createElement("canvas").getContext("2d")!;
       const rgb = (value: string) => {
         pixel.clearRect(0, 0, 1, 1);

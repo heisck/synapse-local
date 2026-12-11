@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "9ff4330f3ac11333",
+  "knownModelFaults": [],
+  "box": {
+    "id": "source_program_stage",
+    "title": "1. Source program",
+    "content": "<div class=\"entry\">\n  <div class=\"source\"><small>high-level input</small><code>result = a + b</code><b>Source program</b></div>\n  <div class=\"arrow\">→</div>\n  <div class=\"compiler\">Compiler</div>\n  <div class=\"arrow\">→</div>\n  <div class=\"next\">translation stages</div>\n</div>\n<style>\n.entry{height:100%;display:flex;align-items:center;justify-content:center;gap:clamp(14px,3vw,38px);font-family:system-ui,sans-serif;color:var(--foreground)}\n.source,.compiler,.next{padding:clamp(20px,3vw,36px);border:2px solid var(--primary);border-radius:18px;background:var(--card);text-align:center}\n.source{box-shadow:0 0 0 5px color-mix(in srgb,var(--primary) 18%,transparent)}\nsmall{display:block;color:var(--muted-foreground);font-weight:700;margin-bottom:10px}\ncode{display:block;font:700 clamp(1.4em,3vw,2.2em) monospace;padding:14px;border-radius:10px;background:var(--background,#f3f4f6);margin-bottom:12px}\nb{font-size:1.1em}.compiler{font-size:1.5em;font-weight:800}.next{color:var(--muted-foreground)}\n.arrow{font-size:2em;color:var(--primary);font-weight:800}\n</style>"
+  }
+}

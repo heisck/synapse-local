@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "0be184e3a20e767e",
+  "knownModelFaults": [],
+  "box": {
+    "id": "scanner_tokens",
+    "title": "2. Lexical analyzer",
+    "content": "<div class=\"scanner\">\n  <div class=\"source\"><b>Source text</b><code>int a = 5;</code></div>\n  <div class=\"arrow\">→ Scanner →</div>\n  <div class=\"tokens\">\n    <div class=\"token\"><strong>int</strong><small>keyword</small></div>\n    <div class=\"token\"><strong>a</strong><small>identifier</small></div>\n    <div class=\"token\"><strong>=</strong><small>operator</small></div>\n    <div class=\"token\"><strong>5</strong><small>literal</small></div>\n    <div class=\"token\"><strong>;</strong><small>punctuation</small></div>\n  </div>\n</div>\n<div class=\"invalid\"><span class=\"bad\">@</span><b>lexical error</b><small>invalid character</small></div>\n<style>\n.scanner{height:70%;display:flex;align-items:center;justify-content:center;gap:clamp(12px,2vw,30px);font-family:system-ui,sans-serif;color:var(--foreground)}\n.source,.token{padding:clamp(12px,2vw,22px);border:1px solid var(--border);border-radius:14px;background:var(--card);text-align:center}\n.source code{display:block;margin-top:12px;font:700 clamp(1.4em,2.5vw,2em) monospace;padding:10px;background:var(--background,#f3f4f6);border-radius:8px}\n.arrow{font-weight:800;color:var(--primary);font-size:1.2em}\n.tokens{display:flex;gap:8px}.token strong{font:700 1.4em monospace}.token small{display:block;margin-top:8px;color:var(--muted-foreground)}\n.invalid{margin:0 auto;display:flex;align-items:center;justify-content:center;gap:10px;color:#be123c}\n.bad{font:800 1.5em monospace;border:2px solid #e11d48;border-radius:8px;padding:4px 12px}\n.invalid small{color:var(--muted-foreground)}\n</style>"
+  }
+}

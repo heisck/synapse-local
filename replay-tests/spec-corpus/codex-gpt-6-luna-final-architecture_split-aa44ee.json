@@ -1,0 +1,65 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "aa44eef33b3f99f4",
+  "box": {
+    "id": "architecture_split",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "nodes": [
+              {
+                "id": "source",
+                "label": "Source language"
+              },
+              {
+                "id": "front",
+                "label": "Front End\nlanguage specific"
+              },
+              {
+                "id": "ir",
+                "label": "Intermediate Language"
+              },
+              {
+                "id": "back",
+                "label": "Back End\nmachine specific"
+              },
+              {
+                "id": "target",
+                "label": "Target Language"
+              }
+            ],
+            "edges": [
+              {
+                "from": "source",
+                "to": "front"
+              },
+              {
+                "from": "front",
+                "to": "ir"
+              },
+              {
+                "from": "ir",
+                "to": "back"
+              },
+              {
+                "from": "back",
+                "to": "target"
+              }
+            ],
+            "direction": "right",
+            "directed": true
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

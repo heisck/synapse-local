@@ -5,6 +5,7 @@ import { Eraser, FileText, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil
 import { SynapseLogo } from "@/components/brand/synapse-logo";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 import { cn } from "@/lib/utils";
+import { FadeScrollArea } from "@/components/workspace/fade-scroll-area";
 
 export const RAIL_COLLAPSED_PX = 72;
 export const RAIL_EXPANDED_PX = 300;
@@ -74,6 +75,8 @@ export function WorkstationRail({
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<"clear" | "remove" | null>(null);
+  // A row low in the list opens its menu upward, so the list's own edge does not cut it off.
+  const [menuUp, setMenuUp] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const collapseRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -179,9 +182,13 @@ export function WorkstationRail({
           {expanded && <span className="truncate">New workstation</span>}
         </button>
 
-        {expanded && extra && <div className="mt-2 border-b border-border/60 pb-2" data-testid="rail-extra">{extra}</div>}
+        {/* With voice options open the rail splits in two equal halves, each scrolling on its own (owner, 2026-12-11). */}
+        {expanded && extra && (
+          <FadeScrollArea className="mt-2 min-h-0 flex-1 basis-0 pb-3" data-testid="rail-extra">{extra}</FadeScrollArea>
+        )}
+        {expanded && extra && <div aria-hidden className="mx-2.5 h-px shrink-0 bg-border/60" />}
 
-        <nav className="mt-2 min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden pb-4">
+        <FadeScrollArea as="nav" aria-label="Workstation list" className="mt-2 min-h-0 flex-1 basis-0 space-y-3 pb-3">
           {sections.map((section) => (
             <div key={section.label}>
               {expanded && (
@@ -246,7 +253,14 @@ export function WorkstationRail({
                         <div ref={menuFor === w.id ? menuRef : undefined} className={cn("absolute right-1.5 top-1/2 -translate-y-1/2", menuFor === w.id && "z-30")}>
                           <button
                             type="button"
-                            onClick={() => (menuFor === w.id ? closeMenu() : (setMenuFor(w.id), setConfirming(null)))}
+                            onClick={(event) => {
+                              if (menuFor === w.id) return closeMenu();
+                              const list = event.currentTarget.closest("nav")?.getBoundingClientRect();
+                              const at = event.currentTarget.getBoundingClientRect();
+                              setMenuUp(Boolean(list && list.height > 0 && at.top - list.top > list.height / 2));
+                              setMenuFor(w.id);
+                              setConfirming(null);
+                            }}
                             aria-label={`Actions for ${w.name}`}
                             aria-haspopup="menu"
                             aria-expanded={menuFor === w.id}
@@ -258,7 +272,7 @@ export function WorkstationRail({
                             <MoreHorizontal className="h-4 w-4" />
                           </button>
                           {menuFor === w.id && (
-                            <div role="menu" aria-label={`${w.name} actions`} className="absolute right-0 top-9 z-10 w-56 rounded-xl border border-border/80 bg-popover p-1 text-sm shadow-lg">
+                            <div role="menu" aria-label={`${w.name} actions`} data-opens={menuUp ? "up" : "down"} className={cn("absolute right-0 z-10 w-56 rounded-xl border border-border/80 bg-popover p-1 text-sm shadow-lg", menuUp ? "bottom-9" : "top-9")}>
                               {[
                                 { label: "Rename", icon: Pencil, run: () => setRenaming(w.id) },
                                 { label: w.pinned ? "Unpin" : "Pin to top", icon: w.pinned ? PinOff : Pin, run: () => onTogglePin(w) },
@@ -312,7 +326,7 @@ export function WorkstationRail({
               </ul>
             </div>
           ))}
-        </nav>
+        </FadeScrollArea>
         {footer && <div className="shrink-0 pb-4 pt-2">{footer(expanded)}</div>}
       </aside>
     </>

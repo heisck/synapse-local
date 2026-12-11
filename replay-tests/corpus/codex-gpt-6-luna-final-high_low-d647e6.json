@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "d647e62f6a0d82f0",
+  "knownModelFaults": [],
+  "box": {
+    "id": "high_low",
+    "title": "From readable code to machine code",
+    "content": "<style>\n*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;color:var(--foreground)}.wrap{height:100%;min-height:330px;display:flex;align-items:center;justify-content:center;gap:22px;padding:24px}.card{border:1px solid var(--border);background:var(--card);border-radius:16px;padding:24px;text-align:center;width:min(390px,46vw)}.tag{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--chart-2);font-weight:700;margin-bottom:12px}pre{font:600 21px ui-monospace,monospace;margin:0 0 12px}.note{color:var(--muted-foreground)}.arrow{font-size:30px;color:var(--muted-foreground)}.warn{color:var(--chart-4);font-weight:700;margin-top:10px}\n</style>\n<div class=\"wrap\">\n<div class=\"card\" data-scene=\"1\"><div class=\"tag\">High-level · for people</div><pre>total = 2 + 3</pre><div class=\"note\">Readable source code</div></div>\n<div class=\"arrow\" data-scene=\"2\">→</div>\n<div class=\"card\" data-scene=\"2\"><div class=\"tag\">Low-level · near machine instructions</div><pre>ADD 2, 3;<br>STORE total</pre><div class=\"note\">Translated target code</div><div class=\"warn\">⚠ Mistakes can be detected</div></div>\n</div>"
+  }
+}

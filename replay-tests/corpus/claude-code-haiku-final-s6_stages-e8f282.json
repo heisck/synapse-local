@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "e8f282678221bd07",
+  "knownModelFaults": [],
+  "box": {
+    "id": "s6_stages",
+    "title": "The stages inside the compiler",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;background:transparent}.wrap{display:flex;flex-direction:column;justify-content:center;height:100%;padding:16px;box-sizing:border-box;gap:22px}.row{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}.st{border:2px solid #2563eb;border-radius:12px;padding:12px 14px;background:#fff;color:#111;min-width:150px;text-align:center}.nm{font-weight:700;color:#2563eb;font-size:17px}.out{font-family:monospace;font-size:16px;margin-top:6px;white-space:pre}.arr{font-size:26px;color:#888}.lab{font-size:13px;color:#666}</style><div class=\"wrap\"><div class=\"row\"><div class=\"st\" data-scene=\"1+\"><div class=\"nm\">Scanner</div><div class=\"lab\">lexical analysis: find the words</div><div class=\"out\">total | = | 2 | + | 3</div></div><div class=\"arr\" data-scene=\"2+\">➜</div><div class=\"st\" data-scene=\"2+\"><div class=\"nm\">Parser</div><div class=\"lab\">syntax analysis: find the grammar</div><div class=\"out\">   =\n  /  \\\ntotal   +\n       / \\\n      2   3</div></div><div class=\"arr\" data-scene=\"3+\">➜</div><div class=\"st\" data-scene=\"3+\"><div class=\"nm\">Semantic analysis</div><div class=\"lab\">check the meaning, uses a symbol table</div><div class=\"out\">total: a number. OK</div></div><div class=\"arr\" data-scene=\"4+\">➜</div><div class=\"st\" data-scene=\"4+\"><div class=\"nm\">IC generator</div><div class=\"lab\">intermediate code</div><div class=\"out\">t1 = 2 + 3</div></div><div class=\"arr\" data-scene=\"5+\">➜</div><div class=\"st\" data-scene=\"5+\"><div class=\"nm\">Optimizer</div><div class=\"lab\">make it simpler</div><div class=\"out\">total = 5</div></div><div class=\"arr\" data-scene=\"6+\">➜</div><div class=\"st\" data-scene=\"6+\"><div class=\"nm\">Code generator</div><div class=\"lab\">target code</div><div class=\"out\">LOAD 5\nSTORE total</div></div></div></div><script>(function(){var s=document.querySelectorAll('[data-scene]');function show(n){s.forEach(function(e){var k=e.getAttribute('data-scene');var on=(k.indexOf('+')>-1)?parseInt(k)<=n:parseInt(k)===n;e.style.display=on?'':'none';});}if(window.synapse&&synapse.on){synapse.on('scene',function(a){show(a.n)});}show(1);})();</script>"
+  }
+}

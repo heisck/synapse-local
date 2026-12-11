@@ -21,7 +21,7 @@ describe("readLocalTurns", () => {
 
 describe("ConversationHistory", () => {
   it("shows earlier turns with their screen blocks above the live reply", () => {
-    render(<ConversationHistory history={[{ userText: "Show code", assistantText: "Here it is.\n```js\nlet a = 1;\n```" }]} live="">
+    render(<ConversationHistory history={[{ userText: "Show code", assistantText: "Here it is.\n```js\nlet a = 1;\n```" }]}>
       <p>live reply</p>
     </ConversationHistory>);
     expect(screen.getByText("Show code")).toBeTruthy();
@@ -29,30 +29,26 @@ describe("ConversationHistory", () => {
     expect(screen.getByText("live reply")).toBeTruthy();
   });
 
-  it("keeps the word being spoken centred instead of jumping to the end of a long reply", () => {
-    const view = (live: string) => <ConversationHistory history={[]} live={live}><span data-state="saying">word</span></ConversationHistory>;
-    const { rerender } = render(view("1:4"));
+  it("never scrolls by itself as new words arrive (owner, 2026-12-11)", () => {
+    const view = (words: string) => <ConversationHistory history={[]}><p>{words}</p></ConversationHistory>;
+    const { rerender } = render(view("one"));
     const region = screen.getByRole("region", { name: "Conversation" });
     Object.defineProperty(region, "scrollHeight", { configurable: true, value: 1000 });
     Object.defineProperty(region, "clientHeight", { configurable: true, value: 200 });
-    region.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
-    screen.getByText("word").getBoundingClientRect = () => ({ top: 400 }) as DOMRect;
-    region.scrollTop = 0;
-    rerender(view("1:5"));
-    expect(region.scrollTop).toBe(300);
-    fireEvent.scroll(region); // our own scroll must not count as the user leaving live
-    expect(screen.queryByRole("button", { name: "Back to live" })).toBeNull();
+    region.scrollTop = 120;
+    rerender(view("one two three"));
+    expect(region.scrollTop).toBe(120);
   });
 
-  it("offers Back to live after scrolling away and returns to the latest reply when pressed", () => {
-    render(<ConversationHistory history={[]} live="streaming"><p>live</p></ConversationHistory>);
+  it("offers newer words below while the learner reads further up, and goes there when pressed", () => {
+    render(<ConversationHistory history={[]}><p>live</p></ConversationHistory>);
     const region = screen.getByRole("region", { name: "Conversation" });
     Object.defineProperty(region, "scrollHeight", { configurable: true, value: 1000 });
     Object.defineProperty(region, "clientHeight", { configurable: true, value: 200 });
     region.scrollTop = 0;
     fireEvent.scroll(region);
-    fireEvent.click(screen.getByRole("button", { name: "Back to live" }));
-    expect(screen.queryByRole("button", { name: "Back to live" })).toBeNull();
-    expect(region.scrollTop).toBe(800);
+    fireEvent.click(screen.getByRole("button", { name: "Newer words below" }));
+    expect(region.scrollTop).toBe(1000);
+    expect(screen.queryByRole("button", { name: "Newer words below" })).toBeNull();
   });
 });

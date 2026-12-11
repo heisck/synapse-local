@@ -245,6 +245,43 @@ describe("POST /api/conversation/stream previews of boxes still streaming in (de
     expect(store.countPartInReply(session)).toBe(6);
   });
 
+  it("keeps the voice's plan and silence count while its builder runs, and carries only the builder's own commands (phase 8)", async () => {
+    const session = "builder-beside-voice";
+    const { getSharedWorkspaceSessionStore } = await import("@/lib/tools/workspace-session-store");
+    const store = getSharedWorkspaceSessionStore();
+    store.planParts(session, [{ id: "lexer", title: "Lexer", shows: "Tokens" }]);
+    const voiceCommands: string[] = [];
+    const stopVoice = store.subscribe(session, (command) => voiceCommands.push(command.type));
+    store.noteSpokenText(session, 5);
+    store.applyCommand(session, { type: "show_part", id: "lexer" }, "voice");
+    let builderStream = "";
+    streamProviderReplyMock.mockImplementation(async function* () {
+      store.applyCommand(session, { type: "hide_page" }, "builder");
+      yield { type: "text-delta", text: "Building the lexer box now." } as ProviderReplyEvent;
+      yield { type: "done", sessionId: "b1", durationMs: 5 } as ProviderReplyEvent;
+    });
+    builderStream = await (await POST(postRequest({ ...VALID_BODY, role: "builder", workspaceTools: true, workspaceSessionKey: session }))).text();
+    stopVoice();
+    expect(store.plannedParts(session).map((part) => part.id)).toEqual(["lexer"]);
+    // The builder's words are never spoken, so they do not count as words after the shown part.
+    expect(store.charsSpokenSinceScreenChange(session)).toBe(0);
+    expect(builderStream).toContain('"type":"hide_page"');
+    expect(voiceCommands).toEqual(["show_part"]);
+  });
+
+  it("keeps the plan for the page's next lesson reply and drops it for a new learner turn (p11h: the builder's box was refused)", async () => {
+    const session = "chained-lesson-reply";
+    const { getSharedWorkspaceSessionStore } = await import("@/lib/tools/workspace-session-store");
+    const store = getSharedWorkspaceSessionStore();
+    store.planParts(session, [{ id: "lexer", title: "Lexer", shows: "Tokens" }]);
+    providerStreams({ type: "text-delta", text: "Next, the parser." }, { type: "done", sessionId: "v1", durationMs: 5 });
+    await (await POST(postRequest({ ...VALID_BODY, role: "voice", workspaceTools: true, workspaceSessionKey: session, continuesLesson: true }))).text();
+    expect(store.plannedParts(session).map((part) => part.id)).toEqual(["lexer"]);
+    providerStreams({ type: "text-delta", text: "Good question." }, { type: "done", sessionId: "v1", durationMs: 5 });
+    await (await POST(postRequest({ ...VALID_BODY, role: "voice", workspaceTools: true, workspaceSessionKey: session }))).text();
+    expect(store.plannedParts(session)).toEqual([]);
+  });
+
   it("previews nothing for other tools or when the turn has no workspace tools, and only marks the build for videos", async () => {
     const events: ProviderReplyEvent[] = [
       ...toolInputEvents("mcp__synapse_workspace__find_images", ['{"query": "heart"}']),

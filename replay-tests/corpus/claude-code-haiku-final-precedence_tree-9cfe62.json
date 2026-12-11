@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "9cfe62c237c81097",
+  "knownModelFaults": [],
+  "box": {
+    "id": "precedence_tree",
+    "title": "The tree for a + b * c / d",
+    "content": "<style>.n{fill:rgba(74,111,165,0.12);stroke:#4a6fa5;stroke-width:2}.m{font-family:monospace;font-size:15px;fill:currentColor;text-anchor:middle;dominant-baseline:middle}.s{font-family:system-ui,sans-serif;font-size:11px;fill:currentColor}.l{stroke:#4a6fa5;stroke-width:2}</style><div style=\"display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;box-sizing:border-box;padding:6px;font-family:system-ui,sans-serif;color:inherit;gap:2px\"><div style=\"font-family:monospace;font-size:18px\">a + b * c / d</div><svg viewBox=\"0 0 420 265\" style=\"height:200px;width:auto;max-width:100%\"><g data-scene=\"1+\"><line class=\"l\" x1=\"160\" y1=\"25\" x2=\"70\" y2=\"110\"/><rect class=\"n\" x=\"140\" y=\"8\" width=\"40\" height=\"34\" rx=\"7\"/><text class=\"m\" x=\"160\" y=\"25\">+</text><text class=\"s\" x=\"190\" y=\"25\">+ (added last)</text><rect class=\"n\" x=\"50\" y=\"95\" width=\"40\" height=\"30\" rx=\"7\"/><text class=\"m\" x=\"70\" y=\"110\">a</text></g><g data-scene=\"2+\"><line class=\"l\" x1=\"160\" y1=\"25\" x2=\"250\" y2=\"110\"/><rect class=\"n\" x=\"230\" y=\"95\" width=\"40\" height=\"30\" rx=\"7\"/><text class=\"m\" x=\"250\" y=\"110\">/</text><text class=\"s\" x=\"280\" y=\"102\">divide: same level as *,</text><text class=\"s\" x=\"280\" y=\"116\">grouped left to right</text><line class=\"l\" x1=\"250\" y1=\"125\" x2=\"330\" y2=\"190\"/><rect class=\"n\" x=\"310\" y=\"175\" width=\"40\" height=\"30\" rx=\"7\"/><text class=\"m\" x=\"330\" y=\"190\">d</text></g><g data-scene=\"3\"><line class=\"l\" x1=\"250\" y1=\"125\" x2=\"170\" y2=\"190\"/><rect class=\"n\" x=\"150\" y=\"175\" width=\"40\" height=\"30\" rx=\"7\"/><text class=\"m\" x=\"170\" y=\"190\">*</text><text class=\"s\" x=\"200\" y=\"190\" style=\"font-weight:600\">multiply first</text><line class=\"l\" x1=\"170\" y1=\"205\" x2=\"120\" y2=\"250\"/><rect class=\"n\" x=\"100\" y=\"235\" width=\"40\" height=\"28\" rx=\"7\"/><text class=\"m\" x=\"120\" y=\"249\">b</text><line class=\"l\" x1=\"170\" y1=\"205\" x2=\"220\" y2=\"250\"/><rect class=\"n\" x=\"200\" y=\"235\" width=\"40\" height=\"28\" rx=\"7\"/><text class=\"m\" x=\"220\" y=\"249\">c</text></g></svg><div style=\"font-size:13px;font-weight:600;color:#4a6fa5\">parse tree: the order the operators group</div></div>"
+  }
+}

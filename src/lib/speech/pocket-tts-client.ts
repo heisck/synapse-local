@@ -3,14 +3,26 @@
 /**
  * Local Pocket TTS client, ported from Synapse (`helper.ts`, `pcm.ts`, `wav.ts`).
  *
- * Talks to `voice-helper/voice-helper.py` on `127.0.0.1:18230`, normalizes text so Pocket TTS
+ * Talks to `voice-helper/voice-helper.py` on `127.0.0.1:18230` (see `VOICE_HELPER_PORT`), normalizes text so Pocket TTS
  * pronounces numbers/abbreviations/operators accurately, decodes streamed 16-bit PCM, and plays
  * chunks gaplessly on one Web Audio timeline (`PcmQueue`).
  */
 
 import type { SpeechFeed } from "./split-reply-into-speech-chunks";
 
-export const VOICE_HELPER_PORT = 18230;
+export const DEFAULT_VOICE_HELPER_PORT = 18230;
+
+/**
+ * The helper's port: 18230 unless `npm run dev` was started with `SYNAPSE_VOICE_HELPER_PORT`, which it hands to both
+ * the helper and this page. A second checkout (an eval copy) then speaks through its own helper instead of finding
+ * the port taken by the first one's, which only answers that app's address (2026-12-11).
+ */
+export function voiceHelperPortFrom(value: string | undefined): number {
+  const port = Number(value);
+  return value && Number.isInteger(port) && port > 0 && port < 65_536 ? port : DEFAULT_VOICE_HELPER_PORT;
+}
+
+export const VOICE_HELPER_PORT = voiceHelperPortFrom(process.env.NEXT_PUBLIC_SYNAPSE_VOICE_HELPER_PORT);
 export const VOICE_HELPER_BASE = `http://127.0.0.1:${VOICE_HELPER_PORT}`;
 export const VOICE_HELPER_VERSION = 1;
 export const HELPER_SAMPLE_RATE = 24_000;

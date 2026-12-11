@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "daa2d9b5786a115f",
+  "knownModelFaults": [],
+  "box": {
+    "id": "meaning2",
+    "title": "People’s code, machine code, errors",
+    "content": "<style>\n*{box-sizing:border-box}.flow{height:100%;width:100%;display:flex;align-items:center;justify-content:center;gap:2%;font-family:system-ui,sans-serif;color:var(--foreground)}\n.card,.compiler{border:1px solid var(--border);border-radius:14px;padding:16px 12px;background:var(--card);text-align:center}\n.card{min-width:25%}.compiler{min-width:17%;border:2px solid var(--chart-1);font-weight:700}\n.label{font-size:13px;color:var(--muted-foreground);margin-bottom:10px}.code{font:600 16px/1.6 ui-monospace,monospace}\n.arrow{font-size:26px;color:var(--chart-2);animation:move 1s ease-in-out infinite alternate}\n.warn{display:block;margin-top:10px;font-size:12px;color:var(--chart-4);font-weight:600}\n[data-scene=\"2\"] .target{border-color:var(--chart-2);box-shadow:0 0 0 4px color-mix(in srgb,var(--chart-2) 20%,transparent)}\n[data-scene=\"3\"] .warn{padding:6px;border-radius:8px;background:color-mix(in srgb,var(--chart-4) 18%,transparent)}\n@keyframes move{to{transform:translateX(7px)}}\n</style>\n<div class=\"flow\">\n<div class=\"card\"><div class=\"label\">High-level source · people can read</div><div class=\"code\">total = 2 + 3</div></div>\n<div class=\"arrow\" data-scene=\"2\">→</div>\n<div class=\"compiler\"><span>Compiler</span><span class=\"warn\" data-scene=\"3\">⚠ obvious mistake detected</span></div>\n<div class=\"arrow\" data-scene=\"2\">→</div>\n<div class=\"card target\" data-scene=\"2\"><div class=\"label\">Machine-language target · computer can run</div><div class=\"code\">load 2;<br>add 3;<br>store total</div></div>\n</div>"
+  }
+}

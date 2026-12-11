@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "c8fa34ff91f331d9",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compile_detail",
+    "title": "From human-friendly to machine-ready",
+    "content": "<div class=\"stages\">\n<section data-scene=\"1\"><label>SOURCE LANGUAGE</label><pre>result = 2 + 3</pre><small>Readable by people</small></section>\n<div class=\"arrow\" data-scene=\"2\">→</div>\n<section data-scene=\"2\"><label>CHECK</label><div class=\"check\">✓</div><small>Compiler checks for obvious mistakes</small></section>\n<div class=\"arrow\" data-scene=\"3\">→</div>\n<section data-scene=\"3\"><label>TARGET LANGUAGE</label><pre>LOAD 2\nADD 3\nSTORE result</pre><small>Computer-ready · same result: 5</small></section>\n</div>\n<style>\n.stages{height:100%;display:flex;align-items:center;justify-content:center;gap:20px;flex-wrap:wrap;font-family:system-ui;color:var(--foreground)}\nsection{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:22px;min-width:210px}\nlabel{display:block;color:var(--primary);font-weight:700;font-size:12px;letter-spacing:.08em;margin-bottom:14px}\npre{font-size:19px;margin:0 0 12px}\nsmall{color:var(--muted-foreground);font-size:14px}\n.arrow{font-size:34px;color:var(--chart-2)}\n.check{font-size:35px;color:var(--chart-2);padding:2px 0 8px}\n</style>"
+  }
+}

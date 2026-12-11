@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "e257e0e213de4f08",
+  "knownModelFaults": [],
+  "box": {
+    "id": "token_chips",
+    "title": "Breaking code into tokens",
+    "content": "<style>@keyframes drop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}.chip{display:inline-flex;flex-direction:column;align-items:center;border:2px solid #4a6fa5;border-radius:8px;padding:4px 10px;margin:0 4px;background:rgba(74,111,165,0.08);animation:drop 0.4s ease both}.chip b{font-family:monospace;font-size:20px}.chip i{font-size:11px;font-style:normal;color:#4a6fa5;margin-top:2px}.stmt{font-family:monospace;font-size:20px;text-align:center}</style><div style=\"display:flex;flex-direction:column;justify-content:center;gap:10px;height:100%;box-sizing:border-box;padding:10px;font-family:system-ui,sans-serif;color:inherit\"><div class=\"stmt\" data-scene=\"1+\">int a = 5;</div><div data-scene=\"2\" style=\"text-align:center\"><div style=\"display:inline-block;border:2px solid #4a6fa5;border-radius:8px;padding:4px 14px;font-size:13px;font-weight:600\">Lexical analyzer</div></div><div data-scene=\"2\" style=\"display:flex;justify-content:center;flex-wrap:wrap\"><span class=\"chip\" style=\"animation-delay:0s\"><b>int</b><i>keyword</i></span><span class=\"chip\" style=\"animation-delay:0.2s\"><b>a</b><i>identifier</i></span><span class=\"chip\" style=\"animation-delay:0.4s\"><b>=</b><i>operator</i></span><span class=\"chip\" style=\"animation-delay:0.6s\"><b>5</b><i>literal</i></span><span class=\"chip\" style=\"animation-delay:0.8s\"><b>;</b><i>punctuation</i></span></div><div data-scene=\"3+\" style=\"display:flex;flex-direction:column;align-items:center;gap:4px;border:2px solid #d62828;border-radius:8px;padding:8px 14px;background:rgba(214,40,40,0.1);color:#d62828;align-self:center\"><div style=\"font-family:monospace;font-size:20px;color:inherit\">int a = 5 <span style=\"text-decoration:underline wavy #d62828;text-underline-offset:4px\">@</span></div><div style=\"font-size:13px;font-weight:600\">lexical error: invalid character</div></div></div>"
+  }
+}

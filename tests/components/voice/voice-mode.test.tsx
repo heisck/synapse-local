@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { KEEP_TEACHING_PAUSE_MS, MAX_KEPT_GOING_TURNS, VoiceMode, askedTheLearner, promisedToGoOn } from "@/components/voice/voice-mode";
+import { KEEP_TEACHING_PAUSE_MS, MAX_KEPT_GOING_TURNS, VoiceMode, askedTheLearner, nextLessonStep, promisedToGoOn, type LessonReplyFacts } from "@/components/voice/voice-mode";
 import { FRAMED_SPEECH_TYPE } from "@/lib/speech/pocket-tts-client";
 import { CURTAIN_DELAY_MS, CURTAIN_RETRY_LINGER_MS } from "@/components/workspace/use-build-curtain";
 import type { StartLocalMicVadOptions, VadHandle } from "@/lib/voice/local-mic-vad";
@@ -134,7 +134,7 @@ describe("VoiceMode", () => {
     });
 
     await waitFor(() => expect(onTurnComplete).toHaveBeenCalledTimes(1));
-    expect(onSessionIdChange).toHaveBeenCalledWith("sess-voice-1");
+    expect(onSessionIdChange).toHaveBeenCalledWith("sess-voice-1", { partsMode: false });
     expect(onTurnComplete).toHaveBeenCalledWith({
       userText: "Show me a loop",
       assistantText: "Here is one.\n\n```ts\nfor (let i = 0; i < 3; i++) {}\n```",
@@ -1254,6 +1254,7 @@ describe("VoiceMode", () => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
       let vadOptions: StartLocalMicVadOptions | undefined;
       const prompts: string[] = [];
+      const bodies: Array<Record<string, unknown>> = [];
       const acks: unknown[] = [];
       const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
@@ -1268,8 +1269,10 @@ describe("VoiceMode", () => {
           return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true }));
         }
         if (url === "/api/conversation/stream") {
-          const prompt = String(JSON.parse(String(init?.body)).prompt);
+          const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+          const prompt = String(body.prompt);
           prompts.push(prompt);
+          bodies.push(body);
           return new Response(sseStream(reply(prompt), init?.signal), { status: 200, headers: { "Content-Type": "text/event-stream" } });
         }
         throw new Error(`Unexpected URL: ${url}`);
@@ -1285,7 +1288,7 @@ describe("VoiceMode", () => {
       fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
       await waitFor(() => expect(vadOptions).toBeDefined());
       const speak = () => act(async () => { vadOptions!.onUtterance(new Float32Array(3200)); });
-      return { prompts, acks, speak, onClose };
+      return { prompts, bodies, acks, speak, onClose };
     }
     const said = (text: string) => ({ event: "text", data: { text } });
     const done = { event: "done", data: { sessionId: "s-keep" } };
@@ -1317,29 +1320,34 @@ describe("VoiceMode", () => {
       expect(console.info).not.toHaveBeenCalledWith("[voice-mode] end_session: dropped words after the goodbye", expect.anything());
     });
 
-    it("starts the next lesson turn after the pause, and stops after the limit of turns in a row", async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
+    it("chains the next lesson turns inside the turn, and stops after the limit of turns in a row (phase 8 decision 12)", async () => {
       const { prompts, speak } = await startVoice(() => [said("Here is the next slide."), tool("keep_teaching"), done]);
       await speak();
-      await waitFor(() => expect(prompts).toHaveLength(1));
+      await waitFor(() => expect(prompts).toHaveLength(MAX_KEPT_GOING_TURNS + 1), { timeout: 10_000 });
       expect(prompts[0]).toContain("Teach me the deck");
-      for (let turn = 1; turn <= MAX_KEPT_GOING_TURNS; turn++) {
-        await waitFor(async () => {
-          await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
-          expect(prompts).toHaveLength(turn + 1);
-        });
-        expect(prompts[turn]).toBe(KEPT);
-      }
-      await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS * 5); });
+      expect(prompts.slice(1)).toEqual(Array(MAX_KEPT_GOING_TURNS).fill(KEPT));
+      await waitFor(() => expect(console.info).toHaveBeenCalledWith("[voice-mode] keep_teaching: waiting for the learner after the limit", expect.anything()));
+      await new Promise((resolve) => setTimeout(resolve, KEEP_TEACHING_PAUSE_MS * 3));
       expect(prompts).toHaveLength(MAX_KEPT_GOING_TURNS + 1);
       // The learner speaking starts the count again.
       await speak();
-      await waitFor(() => expect(prompts).toHaveLength(MAX_KEPT_GOING_TURNS + 2));
-      await waitFor(async () => {
-        await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
-        expect(prompts).toHaveLength(MAX_KEPT_GOING_TURNS + 3);
-      });
+      await waitFor(() => expect(prompts).toHaveLength(2 * MAX_KEPT_GOING_TURNS + 2), { timeout: 10_000 });
+      expect(prompts[MAX_KEPT_GOING_TURNS + 1]).toContain("Teach me the deck");
       expect(prompts.at(-1)).toBe(KEPT);
+    });
+
+    it("asks for the next lesson turn while the voice is still saying the last one, without the page's view (phase 8 decision 12)", async () => {
+      const { prompts, bodies, speak } = await startVoice(() => prompts.length === 1
+        ? [said("Here is the next slide."), tool("keep_teaching"), done]
+        : [said("Which runs faster?"), done], undefined, true, deck);
+      await speak();
+      // The speech never ends here, so only a chained request can be the second one.
+      await waitFor(() => expect(prompts).toHaveLength(2));
+      expect(prompts[1]).toContain(KEPT);
+      expect(bodies[0].workspaceView).toBeDefined();
+      expect(bodies[1].workspaceView).toBeUndefined();
+      expect(bodies[1]).toMatchObject({ workspaceTools: true, workspaceSessionKey: "ws-keep" });
+      expect(console.info).toHaveBeenCalledWith("[voice-mode] keep_teaching: next lesson turn", expect.objectContaining({ chained: true }));
     });
 
     it("goes on after a reply that keep_teaching ended at the part cap, without saying the recap written after it (r4 eval)", async () => {
@@ -1421,11 +1429,7 @@ describe("VoiceMode", () => {
         said("Next: the deck explains what languages compilers translate between."), done,
       ]);
       await speak();
-      await waitFor(() => expect(prompts).toHaveLength(1));
-      await waitFor(async () => {
-        await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
-        expect(prompts).toHaveLength(2);
-      });
+      await waitFor(() => expect(prompts.length).toBeGreaterThanOrEqual(2));
       expect(prompts[1]).toBe(KEPT);
     });
 
@@ -1449,6 +1453,35 @@ describe("VoiceMode", () => {
       expect(promisedToGoOn("")).toBe(false);
     });
 
+    describe("nextLessonStep (phase 8 decision 13)", () => {
+      const reply = (facts: Partial<LessonReplyFacts>): LessonReplyFacts => ({
+        keptGoing: true, taught: true, keepGoing: false, endRequested: false, replyEnded: false, text: "The parser reads tokens.",
+        textAfterKeepTeaching: "", lessonOpen: true, deckDone: false, stalledTurns: 0, keptGoingTurns: 0, limit: 12, ...facts,
+      });
+      it("goes on after a reply that ended at keep_teaching", () => {
+        expect(nextLessonStep(reply({ keepGoing: true, taught: false, keptGoing: false }))).toEqual({ next: "go-on", stalled: false, endedOnStatement: false });
+      });
+      it("waits for the learner when the words after keep_teaching ask them something", () => {
+        expect(nextLessonStep(reply({ keepGoing: true, textAfterKeepTeaching: "Which runs faster?" }))).toEqual({ next: "wait-for-answer" });
+      });
+      it("goes on after a lesson reply that taught and ended on a statement", () => {
+        expect(nextLessonStep(reply({}))).toEqual({ next: "go-on", stalled: false, endedOnStatement: true });
+      });
+      it("stops on a question, on the deck's last page, after end_session, and on an empty reply", () => {
+        expect(nextLessonStep(reply({ text: "Which runs faster?" }))).toEqual({ next: "none" });
+        expect(nextLessonStep(reply({ deckDone: true }))).toEqual({ next: "none" });
+        expect(nextLessonStep(reply({ endRequested: true }))).toEqual({ next: "none" });
+        expect(nextLessonStep(reply({ text: "  " }))).toEqual({ next: "none" });
+      });
+      it("tells a talk-only lesson reply to move on once, then stops", () => {
+        expect(nextLessonStep(reply({ taught: false }))).toEqual({ next: "go-on", stalled: true, endedOnStatement: false });
+        expect(nextLessonStep(reply({ taught: false, stalledTurns: 1 }))).toEqual({ next: "none" });
+      });
+      it("holds at the limit of turns in a row", () => {
+        expect(nextLessonStep(reply({ keepGoing: true, keptGoingTurns: 12 }))).toEqual({ next: "limit" });
+      });
+    });
+
     const deck: WorkstationRecord = { id: "ws-1", name: "Computing", filePath: "/tmp/c.pdf", format: "pdf", fingerprint: "a".repeat(64), pageCount: 3,
       currentPage: 1, active: true, createdAt: "2026-11-18T00:00:00Z", lastOpenedAt: "2026-11-18T00:00:00Z" };
     const boxOnBoard = { event: "tool", data: { type: "set_canvas", canvas: { grid: { columns: 2, rows: 1 }, elements: [] } } };
@@ -1462,11 +1495,8 @@ describe("VoiceMode", () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const { prompts, speak } = await startVoice(lessonThen([boxOnBoard, said("The deck continues with the next slide."), done]));
       await speak();
-      await waitFor(async () => {
-        await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
-        expect(prompts).toHaveLength(3);
-      }, { timeout: 5_000 });
-      expect(prompts.slice(1)).toEqual([KEPT, KEPT]);
+      await waitFor(() => expect(prompts.length).toBeGreaterThanOrEqual(3), { timeout: 5_000 });
+      expect(prompts.slice(1, 3)).toEqual([KEPT, KEPT]);
       expect(console.info).toHaveBeenCalledWith("[voice-mode] keep_teaching: a lesson turn ended without keep_teaching, so the lesson goes on", expect.anything());
     });
 
@@ -1475,10 +1505,7 @@ describe("VoiceMode", () => {
       const { prompts, speak } = await startVoice(lessonThen([{ event: "tool", data: { type: "control_element", id: "pipeline", command: { name: "scene", args: 2 } } },
         said("The parser checks the tokens against the grammar."), done]));
       await speak();
-      await waitFor(async () => {
-        await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
-        expect(prompts).toHaveLength(3);
-      }, { timeout: 5_000 });
+      await waitFor(() => expect(prompts.length).toBeGreaterThanOrEqual(3), { timeout: 5_000 });
     });
 
     it("stops when a lesson turn only talks and ends without keep_teaching, so a closing turn never loops", async () => {
@@ -1595,28 +1622,41 @@ describe("VoiceMode", () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const { prompts, speak } = await startVoice(() => [said("Slide one."), { event: "tool", data: { type: "keep_teaching", requestId: "wait-1" } }, done]);
       await speak();
-      await waitFor(() => expect(prompts).toHaveLength(1));
+      await waitFor(() => expect(prompts.length).toBeGreaterThanOrEqual(2));
+      expect(prompts[1]).toBe(KEPT);
+    });
+
+    it("stops the chained lesson when the learner speaks while the voice is still talking (phase 8 decision 12)", async () => {
+      const { prompts, speak } = await startVoice((prompt) => prompt === KEPT
+        ? [{ event: "hang", data: {} }]
+        : prompts.length === 1 ? [said("Here is the next slide."), tool("keep_teaching"), done] : [said("Sure."), done], undefined, true);
+      await speak();
+      await waitFor(() => expect(prompts).toHaveLength(2));
+      expect(prompts[1]).toBe(KEPT);
+      await speak();
+      await waitFor(() => expect(prompts).toHaveLength(3));
+      expect(prompts[2]).toContain("Teach me the deck");
+      await new Promise((resolve) => setTimeout(resolve, KEEP_TEACHING_PAUSE_MS * 3));
+      expect(prompts).toHaveLength(3);
+    });
+
+    it("lets the learner take the turn while the next lesson turn is still thinking, so the pause between turns stays a breath (phase 8 P6)", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      expect(KEEP_TEACHING_PAUSE_MS).toBeLessThanOrEqual(300);
+      const { prompts, speak } = await startVoice((prompt) => prompt === KEPT
+        ? [{ event: "hang", data: {} }]
+        : prompts.length === 1 ? [said("Here is the next slide."), tool("keep_teaching"), done] : [said("Sure."), done]);
+      await speak();
       await waitFor(async () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
         expect(prompts).toHaveLength(2);
       });
       expect(prompts[1]).toBe(KEPT);
-    });
-
-    it("does not go on by itself when the learner speaks during the pause", async () => {
-      vi.useFakeTimers({ shouldAdvanceTime: true });
-      const { prompts, speak } = await startVoice((prompt) => prompt.includes("Teach me") && prompts.length === 1
-        ? [said("Here is the next slide."), tool("keep_teaching"), done]
-        : [said("Sure."), done]);
       await speak();
-      await waitFor(() => expect(prompts).toHaveLength(1));
-      // The first turn is over (its speech ended) and the pause before the next lesson turn has begun.
-      await waitFor(() => expect(screen.getAllByText("Listening, just talk").length).toBeGreaterThan(0));
-      await speak();
-      await waitFor(() => expect(prompts).toHaveLength(2));
-      await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS * 3); });
-      expect(prompts).toHaveLength(2);
-      expect(prompts.every((prompt) => prompt.includes("Teach me the deck"))).toBe(true);
+      await waitFor(() => expect(prompts).toHaveLength(3));
+      expect(prompts[2]).toContain("Teach me the deck");
+      await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS * 5); });
+      expect(prompts).toHaveLength(3);
     });
   });
 });

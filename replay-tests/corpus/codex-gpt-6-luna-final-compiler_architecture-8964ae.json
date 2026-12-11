@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "8964ae3b5395c911",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_architecture",
+    "title": "Compiler front end and back end",
+    "content": "<style>\n*{box-sizing:border-box}.wrap{height:100%;display:flex;flex-direction:column;justify-content:center;gap:28px;color:var(--foreground);font-family:inherit}.flow{display:flex;align-items:center;justify-content:center;gap:10px}.box{border:1px solid var(--border);background:var(--card);border-radius:12px;padding:16px 13px;text-align:center;min-width:145px}.label{font-size:13px;color:var(--muted-foreground);margin-bottom:7px}.name{font-weight:700;font-size:15px}.arr{color:var(--primary);font-size:24px}.notes{display:flex;justify-content:space-evenly;gap:20px}.note{border-top:2px solid var(--primary);padding:9px 15px;text-align:center;font-size:14px;color:var(--muted-foreground);max-width:280px}\n</style><div class=\"wrap\"><div class=\"flow\"><div class=\"box\"><div class=\"label\">Input</div><div class=\"name\">Source language</div></div><div class=\"arr\">→</div><div class=\"box\"><div class=\"name\">Front End</div><div class=\"label\">language specific</div></div><div class=\"arr\">→</div><div class=\"box\"><div class=\"label\">Shared form</div><div class=\"name\">Intermediate Language</div></div><div class=\"arr\">→</div><div class=\"box\"><div class=\"name\">Back End</div><div class=\"label\">machine specific</div></div><div class=\"arr\">→</div><div class=\"box\"><div class=\"label\">Output</div><div class=\"name\">Target language</div></div></div><div class=\"notes\"><div class=\"note\">Separation of concerns<br><small>front end ↔ back end</small></div><div class=\"note\">Retargeting<br><small>interchangeable back ends</small></div></div></div>"
+  }
+}

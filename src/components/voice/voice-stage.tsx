@@ -87,7 +87,7 @@ function CornerMascot({ corner, onCornerChange, onTap, children }: { corner: Mas
       aria-label={onCornerChange || onTap ? [onTap && "Open workstations.", onCornerChange && `Mascot in the ${corner.replace("-", " ")} corner. Drag it, or use the arrow keys, to move it.`].filter(Boolean).join(" ") : undefined}
       data-testid="corner-mascot"
       data-corner={corner}
-      className={cn("absolute z-30 touch-none rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50", CORNER_CLASSES[corner], onCornerChange && (drag ? "cursor-grabbing" : "cursor-grab"))}
+      className={cn("absolute z-35 touch-none rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50", CORNER_CLASSES[corner], onCornerChange && (drag ? "cursor-grabbing" : "cursor-grab"))}
       style={drag ? { transform: `translate(${drag.dx}px, ${drag.dy}px)` } : undefined}
       onKeyDown={move}
       onPointerDown={(event) => {
@@ -234,62 +234,6 @@ export function VoiceStage({
         </div>
       </div>
       {controlBar}
-    </div>
-  );
-}
-
-const displayWord = (word: string) => word.replace(/[*_#`~]/g, "") || word;
-const WORDS_BOX = "whitespace-pre-wrap";
-
-export function ReadAlongText({
-  text,
-  words,
-  current,
-}: {
-  text: string;
-  words: readonly string[];
-  current: number | null;
-}) {
-  // The surrounding ConversationHistory keeps the spoken word in view.
-  const following = current !== null;
-
-  if (!text && words.length === 0) return null;
-  return (
-    <div
-      className={cn(
-        "relative w-full max-w-xl text-[15px] sm:text-base leading-relaxed",
-        WORDS_BOX,
-        following && "py-1",
-      )}
-      data-testid="reply-words"
-      data-following={following}
-    >
-      {following ? (
-        <>
-          <p className="sr-only">{words.join(" ")}</p>
-          {/* px-1 keeps each word's highlight pill (which overhangs by 2px) inside the box, so it never scrolls sideways. */}
-          <p aria-hidden className="px-1">
-            {words.map((word, index) => (
-              <span key={index}>
-                <span
-                  data-word={index}
-                  data-state={index < current ? "said" : index === current ? "saying" : "ahead"}
-                  className={cn(
-                    "-mx-0.5 rounded-md px-0.5 transition-[opacity,filter,color,background-color] duration-500 motion-reduce:transition-none",
-                    index < current && current < words.length && "opacity-35 blur-[1px]",
-                    index === current && "bg-primary/15 text-primary",
-                  )}
-                >
-                  {displayWord(word)}
-                </span>
-                {index < words.length - 1 ? " " : null}
-              </span>
-            ))}
-          </p>
-        </>
-      ) : (
-        <p>{text}</p>
-      )}
     </div>
   );
 }

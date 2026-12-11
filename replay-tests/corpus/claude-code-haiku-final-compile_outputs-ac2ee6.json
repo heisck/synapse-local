@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "ac2ee64feb23d299",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compile_outputs",
+    "title": "Two outputs from one compiler",
+    "content": "<style>\n.wrap{display:flex;align-items:center;justify-content:center;gap:16px;height:100%;font-family:system-ui,sans-serif;padding:16px;box-sizing:border-box;flex-wrap:wrap}\n.col{display:flex;flex-direction:column;gap:14px}\n.box{border:2px solid currentColor;border-radius:12px;padding:12px 16px;min-width:200px;text-align:left}\n.box h3{margin:0 0 8px;font-size:15px;font-weight:600;opacity:.8}\n.mono{font-family:ui-monospace,monospace;font-size:15px;line-height:1.7;display:block}\n.comp{text-align:center;padding:24px 18px}\n.gear{font-size:44px;line-height:1.2}\n.arrow{font-size:26px;opacity:.7}\n.err{color:#c0392b;font-weight:600}\n.ok{color:#1e8449;font-weight:600}\n</style>\n<div class=\"wrap\">\n  <div class=\"box\">\n    <h3>Source program</h3>\n    <span class=\"mono\" data-scene=\"1\">total = 2 + 3</span>\n    <span class=\"mono\" data-scene=\"2\">total = 2 +</span>\n  </div>\n  <div class=\"arrow\">&#8594;</div>\n  <div class=\"box comp\">\n    <h3>Compiler</h3>\n    <div class=\"gear\">&#9881;</div>\n  </div>\n  <div class=\"col\">\n    <div class=\"arrow\" style=\"align-self:flex-start\">&#8594;</div>\n    <div class=\"box\" data-scene=\"1\">\n      <h3>Target program</h3>\n      <span class=\"mono\">LOAD 2</span>\n      <span class=\"mono\">ADD 3</span>\n      <span class=\"mono\">STORE total</span>\n    </div>\n    <div class=\"arrow\" style=\"align-self:flex-start\">&#8594;</div>\n    <div class=\"box\">\n      <h3>Error messages</h3>\n      <span class=\"mono ok\" data-scene=\"1\">No errors</span>\n      <span class=\"mono err\" data-scene=\"2\">Line 1: expected a number after +</span>\n    </div>\n  </div>\n</div>\n<script>\n(function(){\n  function setScene(n){\n    document.querySelectorAll('[data-scene]').forEach(function(el){\n      el.style.display = el.getAttribute('data-scene') == String(n) ? '' : 'none';\n    });\n  }\n  try {\n    if (window.synapse && typeof window.synapse.on === 'function') {\n      window.synapse.on('scene', function(p){ setScene(p && p.n ? p.n : p); });\n    }\n  } catch(e) {}\n  setScene(1);\n})();\n</script>"
+  }
+}

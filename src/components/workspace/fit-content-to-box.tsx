@@ -1,6 +1,7 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { centringShiftX, measureDrawnExtent } from "@/lib/workspace/centre-drawn-content";
 import { FIT_SCALE_LIMITS, boxNeedAfterMeasure, nextFitScale, type BoxNeed, type SmallestMeasure } from "@/lib/workspace/fit-canvas-to-screen";
 import { cn } from "@/lib/utils";
 
@@ -12,7 +13,8 @@ const NEED_STEP_PX = 16;
 /**
  * A box body whose content grows to fill the box or shrinks so it is not cut off (owner, 2026-12-08). Past the
  * smallest readable scale the content scrolls inside the box instead. The learner's textSize sets the smallest scale,
- * so "make it bigger" is never undone by fitting.
+ * so "make it bigger" is never undone by fitting. Once the scale settles, content drawn to one side is moved to the
+ * middle of the box (owner, 2026-12-11), as the widget page does for its own content.
  */
 export function FitContentToBox({
   textZoom = 1,
@@ -38,6 +40,9 @@ export function FitContentToBox({
   const fitRef = useRef<(() => void) | null>(null);
   const stepsRef = useRef(0);
   const smallestRef = useRef<SmallestMeasure | null>(null);
+  /** Sideways move that centres the drawn content, in the body's own px. */
+  const [shiftX, setShiftX] = useState(0);
+  const shiftRef = useRef(0);
 
   useLayoutEffect(() => {
     const body = bodyRef.current, content = contentRef.current;
@@ -72,16 +77,40 @@ export function FitContentToBox({
       if (next !== current) {
         stepsRef.current += 1;
         setScale(next);
+        return;
+      }
+      // Rect px to the body's own px, as above. Measured where it is drawn now, less the move as it stands this frame
+      // (computed style follows a running glide; the target move does not, and mid-glide content read as off the left).
+      const ratio = body.clientHeight / bodyRect.height;
+      const drawn = shownWidth > body.clientWidth + 1 ? null : measureDrawnExtent(content);
+      const first = content.firstElementChild;
+      const moved = ((first ? parseFloat(getComputedStyle(first).translate) || 0 : 0) * current) / ratio;
+      const shift = drawn
+        ? Math.round(centringShiftX({ left: bodyRect.left, right: bodyRect.left + body.clientWidth / ratio }, { left: drawn.left - moved, right: drawn.right - moved }) * ratio)
+        : 0;
+      if (shift !== shiftRef.current) {
+        shiftRef.current = shift;
+        setShiftX(shift);
       }
     };
-    const observer = new ResizeObserver(() => {
+    const refit = () => {
       stepsRef.current = 0;
       fitRef.current?.();
-    });
+    };
+    const observer = new ResizeObserver(refit);
     observer.observe(body);
     observer.observe(content);
+    // New content that keeps the wrapper's size (a card added to a row) resizes nothing, so sizes alone missed it and
+    // kept the old fit and move (browser test, 2026-12-11). Changes are measured once per frame.
+    let frame = 0;
+    const changes = new MutationObserver(() => {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; refit(); });
+    });
+    changes.observe(content, { childList: true, subtree: true, characterData: true });
     return () => {
       observer.disconnect();
+      changes.disconnect();
+      cancelAnimationFrame(frame);
       fitRef.current = null;
     };
   }, [textZoom]);
@@ -92,9 +121,17 @@ export function FitContentToBox({
   }, [scale]);
 
   return (
-    <div ref={bodyRef} data-canvas-body="" data-fit-scale={scale} className="flex min-h-0 flex-1 flex-col overflow-auto">
-      {/* Short content sits in the middle of its box; auto margins drop to 0 when it is taller, so it scrolls from its top. */}
-      <div ref={contentRef} data-canvas-content="" style={scale !== 1 ? { zoom: scale } : undefined} className={cn("w-full", centred && "my-auto")}>
+    <div ref={bodyRef} data-canvas-body="" data-fit-scale={scale} data-centre-shift={shiftX || undefined} className="flex min-h-0 flex-1 flex-col overflow-auto">
+      {/* Short content sits in the middle of its box; auto margins drop to 0 when it is taller, so it scrolls from its top.
+          Centring moves the children, not this full-width wrapper, and clips the wrapper's empty side while they are
+          moved: a moved wrapper widened the box's scroll area by the move (browser test, 2026-12-11). Moves are in the
+          wrapper's zoomed px, hence / scale. */}
+      <div
+        ref={contentRef}
+        data-canvas-content=""
+        style={{ zoom: scale !== 1 ? scale : undefined, ...(shiftX ? { "--centre-x": `${shiftX / scale}px`, overflowX: "clip" } : {}) } as CSSProperties}
+        className={cn("w-full", centred && "my-auto", shiftX && "[&>*]:translate-x-(--centre-x) [&>*]:transition-[translate] [&>*]:duration-200 motion-reduce:[&>*]:transition-none")}
+      >
         {children}
       </div>
     </div>

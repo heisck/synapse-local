@@ -85,7 +85,7 @@ for (const [name, phrase, check] of STEPS.filter(([n]) => !only || only.split(",
       return { boardScrollTop: board?.scrollTop ?? 0, tableFullyVisible: !!(tb && bb && (tallerThanBoard ? Math.abs(tb.top - bb.top) <= 1 : tb.top >= bb.top - 1 && tb.bottom <= bb.bottom + 1)) };
     }));
     heard = await p.evaluate(() => document.querySelector("[aria-label=Reply] p.text-muted-foreground, [data-testid=voice-activity]")?.textContent ?? "");
-    reply = await p.evaluate(() => document.querySelector("[data-testid=reply-words] > p:not(.sr-only)")?.textContent?.slice(0, 160) ?? "");
+    reply = await p.evaluate(() => document.querySelector("[data-testid=reply-words] p.sr-only")?.textContent?.slice(0, 160) ?? "");
     await p.screenshot({ path: path.join(OUT, `seq-${provider}-${model}-${name}.png`) });
   } catch (error) { failure = String(error).slice(0, 200); }
   await b.close();

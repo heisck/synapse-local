@@ -71,7 +71,9 @@ function guardEach<T extends object>(components: T): T {
 export const { registry: widgetRegistry } = defineRegistry(widgetCatalog, {
   components: guardEach<Components<typeof widgetCatalog>>({
     Stack: ({ props, children }) => <div className={cn("flex flex-col", GAP[props.gap ?? "md"], ALIGN[props.align ?? "stretch"])}>{children}</div>,
-    Row: ({ props, children }) => <div className={cn("flex", GAP[props.gap ?? "md"], ALIGN[props.align ?? "center"], props.wrap !== false && "flex-wrap")}>{children}</div>,
+    // Cards in a row share its width, from 12rem each, and wrap below that: content-wide cards huddled at one side of a
+    // full-screen box and left most of it empty (phase 7 r11 eval). Badges and text in a row keep their own size.
+    Row: ({ props, children }) => <div className={cn("flex", GAP[props.gap ?? "md"], ALIGN[props.align ?? "center"], props.wrap !== false && "flex-wrap", "[&>section]:grow [&>section]:basis-48")}>{children}</div>,
     Card: ({ props, children }) => (
       <section className="flex flex-col gap-3 rounded-xl border border-border bg-background/60 p-3">
         {props.title && <h4 className="text-sm font-semibold">{props.title}</h4>}
