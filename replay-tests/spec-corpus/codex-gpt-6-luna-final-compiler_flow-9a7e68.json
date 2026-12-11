@@ -1,0 +1,49 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "9a7e68913df168c0",
+  "box": {
+    "id": "compiler_flow",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "nodes": [
+              {
+                "id": "source",
+                "label": "Source program\n(human-friendly)"
+              },
+              {
+                "id": "compiler",
+                "label": "Compiler\ntranslates + checks"
+              },
+              {
+                "id": "target",
+                "label": "Target program\n(machine language)"
+              }
+            ],
+            "edges": [
+              {
+                "from": "source",
+                "to": "compiler"
+              },
+              {
+                "from": "compiler",
+                "to": "target"
+              }
+            ],
+            "direction": "right",
+            "directed": true
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

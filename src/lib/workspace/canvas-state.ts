@@ -70,6 +70,7 @@ function readGrid(current: GridSize, columns: unknown, rows: unknown): GridSize 
 }
 
 const CELL_FIELDS = ["column", "row", "columnSpan", "rowSpan"] as const;
+const BOX_FIELDS = new Set<string>(["id", "kind", "title", "content", "hidden", "data", "textSize", ...CELL_FIELDS]);
 /** More prose lines than this in a text box earns a note (the teaching rule is three short lines; tables don't count). */
 const TEXT_BOX_LINES = 4;
 
@@ -133,6 +134,9 @@ export function putCanvasElements(canvas: CanvasState, rawItems: unknown, column
       // the chart, leaving a blank screen while it said "I've set up a check"). Moving it alone keeps it hidden.
       ...((item.hidden ?? (existing?.hidden && !rewrites(item))) ? { hidden: true } : {}),
     };
+    // A field the box doesn't have was dropped without a word, so the model thought its change happened (2026-12-10).
+    const unknownFields = Object.keys(item).filter((key) => !BOX_FIELDS.has(key));
+    if (unknownFields.length) notes.push(`${item.id}: ${unknownFields.map((key) => key.slice(0, 30)).join(", ")} ${unknownFields.length === 1 ? "is not a box field and was" : "are not box fields and were"} ignored. A box has ${[...BOX_FIELDS].join(", ")}.`);
     const proseLines = kind === "text" && typeof item.content === "string" ? item.content.split("\n").filter((line) => line.trim() && !line.trim().startsWith("|")).length : 0;
     if (proseLines > TEXT_BOX_LINES) notes.push(`${item.id}: ${proseLines} lines of text is a wall to read. Keep a text box to ${TEXT_BOX_LINES - 1} short lines and show the rest (a Diagram, Steps or a step-through).`);
     if (existing) elements[index] = next;

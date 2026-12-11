@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "3993dc7a0f780bf5",
+  "knownModelFaults": [],
+  "box": {
+    "id": "front_end_stages",
+    "title": "One program through compiler stages",
+    "content": "<div data-scene=\"1\" style=\"text-align:center;padding:20px\"><div style=\"font-size:20px\">Source program</div><div style=\"font-size:30px;margin:18px\">total = 2 + 3</div></div><div data-scene=\"2\" style=\"text-align:center;padding:20px\"><div style=\"font-size:20px\">Scanner splits it into tokens</div><div style=\"font-size:28px;margin:18px\">[total] [=] [2] [+] [3]</div></div><div data-scene=\"3\" style=\"text-align:center;padding:20px\"><div style=\"font-size:20px\">Parser checks the arrangement</div><div style=\"font-size:28px;margin:18px\">assignment → total gets (2 + 3)</div></div><div data-scene=\"4\" style=\"text-align:center;padding:20px\"><div style=\"font-size:20px\">Semantic analysis checks meaning</div><div style=\"font-size:28px;margin:18px\">Is total allowed to hold a number?</div></div><div data-scene=\"5\" style=\"text-align:center;padding:20px\"><div style=\"font-size:20px\">Optimizer simplifies; generator emits code</div><div style=\"font-size:28px;margin:18px\">total = 5 → machine instructions</div></div>"
+  }
+}

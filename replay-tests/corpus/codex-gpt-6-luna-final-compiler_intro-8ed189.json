@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "8ed189a38be72b86",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_intro",
+    "title": "A program changes languages",
+    "content": "<div data-scene=\"1\" style=\"text-align:center;padding:28px\"><div style=\"font-size:24px\">High-level source</div><div style=\"font-size:34px;margin:24px\">total = 2 + 3</div><div style=\"font-size:24px;color:var(--chart-2)\">Human-friendly instructions</div></div><div data-scene=\"2\" style=\"text-align:center;padding:28px\"><div style=\"font-size:24px\">Compiler translates the program</div><div style=\"font-size:38px;margin:24px\">total = 2 + 3　→　LOAD 2; ADD 3</div><div style=\"font-size:24px;color:var(--chart-2)\">Low-level instructions</div></div>"
+  }
+}

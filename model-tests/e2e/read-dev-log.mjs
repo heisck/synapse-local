@@ -33,7 +33,9 @@ export function toolsCalledInLog(log) {
     else if (/\[FindImages\] searched Wikimedia Commons/.test(entry)) tools.push("find_images");
     else if (/\[FindVideos\] searched Wikimedia Commons/.test(entry)) tools.push("find_videos");
     else if (entry.includes("video refused")) tools.push("video_refused");
-    else if (/\[WorkspaceTools\] keep_teaching waited for the voice/.test(entry)) tools.push("keep_teaching");
+    // A keep_teaching answered at once is still a call (l9 eval: all three of Luna's were, and the step failed).
+    else if (/\[WorkspaceTools\] keep_teaching (waited for the voice|answered at once)/.test(entry)) tools.push("keep_teaching");
+    else if (/\[ToolExecute\] done \{\s*tool: '(show_page|hide_page)'[^}]*provider: 'codex'/s.test(entry)) tools.push(entry.match(/tool: '(\w+)'/)[1]);
     else if (/after this turn's speech \{\s*tool: '(\w+)'/.test(entry)) tools.push(entry.match(/tool: '(\w+)'/)[1]);
     else if (/\[ClaudeCodeReply\] tool use .*tool: 'mcp__synapse_workspace__(show_page|hide_page)'/s.test(entry)) tools.push(entry.match(/mcp__synapse_workspace__(\w+)/)[1]);
   }

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "07660762a64b5722",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_story",
+    "title": "A compiler translates",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100%;background:transparent}.row{display:flex;align-items:center;gap:24px}.box{border:2px solid #888;border-radius:12px;padding:18px 22px;text-align:left;min-width:220px}.box h3{margin:0 0 8px;font-size:15px;color:#555}.code{font-family:monospace;font-size:20px;line-height:1.6}.arrow{font-size:40px;color:#2a6df4}.big{font-size:34px;font-weight:700;color:#2a6df4;text-align:center;border:2px solid #2a6df4;border-radius:12px;padding:18px 22px}</style><div class='row'><div class='box' data-scene='1+'><h3>Source language (what you write)</h3><div class='code'>total = 2 + 3</div></div><div class='big' data-scene='2+'>compiler</div><div class='arrow' data-scene='2+'>→</div><div class='box' data-scene='3+'><h3>Target language (what the computer runs)</h3><div class='code'>LOAD 2<br>ADD 3<br>STORE total</div></div></div><script>(function(){function show(n){document.querySelectorAll('[data-scene]').forEach(function(e){var s=e.getAttribute('data-scene');var on=n>=parseInt(s,10);e.style.visibility=on?'visible':'hidden';});}show(1);window.synapse&&synapse.on&&synapse.on('scene',function(a){show(a.n);});})();</script>"
+  }
+}

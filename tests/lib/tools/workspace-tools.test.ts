@@ -2,7 +2,7 @@ import { MEDIUM_BY_CONTENT } from "@/lib/tools/teaching-prompt";
 import { describe, expect, it, vi } from "vitest";
 import type { PageAnalysis } from "@/lib/documents/document-types";
 import { WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
-import { WORKSPACE_TOOLS, buildTalkerSystemPrompt, describeBoard, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool, findVideoUrls } from "@/lib/tools/workspace-tools";
+import { WORKSPACE_TOOLS, buildTalkerSystemPrompt, describeBoard, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool, findVideoUrls, KEEP_TEACHING_PARTS_PER_REPLY, SLIDES_HIDDEN_NOTE } from "@/lib/tools/workspace-tools";
 import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 
@@ -62,6 +62,49 @@ describe("workspace tools", () => {
     expect(processPage).toHaveBeenCalledTimes(1);
     expect(perceived.result.rawText).toContain("Example 1");
     expect(perceived.imageUrl).toBe("data:image/png;base64,AAA");
+  });
+
+  it("returns the words of a slide already read with show_page, without starting a read (r5 eval)", async () => {
+    const session = new WorkspaceSessionStore();
+    const processPage = vi.fn(async () => PAGE_12);
+    const deps = {
+      getActiveWorkstation: async () => WS,
+      setWorkstationPage: async () => ({ ...WS, currentPage: 12 }),
+      processPage,
+      readCachedPage: vi.fn(async (_ws: typeof WS, page: number) => (page === 12 ? PAGE_12 : null)),
+      getUiState: () => session.getState("s1"),
+      applyCommand: (cmd: Parameters<WorkspaceSessionStore["applyCommand"]>[1]) => session.applyCommand("s1", cmd),
+    };
+
+    const read = await executeWorkspaceTool("show_page", { page: 12 }, deps);
+    expect(read.result).toMatchObject({ displayed: true, page: 12, words: "Action Potential\nExample 1: Na+ influx" });
+    const unread = await executeWorkspaceTool("show_page", { page: 3 }, deps);
+    expect(unread.ok).toBe(true);
+    expect(unread.result.words).toBeUndefined();
+    expect(processPage).not.toHaveBeenCalled();
+
+    session.syncContext("s1", { slidesHiddenByLearner: true, viewerVisible: false });
+    const hidden = await executeWorkspaceTool("show_page", { page: 12 }, deps);
+    expect(hidden.result).toMatchObject({ displayed: false, words: expect.stringContaining("Example 1") });
+  });
+
+  it("still turns the page when the cache cannot be read, and says why in the log", async () => {
+    const session = new WorkspaceSessionStore();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const deps = {
+      getActiveWorkstation: async () => WS,
+      setWorkstationPage: async () => ({ ...WS, currentPage: 12 }),
+      processPage: async () => PAGE_12,
+      readCachedPage: async () => { throw new Error("EACCES"); },
+      getUiState: () => session.getState("s1"),
+      applyCommand: (cmd: Parameters<WorkspaceSessionStore["applyCommand"]>[1]) => session.applyCommand("s1", cmd),
+    };
+    const shown = await executeWorkspaceTool("show_page", { page: 12 }, deps);
+    expect(shown.ok).toBe(true);
+    expect(shown.result.words).toBeUndefined();
+    expect(session.getState("s1").page).toBe(12);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("could not read the shown page"), expect.objectContaining({ page: 12, error: "EACCES" }));
+    warn.mockRestore();
   });
 
   it("focuses viewport onto labeled elements and recovers with helpful error on missing ID", async () => {
@@ -129,9 +172,14 @@ describe("workspace tools", () => {
     expect(waited).toMatchObject({ ok: true });
     expect(waited).not.toHaveProperty("command");
     expect(JSON.stringify(waited.result)).toContain("Go on now in this same reply");
+    // r4 eval: three put_elements calls before a word left 8.9 s of silence.
+    expect(JSON.stringify(waited.result)).toContain("say one short spoken sentence about it before you build any box");
     expect(JSON.stringify(waited.result)).toContain("finishing");
     const behind = await executeWorkspaceTool("keep_teaching", {}, { ...deps, waitForVoice: async () => "still_speaking" as const });
     expect(JSON.stringify(behind.result)).toContain("still speaking");
+    // Haiku answered "go on" with a recap of the slides so far and ended the reply (phase 7 eval).
+    expect(JSON.stringify(waited.result)).toContain("No summary of what you covered");
+    expect(JSON.stringify(behind.result)).toContain("No summary of what you covered");
     const gone = await executeWorkspaceTool("keep_teaching", {}, { ...deps, waitForVoice: async () => "workspace_disconnected" as const });
     expect(gone.ok).toBe(false);
     expect(JSON.stringify(gone.result)).toContain("End this reply");
@@ -149,6 +197,36 @@ describe("workspace tools", () => {
     await executeWorkspaceTool("show_page", { page: WS.pageCount - 1 }, deps);
     await executeWorkspaceTool("keep_teaching", {}, { ...deps, waitForVoice: lastWait });
     expect(lastWait).toHaveBeenCalledOnce();
+
+    // Haiku broke off long replies with a spoken recap after 8-9 parts (phase 7 evals): the 6th part in a reply ends it,
+    // through the page's own kept-going turn, and the last slide still closes the lesson instead.
+    session.startReply("s1");
+    const applyInReply = vi.fn(deps.applyCommand);
+    const parts = {
+      ...deps, applyCommand: applyInReply, waitForVoice: lastWait, countPartInReply: () => session.countPartInReply("s1"),
+      endReply: () => session.endReply("s1"), hasReplyEnded: () => session.hasReplyEnded("s1"),
+    };
+    for (let part = 1; part < KEEP_TEACHING_PARTS_PER_REPLY; part++) expect((await executeWorkspaceTool("keep_teaching", {}, parts)).command).toBeUndefined();
+    expect(lastWait).toHaveBeenCalledTimes(KEEP_TEACHING_PARTS_PER_REPLY);
+    const full = await executeWorkspaceTool("keep_teaching", {}, parts);
+    expect(lastWait).toHaveBeenCalledTimes(KEEP_TEACHING_PARTS_PER_REPLY);
+    expect(full).toMatchObject({ ok: true, command: { type: "keep_teaching", endsReply: true } });
+    expect(JSON.stringify(full.result)).toContain("End this reply now, with no more words and no more tool calls: no summary");
+    // Told to stop, Haiku pointed at a box, called keep_teaching again and recapped (r4 eval): nothing more runs in this reply.
+    const applied = applyInReply.mock.calls.length;
+    for (const [tool, args] of [["control_element", { id: "s5_arch" }], ["keep_teaching", {}], ["put_elements", { elements: [] }]] as const) {
+      const late = await executeWorkspaceTool(tool, args, parts);
+      expect(late.ok).toBe(false);
+      expect(JSON.stringify(late.result)).toContain("This reply has ended");
+    }
+    expect(applyInReply.mock.calls.length).toBe(applied);
+    expect(lastWait).toHaveBeenCalledTimes(KEEP_TEACHING_PARTS_PER_REPLY);
+    session.startReply("s1");
+    expect(session.hasReplyEnded("s1")).toBe(false);
+    expect((await executeWorkspaceTool("keep_teaching", {}, parts)).command).toBeUndefined();
+    for (let part = 0; part < KEEP_TEACHING_PARTS_PER_REPLY; part++) session.countPartInReply("s1");
+    await executeWorkspaceTool("show_page", { page: WS.pageCount }, deps);
+    expect(JSON.stringify((await executeWorkspaceTool("keep_teaching", {}, parts)).result)).toContain("do not call keep_teaching again");
 
     const prompt = describeWorkspaceNow(WS, session.getState("s1")) + buildWorkspaceSystemPrompt();
     expect(prompt).toContain("streaming voice interface");
@@ -447,6 +525,31 @@ describe("canvas tools", () => {
     expect(elements.find((e) => e.id === "keep")?.hidden).toBeUndefined();
   });
 
+  it("hides the boxes a hide list inside the box names, as Sonnet wrote it (2026-12-10)", async () => {
+    const { deps, session } = canvasDeps();
+    await executeWorkspaceTool("put_elements", { elements: [{ id: "roadmap", content: "a" }, { id: "grades", content: "b" }, { id: "keep", content: "c" }] }, deps);
+    const result = await executeWorkspaceTool("put_elements", { element: { id: "wk1", kind: "text", content: "week 1", hide: ["roadmap", "grades"] } }, deps);
+    expect(result.ok).toBe(true);
+    const elements = session.getState("s1").canvas?.elements ?? [];
+    expect(elements.filter((e) => e.hidden).map((e) => e.id)).toEqual(["roadmap", "grades"]);
+    expect(elements.find((e) => e.id === "wk1")).toMatchObject({ content: "week 1" });
+    expect(JSON.stringify(result.result)).not.toContain("not a box field");
+  });
+
+  it("merges a hide list inside a listed box with the call's own hide list", async () => {
+    const { deps, session } = canvasDeps();
+    await executeWorkspaceTool("put_elements", { elements: [{ id: "a", content: "a" }, { id: "b", content: "b" }] }, deps);
+    await executeWorkspaceTool("put_elements", { hide: ["a"], elements: [{ id: "c", content: "c", hide: ["b"] }] }, deps);
+    expect(session.getState("s1").canvas?.elements.filter((e) => e.hidden).map((e) => e.id)).toEqual(["a", "b"]);
+  });
+
+  it("says which box fields it ignored instead of dropping them silently", async () => {
+    const { deps } = canvasDeps();
+    const result = await executeWorkspaceTool("put_elements", { element: { id: "a", content: "a", colour: "red" } }, deps);
+    expect(result.ok).toBe(true);
+    expect(JSON.stringify(result.result)).toContain("a: colour is not a box field and was ignored");
+  });
+
   it("does not add a hidden empty box for a hide id that is not on the board, and says so (review)", async () => {
     const { deps, session } = canvasDeps();
     await executeWorkspaceTool("put_elements", { elements: [{ id: "keep", content: "kept" }] }, deps);
@@ -563,6 +666,58 @@ describe("canvas tools", () => {
     expect(refused.result.error).toMatch(/No document is open/);
   });
 
+  it("turns the page but keeps the slides hidden when the learner turned them off, and says so to the model", async () => {
+    const { session, deps } = canvasDeps();
+    await executeWorkspaceTool("put_elements", grid, deps);
+    session.syncContext("s1", { workstationId: "ws-1", viewerVisible: false, slidesHiddenByLearner: true });
+    const turned = await executeWorkspaceTool("show_page", { page: 5 }, deps);
+    expect(turned.ok).toBe(true);
+    expect(turned.result).toMatchObject({ displayed: false, page: 5, note: SLIDES_HIDDEN_NOTE });
+    expect(turned.command).toEqual({ type: "show_page", page: 5, workstationId: "ws-1", keepHidden: true });
+    expect(session.getState("s1")).toMatchObject({ page: 5, viewerVisible: false });
+    expect(session.getState("s1").canvas?.elements.some((e) => e.kind === "slide" && !e.hidden)).toBe(false);
+    // A slide box the model shows stays hidden; the rest of its call lands.
+    const put = await executeWorkspaceTool("put_elements", { elements: [{ id: "slide", kind: "slide", column: 1, row: 2 }, { id: "note", content: "New" }] }, deps);
+    expect(put.ok).toBe(true);
+    expect(session.getState("s1").viewerVisible).toBe(false);
+    expect(session.getState("s1").canvas?.elements.find((e) => e.kind === "slide")?.hidden).toBe(true);
+    expect(session.getState("s1").canvas?.elements.find((e) => e.id === "note")).toBeDefined();
+    expect(describeWorkspaceNow(WS, session.getState("s1"))).toContain("hidden by the learner");
+    // "don't show the slides" read as "don't call show_page": Luna taught slides 3 to 7 with no page turn, so the
+    // place was lost (l9 eval). The view and the note both say page turns go on.
+    expect(describeWorkspaceNow(WS, session.getState("s1"))).toContain("show_page still turns to the next page");
+    expect(describeWorkspaceNow(WS, session.getState("s1"))).not.toContain("don't show the slides");
+    expect(SLIDES_HIDDEN_NOTE).toContain("turn to each next page with show_page");
+  });
+
+  it("does not count slides the learner hid as a row, so a tall box is not hidden to make room for them (r4 eval)", async () => {
+    const { session, deps } = canvasDeps();
+    await executeWorkspaceTool("put_elements", { elements: [{ id: "slide", kind: "slide", column: 1, row: 1 }] }, deps);
+    await executeWorkspaceTool("put_elements", { elements: [{ id: "big", content: "Tall", column: 1, row: 2, columnSpan: 2, rowSpan: 3 }] }, deps);
+    expect(session.getState("s1").canvas?.elements.find((e) => e.id === "big")?.hidden).toBeFalsy();
+    // Mid-reply the learner turns the slides off, and the model places the slide box again.
+    session.syncContext("s1", { viewerVisible: false, slidesHiddenByLearner: true });
+    const info = vi.spyOn(console, "info");
+    const put = await executeWorkspaceTool("put_elements", { elements: [{ id: "slide", kind: "slide", column: 1, row: 1 }] }, deps);
+    expect(put.ok).toBe(true);
+    const elements = session.getState("s1").canvas?.elements ?? [];
+    expect(elements.find((e) => e.id === "big")?.hidden).toBeFalsy();
+    expect(elements.find((e) => e.kind === "slide")?.hidden).toBe(true);
+    expect(info).not.toHaveBeenCalledWith("[WorkspaceTools] hid older boxes to make room", expect.anything());
+    expect(info).toHaveBeenCalledWith("[WorkspaceTools] slide box kept hidden: the learner hid the slides", expect.anything());
+    info.mockRestore();
+  });
+
+  it("closes the lesson on the last page even while the learner has the slides hidden", async () => {
+    const { session, deps } = canvasDeps();
+    session.syncContext("s1", { workstationId: "ws-1", viewerVisible: false, slidesHiddenByLearner: true });
+    await executeWorkspaceTool("show_page", { page: WS.pageCount }, deps);
+    const wait = vi.fn(async () => "voice_caught_up" as const);
+    const atEnd = await executeWorkspaceTool("keep_teaching", {}, { ...deps, waitForVoice: wait });
+    expect(wait).not.toHaveBeenCalled();
+    expect(JSON.stringify(atEnd.result)).toContain("do not call keep_teaching again");
+  });
+
   it("keeps the slide inside the canvas when show_page and hide_page run while boxes are on screen", async () => {
     const { session, deps } = canvasDeps();
     await executeWorkspaceTool("put_elements", grid, deps);
@@ -654,6 +809,77 @@ describe("control_element", () => {
     expect(session.recordCue("s1", "pipe")).toBe(false);
   });
 
+  it("tells keep_teaching when the last screen change was never talked about, as when Sonnet narrated in thinking (2026-12-10)", async () => {
+    const session = new WorkspaceSessionStore();
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const deps = {
+      getActiveWorkstation: vi.fn(async () => null),
+      setWorkstationPage: vi.fn(async () => null),
+      processPage: vi.fn(async () => { throw new Error("unused"); }),
+      getUiState: () => session.getState("s1"),
+      applyCommand: (cmd: Parameters<WorkspaceSessionStore["applyCommand"]>[1]) => session.applyCommand("s1", cmd),
+      charsSpokenSinceScreenChange: () => session.charsSpokenSinceScreenChange("s1"),
+      waitForVoice: async () => "voice_caught_up" as const,
+    };
+    const next = async () => JSON.stringify((await executeWorkspaceTool("keep_teaching", {}, deps)).result);
+    expect(await next()).not.toContain("thinking is never heard"); // nothing shown yet
+    session.noteSpokenText("s1", 80); // the intro, said before the box
+    await executeWorkspaceTool("put_elements", { element: { id: "views", kind: "text", content: "Four views" } }, deps);
+    expect(await next()).toContain("thinking is never heard");
+    session.noteSpokenText("s1", 120); // the box explained after it landed
+    expect(await next()).not.toContain("thinking is never heard");
+    // A point is said first and then called (haiku, phase 7 eval): it shows nothing new, so no words need follow it.
+    expect((await executeWorkspaceTool("control_element", { id: "views" }, deps)).ok).toBe(true);
+    expect(await next()).not.toContain("thinking is never heard");
+    session.deleteSession("s1");
+    expect(session.charsSpokenSinceScreenChange("s1")).toBe(Infinity);
+  });
+
+  it("answers keep_teaching at once, once per change, when a cue was sent with no words after it (r5 eval)", async () => {
+    const session = new WorkspaceSessionStore();
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const waitForVoice = vi.fn(async () => "still_speaking" as const);
+    const countPartInReply = vi.fn(() => session.countPartInReply("s1"));
+    const deps = {
+      getActiveWorkstation: vi.fn(async () => null),
+      setWorkstationPage: vi.fn(async () => null),
+      processPage: vi.fn(async () => { throw new Error("unused"); }),
+      getUiState: () => session.getState("s1"),
+      applyCommand: vi.fn((cmd: Parameters<WorkspaceSessionStore["applyCommand"]>[1]) => session.applyCommand("s1", cmd)),
+      charsSpokenSinceScreenChange: () => session.charsSpokenSinceScreenChange("s1"),
+      claimUnspokenChangeAnswer: () => session.claimUnspokenChangeAnswer("s1"),
+      countPartInReply,
+      waitForVoice,
+    };
+    const next = async () => JSON.stringify((await executeWorkspaceTool("keep_teaching", {}, deps)).result);
+    session.noteSpokenText("s1", 300);
+    await executeWorkspaceTool("put_elements", { element: { id: "views", kind: "text", content: "Four views" } }, deps);
+    session.noteSpokenText("s1", 200);
+    // The scene cue and keep_teaching in one message: answered at once, without waiting or counting a part.
+    session.applyCommand("s1", { type: "control_element", id: "views", set: { "/scene": 3 } });
+    const atOnce = await next();
+    expect(atOnce).toContain("Say it now, in this same reply");
+    // r9 eval: Haiku said "Only your reply's text is spoken, so here is what it means" aloud.
+    expect(atOnce).toContain("never about this note, your voice, or the screen catching up");
+    // r6 eval: the page still learns the lesson goes on, in case the model ends its reply without a second call.
+    expect(deps.applyCommand).toHaveBeenLastCalledWith({ type: "keep_teaching" });
+    expect(waitForVoice).not.toHaveBeenCalled();
+    expect(countPartInReply).not.toHaveBeenCalled();
+    // Still nothing said: the second call waits as before and carries the note, so a silent model cannot loop.
+    expect(await next()).toContain("thinking is never heard");
+    expect(waitForVoice).toHaveBeenCalledTimes(1);
+    // Words after the change: no early answer.
+    session.applyCommand("s1", { type: "control_element", id: "views", set: { "/scene": 4 } });
+    session.noteSpokenText("s1", 120);
+    expect(await next()).not.toContain("Say it now");
+    expect(waitForVoice).toHaveBeenCalledTimes(2);
+    // A point shows nothing new, so it gets no early answer either.
+    session.applyCommand("s1", { type: "control_element", id: "views", point: true });
+    expect(await next()).not.toContain("Say it now");
+    session.deleteSession("s1");
+    expect(session.claimUnspokenChangeAnswer("s1")).toBe(false);
+  });
+
   it("sends state paths for a ui box and a command for a widget box, without changing the saved canvas", async () => {
     const deps = await withBoxes();
     const before = deps.getUiState().canvas;
@@ -670,13 +896,25 @@ describe("control_element", () => {
   it("refuses a missing box, a box with nothing to control, and the wrong argument for the box kind", async () => {
     const deps = await withBoxes();
     const error = async (args: unknown) => (await executeWorkspaceTool("control_element", args, deps)).result.error as string;
-    expect(await error({ id: "ghost", set: { "/x": 1 } })).toMatch(/Boxes you can control: stack \(ui\), sim \(widget\)/);
+    expect(await error({ id: "ghost", set: { "/x": 1 } })).toMatch(/you can control stack \(ui\), sim \(widget\)/);
     expect(await error({ id: "notes", command: "go" })).toMatch(/text box, which has nothing to control/);
-    expect(await error({ id: "heart", set: { "/part": 1 } })).toMatch(/^heart is an image box, which has nothing to control\. To point at parts of a picture, draw it as a ui box: an Image with marks and highlight bound to \$state\./);
+    expect(await error({ id: "heart", set: { "/part": 1 } })).toMatch(/^heart is an image box, which has nothing to control: pass only id to point at it\. To point at parts of a picture, draw it as a ui box: an Image with marks and highlight bound to \$state\./);
     expect(await error({ id: "stack", command: "step" })).toMatch(/ui box: pass set/);
     expect(await error({ id: "sim", set: { "/x": 1 } })).toMatch(/widget box: pass command/);
     expect(await error({ id: "sim", command: "step", args: [1] })).toMatch(/args must be an object/);
     expect(deps.applyCommand).not.toHaveBeenCalled();
+  });
+
+  it("points at any shown box when given only its id, and names every box it could point at", async () => {
+    const deps = await withBoxes();
+    for (const id of ["notes", "heart", "stack", "sim"]) {
+      const result = await executeWorkspaceTool("control_element", { id }, deps);
+      expect(result).toMatchObject({ ok: true, command: { type: "control_element", id, point: true } });
+      expect(result.command).not.toHaveProperty("set");
+      expect(result.command).not.toHaveProperty("command");
+    }
+    const missing = await executeWorkspaceTool("control_element", { id: "ghost" }, deps);
+    expect(missing.result.error).toMatch(/Boxes you can point at: [^;]*notes[^;]*heart/);
   });
 
   it("refuses bad paths and oversized controls", async () => {
@@ -768,6 +1006,7 @@ describe("teaching prompt", () => {
     expect(prompt).toMatch(/call find_images/);
     expect(prompt).toMatch(/Call find_videos/);
     expect(prompt).toMatch(/then call control_element/);
+    expect(prompt).toMatch(/with only the box id it points at any box/);
   });
 
   it("shows a working lab in the put_elements description", async () => {
@@ -841,7 +1080,33 @@ describe("canvas tool review regressions", () => {
   it("tells the model the [Now] line is not to be repeated, and that a spoken promise to show something is kept in the same turn", () => {
     const prompt = buildWorkspaceSystemPrompt();
     expect(prompt).toContain("It is for you only: never say it or write it in your reply.");
-    expect(prompt).toContain("That first sentence is a promise the same turn keeps");
+    expect(prompt).toContain("make the tool call that shows it in the same turn");
+    // Phase 7: only the reply's text is heard, so the model never narrates its own work or explains only in thinking.
+    expect(prompt).toContain("your thinking is never spoken");
+    expect(prompt).toContain("Talk about the subject, never about your own work");
+    expect(prompt).toContain("walk the learner through it");
+    // Haiku narrated its housekeeping ("I'll hide the last box", "I'll draw the flow") and introduced a slide twice.
+    expect(prompt).toContain("Hiding, showing and moving boxes happen without a word.");
+    expect(prompt).toContain("say what the last scene shows too before you go on to the next part");
+    // r5 eval: Haiku said "I'll read its text and build its picture on the boxes" and "Scene three is the semantic check".
+    expect(prompt).toContain('\"I\'ll read its text\"');
+    expect(prompt).toContain("never \"scene three\"");
+    // l4 eval: gpt-6-luna closed turns with "I'll continue with the next slide."
+    expect(prompt).toContain('\"I\'ll continue with the next slide\"');
+    // r10 eval: Haiku still said "I'll point at it" and "I'll add that to the screen".
+    expect(prompt).toContain('\"I\'ll point at it\"');
+    expect(prompt).toContain('\"I\'ll add that to the screen\"');
+    // l5 eval: gpt-6-luna said "I've started with slides one, two. The lesson will continue", and copied the prompt's
+    // one example opener "Next:" onto all eight parts.
+    expect(prompt).toContain("no report of the lesson's progress");
+    expect(prompt).toContain("never with the same word each time");
+    expect(prompt).not.toMatch(/"Next[:,]/);
+    expect(prompt).toContain("show_page returns them when the slide is already read; if not, call perceive_page first");
+    expect(prompt).toContain("never about the box you are about to build or hide");
+    expect(prompt).toContain("Say each thing once");
+    // Haiku said "Next, the difference between a compiler and an interpreter" and the slide was about compilation.
+    expect(prompt).toContain("never guess what the next slide holds");
+    expect(prompt).not.toMatch(/Kofi|Ama\b/);
     expect(prompt).toContain("Never end a turn that teaches with nothing new on screen.");
     expect(buildTalkerSystemPrompt()).toContain("It is for you only: never say it or write it in your reply.");
   });
@@ -902,7 +1167,7 @@ describe("teaching prompt: quizzes and guided solving", () => {
     expect(prompt).toContain('Never ask "shall we stop here?", "say next"');
     expect(prompt).toContain("call keep_teaching (it waits until your voice has said that part), then show_page the next one");
     // Sonnet wrote each slide's ~750-token box before a word about it: 8.3 s of silence per slide (2026-12-10).
-    expect(prompt).toContain("say one sentence about it before you build its box");
+    expect(prompt).toContain("say one sentence about its idea before you build its box");
     // Haiku ended a reply with "Slide 9 is next and I can carry on whenever you're ready", and drew a parse tree as text art.
     expect(prompt).toContain("no recap of the slides covered and no offer");
     expect(prompt).toContain("never as text art in a code box");

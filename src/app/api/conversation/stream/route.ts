@@ -37,6 +37,9 @@ export async function POST(request: Request) {
     ? createStreamedCanvasPreviewer(() => getSharedWorkspaceSessionStore().getState(sessionKey).canvas ?? EMPTY_CANVAS, { providerId: input.providerId })
     : null;
   let cancelled = false;
+  // A talker aside runs beside the builder's reply on the same session, so it must not reset that reply's part count
+  // or reopen a reply keep_teaching ended (review).
+  if (input.workspaceTools && input.role !== "talker") getSharedWorkspaceSessionStore().startReply(sessionKey);
   // Spoken text is counted in the session, so a cue to a box can tell whether any words came before it (decision 43).
   const enqueueText = (controller: ReadableStreamDefaultController<Uint8Array>, text: string) => {
     if (input.workspaceTools) getSharedWorkspaceSessionStore().noteSpokenText(sessionKey, text.length);

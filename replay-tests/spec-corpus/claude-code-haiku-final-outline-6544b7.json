@@ -1,0 +1,166 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "6544b74605047ac9",
+  "box": {
+    "id": "outline",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md",
+            "align": "center"
+          },
+          "children": [
+            "r1",
+            "r2"
+          ]
+        },
+        "r1": {
+          "type": "Row",
+          "props": {
+            "gap": "md",
+            "align": "center"
+          },
+          "children": [
+            "a",
+            "b",
+            "c",
+            "d"
+          ]
+        },
+        "a": {
+          "type": "Card",
+          "props": {
+            "title": "Lexical analyzer"
+          },
+          "children": [
+            "aT"
+          ]
+        },
+        "aT": {
+          "type": "Text",
+          "props": {
+            "text": "tokens (lexical units)"
+          },
+          "children": []
+        },
+        "b": {
+          "type": "Card",
+          "props": {
+            "title": "Syntax analyzer"
+          },
+          "children": [
+            "bT"
+          ]
+        },
+        "bT": {
+          "type": "Text",
+          "props": {
+            "text": "parse tree"
+          },
+          "children": []
+        },
+        "c": {
+          "type": "Card",
+          "props": {
+            "title": "Semantic analyzer"
+          },
+          "children": [
+            "cT"
+          ]
+        },
+        "cT": {
+          "type": "Text",
+          "props": {
+            "text": "checks meaning"
+          },
+          "children": []
+        },
+        "d": {
+          "type": "Card",
+          "props": {
+            "title": "Intermediate code generator"
+          },
+          "children": [
+            "dT"
+          ]
+        },
+        "dT": {
+          "type": "Text",
+          "props": {
+            "text": "neutral code"
+          },
+          "children": []
+        },
+        "r2": {
+          "type": "Row",
+          "props": {
+            "gap": "md",
+            "align": "center"
+          },
+          "children": [
+            "e",
+            "f",
+            "g"
+          ]
+        },
+        "e": {
+          "type": "Card",
+          "props": {
+            "title": "Optimizer (optional)"
+          },
+          "children": [
+            "eT"
+          ]
+        },
+        "eT": {
+          "type": "Text",
+          "props": {
+            "text": "makes code faster"
+          },
+          "children": []
+        },
+        "f": {
+          "type": "Card",
+          "props": {
+            "title": "Code generator"
+          },
+          "children": [
+            "fT"
+          ]
+        },
+        "fT": {
+          "type": "Text",
+          "props": {
+            "text": "machine language"
+          },
+          "children": []
+        },
+        "g": {
+          "type": "Card",
+          "props": {
+            "title": "Computer"
+          },
+          "children": [
+            "gT"
+          ]
+        },
+        "gT": {
+          "type": "Text",
+          "props": {
+            "text": "input data in, results out",
+            "tone": "success"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

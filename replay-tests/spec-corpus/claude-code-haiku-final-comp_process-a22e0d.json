@@ -1,0 +1,116 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "a22e0dc459f93724",
+  "box": {
+    "id": "comp_process",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md",
+            "align": "center"
+          },
+          "children": [
+            "top",
+            "errs"
+          ]
+        },
+        "top": {
+          "type": "Row",
+          "props": {
+            "gap": "md",
+            "align": "center"
+          },
+          "children": [
+            "src",
+            "a1",
+            "comp",
+            "a2",
+            "tgt"
+          ]
+        },
+        "src": {
+          "type": "Card",
+          "props": {
+            "title": "Source program"
+          },
+          "children": [
+            "srcT"
+          ]
+        },
+        "srcT": {
+          "type": "Text",
+          "props": {
+            "text": "total = 2 + 3"
+          },
+          "children": []
+        },
+        "a1": {
+          "type": "Heading",
+          "props": {
+            "text": "→",
+            "level": 1
+          },
+          "children": []
+        },
+        "comp": {
+          "type": "Card",
+          "props": {
+            "title": "Compiler"
+          },
+          "children": [
+            "compT"
+          ]
+        },
+        "compT": {
+          "type": "Text",
+          "props": {
+            "text": "Translates"
+          },
+          "children": []
+        },
+        "a2": {
+          "type": "Heading",
+          "props": {
+            "text": "→",
+            "level": 1
+          },
+          "children": []
+        },
+        "tgt": {
+          "type": "Card",
+          "props": {
+            "title": "Target program"
+          },
+          "children": [
+            "tgtT"
+          ]
+        },
+        "tgtT": {
+          "type": "Text",
+          "props": {
+            "text": "machine steps, same meaning",
+            "tone": "success"
+          },
+          "children": []
+        },
+        "errs": {
+          "type": "Callout",
+          "props": {
+            "title": "Error messages",
+            "text": "Come out of the compiler when the source has a mistake",
+            "tone": "warning"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

@@ -34,13 +34,14 @@ export function parseConversationRequest(body: unknown): StreamProviderReplyInpu
   let workspaceView: StreamProviderReplyInput["workspaceView"];
   if (view !== undefined) {
     if (!view || typeof view !== "object") return "Invalid workspace view.";
-    const { workstationId, page, mode, zoom, viewerVisible, board } = view as Record<string, unknown>;
+    const { workstationId, page, mode, zoom, viewerVisible, slidesHiddenByLearner, board } = view as Record<string, unknown>;
     if (!isSafeArgumentValue(workstationId) || typeof page !== "number" || !Number.isSafeInteger(page) || page < 1 ||
         (mode !== "fit" && mode !== "fill" && mode !== "cover") || typeof zoom !== "number" || !Number.isFinite(zoom) ||
-        zoom < 1 || zoom > 4 || typeof viewerVisible !== "boolean") return "Invalid workspace view.";
+        zoom < 1 || zoom > 4 || typeof viewerVisible !== "boolean" ||
+        (slidesHiddenByLearner !== undefined && typeof slidesHiddenByLearner !== "boolean")) return "Invalid workspace view.";
     const boardSize = readBoardSize(board);
     if (boardSize === "invalid") return "Invalid workspace view: board must be { width, height } in pixels.";
-    workspaceView = { workstationId, page, mode, zoom, viewerVisible, ...(boardSize ? { board: boardSize } : {}) };
+    workspaceView = { workstationId, page, mode, zoom, viewerVisible, slidesHiddenByLearner: slidesHiddenByLearner === true, ...(boardSize ? { board: boardSize } : {}) };
   }
   return {
     ...(workspaceView ? { workspaceView } : {}),

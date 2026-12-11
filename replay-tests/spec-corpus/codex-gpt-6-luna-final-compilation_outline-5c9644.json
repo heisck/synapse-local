@@ -1,0 +1,89 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "5c96441ed6af1153",
+  "box": {
+    "id": "compilation_outline",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "nodes": [
+              {
+                "id": "src",
+                "label": "Source program"
+              },
+              {
+                "id": "lex",
+                "label": "Lexical analyzer\nfinds tokens"
+              },
+              {
+                "id": "syn",
+                "label": "Syntax analyzer\nbuilds structure"
+              },
+              {
+                "id": "sem",
+                "label": "Semantic analyzer\nchecks meaning"
+              },
+              {
+                "id": "opt",
+                "label": "Optional optimization"
+              },
+              {
+                "id": "gen",
+                "label": "Code generator"
+              },
+              {
+                "id": "machine",
+                "label": "Machine language"
+              },
+              {
+                "id": "run",
+                "label": "Computer runs it"
+              }
+            ],
+            "edges": [
+              {
+                "from": "src",
+                "to": "lex"
+              },
+              {
+                "from": "lex",
+                "to": "syn"
+              },
+              {
+                "from": "syn",
+                "to": "sem"
+              },
+              {
+                "from": "sem",
+                "to": "opt"
+              },
+              {
+                "from": "opt",
+                "to": "gen"
+              },
+              {
+                "from": "gen",
+                "to": "machine"
+              },
+              {
+                "from": "machine",
+                "to": "run"
+              }
+            ],
+            "direction": "right",
+            "directed": true
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

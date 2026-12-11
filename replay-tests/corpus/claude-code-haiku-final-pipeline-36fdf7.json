@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "36fdf7b04e5630f0",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pipeline",
+    "title": "The stages, one line at a time",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;background:transparent;gap:8px}.st{display:flex;align-items:center;gap:14px;width:600px;border:2px solid #888;border-radius:10px;padding:8px 14px}.n{font-weight:700;color:#2a6df4;font-size:18px;min-width:26px}.name{min-width:170px;font-size:16px;font-weight:600}.out{font-family:monospace;font-size:16px}.sym{margin-top:10px;border:2px dashed #2a6df4;border-radius:10px;padding:8px 14px;font-size:15px;width:600px}</style><div class='st' data-scene='1+'><span class='n'>1</span><span class='name'>Scanner (lexical)</span><span class='out'>tokens: total = 2 + 3</span></div><div class='st' data-scene='2+'><span class='n'>2</span><span class='name'>Parser (syntax)</span><span class='out'>tree: = (total, + (2, 3))</span></div><div class='st' data-scene='3+'><span class='n'>3</span><span class='name'>Semantic analysis</span><span class='out'>checks: 2 and 3 are both numbers</span></div><div class='st' data-scene='4+'><span class='n'>4</span><span class='name'>Intermediate code</span><span class='out'>t1 = 2 + 3; total = t1</span></div><div class='st' data-scene='5+'><span class='n'>5</span><span class='name'>Optimizer</span><span class='out'>total = 5</span></div><div class='st' data-scene='6+'><span class='n'>6</span><span class='name'>Code generator</span><span class='out'>LOAD 5 / STORE total</span></div><div class='sym' data-scene='1+'><b>Symbol table</b> (used by every stage): total → number, memory slot</div><script>(function(){function show(n){document.querySelectorAll('[data-scene]').forEach(function(e){var s=e.getAttribute('data-scene');e.style.visibility=(n>=parseInt(s,10))?'visible':'hidden';});}show(1);window.synapse&&synapse.on&&synapse.on('scene',function(a){show(a.n);});})();</script>"
+  }
+}

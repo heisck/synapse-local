@@ -6,7 +6,7 @@ import { stripOffVoiceTokens, toSpeakableText } from "@/lib/speech/split-reply-i
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { antigravityWorkspaceDirectory, buildMcpServerConfig, getToolExecToken, toCodexDynamicTools, toMcpToolDefinitions } from "@/lib/tools/provider-tool-adapters";
+import { antigravityWorkspaceDirectory, buildMcpServerConfig, getToolExecToken, sweepAbandonedRuntimeDirs, toCodexDynamicTools, toMcpToolDefinitions } from "@/lib/tools/provider-tool-adapters";
 
 describe("provider tool adapters and off-voice filtering", () => {
   it("exposes matching canonical schemas for Codex dynamicTools and MCP", () => {
@@ -143,5 +143,38 @@ describe("provider tool adapters and off-voice filtering", () => {
     const raw = "Look at Example 1 [1, 2] (source: page 12). <tool_call>show_page(12)</tool_call>";
     expect(stripOffVoiceTokens(raw).trim()).toBe("Look at Example 1.");
     expect(toSpeakableText(raw)).toBe("Look at Example 1.");
+  });
+});
+
+describe("sweepAbandonedRuntimeDirs", () => {
+  it("removes token folders whose server is gone or that went unused for a day, and keeps live ones and other folders", async () => {
+    const base = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-sweep-"));
+    const make = async (name: string, files: Record<string, string>, ageMs = 0) => {
+      await fs.mkdir(path.join(base, name));
+      for (const [file, text] of Object.entries(files)) {
+        await fs.writeFile(path.join(base, name, file), text);
+        const at = new Date(Date.now() - ageMs);
+        await fs.utimes(path.join(base, name, file), at, at);
+      }
+      const at = new Date(Date.now() - ageMs);
+      await fs.utimes(path.join(base, name), at, at);
+    };
+    await make("mcp-live", { "owner-pid": "111", "tool-token": "x" });
+    await make("mcp-dead", { "owner-pid": "222", "tool-token": "x" });
+    await make("mcp-old-unowned", { "tool-token": "x" }, 2 * 24 * 60 * 60 * 1000);
+    await make("mcp-new-unowned", { "tool-token": "x" });
+    // Another server has just made its folder and not yet written its owner file (review).
+    await make("mcp-just-made", {});
+    await make("provider-workdir", {}, 3 * 24 * 60 * 60 * 1000);
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    expect(await sweepAbandonedRuntimeDirs(base, (pid) => pid === 111)).toBe(2);
+    expect((await fs.readdir(base)).sort()).toEqual(["mcp-just-made", "mcp-live", "mcp-new-unowned", "provider-workdir"]);
+    expect(info).toHaveBeenCalledWith("[McpRuntimeDir] removed token folders of servers that are gone", { removed: 2 });
+    info.mockRestore();
+    await fs.rm(base, { recursive: true, force: true });
+  });
+
+  it("does nothing when the cache folder does not exist yet", async () => {
+    expect(await sweepAbandonedRuntimeDirs(path.join(os.tmpdir(), "no-such-synapse-cache"))).toBe(0);
   });
 });

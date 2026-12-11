@@ -19,13 +19,62 @@ export function getToolExecToken(): string {
   return token;
 }
 
+/** The file naming the process that owns a token folder, so a later start can tell an abandoned folder from a live one. */
+const RUNTIME_DIR_OWNER_FILE = "owner-pid";
+/** A folder from before owner files existed is abandoned once nothing in it changed for this long (each turn rewrites the token). */
+const UNOWNED_RUNTIME_DIR_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+function processIsAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // EPERM: it exists but belongs to someone else.
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/**
+ * Removes the token folders of servers that are gone. A folder is removed on a clean exit only; a dev server stopped by
+ * a signal never runs that, and 212 folders had piled up by 2026-12-11. Returns how many it removed.
+ */
+export async function sweepAbandonedRuntimeDirs(cacheBase: string, isAlive: (pid: number) => boolean = processIsAlive, now = Date.now()): Promise<number> {
+  const entries = await fs.readdir(cacheBase, { withFileTypes: true }).catch(() => []);
+  let removed = 0;
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !entry.name.startsWith("mcp-")) continue;
+    const dir = path.join(cacheBase, entry.name);
+    try {
+      const owner = Number.parseInt(await fs.readFile(path.join(dir, RUNTIME_DIR_OWNER_FILE), "utf8").catch(() => ""), 10);
+      if (Number.isSafeInteger(owner) && owner > 0) {
+        if (isAlive(owner)) continue;
+      } else {
+        // The folder's own time is the floor: a server that has made its folder but not yet written its owner file has
+        // no files in it, and an empty list would date it to 1970 and sweep it away under that server (review).
+        const files = await fs.readdir(dir);
+        const changed = Math.max((await fs.stat(dir)).mtimeMs, ...(await Promise.all(files.map(async (name) => (await fs.stat(path.join(dir, name))).mtimeMs))));
+        if (now - changed < UNOWNED_RUNTIME_DIR_MAX_AGE_MS) continue;
+      }
+      await fs.rm(dir, { recursive: true, force: true });
+      removed += 1;
+    } catch (error) {
+      console.warn("[McpRuntimeDir] could not check or remove an old token folder", { dir: entry.name, error });
+    }
+  }
+  if (removed) console.info("[McpRuntimeDir] removed token folders of servers that are gone", { removed });
+  return removed;
+}
+
 async function ensurePrivateRuntimeDir(): Promise<string> {
   const g = globalThis as Record<string, unknown>;
   let dir = g[GLOBAL_MCP_DIR_KEY] as string | undefined;
   if (!dir) {
-    const cacheBase = path.join(os.homedir(), ".cache", "synapse-local");
+    // XDG_CACHE_HOME like the provider folder, so tests (which point it at a temp folder) never write to the real cache.
+    const cacheBase = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "synapse-local");
     await fs.mkdir(cacheBase, { recursive: true, mode: 0o700 });
+    await sweepAbandonedRuntimeDirs(cacheBase);
     dir = await fs.mkdtemp(path.join(cacheBase, "mcp-"));
+    await fs.writeFile(path.join(dir, RUNTIME_DIR_OWNER_FILE), String(process.pid), { encoding: "utf-8", mode: 0o600 });
     g[GLOBAL_MCP_DIR_KEY] = dir;
     process.once("exit", () => {
       try {

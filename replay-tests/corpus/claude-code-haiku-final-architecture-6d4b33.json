@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "6d4b3317b0d091dc",
+  "knownModelFaults": [],
+  "box": {
+    "id": "architecture",
+    "title": "Front end, middle, back end",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;background:transparent;color:#1d1d1f}@media(prefers-color-scheme:dark){body{color:#f2f2f7}}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;height:100%}.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center}.box{border:2px solid #5b6cff;border-radius:14px;padding:14px 18px;min-width:150px;text-align:center;font-weight:600}.fe{background:#5b6cff22}.be{background:#00a67d22;border-color:#00a67d}.mid{background:#f0a50022;border-color:#f0a500}.arrow{font-size:28px;opacity:.6}.note{font-size:15px;opacity:.75;text-align:center;max-width:620px}.lbl{font-size:13px;font-weight:400;opacity:.7;margin-top:4px}</style><div class='wrap'><div class='row'><div class='box fe'>Source language<div class='lbl'>Front end: language specific</div></div><div class='arrow'>&#8594;</div><div class='box mid'>Intermediate language<div class='lbl'>one common middle</div></div><div class='arrow' data-scene='2'>&#8594;</div><div class='box be' data-scene='2'>Target language<div class='lbl'>Back end: machine specific</div></div></div><div class='row' data-scene='3'><div class='box be'>Back end for a second machine</div><div class='arrow'>&#8592;</div><div class='box mid'>same intermediate language</div></div><div class='note' data-scene='3'>Separation of concerns: each part does one job. Retargeting: keep the front end, swap the back end.</div></div>"
+  }
+}

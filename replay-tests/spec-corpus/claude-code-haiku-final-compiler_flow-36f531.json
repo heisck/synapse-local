@@ -1,0 +1,97 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "36f531f99b586a76",
+  "box": {
+    "id": "compiler_flow",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Row",
+          "props": {
+            "gap": "lg",
+            "align": "center"
+          },
+          "children": [
+            "src",
+            "a1",
+            "comp",
+            "a2",
+            "tgt"
+          ]
+        },
+        "src": {
+          "type": "Card",
+          "props": {
+            "title": "Source language"
+          },
+          "children": [
+            "srcT"
+          ]
+        },
+        "srcT": {
+          "type": "Text",
+          "props": {
+            "text": "total = 2 + 3",
+            "tone": "info"
+          },
+          "children": []
+        },
+        "a1": {
+          "type": "Heading",
+          "props": {
+            "text": "→",
+            "level": 1
+          },
+          "children": []
+        },
+        "comp": {
+          "type": "Card",
+          "props": {
+            "title": "Compiler"
+          },
+          "children": [
+            "compT"
+          ]
+        },
+        "compT": {
+          "type": "Text",
+          "props": {
+            "text": "Reads it, then translates it"
+          },
+          "children": []
+        },
+        "a2": {
+          "type": "Heading",
+          "props": {
+            "text": "→",
+            "level": 1
+          },
+          "children": []
+        },
+        "tgt": {
+          "type": "Card",
+          "props": {
+            "title": "Target language"
+          },
+          "children": [
+            "tgtT"
+          ]
+        },
+        "tgtT": {
+          "type": "Text",
+          "props": {
+            "text": "Machine steps the computer runs",
+            "tone": "success"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

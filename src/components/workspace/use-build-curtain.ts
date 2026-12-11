@@ -8,6 +8,11 @@ import { isCanvasActive, type CanvasState } from "@/lib/workspace/canvas-state";
 export const CURTAIN_DELAY_MS = 400;
 /** After the call lands, the curtain waits for its new widgets to report ready, at most this long. */
 export const CURTAIN_SETTLE_MAX_MS = 2_500;
+/**
+ * A call that ends without landing (refused) is usually sent again within two seconds (2026-12-10: three chart tries,
+ * two seconds apart), so the curtain stays up this long first instead of dropping and rising again in between.
+ */
+export const CURTAIN_RETRY_LINGER_MS = 2_000;
 
 /** The visible custom widgets that `after` (re)loads: new, changed, or shown again. Their frames start blank. */
 export function widgetsToWaitFor(before: CanvasState, after: CanvasState): string[] {
@@ -34,6 +39,7 @@ export function useBuildCurtain() {
     settling: false,
     pending: new Set<string>(),
     raiseTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+    lowerTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     settleTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     stopListening: undefined as (() => void) | undefined,
   });
@@ -59,6 +65,8 @@ export function useBuildCurtain() {
   const composing = useCallback((drafting: boolean) => {
     const now = live.current;
     now.drafting = drafting;
+    clearTimeout(now.lowerTimer);
+    now.lowerTimer = undefined;
     if (drafting) {
       if (!now.up && !now.raiseTimer) {
         now.raiseTimer = setTimeout(() => {
@@ -70,7 +78,11 @@ export function useBuildCurtain() {
     }
     clearTimeout(now.raiseTimer);
     now.raiseTimer = undefined;
-    if (!now.settling) show(false);
+    if (now.settling || !now.up) return;
+    now.lowerTimer = setTimeout(() => {
+      now.lowerTimer = undefined;
+      if (!now.drafting && !now.settling) show(false);
+    }, CURTAIN_RETRY_LINGER_MS);
   }, [show]);
 
   /** The call landed: `after` is drawn under the curtain, which lifts when its new widgets are ready. */
@@ -78,7 +90,9 @@ export function useBuildCurtain() {
     const now = live.current;
     now.drafting = false;
     clearTimeout(now.raiseTimer);
+    clearTimeout(now.lowerTimer);
     now.raiseTimer = undefined;
+    now.lowerTimer = undefined;
     const waitFor = widgetsToWaitFor(before, after);
     // The first board of a lesson appears under the curtain too: its widgets would otherwise load in view.
     const firstBoard = !isCanvasActive(before) && isCanvasActive(after);
@@ -102,6 +116,7 @@ export function useBuildCurtain() {
   useEffect(() => () => {
     const now = live.current;
     clearTimeout(now.raiseTimer);
+    clearTimeout(now.lowerTimer);
     clearTimeout(now.settleTimer);
     now.stopListening?.();
   }, []);

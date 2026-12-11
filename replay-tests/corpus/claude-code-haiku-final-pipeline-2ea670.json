@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "2ea670a5744237e2",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pipeline",
+    "title": "The stages in order",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;background:transparent;color:#1d1d1f}@media(prefers-color-scheme:dark){body{color:#f2f2f7}}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;height:100%}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}.st{border:2px solid #5b6cff;border-radius:12px;padding:12px 10px;width:118px;text-align:center;font-size:15px;font-weight:600;background:#5b6cff1a}.ar{font-size:20px;opacity:.5}.sym{border:2px dashed #888;border-radius:12px;padding:12px 18px;font-size:16px;text-align:center}.kind{font-size:12px;font-weight:400;opacity:.7;margin-top:4px}</style><div class='wrap'><div class='row'><div class='st'>Source program</div><div class='ar'>&#8594;</div><div class='st'>Scanner<div class='kind'>lexical analysis</div></div><div class='ar'>&#8594;</div><div class='st'>Parser<div class='kind'>syntax analysis</div></div><div class='ar'>&#8594;</div><div class='st'>Semantic analysis</div><div class='ar'>&#8594;</div><div class='st'>Intermediate code</div><div class='ar'>&#8594;</div><div class='st'>Optimizer</div><div class='ar'>&#8594;</div><div class='st'>Code generator</div><div class='ar'>&#8594;</div><div class='st'>Target program</div></div><div class='sym'>Symbol table: a shared notebook every stage can read and write</div></div>"
+  }
+}

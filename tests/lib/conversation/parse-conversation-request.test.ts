@@ -103,12 +103,17 @@ describe("parseConversationRequest workspaceView", () => {
   const view = { workstationId: "ws-1", page: 3, mode: "fill", zoom: 1.5, viewerVisible: true };
 
   it("keeps a valid measured view", () => {
-    expect(parseConversationRequest({ ...validBody, workspaceView: view })).toEqual({ ...validBody, workspaceView: view });
+    expect(parseConversationRequest({ ...validBody, workspaceView: view })).toEqual({ ...validBody, workspaceView: { ...view, slidesHiddenByLearner: false } });
+  });
+
+  it("keeps the learner's choice to hide the slides", () => {
+    expect(parseConversationRequest({ ...validBody, workspaceView: { ...view, viewerVisible: false, slidesHiddenByLearner: true } }))
+      .toMatchObject({ workspaceView: { viewerVisible: false, slidesHiddenByLearner: true } });
   });
 
   it("keeps the board's measured size, rounded to whole pixels", () => {
     expect(parseConversationRequest({ ...validBody, workspaceView: { ...view, board: { width: 1180.4, height: 620.6 } } }))
-      .toEqual({ ...validBody, workspaceView: { ...view, board: { width: 1180, height: 621 } } });
+      .toEqual({ ...validBody, workspaceView: { ...view, slidesHiddenByLearner: false, board: { width: 1180, height: 621 } } });
   });
 
   it.each([
@@ -127,6 +132,7 @@ describe("parseConversationRequest workspaceView", () => {
     ["an unknown mode", { ...view, mode: "stretch" }],
     ["zoom above 4", { ...view, zoom: 9 }],
     ["a non-boolean viewerVisible", { ...view, viewerVisible: "yes" }],
+    ["a non-boolean slidesHiddenByLearner", { ...view, slidesHiddenByLearner: "yes" }],
     ["an unsafe workstation id", { ...view, workstationId: "--evil" }],
   ])("refuses a view that has %s", (_label, workspaceView) => {
     expect(parseConversationRequest({ ...validBody, workspaceView })).toBe("Invalid workspace view.");

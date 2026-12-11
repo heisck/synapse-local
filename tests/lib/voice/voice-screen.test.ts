@@ -54,6 +54,14 @@ describe("voice-screen offer a quiz after each topic", () => {
     saveVoiceScreen({ fastReplies: true });
     expect(readVoiceScreen().fastReplies).toBe(true);
   });
+
+  it("shows the slides by default, remembers the learner turning them off, and ignores a malformed saved value", () => {
+    expect(readVoiceScreen().hideSlides).toBe(false);
+    saveVoiceScreen({ hideSlides: true });
+    expect(readVoiceScreen().hideSlides).toBe(true);
+    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ hideSlides: "yes" }));
+    expect(readVoiceScreen().hideSlides).toBe(false);
+  });
 });
 
 describe("keepVoiceScreenFor", () => {

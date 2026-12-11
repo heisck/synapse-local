@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "88be15f28f965a55",
+  "knownModelFaults": [],
+  "box": {
+    "id": "architecture",
+    "title": "Compiler architecture",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;background:transparent;color:#1d1d1f}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;height:100%;padding:16px;box-sizing:border-box}.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center}.b{border:2px solid #4a6fa5;border-radius:10px;padding:14px 18px;background:#f4f7fb;text-align:center;min-width:150px}.b small{display:block;color:#4a6fa5;font-weight:700;margin-top:4px}.mid{background:#4a6fa5;color:#fff}.mid small{color:#fff}.a{font-size:24px;color:#4a6fa5}.alt{border-style:dashed;background:#fff}</style><div class='wrap'><div class='row'><div class='b'>Source program<small>&nbsp;</small></div><div class='a'>&rarr;</div><div class='b'>Front end<small>language specific</small></div><div class='a'>&rarr;</div><div class='b mid'>Intermediate language<small>shared notepad</small></div><div class='a'>&rarr;</div><div class='b'>Back end<small>machine specific</small></div><div class='a'>&rarr;</div><div class='b'>Target program<small>&nbsp;</small></div></div><div class='row' data-scene='2'><div class='b alt'>Second back end<small>new machine</small></div><div class='a'>&larr; swap in</div><div class='b'>Same front end and notepad, no rewrite</div></div></div>"
+  }
+}

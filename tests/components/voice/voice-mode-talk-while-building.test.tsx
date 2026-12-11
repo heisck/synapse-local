@@ -206,6 +206,8 @@ describe("VoiceMode: talking while the next part is built (chunk 34)", () => {
     await waitFor(() => expect(turns.filter((t) => t.body.role === "talker")).toHaveLength(1));
     await waitFor(() => expect(spoken.join(" ")).toContain("Here is the pipeline."));
     expect(spoken.join(" ").indexOf("that is the front end")).toBeLessThan(spoken.join(" ").indexOf("Here is the pipeline."));
+    // The boxes land when the voice has said the words before them.
+    clock.now = 60;
     await act(async () => {
       builder.reply!.send("tool", { type: "set_canvas", canvas: CANVAS });
       builder.reply!.send("done", { sessionId: "s-1" });
@@ -267,6 +269,10 @@ describe("VoiceMode: talking while the next part is built (chunk 34)", () => {
     await speak();
     await waitFor(() => expect(turns).toHaveLength(2));
     expect(turns[1].body).toMatchObject({ role: "talker", model: "haiku" });
+    // The aside sends no view: its turn-start page and Slides switch would undo the builder's mid-reply changes (review).
+    expect(turns[1].body).toMatchObject({ workspaceTools: true, workspaceSessionKey: "ws-1" });
+    expect(turns[1].body.workspaceView).toBeUndefined();
+    expect(turns[0].body.workspaceView).toMatchObject({ workstationId: "ws-1" });
     expect(String(turns[1].body.prompt).startsWith("is this the front end?\n")).toBe(true);
     await waitFor(() => expect(spoken.join(" ")).toContain("Yes, that's the front end."));
     expect(builder.reply!.state.aborted).toBe(false);

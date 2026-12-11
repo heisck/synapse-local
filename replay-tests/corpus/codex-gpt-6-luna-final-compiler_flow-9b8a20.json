@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "9b8a20f73ee24321",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_flow",
+    "title": "From source to target",
+    "content": "<div data-scene=\"1\" style=\"text-align:center;padding:28px;font-size:26px\"><b>Source language</b><br>result = 2 + 3<br><small>high-level: easier for people to read</small></div><div data-scene=\"2\" style=\"text-align:center;padding:28px;font-size:26px\"><b>Source language</b>　→　 compiler　→　<b>Target language</b><br><small>high-level code is translated into machine language</small></div><div data-scene=\"3\" style=\"text-align:center;padding:28px;font-size:26px\"><b>Target language</b><br>machine instructions<br><small>the computer can run these</small></div>"
+  }
+}

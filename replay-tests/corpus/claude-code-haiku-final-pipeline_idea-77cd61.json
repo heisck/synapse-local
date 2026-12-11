@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "77cd61f67232e020",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pipeline_idea",
+    "title": "The stages, in order",
+    "content": "<style>html,body{margin:0;height:100%;font-family:system-ui,sans-serif;color:#1d1d1f}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:8px;padding:12px;box-sizing:border-box}.s{border:2px solid #4a6cf7;border-radius:8px;padding:8px 16px;background:#f4f6ff;font-size:17px;width:80%;text-align:center}.ex{font-family:ui-monospace,monospace;font-size:14px;color:#555}.a{font-size:18px;color:#666;font-weight:700}</style><div class='wrap'><div data-scene='1' class='s'>Source code<div class='ex'>total = 2 + 3</div></div><div class='a'>&#8595;</div><div data-scene='1' class='s'>Scanner: tokens<div class='ex'>total = 2 + 3</div></div><div class='a'>&#8595;</div><div data-scene='1' class='s'>Parser: tree</div><div class='a'>&#8595;</div><div data-scene='1' class='s'>Semantic analysis: checks meaning</div><div class='a'>&#8595;</div><div data-scene='1' class='s'>Intermediate code generator</div><div class='a'>&#8595;</div><div data-scene='1' class='s'>Optimizer: makes it better</div><div class='a'>&#8595;</div><div data-scene='1' class='s'>Code generator<div class='ex'>LOAD 2 / ADD 3 / STORE total</div></div></div>"
+  }
+}

@@ -39,7 +39,7 @@ for (const [name, aside, check] of CASES.filter(([n]) => !only || n === only)) f
   const logStart = fs.statSync(DEV_LOG).size;
   const b = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
   const p = await b.newPage({ colorScheme: "dark", viewport: { width: 1440, height: 900 } });
-  await shareVoiceHelper(p);
+  await shareVoiceHelper(p, BASE);
   const voiceLog = [], spoken = [], errors = [], t0 = Date.now();
   p.on("console", (m) => { if (/voice-mode/.test(m.text())) voiceLog.push(`${Date.now() - t0}ms ${m.text().slice(0, 200)}`); if (m.type() === "error") errors.push(m.text().slice(0, 200)); });
   p.on("request", (r) => { if (r.url().includes("/v1/audio/speech")) spoken.push(`${Date.now() - t0}ms ${JSON.parse(r.postData() ?? "{}").input ?? ""}`); });

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "35fad112d622b0c0",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pipeline",
+    "title": "Six stages, one example",
+    "content": "<div style=\"font-family:system-ui,sans-serif;padding:16px;text-align:center\"><div data-scene=\"1+\" style=\"font-size:1.1em\"><b>Source line:</b> <code>total = 2 + 3</code></div><div data-scene=\"1\" style=\"margin-top:18px\"><b>1. Scanner</b> (lexical analysis): cuts the line into tokens</div><div data-scene=\"1\" style=\"margin-top:10px\"><span style=\"border:1px solid #888;border-radius:6px;padding:4px 8px;margin:3px\">total</span><span style=\"border:1px solid #888;border-radius:6px;padding:4px 8px;margin:3px\">=</span><span style=\"border:1px solid #888;border-radius:6px;padding:4px 8px;margin:3px\">2</span><span style=\"border:1px solid #888;border-radius:6px;padding:4px 8px;margin:3px\">+</span><span style=\"border:1px solid #888;border-radius:6px;padding:4px 8px;margin:3px\">3</span></div><div data-scene=\"2\" style=\"margin-top:18px\"><b>2. Parser</b> (syntax analysis): arranges tokens into a structure</div><div data-scene=\"2\" style=\"margin-top:10px\"><div>=</div><div>total &nbsp;&nbsp; +</div><div>2 &nbsp; 3</div></div><div data-scene=\"3\" style=\"margin-top:18px\"><b>3. Semantic analysis</b>: checks the meaning, e.g. that 2 and 3 are numbers you can add</div><div data-scene=\"4\" style=\"margin-top:18px\"><b>4. Intermediate code generator</b>: writes a neutral form<br><code>t1 = 2 + 3</code><br><code>total = t1</code></div><div data-scene=\"5\" style=\"margin-top:18px\"><b>5. Optimizer</b>: does the sum ahead of time<br><code>total = 5</code></div><div data-scene=\"6\" style=\"margin-top:18px\"><b>6. Code generator</b>: writes the machine steps that store 5 in total</div><div data-scene=\"1+\" style=\"margin-top:24px;opacity:.85\"><b>Symbol table</b> (used by every stage): total → a number</div></div>"
+  }
+}

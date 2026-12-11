@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "f5448ac99249d1bd",
+  "knownModelFaults": [],
+  "box": {
+    "id": "tokens",
+    "title": "Cutting a statement into tokens",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1d2330}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;height:100%;padding:16px;box-sizing:border-box}.stmt{font-family:ui-monospace,monospace;font-size:30px;border:2px solid #4a6fa5;border-radius:12px;padding:14px 22px;background:#f2f6fc}.chips{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}.chip{border-radius:10px;padding:10px 16px;font-family:ui-monospace,monospace;font-size:22px;border:2px solid}.kw{border-color:#7a5ea8;background:#f5f0fb;color:#7a5ea8}.id{border-color:#4a6fa5;background:#f2f6fc;color:#4a6fa5}.op{border-color:#b7791f;background:#fdf6e7;color:#8a5a12}.lit{border-color:#1e7d46;background:#eaf7ef;color:#1e7d46}.pun{border-color:#555;background:#f2f2f2;color:#333}.lab{font-size:14px;text-align:center;color:#555;margin-top:4px}@media (prefers-color-scheme: dark){body{color:#e6e9f0}.stmt{background:#1f2633}}</style><div class='wrap'><div class='stmt' data-scene='1'>int a = 5;</div><div class='chips' data-scene='2'><div><div class='chip kw'>int</div><div class='lab'>keyword</div></div><div><div class='chip id'>a</div><div class='lab'>identifier</div></div><div><div class='chip op'>=</div><div class='lab'>operator</div></div><div><div class='chip lit'>5</div><div class='lab'>literal</div></div><div><div class='chip pun'>;</div><div class='lab'>punctuation</div></div></div></div>"
+  }
+}

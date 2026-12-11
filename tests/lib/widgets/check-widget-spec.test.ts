@@ -205,6 +205,28 @@ describe("media and data components", () => {
     expect(values.ok && values.spec.elements.main.props).toEqual({ type: "bar", labels: ["India", "China"], series: [{ name: "billion people", values: [1.43, 1.41] }], yLabel: "billion people" });
   });
 
+  it("reads the chart shapes other libraries use: kind for type, label/value rows, Chart.js datasets, series data (2026-12-10)", () => {
+    const sonnet = checkWidgetSpec(shorthandSpec("Chart", { kind: "bar", data: [{ label: "Mid-sem", value: 30 }, { label: "Final", value: 60 }] }));
+    expect(sonnet.ok && sonnet.spec.elements.main.props).toEqual({ type: "bar", labels: ["Mid-sem", "Final"], series: [{ name: "value", values: [30, 60] }] });
+    const chartJs = checkWidgetSpec(shorthandSpec("Chart", { type: "line", labels: ["a", "b"], datasets: [{ label: "sales", data: [1, 2] }] }));
+    expect(chartJs.ok && chartJs.spec.elements.main.props).toEqual({ type: "line", labels: ["a", "b"], series: [{ name: "sales", values: [1, 2] }] });
+    const echarts = checkWidgetSpec(shorthandSpec("Chart", { labels: ["a", "b"], series: [{ name: "n", data: [3, 4] }] }));
+    expect(echarts.ok && echarts.spec.elements.main.props).toEqual({ type: "bar", labels: ["a", "b"], series: [{ name: "n", values: [3, 4] }] });
+  });
+
+  it("still refuses a chart kind it does not know and label/value rows whose values are words", () => {
+    expect(checkWidgetSpec(shorthandSpec("Chart", { kind: "radar", labels: ["a"], series: [{ name: "n", values: [1] }] })).ok).toBe(false);
+    const words = checkWidgetSpec(shorthandSpec("Chart", { type: "bar", data: [{ label: "a", value: "lots" }] }));
+    expect(!words.ok && words.error).toMatch(/series\.0\.values\.0/);
+  });
+
+  it("reads diagram edges sent as pairs and nodes sent as names, and still refuses an edge to a missing node", () => {
+    const pairs = checkWidgetSpec(shorthandSpec("Diagram", { nodes: ["sense", { id: "act", label: "Act" }], edges: [["sense", "act", "then"]] }));
+    expect(pairs.ok && pairs.spec.elements.main.props).toEqual({ nodes: [{ id: "sense", label: "sense" }, { id: "act", label: "Act" }], edges: [{ from: "sense", to: "act", label: "then" }] });
+    expect(checkWidgetSpec(shorthandSpec("Diagram", { nodes: ["a"], edges: [["a", "ghost"]] })).ok).toBe(false);
+    expect(checkWidgetSpec(shorthandSpec("Diagram", { nodes: ["a"], edges: [["a"]] })).ok).toBe(false);
+  });
+
   it("still refuses a read chart whose values are wrong, and leaves series that were sent alone", () => {
     const words = checkWidgetSpec(shorthandSpec("Chart", { type: "bar", data: [{ x: "a", y: "lots" }], xKey: "x", yKeys: ["y"] }));
     expect(!words.ok && words.error).toMatch(/series\.0\.values\.0/);
@@ -214,7 +236,9 @@ describe("media and data components", () => {
     expect(both.ok && both.spec.elements.main.props).toMatchObject({ series: [{ name: "n", values: [1] }] });
     expect(both.ok && both.notes.join(" ")).toContain("main.values");
     const noKeys = checkWidgetSpec(shorthandSpec("Chart", { type: "bar", data: [{ x: "a", y: 1 }] }));
-    expect(!noKeys.ok && noKeys.error).toMatch(/labels/);
+    expect(noKeys.ok && noKeys.spec.elements.main.props).toMatchObject({ labels: ["a"], series: [{ values: [1] }] });
+    const unreadRows = checkWidgetSpec(shorthandSpec("Chart", { type: "bar", data: [{ country: "a", pop: 1 }] }));
+    expect(!unreadRows.ok && unreadRows.error).toMatch(/labels/);
   });
 
   it("checks charts: one value per label, one series for pie, numeric x for scatter", () => {

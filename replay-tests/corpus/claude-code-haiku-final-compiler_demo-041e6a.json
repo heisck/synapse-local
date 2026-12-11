@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "041e6aa3728f9766",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_demo",
+    "title": "A compiler translates",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;background:transparent;color:#1f2937}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:18px;padding:16px;box-sizing:border-box}.box{border:2px solid #6366f1;border-radius:12px;padding:16px 22px;background:#f5f7ff;font-family:monospace;font-size:20px;text-align:left;min-width:320px}.lbl{font-family:system-ui;font-size:14px;color:#6b7280;margin-bottom:6px}.arrow{font-size:28px;color:#6366f1}.mid{background:#eef2ff;font-family:system-ui;font-size:22px;font-weight:600;text-align:center}</style><div class='wrap'><div class='box' data-scene='1'><div class='lbl'>Source language (what you write)</div>total = 2 + 3</div><div class='arrow' data-scene='2+'>&#8595;</div><div class='box mid' data-scene='2+'>COMPILER</div><div class='arrow' data-scene='3'>&#8595;</div><div class='box' data-scene='3'><div class='lbl'>Target language (what the computer runs)</div>LOAD 2<br>ADD 3<br>STORE total</div></div>"
+  }
+}

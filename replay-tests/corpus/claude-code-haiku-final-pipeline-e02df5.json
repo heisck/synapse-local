@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "e02df5dd09f3efb4",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pipeline",
+    "title": "The compilation process, one stage at a time",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1d2330}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;height:100%;padding:14px;box-sizing:border-box}.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center}.b{border:2px solid #4a6fa5;border-radius:10px;padding:10px 12px;background:#f2f6fc;font-size:15px;min-width:120px;text-align:center}.code{font-family:ui-monospace,monospace;font-size:15px}.a{font-size:24px;color:#4a6fa5}.st{font-size:12px;color:#7a5ea8;font-weight:700}.sym{border:2px dashed #7a5ea8;border-radius:10px;padding:8px 12px;font-size:14px;color:#7a5ea8}@media (prefers-color-scheme: dark){body{color:#e6e9f0}.b{background:#1f2633}.sym{background:#2a2238}}</style><div class='wrap'><div class='row'><div class='b' data-scene='1+'>Source<div class='code'>result = a + b * c / d</div></div><div class='a' data-scene='2+'>→</div><div class='b' data-scene='2+'><span class='st'>1 LEXICAL</span><div class='code'>result, =, a, +, b, *, c, /, d</div></div><div class='a' data-scene='3+'>→</div><div class='b' data-scene='3+'><span class='st'>2 SYNTAX</span><div class='code'>parse tree</div></div><div class='a' data-scene='4+'>→</div><div class='b' data-scene='4+'><span class='st'>3 SEMANTIC</span><div class='code'>checks types</div></div><div class='a' data-scene='5+'>→</div><div class='b' data-scene='5+'><span class='st'>4 OPTIMIZE</span><div class='code'>cheaper steps</div></div><div class='a' data-scene='6+'>→</div><div class='b' data-scene='6+'><span class='st'>5 CODE GEN</span><div class='code'>machine code</div></div></div><div class='sym' data-scene='4+'>Symbol table: records each name (result, a, b, c, d) and its type</div></div>"
+  }
+}

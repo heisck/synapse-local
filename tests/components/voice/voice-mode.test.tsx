@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { KEEP_TEACHING_PAUSE_MS, MAX_KEPT_GOING_TURNS, VoiceMode } from "@/components/voice/voice-mode";
+import { KEEP_TEACHING_PAUSE_MS, MAX_KEPT_GOING_TURNS, VoiceMode, askedTheLearner, promisedToGoOn } from "@/components/voice/voice-mode";
 import { FRAMED_SPEECH_TYPE } from "@/lib/speech/pocket-tts-client";
-import { CURTAIN_DELAY_MS } from "@/components/workspace/use-build-curtain";
+import { CURTAIN_DELAY_MS, CURTAIN_RETRY_LINGER_MS } from "@/components/workspace/use-build-curtain";
 import type { StartLocalMicVadOptions, VadHandle } from "@/lib/voice/local-mic-vad";
+import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
+import { KEEP_TEACHING_PROMPT, STALLED_LESSON_PROMPT } from "@/lib/tools/lesson-pacing";
 
 function frameBytes(kind: number, payload: Uint8Array): Uint8Array {
   const out = new Uint8Array(5 + payload.length);
@@ -632,6 +634,100 @@ describe("VoiceMode", () => {
     expect(screen.getByTestId("slide-viewer").getAttribute("data-page")).toBe("12");
   });
 
+  it("lets the learner turn the slides off in one click: they stay off when the tutor turns the page, and the turn says so", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    let vadOptions: StartLocalMicVadOptions | undefined;
+    const bodies: Array<Record<string, unknown>> = [];
+    const slideTurns: unknown[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/workspace/slides?session=ws-1") {
+        slideTurns.push(JSON.parse(String(init?.body)));
+        return new Response(null, { status: 204 });
+      }
+      if (url.endsWith("/v1/audio/transcriptions")) return new Response(JSON.stringify({ text: "Go on" }), { status: 200 });
+      if (url.includes("/api/workstations/") && /\/pages\/\d+$/.test(url)) {
+        return new Response(JSON.stringify({ analysis: { page: 12, mode: "digital-crop", elements: [] } }), { status: 200 });
+      }
+      if (url === "/api/conversation/stream") {
+        bodies.push(JSON.parse(String(init?.body)));
+        return new Response(sseStream([
+          { event: "tool", data: { type: "show_page", page: 12, workstationId: "ws-1", keepHidden: true } },
+          { event: "done", data: { sessionId: "s-hidden" } },
+        ]), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+    const onWorkstationPageChange = vi.fn();
+    // As the app mounts it: the options, Slides first, live in the navigation rail.
+    const slot = document.createElement("div");
+    document.body.appendChild(slot);
+    render(
+      <VoiceMode providerId="claude-code" model="haiku" voice="eponine" origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }}
+        controlsInNavigation navigationSlot={slot} onOpenNavigation={vi.fn()}
+        activeWorkstation={{ id: "ws-1", name: "Compilers", filePath: "/tmp/c.pdf", format: "pdf", fingerprint: "b".repeat(64), pageCount: 30,
+          currentPage: 11, active: true, createdAt: "2026-12-10T00:00:00Z", lastOpenedAt: "2026-12-10T00:00:00Z" }}
+        onWorkstationPageChange={onWorkstationPageChange} onClose={vi.fn()} openMic={async () => makeFakeStream()}
+        startVad={async (opts) => { vadOptions = opts; return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() }; }}
+        fetchImpl={fetchImpl} />,
+    );
+    await waitFor(() => expect(vadOptions).toBeDefined());
+    expect(screen.getByTestId("slide-viewer")).toBeTruthy();
+    // One click on the rail's Slides switch, with no menu to open.
+    const slides = within(slot).getByTestId("slides-toggle");
+    expect(slides.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(slides);
+    expect(screen.queryByTestId("slide-viewer")).toBeNull();
+    expect(within(slot).getByTestId("slides-toggle").getAttribute("aria-checked")).toBe("false");
+    expect(JSON.parse(window.localStorage.getItem("synapse-local-voice-screen") ?? "{}").hideSlides).toBe(true);
+    // A reply already running hears of it at once, not at the next request (r4 eval).
+    await waitFor(() => expect(slideTurns).toEqual([{ hidden: true }]));
+    fireEvent.click(within(slot).getByRole("menuitemcheckbox", { name: /Hands-free/i }));
+    await act(async () => { vadOptions!.onUtterance(new Float32Array(3200)); });
+
+    await waitFor(() => expect(onWorkstationPageChange).toHaveBeenCalledWith(12));
+    expect(bodies[0]!.workspaceView).toMatchObject({ viewerVisible: false, slidesHiddenByLearner: true });
+    expect(screen.queryByTestId("slide-viewer")).toBeNull();
+    // The same switch brings them back, on the page the lesson reached.
+    fireEvent.click(within(slot).getByTestId("slides-toggle"));
+    await waitFor(() => expect(screen.getByTestId("slide-viewer").getAttribute("data-page")).toBe("12"));
+    expect(slideTurns).toEqual([{ hidden: true }, { hidden: false }]);
+    slot.remove();
+  });
+
+  it("brings the slide box back onto a board with boxes when the learner turns Slides on again (review)", async () => {
+    const box = { id: "a", kind: "text", title: "", content: "Tokens", cell: { column: 1, row: 0, columnSpan: 1, rowSpan: 1 } };
+    const hiddenSlide = { id: "slide", kind: "slide", title: "", content: "", hidden: true, cell: { column: 0, row: 0, columnSpan: 1, rowSpan: 1 } };
+    // The board as the server keeps it after a request made while Slides were off.
+    const saved = { grid: { columns: 2, rows: 1 }, elements: [hiddenSlide, box] };
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/workspace/canvas?session=ws-1") return new Response(JSON.stringify({ canvas: saved }), { status: 200 });
+      if (url === "/api/workspace/slides?session=ws-1") return new Response(null, { status: 204 });
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+    const slot = document.createElement("div");
+    document.body.appendChild(slot);
+    render(
+      <VoiceMode providerId="claude-code" model="haiku" voice="eponine" origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }} workspaceSessionKey="ws-1"
+        controlsInNavigation navigationSlot={slot} onOpenNavigation={vi.fn()}
+        activeWorkstation={{ id: "ws-1", name: "Compilers", filePath: "/tmp/c.pdf", format: "pdf", fingerprint: "b".repeat(64), pageCount: 30,
+          currentPage: 1, active: true, createdAt: "2026-12-10T00:00:00Z", lastOpenedAt: "2026-12-10T00:00:00Z" }}
+        onClose={vi.fn()} openMic={async () => makeFakeStream()}
+        startVad={async () => ({ start: vi.fn(), pause: vi.fn(), destroy: vi.fn() })}
+        fetchImpl={fetchImpl} />,
+    );
+    await waitFor(() => expect(document.querySelector('[data-canvas-element="a"]')).toBeTruthy());
+    expect(document.querySelector('[data-canvas-element="slide"]')).toBeNull();
+    fireEvent.click(within(slot).getByTestId("slides-toggle"));
+    fireEvent.click(within(slot).getByTestId("slides-toggle"));
+    await waitFor(() => expect(document.querySelector('[data-canvas-element="slide"]')).toBeTruthy());
+    expect(document.querySelector('[data-canvas-element="a"]')).toBeTruthy();
+    slot.remove();
+  });
+
   it("holds the next part's boxes behind a held slide change, so they land with that slide and are measured as held (review)", async () => {
     const startedAt = performance.now();
     vi.stubGlobal("AudioContext", class extends makeFakeAudioContext() {
@@ -749,6 +845,61 @@ describe("VoiceMode", () => {
     expect(turnOrder).toEqual(["board held", "cue ran; new box shown: false"]);
     await waitFor(() => expect(order).toContain("painted 1"));
     expect(warn).not.toHaveBeenCalledWith("[WidgetControl] box never appeared; control dropped", expect.anything());
+  });
+
+  it("lights a box added beside the boxes on screen as the voice reaches it, and the box the model points at (phase 7)", async () => {
+    const startedAt = performance.now();
+    vi.stubGlobal("AudioContext", class extends makeFakeAudioContext() {
+      constructor() {
+        super();
+        Object.defineProperty(this, "currentTime", { get: () => (performance.now() - startedAt) / 1000 });
+      }
+    });
+    const pointed: unknown[] = [];
+    vi.spyOn(console, "info").mockImplementation((tag: unknown, detail?: unknown) => {
+      if (tag === "[voice-mode] pointing at") pointed.push(detail);
+    });
+    let vadOptions: StartLocalMicVadOptions | undefined;
+    const box = (id: string, content: string, row = 1) => ({ id, kind: "text", title: "", content, cell: { column: 1, row, columnSpan: 1, rowSpan: 1 } });
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/v1/audio/transcriptions")) return new Response(JSON.stringify({ text: "Show me an example" }), { status: 200 });
+      if (url.startsWith("/api/workspace/canvas")) return new Response(JSON.stringify({ canvas: { grid: { columns: 1, rows: 2 }, elements: [box("rule", "Add the ones first")] } }), { status: 200 });
+      if (url === "/api/workspace/scene") return new Response(null, { status: 204 });
+      if (url === "/api/conversation/stream") {
+        return new Response(sseStream([
+          { event: "text", data: { text: "Here is a sum to try the rule on. " } },
+          { event: "tool", data: { type: "set_canvas", canvas: { grid: { columns: 1, rows: 2 }, elements: [box("rule", "Add the ones first"), box("sum", "27 + 15", 2)] } } },
+          { event: "text", data: { text: "Seven and five make twelve, so write the two and carry the one, as the rule says. " } },
+          { event: "tool", data: { type: "control_element", id: "rule", point: true } },
+          { event: "text", data: { text: "That is the whole trick." } },
+          { event: "done", data: { sessionId: "s-point" } },
+        ]), { status: 200, headers: { "Content-Type": "text/event-stream" } });
+      }
+      if (url.endsWith("/v1/audio/speech")) {
+        return new Response(new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new Uint8Array(24000)); c.close(); } }),
+          { status: 200, headers: { "Content-Type": "audio/pcm", "X-Sample-Rate": "24000" } });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+    render(
+      <VoiceMode providerId="claude-code" model="haiku" voice="eponine" origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }} workspaceSessionKey="ws-1"
+        onClose={vi.fn()} openMic={async () => makeFakeStream()}
+        startVad={async (opts) => { vadOptions = opts; return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() }; }}
+        fetchImpl={fetchImpl} />,
+    );
+    await waitFor(() => expect(vadOptions).toBeDefined());
+    await waitFor(() => expect(screen.getByText("Add the ones first")).toBeTruthy());
+    expect(document.querySelector("[data-point-ring]")).toBeNull();
+    fireEvent.click(screen.getByTestId("voice-menu-button"));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
+    await act(async () => { vadOptions!.onUtterance(new Float32Array(3200)); });
+
+    await waitFor(() => expect(document.querySelector("[data-canvas-element='sum'] [data-point-ring]")).not.toBeNull(), { timeout: 4000 });
+    expect(document.querySelector("[data-canvas-element='rule'] [data-point-ring]")).toBeNull();
+    await waitFor(() => expect(document.querySelector("[data-canvas-element='rule'] [data-point-ring]")).not.toBeNull(), { timeout: 4000 });
+    expect(pointed).toEqual([{ ids: ["sum"], why: "landed" }, { ids: ["rule"], why: "point" }]);
   });
 
   async function runFastReplyTurn(builderFails = false, builderHeld?: Promise<void>, builderEvents?: Array<{ event: string; data: unknown }>) {
@@ -990,9 +1141,10 @@ describe("VoiceMode", () => {
     expect(document.querySelectorAll("[data-testid='voice-mascot']")).toHaveLength(1);
     expect(shown("pump")).not.toBeNull();
 
-    // A refused call (no canvas) lowers the curtain on the board as it was.
+    // A refused call (no canvas) lowers the curtain on the board as it was, once no retry comes within the linger.
     await act(async () => push("tool", { type: "preview_canvas", canvas: null }));
-    await waitFor(() => expect(curtain()).toBeNull());
+    expect(curtain()).not.toBeNull();
+    await waitFor(() => expect(curtain()).toBeNull(), { timeout: CURTAIN_RETRY_LINGER_MS + 1_000 });
     expect(shown("draft")).toBeNull();
 
     // A kept call of plain boxes cuts in as soon as it lands.
@@ -1014,6 +1166,70 @@ describe("VoiceMode", () => {
     expect(curtain()).toBeNull();
   });
 
+  it("leaves no curtain up when the reply ends in the middle of a call held for the voice (review)", async () => {
+    // Audio time runs with the clock, so the call's start preview waits for the voice to say the words before it.
+    const startedAt = performance.now();
+    vi.stubGlobal("AudioContext", class extends makeFakeAudioContext() {
+      constructor() {
+        super();
+        Object.defineProperty(this, "currentTime", { get: () => (performance.now() - startedAt) / 1000 });
+      }
+    });
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    let vadOptions: StartLocalMicVadOptions | undefined;
+    // The curtain only covers a board with boxes on it.
+    const pump = { id: "pump", kind: "text", title: "", content: "Pumps blood", cell: { column: 0, row: 1, columnSpan: 1, rowSpan: 1 } };
+    const draft = { id: "draft", kind: "text", title: "", content: "Draft box", cell: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 } };
+    const encoder = new TextEncoder();
+    let push!: (event: string, data: unknown) => void;
+    let end!: () => void;
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith("/api/workspace/canvas")) return new Response(JSON.stringify({ canvas: { grid: { columns: 2, rows: 1 }, elements: [pump] } }), { status: 200 });
+      if (url.endsWith("/v1/audio/transcriptions")) return new Response(JSON.stringify({ text: "Show the heart" }), { status: 200 });
+      if (url === "/api/conversation/stream") {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            push = (event, data) => controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+            end = () => controller.close();
+          },
+        });
+        return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+      }
+      if (url.endsWith("/v1/audio/speech")) {
+        return new Response(new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new Uint8Array(24000)); c.close(); } }),
+          { status: 200, headers: { "Content-Type": "audio/pcm", "X-Sample-Rate": "24000" } });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+    Element.prototype.scrollIntoView = vi.fn();
+    Element.prototype.scrollTo = vi.fn();
+    render(
+      <VoiceMode providerId="claude-code" model="haiku" voice="eponine" origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }} workspaceSessionKey="ws-cut-call" onClose={vi.fn()}
+        openMic={async () => makeFakeStream()}
+        startVad={async (opts) => { vadOptions = opts; return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() }; }}
+        fetchImpl={fetchImpl} />,
+    );
+    fireEvent.click(screen.getByTestId("voice-menu-button"));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
+    await waitFor(() => expect(vadOptions).toBeDefined());
+    await act(async () => { vadOptions!.onUtterance(new Float32Array(3200)); });
+    await waitFor(() => expect(push).toBeDefined());
+    await waitFor(() => expect(document.querySelector('[data-canvas-element="pump"]')).not.toBeNull());
+    // Words first, then a call that starts and never finishes: its start preview waits for the voice to say them.
+    await act(async () => {
+      push("text", { text: "The heart has four rooms, and each one has its own job to do. " });
+      push("tool", { type: "preview_canvas", canvas: { grid: { columns: 2, rows: 1 }, elements: [pump, draft] } });
+      push("done", { sessionId: "s-cut" });
+      end();
+    });
+    await waitFor(() => expect(console.info).toHaveBeenCalledWith("[voice-mode] first audio", expect.anything()));
+    await waitFor(() => expect(screen.queryByText(/Listening/i)).not.toBeNull(), { timeout: 6_000 });
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, CURTAIN_DELAY_MS + 200)); });
+    expect(document.querySelector("[data-board-curtain]")).toBeNull();
+  });
+
   it("keeps working with an empty canvas when the saved canvas cannot be loaded", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const fetchImpl = vi.fn(async () => new Response("nope", { status: 500 })) as unknown as typeof fetch;
@@ -1032,7 +1248,7 @@ describe("VoiceMode", () => {
     afterEach(() => vi.useRealTimers());
 
     /** Voice mode with hands-free on; each turn's stream answers with `reply(prompt)`'s events. */
-    async function startVoice(reply: (prompt: string) => Array<{ event: string; data: unknown }>, onClose = vi.fn(), speechHangs = false) {
+    async function startVoice(reply: (prompt: string) => Array<{ event: string; data: unknown }>, onClose = vi.fn(), speechHangs = false, activeWorkstation?: WorkstationRecord) {
       vi.stubGlobal("AudioContext", makeFakeAudioContext());
       vi.spyOn(console, "info").mockImplementation(() => {});
       vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -1063,7 +1279,7 @@ describe("VoiceMode", () => {
           helperProbe={{ status: "ready", version: 1, stt: true }} workspaceSessionKey="ws-keep" onClose={onClose}
           openMic={async () => makeFakeStream()}
           startVad={async (opts) => { vadOptions = opts; return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() }; }}
-          fetchImpl={fetchImpl} />,
+          fetchImpl={fetchImpl} activeWorkstation={activeWorkstation} />,
       );
       fireEvent.click(screen.getByTestId("voice-menu-button"));
       fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
@@ -1074,7 +1290,7 @@ describe("VoiceMode", () => {
     const said = (text: string) => ({ event: "text", data: { text } });
     const done = { event: "done", data: { sessionId: "s-keep" } };
     const tool = (type: string) => ({ event: "tool", data: { type } });
-    const KEPT = "(Not spoken: go on with the lesson.)";
+    const KEPT = KEEP_TEACHING_PROMPT;
 
     it("closes voice mode once the turn that called end_session is over, not before", async () => {
       const { speak, onClose } = await startVoice(() => [tool("end_session"), said("Goodbye, see you soon."), done]);
@@ -1126,6 +1342,37 @@ describe("VoiceMode", () => {
       expect(prompts.at(-1)).toBe(KEPT);
     });
 
+    it("goes on after a reply that keep_teaching ended at the part cap, without saying the recap written after it (r4 eval)", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { prompts, speak } = await startVoice(() => prompts.length === 1
+        ? [said("That is slide six."), { event: "tool", data: { type: "keep_teaching", endsReply: true } },
+          said(" So far we covered slides one to six. Say the word and I'll pick up at slide seven."), done]
+        : [said("Slide seven."), done]);
+      await speak();
+      await waitFor(async () => {
+        await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
+        expect(prompts).toHaveLength(2);
+      });
+      expect(prompts[1]).toBe(KEPT);
+      expect(console.info).toHaveBeenCalledWith("[voice-mode] keep_teaching ended the reply: dropped words after it", expect.anything());
+      expect(screen.queryByText(/So far we covered/)).toBeNull();
+    });
+
+    it("still goes on when a refused put_elements streams board previews after keep_teaching ended the reply (review)", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { prompts, speak } = await startVoice(() => prompts.length === 1
+        ? [said("That is slide six."), { event: "tool", data: { type: "keep_teaching", endsReply: true } },
+          { event: "tool", data: { type: "preview_canvas", canvas: null } }, done]
+        : [said("Slide seven."), done]);
+      await speak();
+      await waitFor(async () => {
+        await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
+        expect(prompts).toHaveLength(2);
+      });
+      expect(prompts[1]).toBe(KEPT);
+      expect(console.info).toHaveBeenCalledWith("[voice-mode] keep_teaching ended the reply: dropped a tool event after it", { type: "preview_canvas" });
+    });
+
     it("tells the waiting keep_teaching call once the voice has said the words before it (decision 48)", async () => {
       const { prompts, acks, speak } = await startVoice(() => [
         said("Here is the first slide."), { event: "tool", data: { type: "keep_teaching", requestId: "wait-1" } },
@@ -1157,11 +1404,189 @@ describe("VoiceMode", () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const { prompts, speak } = await startVoice(() => [
         said("Slide fifty-two."), { event: "tool", data: { type: "keep_teaching", requestId: "wait-1" } },
+        { event: "tool", data: { type: "show_page", page: 53, workstationId: null } },
         said("And that was the last slide of the deck."), done,
       ]);
       await speak();
       await waitFor(() => expect(prompts).toHaveLength(1));
       await waitFor(() => expect(screen.getAllByText("Listening, just talk").length).toBeGreaterThan(0));
+      await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS * 3); });
+      expect(prompts).toHaveLength(1);
+    });
+
+    it("goes on by itself when the reply ends with a teaser after a waiting keep_teaching (gpt-6-luna, l1 eval)", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { prompts, speak } = await startVoice(() => [
+        said("A compiler is a translator."), { event: "tool", data: { type: "keep_teaching", requestId: "wait-1" } },
+        said("Next: the deck explains what languages compilers translate between."), done,
+      ]);
+      await speak();
+      await waitFor(() => expect(prompts).toHaveLength(1));
+      await waitFor(async () => {
+        await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
+        expect(prompts).toHaveLength(2);
+      });
+      expect(prompts[1]).toBe(KEPT);
+    });
+
+    it("tells a closing question from a teaser, quotes and brackets included", () => {
+      expect(askedTheLearner("Which one runs faster?")).toBe(true);
+      expect(askedTheLearner("Ask yourself: \"which one runs faster?\"  ")).toBe(true);
+      expect(askedTheLearner("(Can you see why?)")).toBe(true);
+      expect(askedTheLearner("Next: why the target is faster.")).toBe(false);
+      expect(askedTheLearner("Why? Because the target is machine code.")).toBe(false);
+      expect(askedTheLearner("")).toBe(false);
+    });
+
+    it("tells a reply that ends on a promise to go on from one that ends the talk (gpt-6-luna, l7 eval)", () => {
+      expect(promisedToGoOn("This deck introduces compilers. I'll start at the beginning.")).toBe(true);
+      expect(promisedToGoOn("Good question. Let’s look at the first slide.")).toBe(true);
+      expect(promisedToGoOn("Now we'll walk through the parser.")).toBe(true);
+      expect(promisedToGoOn("Let me know if you have questions.")).toBe(false);
+      expect(promisedToGoOn("I'll be happy to help with anything else.")).toBe(false);
+      expect(promisedToGoOn("Shall we start with the first slide?")).toBe(false);
+      expect(promisedToGoOn("I'll start at the beginning. A compiler is a translator.")).toBe(false);
+      expect(promisedToGoOn("")).toBe(false);
+    });
+
+    const deck: WorkstationRecord = { id: "ws-1", name: "Computing", filePath: "/tmp/c.pdf", format: "pdf", fingerprint: "a".repeat(64), pageCount: 3,
+      currentPage: 1, active: true, createdAt: "2026-11-18T00:00:00Z", lastOpenedAt: "2026-11-18T00:00:00Z" };
+    const boxOnBoard = { event: "tool", data: { type: "set_canvas", canvas: { grid: { columns: 2, rows: 1 }, elements: [] } } };
+
+    /** The learner's turn waits on keep_teaching; every lesson turn after it answers with `keptReply`. */
+    const lessonThen = (keptReply: Array<{ event: string; data: unknown }>) => (prompt: string) => prompt === KEPT
+      ? keptReply
+      : [said("A compiler is a translator."), { event: "tool", data: { type: "keep_teaching", requestId: "wait-1" } }, done];
+
+    it("goes on when a lesson turn ends on a statement without keep_teaching (gpt-6-luna, l2 eval)", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { prompts, speak } = await startVoice(lessonThen([boxOnBoard, said("The deck continues with the next slide."), done]));
+      await speak();
+      await waitFor(async () => {
+        await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
+        expect(prompts).toHaveLength(3);
+      }, { timeout: 5_000 });
+      expect(prompts.slice(1)).toEqual([KEPT, KEPT]);
+      expect(console.info).toHaveBeenCalledWith("[voice-mode] keep_teaching: a lesson turn ended without keep_teaching, so the lesson goes on", expect.anything());
+    });
+
+    it("goes on when a lesson turn only plays a box's next scene and ends without keep_teaching (haiku, r6 eval)", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { prompts, speak } = await startVoice(lessonThen([{ event: "tool", data: { type: "control_element", id: "pipeline", command: { name: "scene", args: 2 } } },
+        said("The parser checks the tokens against the grammar."), done]));
+      await speak();
+      await waitFor(async () => {
+        await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
+        expect(prompts).toHaveLength(3);
+      }, { timeout: 5_000 });
+    });
+
+    it("stops when a lesson turn only talks and ends without keep_teaching, so a closing turn never loops", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { prompts, speak } = await startVoice(lessonThen([said("There is nothing left to teach in this deck."), done]));
+      await speak();
+      await waitFor(async () => {
+        await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
+        expect(prompts).toHaveLength(2);
+      });
+      await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS * 3); });
+      expect(prompts).toHaveLength(2);
+    });
+
+    it("tells a talk-only lesson turn mid-deck to move on once, then waits for the learner (gpt-6-luna, l6 eval)", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { prompts, speak } = await startVoice(
+        (prompt) => prompt === KEPT || prompt === STALLED_LESSON_PROMPT
+          ? [said("The compiler's target language is machine language."), done]
+          : [said("A compiler is a translator."), { event: "tool", data: { type: "keep_teaching", requestId: "wait-1" } }, done],
+        vi.fn(), false, deck);
+      await speak();
+      await waitFor(async () => {
+        await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
+        expect(prompts).toHaveLength(3);
+      }, { timeout: 5_000 });
+      expect(prompts.slice(1)).toEqual([KEPT, STALLED_LESSON_PROMPT]);
+      await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS * 3); });
+      expect(prompts).toHaveLength(3);
+    });
+
+    it("starts the lesson once when the learner's turn only promised to start it (gpt-6-luna, l7 eval)", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { prompts, speak } = await startVoice((prompt) => prompt === STALLED_LESSON_PROMPT
+        ? [said("Still nothing new to show."), done]
+        : [said("This deck introduces compilers. I'll start at the beginning."), done], vi.fn(), false, deck);
+      await speak();
+      await waitFor(async () => {
+        await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
+        expect(prompts).toHaveLength(2);
+      }, { timeout: 5_000 });
+      expect(prompts[1]).toBe(STALLED_LESSON_PROMPT);
+      await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS * 3); });
+      expect(prompts).toHaveLength(2);
+    });
+
+    it("waits for the learner when a lesson turn ends on a question without keep_teaching", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { prompts, speak } = await startVoice(lessonThen([said("Which runs faster, the source or the target?"), done]));
+      await speak();
+      await waitFor(async () => {
+        await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
+        expect(prompts).toHaveLength(2);
+      });
+      await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS * 3); });
+      expect(prompts).toHaveLength(2);
+    });
+
+    it("goes on when the learner's turn teaches the open deck and ends without keep_teaching (gpt-6-luna, l3 eval)", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { prompts, speak } = await startVoice((prompt) => prompt === KEPT
+        ? [said("Which runs faster, the source or the target?"), done]
+        : [said("A compiler is a translator."), boxOnBoard, said("Next, we'll see what the deck says about compilers."), done], vi.fn(), false, deck);
+      await speak();
+      await waitFor(async () => {
+        await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
+        expect(prompts).toHaveLength(2);
+      }, { timeout: 5_000 });
+      expect(prompts[1]).toBe(KEPT);
+    });
+
+    it("does not start a lesson after a chat reply, or after a board change with no document open", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const chat = await startVoice(() => [said("Hello, good to hear you."), done], vi.fn(), false, deck);
+      await chat.speak();
+      await waitFor(() => expect(chat.prompts).toHaveLength(1));
+      await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS * 3); });
+      expect(chat.prompts).toHaveLength(1);
+      cleanup();
+      const noDeck = await startVoice(() => [said("Here is a picture of it."), boxOnBoard, said("That is the whole idea."), done]);
+      await noDeck.speak();
+      await waitFor(() => expect(noDeck.prompts).toHaveLength(1));
+      await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS * 3); });
+      expect(noDeck.prompts).toHaveLength(1);
+    });
+
+    it("stops when a lesson turn ends on a statement on the deck's last page", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { prompts, speak } = await startVoice(lessonThen([{ event: "tool", data: { type: "show_page", page: 3 } },
+        said("That was the last slide of the deck."), done]), vi.fn(), false, deck);
+      await speak();
+      await waitFor(async () => {
+        await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS); });
+        expect(prompts).toHaveLength(2);
+      });
+      await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS * 3); });
+      expect(prompts).toHaveLength(2);
+    });
+
+    it("waits for the learner when the reply ends on a question after a waiting keep_teaching", async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const { prompts, speak } = await startVoice(() => [
+        said("A compiler is a translator."), { event: "tool", data: { type: "keep_teaching", requestId: "wait-1" } },
+        said("Which do you think runs faster, the source or the target?"), done,
+      ]);
+      await speak();
+      await waitFor(() => expect(prompts).toHaveLength(1));
+      await waitFor(() => expect(console.info).toHaveBeenCalledWith("[voice-mode] keep_teaching: the reply ended on a question, so the lesson waits for the learner", expect.anything()));
       await act(async () => { await vi.advanceTimersByTimeAsync(KEEP_TEACHING_PAUSE_MS * 3); });
       expect(prompts).toHaveLength(1);
     });

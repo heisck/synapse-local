@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "bd6d372e7c87c203",
+  "knownModelFaults": [],
+  "box": {
+    "id": "stages_idea",
+    "title": "The stages inside a compiler",
+    "content": "<style>html,body{margin:0;height:100%;font-family:system-ui,sans-serif;color:#1d1d1f}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;padding:14px;box-sizing:border-box}.stage{font-size:15px;font-weight:700;color:#4a6cf7;text-transform:uppercase}.box{border:2px solid #4a6cf7;border-radius:10px;padding:10px 16px;background:#f4f6ff;font-family:ui-monospace,monospace;font-size:19px;text-align:center}.tok{display:inline-block;border:2px solid #8a5cf6;border-radius:6px;padding:4px 10px;margin:3px;background:#f3ecff;font-family:ui-monospace,monospace;font-size:18px}.tree{font-family:ui-monospace,monospace;font-size:20px;text-align:center;line-height:1.5}.arrow{font-size:22px;color:#666;font-weight:700}.lab{font-size:14px;color:#666}</style><div class='wrap'><div data-scene='1' class='stage'>1. Scanner (lexical analysis): breaks text into tokens</div><div data-scene='1' class='box'><span class='tok'>total</span><span class='tok'>=</span><span class='tok'>2</span><span class='tok'>+</span><span class='tok'>3</span></div><div data-scene='2' class='stage'>2. Parser (syntax analysis): builds the structure</div><div data-scene='2' class='tree'><div>+</div><div>&#9489;&#9472;&#9472;&#9472;&#9472;&#9472;&#9516;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9488;</div><div>2 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 3</div></div><div data-scene='3' class='stage'>3. Semantic analysis, then code generation</div><div data-scene='3' class='box'>t1 = 2 + 3 &#8594; LOAD 2, ADD 3, STORE total</div><div data-scene='3' class='lab'>Between these steps, the symbol table keeps track of names like total.</div></div>"
+  }
+}

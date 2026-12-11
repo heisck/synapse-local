@@ -170,3 +170,41 @@ describe("WorkspaceSessionStore screen changes", () => {
     }
   });
 });
+
+describe("WorkspaceSessionStore: what counts as a new screen, and one reply's parts (phase 7 review)", () => {
+  it("counts words from the last change the learner can see, not from a point or a page turned out of sight", () => {
+    const store = new WorkspaceSessionStore();
+    store.noteSpokenText("s", 10);
+    store.applyCommand("s", { type: "show_page", page: 2, workstationId: "ws-1" });
+    store.noteSpokenText("s", 30);
+    expect(store.charsSpokenSinceScreenChange("s")).toBe(30);
+    store.applyCommand("s", { type: "control_element", id: "box", point: true } as WorkspaceUiCommand);
+    store.applyCommand("s", { type: "show_page", page: 3, workstationId: "ws-1", keepHidden: true });
+    expect(store.charsSpokenSinceScreenChange("s")).toBe(30);
+  });
+
+  it("answers an unexplained change at once only once per change", () => {
+    const store = new WorkspaceSessionStore();
+    expect(store.claimUnspokenChangeAnswer("s")).toBe(false);
+    store.applyCommand("s", { type: "show_page", page: 2, workstationId: "ws-1" });
+    expect(store.claimUnspokenChangeAnswer("s")).toBe(true);
+    expect(store.claimUnspokenChangeAnswer("s")).toBe(false);
+    store.applyCommand("s", { type: "show_page", page: 3, workstationId: "ws-1", keepHidden: true });
+    expect(store.claimUnspokenChangeAnswer("s")).toBe(false);
+    store.applyCommand("s", { type: "show_page", page: 4, workstationId: "ws-1" });
+    expect(store.claimUnspokenChangeAnswer("s")).toBe(true);
+  });
+
+  it("starts each reply with no parts and not ended, and keeps sessions apart", () => {
+    const store = new WorkspaceSessionStore();
+    store.countPartInReply("s");
+    store.countPartInReply("s");
+    store.endReply("s");
+    expect(store.hasReplyEnded("s")).toBe(true);
+    expect(store.hasReplyEnded("other")).toBe(false);
+    expect(store.countPartInReply("other")).toBe(1);
+    store.startReply("s");
+    expect(store.hasReplyEnded("s")).toBe(false);
+    expect(store.countPartInReply("s")).toBe(1);
+  });
+});

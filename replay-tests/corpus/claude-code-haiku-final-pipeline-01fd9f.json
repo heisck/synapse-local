@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "01fd9f070c7313a3",
+  "knownModelFaults": [],
+  "box": {
+    "id": "pipeline",
+    "title": "Front end, middle, back end",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1f2937}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;padding:14px;box-sizing:border-box}.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center}.b{border:2px solid #6366f1;border-radius:12px;padding:12px 16px;background:#f5f7ff;font-size:17px;text-align:center;min-width:170px}.mono{font-family:monospace;font-size:18px}.fe{border-color:#0d9488;background:#f0fdfa}.be{border-color:#b45309;background:#fffbeb}.mid{border-color:#7c3aed;background:#f5f3ff}.a{font-size:28px;color:#6366f1}.t{font-size:14px;color:#4b5563;margin-top:4px}</style><div class='wrap'><div class='row'><div class='b mono' data-scene='1'>total = 2 + 3<div class='t'>source (your language)</div></div><div class='a' data-scene='1'>&#8594;</div><div class='b fe' data-scene='2+'>FRONT END<div class='t'>language specific: reads your words</div></div><div class='a' data-scene='2+'>&#8594;</div><div class='b mid mono' data-scene='2+'>intermediate form<div class='t'>same for every machine</div></div><div class='a' data-scene='3'>&#8594;</div><div class='b be' data-scene='3'>BACK END<div class='t'>machine specific: writes steps</div></div><div class='a' data-scene='3'>&#8594;</div><div class='b mono' data-scene='3'>LOAD 2 / ADD 3 / STORE total<div class='t'>target (the machine's steps)</div></div></div></div>"
+  }
+}

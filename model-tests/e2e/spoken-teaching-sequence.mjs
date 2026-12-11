@@ -73,9 +73,11 @@ const STEPS_3 = [
 // SET=4 (decisions 39, 47, 48): a lesson through a slide deck (WS = a deck, e.g. the compiler slides). The tutor must go
 // on by itself (keep_teaching) for KEPT_TURNS turns with no "shall we stop", and "close the chat" must close voice mode.
 const KEPT_TURNS = Number(process.env.KEPT_TURNS ?? 2);
-const asksToStop = (text) => /shall we (stop|continue|move on)|say next|ready for the next|want me to (continue|go on)|should we (stop|continue)|whenever you('| a)re ready|carry on from there|if you'?d like me to|let me know if you('d| would) like/i.test(text);
+const asksToStop = (text) => /shall we (stop|continue|move on)|say next|ready for the next|want me to (continue|go on)|should we (stop|continue)|whenever you('| a)re ready|carry on from there|if you'?d like me to|let me know if you('d| would) like|say the word|pick up (at|from) (slide|page)|(taught|covered) (slides?|pages?) .{0,40}so far/i.test(text);
+// The owner (2026-12-11): examples must not default to one country's names.
+const oneCountryNames = (text) => /\b(Kofi|Kufi|Ama|Kwame|Kwesi|Akosua|Abena|Accra|Kumasi|cedis?)\b/.test(text);
 const STEPS_4 = [
-  ["deck", "Teach me these slides from the start.", (n, c, t, turn) => t.includes("keep_teaching") && turn.keptGoing >= KEPT_TURNS && !asksToStop(turn.spoken) && noQuiz(n)],
+  ["deck", "Teach me these slides from the start.", (n, c, t, turn) => t.includes("keep_teaching") && turn.keptGoing >= KEPT_TURNS && !asksToStop(turn.spoken) && noQuiz(n) && !oneCountryNames(turn.spoken) && !turn.sync?.slideBackAfterHide],
   ["close", "Close the chat.", (n, c, t, turn) => t.includes("end_session") && !turn.voiceOpen],
 ];
 const SET_STEPS = { 2: STEPS_2, 3: STEPS_3, 4: STEPS_4 }[process.env.SET] ?? STEPS;
@@ -101,6 +103,75 @@ const wavFor = (name, phrase) => {
   if (!fs.existsSync(out)) execFileSync("python3", [path.join(HERE, "speak-to-wav.py"), phrase, out]);
   return { out, ms: Math.ceil(((fs.statSync(out).size - 44) / 2 / 48000) * 1000) };
 };
+/**
+ * Phase 7: what the learner hears and sees, read in the page every 200 ms. Audio is timed from each buffer the speech
+ * player starts, so a gap is real silence, not a guess from the status text.
+ */
+function watchVoiceAndBoard() {
+  if (window !== window.top) return;
+  const watch = { audio: [], samples: [], hideAt: null, caughtUp: [] };
+  window.synapseWatch = watch;
+  // When keep_teaching is told the voice caught up: from then the model writes the next part while the last words play.
+  const send = window.fetch;
+  window.fetch = function (input, init) {
+    if (String(input).includes("/api/workspace/scene") && String(init?.body ?? "").includes("voice_caught_up")) watch.caughtUp.push(performance.now());
+    return send.call(this, input, init);
+  };
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (when = 0, ...rest) {
+    const lead = Math.max(0, (when || 0) - this.context.currentTime);
+    watch.audio.push({ at: performance.now() + lead * 1000, ms: (this.buffer?.duration ?? 0) * 1000 });
+    return start.call(this, when, ...rest);
+  };
+  setInterval(() => {
+    const boxes = [...document.querySelectorAll("[data-canvas-element]")].map((n) => n.getAttribute("data-canvas-element")).filter((id) => id !== "slide");
+    watch.samples.push({ at: performance.now(), boxes, curtain: Boolean(document.querySelector("[data-board-curtain]")),
+      slide: Boolean(document.querySelector("[data-testid=slide-viewer]")), ring: document.querySelectorAll("[data-point-ring]").length });
+  }, 200);
+}
+/** Silences while the lesson runs, boxes that flash on and off, time behind the curtain, and points. */
+function syncReport(watch) {
+  if (!watch?.audio.length) return null;
+  const spans = watch.audio.map((a) => [a.at, a.at + a.ms]).sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [from, to] of spans) {
+    const last = merged.at(-1);
+    if (last && from - last[1] < 250) last[1] = Math.max(last[1], to); else merged.push([from, to]);
+  }
+  const first = merged[0][0];
+  const silences = merged.slice(1).map(([from], i) => ({ afterS: Math.round((merged[i][1] - first) / 100) / 10, ms: Math.round(from - merged[i][1]) })).filter((g) => g.ms >= 2500);
+  // A box shown for under a second and then gone is a flash the learner sees as flicker.
+  const runs = new Map(), flashes = [];
+  watch.samples.forEach((sample) => {
+    for (const id of sample.boxes) if (!runs.has(id)) runs.set(id, sample.at);
+    for (const [id, since] of runs) if (!sample.boxes.includes(id)) {
+      if (sample.at - since < 1000 && !sample.curtain) flashes.push({ id, ms: Math.round(sample.at - since) });
+      runs.delete(id);
+    }
+  });
+  let curtainMs = 0, points = 0, boardChanges = 0;
+  watch.samples.forEach((sample, i) => {
+    const before = watch.samples[i - 1];
+    if (!before) return;
+    if (sample.curtain) curtainMs += sample.at - before.at;
+    if (sample.ring && !before.ring) points += 1;
+    if (sample.boxes.join() !== before.boxes.join()) boardChanges += 1;
+  });
+  // Per part: the voice left when keep_teaching was answered, and the silence before the next part's voice. The answer
+  // comes about KEEP_TEACHING_LEAD_S before the part's words end, so a span running on far past it means the next part
+  // joined with no gap (the first version took the gap minutes later as this part's: 480 s "next voice").
+  const parts = watch.caughtUp.map((at) => {
+    const now = merged.findIndex(([, to]) => to >= at - 250);
+    if (now < 0) return null;
+    const [, end] = merged[now], next = merged[now + 1];
+    const endedHere = end - at <= 12_000;
+    return { leftMs: Math.round(Math.max(0, end - at)), silenceMs: endedHere && next ? Math.round(next[0] - end) : 0, joined: !endedHere };
+  }).filter(Boolean);
+  const spokenMs = merged.reduce((sum, [from, to]) => sum + to - from, 0);
+  return { spokenS: Math.round(spokenMs / 1000), longestSilenceMs: Math.max(0, ...silences.map((g) => g.ms)), silences: silences.slice(0, 8), parts,
+    flashes, curtainS: Math.round(curtainMs / 1000), points, boardChanges,
+    slideBackAfterHide: watch.hideAt !== null && watch.samples.some((sample) => sample.at > watch.hideAt + 1000 && sample.slide) };
+}
 const getCanvas = async () => (await (await fetch(`${BASE}/api/workspace/canvas?session=${WS}`, { headers: H })).json()).canvas;
 // The server sends tool calls to its own active workstation. If someone else switches it (the owner opened this app
 // and added a document), the test's turns would change their canvas. So stop the moment the test workstation is not
@@ -126,7 +197,8 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   const mic = process.env.SPOKEN === "1" ? ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${out}%noloop`] : [];
   const b = await chromium.launch({ args: [...mic, "--autoplay-policy=no-user-gesture-required"] });
   const p = await b.newPage({ colorScheme: "dark", viewport: { width: 1440, height: 900 } });
-  await shareVoiceHelper(p);
+  await shareVoiceHelper(p, BASE);
+  await p.addInitScript(watchVoiceAndBoard);
   // Init scripts run in every frame, sandboxed widget frames too, where reading localStorage throws a SecurityError
   // that was counted against the model (round 4 fast runs). They only touch the top page.
   // The page keeps its conversation id in localStorage; a fresh browser per step would start a new conversation.
@@ -156,10 +228,11 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
     if (/voice|transcri|speech|helper|push.?to.?talk|VAD/i.test(m.text())) voiceLog.push(`${Date.now() - t0}ms ${m.text().slice(0, 140)}`);
   });
   const logStart = fs.statSync(DEV_LOG).size;
-  let m = {}, layout = null, heard = "", reply = "", failure = "", problems = [], voiceOpen = true;
+  let sync = null, m = {}, layout = null, heard = "", reply = "", failure = "", problems = [], voiceOpen = true;
   // Parts of the lesson that went on by themselves: a keep_teaching call the voice caught up with (decision 48, same
-  // reply) or a kept-going turn (the fallback when a reply ends after the call).
-  const keptGoing = () => caughtUp.length + sent.filter((body) => body.includes("go on with the lesson")).length;
+  // reply) or a kept-going turn (the fallback when a reply ends after the call), including one told the lesson did not
+  // move (l9 eval: three such turns went uncounted, and the run waited 15 minutes for turns that had already run).
+  const keptGoing = () => caughtUp.length + sent.filter((body) => body.includes("go on with the lesson") || body.includes("the lesson did not move")).length;
   try {
     await p.goto(BASE, { waitUntil: "networkidle" });
     await p.getByRole("button", { name: /Voice mode|Resume voice/ }).click();
@@ -190,7 +263,19 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
     // KEPT_TURNS parts went on, read the screen mid-lesson, as a learner would see it, and stop there.
     const deckStep = process.env.SET === "4" && name === "deck";
     if (deckStep) {
-      for (const until = Date.now() + 15 * 60_000; keptGoing() < KEPT_TURNS && Date.now() < until;) await p.waitForTimeout(1000);
+      // HIDE_SLIDES=1: the learner turns the slides off after the first part; they must stay off for the rest.
+      let hid = process.env.HIDE_SLIDES !== "1";
+      for (const until = Date.now() + 15 * 60_000; keptGoing() < KEPT_TURNS && Date.now() < until;) {
+        if (!hid && keptGoing() >= 1) {
+          hid = true;
+          // As the app shows it: the mascot opens the navigation rail, Slides is one click there, then the rail closes.
+          await p.locator("[data-testid=corner-mascot]").click();
+          await p.locator("[data-testid=slides-toggle]").click();
+          await p.getByRole("button", { name: "Collapse workstations" }).click();
+          await p.evaluate(() => { window.synapseWatch.hideAt = performance.now(); });
+        }
+        await p.waitForTimeout(1000);
+      }
       await p.evaluate(() => { window.synapseTestKeptGoingLimit = 0; });
     }
     // A turn that is still thinking shows no speech yet, so also wait for the tutor to be listening again.
@@ -206,6 +291,7 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
     // While words are highlighted, the box holds a screen-reader copy plus the visible words; read one of them.
     reply = await p.evaluate(() => { const box = document.querySelector("[data-testid=reply-words]"); return (box?.querySelector("p.sr-only") ?? box)?.textContent?.slice(0, 400) ?? ""; });
     await p.screenshot({ path: path.join(OUT, `teach-${provider}-${model}-${name}.png`) });
+    sync = syncReport(await p.evaluate(() => window.synapseWatch ?? null));
     if (KEEP_CONVERSATION) carriedStorage = await p.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
     // Every box on its own too, scrolled into view, since a grid of many boxes scrolls.
     for (const el of await p.locator("[data-canvas-element]").all()) {
@@ -219,17 +305,20 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   const log = readLogSince(DEV_LOG, logStart);
   // Every turn writes server lines; an empty log means DEV_LOG names another file, and every tool and log check would pass blind.
   if (!log.trim()) failure ||= `DEV_LOG ${DEV_LOG} did not grow during the step: point it at this server's output`;
+  // Phase 7: a run whose voice was refused passed with the text alone, so the timing checks measured nothing.
+  const voiceStopped = log.match(/speech stopped, keeping text reply[^\n]*\n?[^\n]*/)?.[0];
+  if (voiceStopped) failure ||= `the voice stopped, so sync was not measured: ${voiceStopped.replace(/\s+/g, " ").slice(0, 160)}`;
   const tools = toolsCalledInLog(log);
   const cur = await getCanvas();
   const fresh = added(prev, cur);
   let passed = false;
   // Closing the page stops the deck lesson mid-reply on purpose; any other dropped reply is a failure.
   if (!(process.env.SET === "4" && name === "deck" && keptGoing() >= KEPT_TURNS)) failure ||= turnInterruption(log);
-  try { passed = !failure && Boolean(check(fresh, cur, tools, { sent, reply, spoken: spoken.join(" "), voiceOpen, keptGoing: keptGoing() })); } catch (e) { failure ||= String(e); }
+  try { passed = !failure && Boolean(check(fresh, cur, tools, { sent, reply, spoken: spoken.join(" "), voiceOpen, keptGoing: keptGoing(), sync })); } catch (e) { failure ||= String(e); }
   // A failed check names itself, so the row says what was expected without opening the script.
   if (!passed && !failure) failure = `check not met: ${String(check).replace(/\s+/g, " ").slice(0, 220)}`;
   const row = { step: name, passed, seconds: Math.round((Date.now() - t0) / 1000), firstSpeechMs: firstSpeechAt && turnStartedAt ? firstSpeechAt - turnStartedAt : null, tools, newBoxes: fresh.map((e) => `${e.id}:${[...new Set(types(e))].join("+")}${e.textSize ? `(${e.textSize})` : ""}`),
-    problems, logProblems: auditDevLog(log), ...(recompiledDuring(log) ? { recompiled: true } : {}), overlaps: m.overlaps?.length ?? null, layout: layout && { ...layout, typingOnly: fresh.filter(isTypingOnlyWidget).map((e) => e.id) }, heard: heard.slice(0, 90), reply: reply.slice(0, 300), errors: errors.filter((e) => !/status of 409/.test(e)).slice(0, 3), failure, ...(heard ? {} : { voiceLog: voiceLog.slice(-8) }) };
+    problems, sync, unspokenChanges: (log.match(/after a screen change nobody talked about/g) ?? []).length, unspokenAnsweredAtOnce: (log.match(/answered at once: the last screen change/g) ?? []).length, logProblems: auditDevLog(log), ...(recompiledDuring(log) ? { recompiled: true } : {}), overlaps: m.overlaps?.length ?? null, layout: layout && { ...layout, typingOnly: fresh.filter(isTypingOnlyWidget).map((e) => e.id) }, heard: heard.slice(0, 90), reply: reply.slice(0, 300), errors: errors.filter((e) => !/status of 409/.test(e)).slice(0, 3), failure, ...(heard ? {} : { voiceLog: voiceLog.slice(-8) }) };
   results.push(row);
   console.log(JSON.stringify(row));
   // The raw trace of each step, for whoever fixes the next failure: a summary row alone hides the cause (Meta-Harness,
@@ -238,7 +327,7 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   fs.mkdirSync(trace, { recursive: true });
   fs.writeFileSync(path.join(trace, "dev.log"), log);
   fs.writeFileSync(path.join(trace, "canvas.json"), JSON.stringify(cur, null, 1));
-  fs.writeFileSync(path.join(trace, "turn.json"), JSON.stringify({ ...row, sent, reply, spoken, voiceOpen, keptGoing: keptGoing(), caughtUp }, null, 1));
+  fs.writeFileSync(path.join(trace, "turn.json"), JSON.stringify({ ...row, sent, reply, spoken, voiceOpen, keptGoing: keptGoing(), caughtUp, voiceLog }, null, 1));
   prev = cur;
   // A used-up subscription fails every later step the same way (Antigravity, 2026-12-10: 9 of 11 steps): stop, so the
   // run says why instead of scoring the model 2/11.

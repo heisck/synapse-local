@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "eca7ff0cbed1e12b",
+  "knownModelFaults": [],
+  "box": {
+    "id": "reasons_idea",
+    "title": "Why high-level languages",
+    "content": "<style>html,body{margin:0;height:100%;font-family:system-ui,sans-serif;color:#1d1d1f}.wrap{display:flex;flex-direction:column;justify-content:center;height:100%;gap:14px;padding:18px;box-sizing:border-box}.r{font-size:18px}.bar{height:34px;border-radius:6px;display:flex;align-items:center;padding-left:12px;color:#fff;font-weight:600;margin-bottom:8px;font-family:ui-monospace,monospace}.hi{background:#4a6cf7}.lo{background:#e08a2e}.cap{font-size:14px;color:#666}</style><div class='wrap'><div data-scene='1' class='r'><b>Reason 1:</b> closer to how humans think about problems.</div><div data-scene='2' class='r'><b>Reason 2:</b> the compiler spots some obvious mistakes.</div><div data-scene='3' class='r'><b>Reason 3:</b> the program is shorter.</div><div data-scene='3' style='margin-top:10px'><div class='bar hi' style='width:30%'>high-level: 1 line</div><div class='bar lo' style='width:90%'>machine: 3 lines</div><div class='cap'>The same sum, counted in lines.</div></div></div>"
+  }
+}

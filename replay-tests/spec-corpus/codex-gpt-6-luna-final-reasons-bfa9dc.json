@@ -1,0 +1,56 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "bfa9dcd9eeb55691",
+  "box": {
+    "id": "reasons",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "nodes": [
+              {
+                "id": "read",
+                "label": "Closer to human thinking"
+              },
+              {
+                "id": "short",
+                "label": "Fewer written instructions"
+              },
+              {
+                "id": "catch",
+                "label": "Compiler catches some mistakes"
+              },
+              {
+                "id": "result",
+                "label": "Faster program development"
+              }
+            ],
+            "edges": [
+              {
+                "from": "read",
+                "to": "result"
+              },
+              {
+                "from": "short",
+                "to": "result"
+              },
+              {
+                "from": "catch",
+                "to": "result"
+              }
+            ],
+            "direction": "right"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

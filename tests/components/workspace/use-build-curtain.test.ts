@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CURTAIN_DELAY_MS, CURTAIN_SETTLE_MAX_MS, useBuildCurtain, widgetsToWaitFor } from "@/components/workspace/use-build-curtain";
+import { CURTAIN_DELAY_MS, CURTAIN_RETRY_LINGER_MS, CURTAIN_SETTLE_MAX_MS, useBuildCurtain, widgetsToWaitFor } from "@/components/workspace/use-build-curtain";
 import { noteWidgetReady } from "@/lib/widgets/live-widgets";
 import type { CanvasState } from "@/lib/workspace/canvas-state";
 
@@ -75,15 +75,32 @@ describe("useBuildCurtain", () => {
     act(() => noteWidgetReady("a"));
     expect(result.current.up).toBe(true);
     act(() => result.current.composing(false));
+    expect(result.current.up).toBe(true);
+    act(() => { vi.advanceTimersByTime(CURTAIN_RETRY_LINGER_MS); });
     expect(result.current.up).toBe(false);
     info.mockRestore();
   });
 
-  it("lowers the curtain when a call ends without landing", () => {
+  it("lowers the curtain a moment after a call ends without landing", () => {
     const { result } = renderHook(() => useBuildCurtain());
     act(() => result.current.composing(true));
     act(() => { vi.advanceTimersByTime(CURTAIN_DELAY_MS); });
     act(() => result.current.composing(false));
+    expect(result.current.up).toBe(true);
+    act(() => { vi.advanceTimersByTime(CURTAIN_RETRY_LINGER_MS); });
+    expect(result.current.up).toBe(false);
+  });
+
+  it("keeps the curtain up through a refused call that is sent again at once", () => {
+    const { result } = renderHook(() => useBuildCurtain());
+    act(() => result.current.composing(true));
+    act(() => { vi.advanceTimersByTime(CURTAIN_DELAY_MS); });
+    act(() => result.current.composing(false));
+    act(() => { vi.advanceTimersByTime(CURTAIN_RETRY_LINGER_MS - 100); });
+    act(() => result.current.composing(true));
+    act(() => { vi.advanceTimersByTime(CURTAIN_RETRY_LINGER_MS); });
+    expect(result.current.up).toBe(true);
+    act(() => result.current.landed(board, canvasOf(text("old"), text("new"))));
     expect(result.current.up).toBe(false);
   });
 });

@@ -1,0 +1,81 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "68fba4b292f4c13c",
+  "box": {
+    "id": "compiler_stages",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "nodes": [
+              {
+                "id": "source",
+                "label": "Source"
+              },
+              {
+                "id": "scan",
+                "label": "Scanner: tokens"
+              },
+              {
+                "id": "parse",
+                "label": "Parser: structure"
+              },
+              {
+                "id": "sem",
+                "label": "Semantic checks"
+              },
+              {
+                "id": "opt",
+                "label": "Optimizer"
+              },
+              {
+                "id": "gen",
+                "label": "Code generator"
+              },
+              {
+                "id": "target",
+                "label": "Target"
+              }
+            ],
+            "edges": [
+              {
+                "from": "source",
+                "to": "scan"
+              },
+              {
+                "from": "scan",
+                "to": "parse"
+              },
+              {
+                "from": "parse",
+                "to": "sem"
+              },
+              {
+                "from": "sem",
+                "to": "opt"
+              },
+              {
+                "from": "opt",
+                "to": "gen"
+              },
+              {
+                "from": "gen",
+                "to": "target"
+              }
+            ],
+            "direction": "right",
+            "directed": true
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

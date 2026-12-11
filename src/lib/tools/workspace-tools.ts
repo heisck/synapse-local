@@ -2,6 +2,7 @@ import type { FoundImage } from "../widgets/find-commons-images";
 import type { FoundVideo } from "../widgets/find-commons-videos";
 import { describeArgShape } from "./describe-arg-shape";
 import { describeBadJson } from "./describe-bad-json";
+import { NEXT_PART_STARTS_SPOKEN, NO_RECAP } from "./lesson-pacing";
 import { LAB_EXAMPLE, buildTalkerPrompt, buildTeachingPrompt, type TeachingOptions } from "./teaching-prompt";
 import type { DocumentElement, PageAnalysis } from "../documents/document-types";
 import { MASCOT_CORNERS, VISUAL_WIDTH_RANGE, type MascotCorner, type VoiceLayout, type VisualSize } from "../voice/voice-screen";
@@ -37,6 +38,8 @@ export type WorkspaceLayoutOption = VoiceLayout | "visual-only";
 export interface WorkspaceUiState {
   workstationId: string | null;
   viewerVisible: boolean;
+  /** The learner hid the slides with the Slides option: the tutor may turn the page, but the slides stay hidden (phase 7). */
+  slidesHiddenByLearner?: boolean;
   page: number;
   layout: VoiceLayout;
   size: VisualSize;
@@ -56,7 +59,7 @@ export interface WorkspaceUiState {
 
 export type WorkspaceUiCommand =
   | { type: "inspect_scene"; requestId: string; targetId?: string }
-  | { type: "show_page"; page: number; workstationId: string | null }
+  | { type: "show_page"; page: number; workstationId: string | null; keepHidden?: boolean }
   | { type: "hide_page" }
   | {
       type: "set_layout";
@@ -83,11 +86,11 @@ export type WorkspaceUiCommand =
   /** Browser only (decision 20): the boxes of a put_elements call still streaming in, shown until set_canvas; null drops them. */
   | { type: "preview_canvas"; canvas: CanvasState | null }
   /** Drives a live box: state paths in a ui box, or a command to a widget's synapse.on handler. Held until the voice gets there. */
-  | { type: "control_element"; id: string; set?: Record<string, unknown>; command?: { name: string; args?: unknown } }
+  | { type: "control_element"; id: string; set?: Record<string, unknown>; command?: { name: string; args?: unknown }; point?: true }
   /** Browser only (decision 47): voice mode closes once this turn's speech has ended. */
   | { type: "end_session" }
   /** Browser only (decision 48): once this turn's speech has ended, voice mode starts the next lesson turn itself. */
-  | { type: "keep_teaching"; requestId?: string };
+  | { type: "keep_teaching"; requestId?: string; endsReply?: boolean };
 
 export interface CanonicalToolSpec {
   name: string;
@@ -134,7 +137,7 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
   {
     name: "show_page",
     description:
-      "Display a page or slide of the active document on screen. Does not return page text; call perceive_page to read its content.",
+      "Display a page or slide of the active document on screen. Returns the page's words when they are already read; otherwise call perceive_page to read its content.",
     parameters: {
       type: "object",
       properties: {
@@ -319,7 +322,7 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
   {
     name: "control_element",
     description:
-      "Drive a box that is already on screen, timed to your voice: it runs when your speech reaches the words you said just before this call, so say \"look at the top one\" and then call it. For a ui box, set state paths (e.g. {\"/highlight\": 2}); for a widget box, send a command its script registered with synapse.on, or \"scene\" with {\"n\": 2} for data-scene parts. Say a sentence or two about each scene before cueing the next. Faster than put_elements for highlighting, stepping or animating.",
+      "Drive a box that is already on screen, timed to your voice: it runs when your speech reaches the words you said just before this call, so say \"look at the top one\" and then call it. The box glows as it runs, so the learner's eye goes to it. With only id, it just points at the box (any kind: text, picture, chart, code), the way a presenter points at the part they are talking about. For a ui box, set state paths (e.g. {\"/highlight\": 2}); for a widget box, send a command its script registered with synapse.on, or \"scene\" with {\"n\": 2} for data-scene parts. Say a sentence or two about each scene before cueing the next. Faster than put_elements for highlighting, stepping or animating.",
     parameters: {
       type: "object",
       properties: {
@@ -346,6 +349,22 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
   },
 ] as const;
 
+/** show_page's result while the learner has the slides turned off. */
+export const SLIDES_HIDDEN_NOTE = "The learner turned the slides off, so this page is not shown: only they can show the slides again. Teach this page through your boxes, without reading the slide aloud, and turn to each next page with show_page as usual.";
+
+/** Fewer spoken characters than this after a screen change means it was not explained (a short sentence is ~60). */
+export const SPOKEN_AFTER_CHANGE_MIN_CHARS = 60;
+/**
+ * A reply ends after this many lesson parts and the next turn goes on with the lesson. Haiku broke off its reply with a
+ * spoken recap and "say the word and I'll pick up at slide twenty three" after the 8th and 9th part, in both phase 7
+ * deck evals, though the tool told it to go on; a reply ended here goes on by itself with no recap.
+ */
+export const KEEP_TEACHING_PARTS_PER_REPLY = 6;
+const REPLY_ENDED = "This reply has ended; your next turn goes on with the lesson when your voice ends. End this reply now, with no more words and no more tool calls: no summary, no goodbye.";
+// r9 eval: Haiku read the note's reasons aloud ("Only your reply's text is spoken, so here is what it means"), so it
+// also says to talk only about the subject.
+const UNSPOKEN_CHANGE_NOTE = "The learner was told almost nothing about what you last put on screen: only your reply's text is spoken, and your thinking is never heard. First, in plain spoken words, walk the learner through what is on screen now, naming each part as they look at it. Talk only about the subject: never about this note, your voice, or the screen catching up.";
+
 /** Limits on one control_element call, so a model can't flood the page. */
 export const CONTROL_LIMITS = { paths: 12, jsonChars: 2_000, commandChars: 40 } as const;
 
@@ -357,11 +376,22 @@ export interface ToolExecutionDeps {
   getActiveWorkstation: () => Promise<WorkstationRecord | null>;
   setWorkstationPage: (id: string, page: number) => Promise<WorkstationRecord | null>;
   processPage: (workstation: WorkstationRecord, page: number) => Promise<PageAnalysis>;
+  /** A page already read, from the cache only: never starts reading, so show_page stays fast. */
+  readCachedPage?: (workstation: WorkstationRecord, page: number) => Promise<PageAnalysis | null>;
   renderPageDataUrl?: (workstation: WorkstationRecord, page: number) => Promise<string | null>;
   getUiState: () => WorkspaceUiState;
   applyCommand: (command: WorkspaceUiCommand) => WorkspaceUiState;
   /** Records a cue to a box; true when no words were spoken since the last cue to it (decision 43). */
   recordCue?: (boxId: string) => boolean;
+  /** Spoken characters since the board, a slide or a scene last changed; Infinity before any change. */
+  charsSpokenSinceScreenChange?: () => number;
+  /** True once per screen change: keep_teaching then answers at once instead of waiting (r5 eval). */
+  claimUnspokenChangeAnswer?: () => boolean;
+  /** Counts a keep_teaching call in this reply and returns the count (phase 7). */
+  countPartInReply?: () => number;
+  /** Marks this reply as ended by keep_teaching at the part cap; later calls in it are refused (phase 7). */
+  endReply?: () => void;
+  hasReplyEnded?: () => boolean;
   /** The commands a widget box's current code registered, when the page has measured it; undefined when unknown. */
   widgetCommands?: (boxId: string) => string[] | undefined;
   /** Searches for pictures (Wikimedia Commons). */
@@ -537,6 +567,24 @@ function syncCanvasSlide(deps: ToolExecutionDeps, viewerVisible: boolean) {
   if (next !== canvas) deps.applyCommand({ type: "set_canvas", canvas: next, history: "keep" });
 }
 
+const SHOWN_PAGE_WORDS_MAX = 4_000;
+
+/**
+ * Phase 7 r5 eval: the model turned each slide with show_page, then spent a round trip on perceive_page and filled the
+ * wait with "I'll read its text and build its picture". A page already read comes back with show_page; one not yet
+ * read is never read here, so turning a page stays instant.
+ */
+async function readShownPageWords(deps: ToolExecutionDeps, active: WorkstationRecord, page: number): Promise<{ words?: string }> {
+  if (!deps.readCachedPage) return {};
+  try {
+    const cached = await deps.readCachedPage(active, page);
+    return cached ? { words: cached.rawText.slice(0, SHOWN_PAGE_WORDS_MAX) } : {};
+  } catch (error) {
+    console.warn("[WorkspaceTools] could not read the shown page from the cache; the model can call perceive_page", { page, error: error instanceof Error ? error.message : String(error) });
+    return {};
+  }
+}
+
 export async function executeWorkspaceTool(
   toolName: string,
   rawArgs: unknown,
@@ -551,6 +599,12 @@ export async function executeWorkspaceTool(
   if (spec && unknownArgs.length) {
     console.warn("[WorkspaceTools] refused unknown arguments", { toolName, unknownArgs });
     return { ok: false, result: { error: `${toolName} has no argument ${unknownArgs.join(", ")}. Call it as ${describeToolSignature(spec)}.` } };
+  }
+  // Told to end the reply at the part cap, Haiku pointed at a box, called keep_teaching again and recapped the lesson
+  // (r4 eval, 2026-12-11). Nothing more happens in this reply: the next turn goes on.
+  if (deps.hasReplyEnded?.()) {
+    console.info("[WorkspaceTools] refused a call after keep_teaching ended the reply", { toolName });
+    return { ok: false, result: { error: REPLY_ENDED } };
   }
 
   if (toolName === "get_workspace_state") {
@@ -602,6 +656,13 @@ export async function executeWorkspaceTool(
       const unknownHides = Array.isArray(args.elements) ? args.elements.filter((item) => isHideOnly(item) && !onBoard.has(String(asRecord(item).id))) : [];
       if (unknownHides.length) args = { ...args, elements: (args.elements as unknown[]).filter((item) => !unknownHides.includes(item)) };
       change = checkWidgetPages(putCanvasElements(canvas, args.elements, args.columns, args.rows), args.elements);
+      // Only the learner brings back slides they hid; the rest of the call stands. Hidden before the room is counted:
+      // counted, the unseen slide made a 3-row widget "overflow" and that widget was hidden (r4 eval).
+      const putSlide = change.ok ? change.canvas.elements.find((e) => e.kind === "slide") : undefined;
+      if (change.ok && putSlide && !putSlide.hidden && !ui.viewerVisible && ui.slidesHiddenByLearner) {
+        console.info("[WorkspaceTools] slide box kept hidden: the learner hid the slides", { toolName });
+        change = { ...change, canvas: syncSlideElement(change.canvas, false) };
+      }
       if (change.ok && unknownHides.length) {
         const ids = unknownHides.map((item) => String(asRecord(item).id).slice(0, 40)).join(", ");
         change = { ...change, notes: [...(change.notes ?? []), `${ids} ${unknownHides.length === 1 ? "is" : "are"} not on the board, so there was nothing to hide.`] };
@@ -646,7 +707,7 @@ export async function executeWorkspaceTool(
     // A slide box the model placed or revealed opens the document viewer, and hiding it closes the viewer.
     const slide = change.canvas.elements.find((e) => e.kind === "slide");
     const wasSlide = canvas.elements.find((e) => e.kind === "slide");
-    if (slide && !slide.hidden && !ui.viewerVisible) {
+    if (slide && !slide.hidden && !ui.viewerVisible && !ui.slidesHiddenByLearner) {
       if (!active) return { ok: false, result: { error: "No document is open, so there is no slide to show. Ask the user to open one, or use a text box." } };
       deps.applyCommand({ type: "show_page", page: (ui.workstationId === active.id ? ui.page : 0) || active.currentPage || 1, workstationId: active.id });
     } else if (wasSlide && !wasSlide.hidden && (!slide || slide.hidden) && ui.viewerVisible) {
@@ -720,10 +781,17 @@ export async function executeWorkspaceTool(
       console.warn("[WorkspaceTools] control refused", { id: args.id, error });
       return { ok: false, result: { error } };
     };
-    if (!element) return fail(`No shown box ${JSON.stringify(args.id)}. Boxes you can control: ${shown.join(", ") || "none"}.`);
+    if (!element) {
+      const all = canvas.elements.filter((item) => !item.hidden && item.kind !== "slide").map((item) => item.id);
+      return fail(`No shown box ${JSON.stringify(args.id)}. Boxes you can point at: ${all.join(", ") || "none"}; of those, you can control ${shown.join(", ") || "none"}.`);
+    }
     const jsonSize = (value: unknown) => JSON.stringify(value ?? null).length;
     let command: WorkspaceUiCommand;
-    if (element.kind === "ui") {
+    if (args.set === undefined && args.command === undefined && args.args === undefined) {
+      // Only id: point at the box (phase 7 chunk 6, owner 2026-12-11: "circle or highlight the part being discussed").
+      if (element.kind === "slide") return fail(`${element.id} is the slide: zoom into a part of it with set_viewport instead.`);
+      command = { type: "control_element", id: element.id, point: true };
+    } else if (element.kind === "ui") {
       const set = asRecord(args.set);
       const paths = Object.keys(set);
       if (args.command !== undefined || !paths.length) return fail(`${element.id} is a ui box: pass set, an object of state paths, e.g. {"/highlight": 2}.`);
@@ -744,11 +812,11 @@ export async function executeWorkspaceTool(
       command = { type: "control_element", id: element.id, command: { name: args.command.trim(), ...(args.args !== undefined ? { args: args.args } : {}) } };
     } else {
       const picture = element.kind === "image" ? " To point at parts of a picture, draw it as a ui box: an Image with marks and highlight bound to $state." : "";
-      return fail(`${element.id} is ${/^[aeiou]/.test(element.kind) ? "an" : "a"} ${element.kind} box, which has nothing to control.${picture} Boxes you can control: ${shown.join(", ") || "none"}.`);
+      return fail(`${element.id} is ${/^[aeiou]/.test(element.kind) ? "an" : "a"} ${element.kind} box, which has nothing to control: pass only id to point at it.${picture} Boxes you can control: ${shown.join(", ") || "none"}.`);
     }
     deps.applyCommand(command);
     const silent = deps.recordCue?.(element.id) ?? false;
-    console.info("[WorkspaceTools] control held for speech", { id: element.id, kind: element.kind, ...(silent ? { noWordsSinceLastCue: true } : {}) });
+    console.info("[WorkspaceTools] control held for speech", { id: element.id, kind: element.kind, does: command.point ? "point" : command.command?.name ?? "set", ...(silent ? { noWordsSinceLastCue: true } : {}) });
     // 2026-12-09: Sonnet cued scenes 2 to 5 of the compiler pipeline back to back, so they ran together and three stages
     // were never explained. The browser spreads such cues out; this tells the model to talk between them.
     const held = "Runs when your voice reaches this point. Script errors and the new state show in get_workspace_state.";
@@ -757,19 +825,40 @@ export async function executeWorkspaceTool(
   }
 
   if (toolName === "keep_teaching" && deps.waitForVoice) {
-    // Claude Code asks the model again after every tool result, so a reply never ends at this call: sonnet went on to
-    // the next slide in the same reply 44 times, its boxes landing while the voice was still slides behind. So the
-    // call waits for the voice, and the next part is built when the voice gets there (compiler deck eval, 2026-12-10).
-    const startedAt = Date.now();
     // A deck taught to its last slide does not go on by itself: Haiku called this after slide 53 and its next turn said
     // there was nothing left to teach (2026-12-10).
     const active = await deps.getActiveWorkstation();
     const ui = deps.getUiState();
-    const page = active && ui.workstationId === active.id && ui.viewerVisible ? ui.page : 0;
+    const page = active && ui.workstationId === active.id && (ui.viewerVisible || ui.slidesHiddenByLearner) ? ui.page : 0;
     if (active && page && page >= active.pageCount) {
       console.info("[WorkspaceTools] keep_teaching on the document's last page", { page, pageCount: active.pageCount });
       return { ok: true, result: { next: `The slide on screen is the last of the ${active.pageCount} in the document, so the lesson does not go on by itself. Close it in one or two sentences now, and do not call keep_teaching again.` } };
     }
+  }
+  if (toolName === "keep_teaching" && deps.waitForVoice) {
+    // r5 eval: Haiku cued a box's last scene and called keep_teaching in the same message, six times. Waiting first left
+    // the scene landing at the end of the voice, a gap, and only then words about it. Answered at once, the words are
+    // written while the voice is still on the part before, and follow the change with no gap. Once per change.
+    const said = deps.charsSpokenSinceScreenChange?.() ?? Infinity;
+    if (said < SPOKEN_AFTER_CHANGE_MIN_CHARS && deps.claimUnspokenChangeAnswer?.()) {
+      console.info("[WorkspaceTools] keep_teaching answered at once: the last screen change has no words after it", { charsSpoken: said });
+      // The page still learns the lesson goes on: Haiku said the words and ended its reply without the second call, and
+      // the lesson stopped (r6 eval). A closing question after it still waits for the learner.
+      const command: WorkspaceUiCommand = { type: "keep_teaching" };
+      deps.applyCommand(command);
+      return { ok: true, result: { next: `${UNSPOKEN_CHANGE_NOTE} Say it now, in this same reply: the learner sees the change when your voice reaches it, and your words follow it. Then call keep_teaching again.` }, command };
+    }
+  }
+  const replyFull = toolName === "keep_teaching" && Boolean(deps.waitForVoice) && (deps.countPartInReply?.() ?? 0) >= KEEP_TEACHING_PARTS_PER_REPLY;
+  if (replyFull) {
+    console.info("[WorkspaceTools] keep_teaching ends this reply; the next turn goes on", { parts: KEEP_TEACHING_PARTS_PER_REPLY });
+    deps.endReply?.();
+  }
+  if (toolName === "keep_teaching" && deps.waitForVoice && !replyFull) {
+    // Claude Code asks the model again after every tool result, so a reply never ends at this call: sonnet went on to
+    // the next slide in the same reply 44 times, its boxes landing while the voice was still slides behind. So the
+    // call waits for the voice, and the next part is built when the voice gets there (compiler deck eval, 2026-12-10).
+    const startedAt = Date.now();
     const status = await deps.waitForVoice();
     console.info("[WorkspaceTools] keep_teaching waited for the voice", { status, durationMs: Date.now() - startedAt });
     if (status === "cancelled") {
@@ -778,25 +867,28 @@ export async function executeWorkspaceTool(
     if (status === "workspace_disconnected") {
       return { ok: false, result: { error: "The learner's screen is not connected. End this reply." } };
     }
-    return {
-      ok: true,
-      result: {
-        next: status === "voice_caught_up"
-          ? "Your voice is finishing what you said. Go on now in this same reply: show the next part and teach it, then call keep_teaching again."
-          : "Your voice is still speaking. Go on now in this same reply with the next part, then call keep_teaching again.",
-      },
-    };
+    const next = status === "voice_caught_up"
+      ? `Your voice is finishing what you said. Go on now in this same reply: ${NEXT_PART_STARTS_SPOKEN} ${NO_RECAP}`
+      : `Your voice is still speaking. Go on now in this same reply: ${NEXT_PART_STARTS_SPOKEN} ${NO_RECAP}`;
+    // Phase 7: a box that lands and is never talked about is a screen change in silence. Thinking is never heard.
+    const said = deps.charsSpokenSinceScreenChange?.() ?? Infinity;
+    if (said < SPOKEN_AFTER_CHANGE_MIN_CHARS) {
+      console.info("[WorkspaceTools] keep_teaching after a screen change nobody talked about", { charsSpoken: said });
+      return { ok: true, result: { next: `${UNSPOKEN_CHANGE_NOTE} ${next}` } };
+    }
+    return { ok: true, result: { next } };
   }
 
   if (toolName === "end_session" || toolName === "keep_teaching") {
-    const command: WorkspaceUiCommand = { type: toolName };
+    // endsReply: the page drops any words the model still writes and starts the next turn (r4 eval).
+    const command: WorkspaceUiCommand = toolName === "keep_teaching" && replyFull ? { type: toolName, endsReply: true } : { type: toolName };
     deps.applyCommand(command);
     console.info("[WorkspaceTools] after this turn's speech", { tool: toolName });
     return {
       ok: true,
       result: toolName === "end_session"
         ? { closing: "The session closes once your voice has said this reply. If you already said goodbye, end this reply with no more words; otherwise say one short goodbye." }
-        : { next: "Your next turn starts when your voice ends, unless the learner speaks first. End this reply here." },
+        : { next: replyFull ? REPLY_ENDED : "Your next turn starts when your voice ends, unless the learner speaks first. End this reply here, with no more words: no summary, no goodbye." },
       command,
     };
   }
@@ -893,10 +985,18 @@ export async function executeWorkspaceTool(
       };
     }
     await deps.setWorkstationPage(active.id, page);
+    const words = await readShownPageWords(deps, active, page);
+    if (deps.getUiState().slidesHiddenByLearner) {
+      // The page turns so the lesson keeps its place, but the slides the learner hid stay hidden.
+      const command: WorkspaceUiCommand = { type: "show_page", page, workstationId: active.id, keepHidden: true };
+      deps.applyCommand(command);
+      console.info("[WorkspaceTools] page turned behind the learner's hidden slides", { page });
+      return { ok: true, result: { displayed: false, page, pageCount: active.pageCount, document: active.name, ...words, note: SLIDES_HIDDEN_NOTE }, command };
+    }
     const command: WorkspaceUiCommand = { type: "show_page", page, workstationId: active.id };
     deps.applyCommand(command);
     syncCanvasSlide(deps, true);
-    return { ok: true, result: { displayed: true, page, pageCount: active.pageCount, document: active.name }, command };
+    return { ok: true, result: { displayed: true, page, pageCount: active.pageCount, document: active.name, ...words }, command };
   }
 
   if (toolName === "perceive_page") {
@@ -1045,8 +1145,9 @@ const BOX_TEXT_CHARS = { state: 200, now: 90 } as const;
  * ends on `}`. Returns the arguments with `elements` holding the hides, then the listed boxes, then the one box.
  */
 export function mergeOneBoxCall(args: Record<string, unknown>): Record<string, unknown> | string {
-  const { element, hide, ...rest } = args;
-  if (element === undefined && hide === undefined) return args;
+  const lifted = liftHideOutOfBoxes(args);
+  const { element, hide, ...rest } = lifted;
+  if (element === undefined && hide === undefined) return lifted;
   if (element !== undefined && (!element || typeof element !== "object" || Array.isArray(element))) return "element must be one box object, e.g. {\"id\": \"pipeline\", \"kind\": \"widget\", \"content\": \"...\"}.";
   if (hide !== undefined && (!Array.isArray(hide) || hide.some((id) => typeof id !== "string"))) return "hide must be a list of box ids, e.g. [\"scene_one\"].";
   if (rest.elements !== undefined && !Array.isArray(rest.elements)) return "elements must be a list of boxes; for one box use element.";
@@ -1054,6 +1155,34 @@ export function mergeOneBoxCall(args: Record<string, unknown>): Record<string, u
   const given = new Set([...listed, element].map((item) => (item && typeof item === "object" ? (item as { id?: unknown }).id : undefined)));
   const hides = ((hide as string[] | undefined) ?? []).filter((id) => !given.has(id)).map((id) => ({ id, hidden: true }));
   return { ...rest, elements: [...hides, ...listed, ...(element !== undefined ? [element] : [])] };
+}
+
+/**
+ * Sonnet wrote `hide` inside the box (`element: {id, ..., hide: [...]}`) in every call of the owner's 2026-12-10 lesson.
+ * The box ignored it, so the old boxes stayed and the model told the learner "the hide didn't take". A list of ids
+ * inside a box means the call's hide list, so it moves there.
+ */
+function liftHideOutOfBoxes(args: Record<string, unknown>): Record<string, unknown> {
+  const boxes = [args.element, ...(Array.isArray(args.elements) ? args.elements : [])];
+  const inner = boxes.flatMap((box) => {
+    const record = box && typeof box === "object" && !Array.isArray(box) ? (box as Record<string, unknown>) : undefined;
+    return record && Array.isArray(record.hide) && record.hide.every((id) => typeof id === "string") ? [record.hide as string[]] : [];
+  });
+  if (!inner.length) return args;
+  const strip = (box: unknown) => {
+    if (!box || typeof box !== "object" || Array.isArray(box) || !Array.isArray((box as Record<string, unknown>).hide)) return box;
+    const kept = { ...(box as Record<string, unknown>) };
+    delete kept.hide;
+    return kept;
+  };
+  const outer = Array.isArray(args.hide) ? (args.hide as unknown[]) : args.hide === undefined ? [] : undefined;
+  if (!outer) return args; // a malformed outer hide is refused with its own message
+  return {
+    ...args,
+    ...(args.element !== undefined ? { element: strip(args.element) } : {}),
+    ...(Array.isArray(args.elements) ? { elements: args.elements.map(strip) } : {}),
+    hide: [...new Set([...outer, ...inner.flat()])],
+  };
 }
 
 /** Compiles each widget page this call wrote (never runs it): a page that can't run is refused with its line. */
@@ -1120,7 +1249,7 @@ function describeDocument(activeWorkstation: WorkstationRecord | null, uiState: 
     ? (uiState.workstationId === activeWorkstation.id ? uiState.page : 0) || activeWorkstation.currentPage
     : 1;
   return activeWorkstation
-    ? `Active document: "${activeWorkstation.name}" (${activeWorkstation.format.toUpperCase()}, ${activeWorkstation.pageCount} pages, currently on page ${effectivePage}, viewer ${uiState.viewerVisible ? "visible" : "hidden"}).`
+    ? `Active document: "${activeWorkstation.name}" (${activeWorkstation.format.toUpperCase()}, ${activeWorkstation.pageCount} pages, currently on page ${effectivePage}, viewer ${uiState.slidesHiddenByLearner ? "hidden by the learner: they turned the slides off, so teach each page through your boxes; show_page still turns to the next page and gives you its words, and the slides stay hidden" : uiState.viewerVisible ? "visible" : "hidden"}).`
     : "No document workstation is currently active.";
 }
 

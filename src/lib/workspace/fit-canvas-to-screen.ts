@@ -279,9 +279,16 @@ export function widgetFitScript(limits: { min: number; max: number } = FIT_SCALE
     if (unpinned) grow(document.body, measureWidgetContent(document.body, scale).margins);
     for (const [el, less] of grown) grow(el, less);
   };
+  // Frame-high, or as high as the body's inside: our own body{padding:2px} leaves a height:100% wrapper 4 px short of
+  // the frame, which the 1 px test missed, so a centred 8-step flow stayed cut off top and bottom (phase 7 r9 eval).
+  const fillsFrame = (height) => {
+    const px = (v) => parseFloat(v) || 0, look = getComputedStyle(document.body);
+    const inside = innerHeight - px(look.paddingTop) - px(look.paddingBottom) - px(look.borderTopWidth) - px(look.borderBottomWidth);
+    return Math.abs(height - innerHeight) <= 1 || Math.abs(height - inside) <= 1;
+  };
   const fixedToFrame = (el) => {
     const look = getComputedStyle(el);
-    if (look.overflowY !== "visible" || Math.abs(el.getBoundingClientRect().height - innerHeight) > 1) return null;
+    if (look.overflowY !== "visible" || !fillsFrame(el.getBoundingClientRect().height)) return null;
     if (el.scrollHeight <= el.clientHeight + 1) return null;
     // Grown, it stays at least a frame high less what sits outside it (the body's padding, a title above) and its own
     // padding, so the whole widget is one frame high when the content fits.

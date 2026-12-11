@@ -13,6 +13,7 @@ function isPutElements(tool: string): boolean {
  * Decision 20: while a put_elements call streams in, each box whose spec has ended is shown at once as a preview on
  * top of the canvas the learner sees. The real call then replaces the previews (set_canvas), or, refused, drops them
  * (`canvas: null` when its result goes back). Videos wait for the real call, which checks each one first.
+ * The call's start is a preview of the board as it is, so the browser knows a build is under way (phase 7).
  * Returns a command only when there is something new to show.
  */
 export function createStreamedCanvasPreviewer(getCanvas: () => CanvasState, logContext: Record<string, unknown> = {}) {
@@ -32,9 +33,12 @@ export function createStreamedCanvasPreviewer(getCanvas: () => CanvasState, logC
     }
     if (!isPutElements(event.tool)) return null;
     if (event.partialJson === "") {
+      // The call has started: the board is being built from now, so the curtain can rise while it is written. A one-box
+      // call (`element`) has no box that ends before the call does, so it raised nothing and its widget loaded in view.
       shownCount = 0;
       startedAt = Date.now();
-      return null;
+      previewing = true;
+      return { type: "preview_canvas", canvas: getCanvas() };
     }
     const parts = readFinishedJsonParts(event.partialJson);
     const finished = Array.isArray(parts.elements) ? parts.elements : [];

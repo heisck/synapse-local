@@ -35,8 +35,11 @@ export function CanvasBoard({
   onWidgetEvent,
   replyClearOf,
   curtain,
+  pointAt,
 }: {
   onWidgetEvent?: WidgetEventHandler;
+  /** Boxes the voice has just reached glow once (phase 7 chunk 6); a new key glows them again. */
+  pointAt?: { ids: readonly string[]; key: number };
   /** While the next part is built (decision 45): covers the grid, which keeps rendering underneath, but not the reply. */
   curtain?: ReactNode;
   canvas: CanvasState;
@@ -122,8 +125,12 @@ export function CanvasBoard({
                 data-kind={element.kind}
                 aria-label={element.title || element.id.replaceAll("_", " ")}
                 style={{ gridColumn: `${cell.column} / span ${cell.columnSpan}`, gridRow: `${cell.row} / span ${cell.rowSpan}` }}
-                className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card/80 p-3 text-left"
+                data-pointed={pointAt?.ids.includes(element.id) ? "" : undefined}
+                className="relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card/80 p-3 text-left"
               >
+                {pointAt?.ids.includes(element.id) && (
+                  <span key={pointAt.key} data-point-ring="" aria-hidden className="pointer-events-none absolute inset-0 z-10 rounded-2xl" />
+                )}
                 {element.title && element.kind !== "slide" && (
                   <h3 className="mb-2 shrink-0 truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{element.title}</h3>
                 )}

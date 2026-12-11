@@ -27,6 +27,11 @@ export interface VoiceScreenPrefs {
   offerQuiz: boolean;
   /** Two models per turn (decision 16): a fast talker answers aloud while the chosen model builds. Off until evals pass. */
   fastReplies: boolean;
+  /**
+   * The learner hid the document's slides with the Slides option (phase 7). It sticks, per document: the tutor may
+   * still turn the page, but only the learner shows the slides again (2026-12-10: the model kept bringing them back).
+   */
+  hideSlides: boolean;
 }
 
 export const VOICE_LAYOUTS: readonly VoiceLayout[] = [
@@ -47,6 +52,7 @@ export const DEFAULT_VOICE_SCREEN: VoiceScreenPrefs = {
   mascotCorner: "bottom-left",
   offerQuiz: false,
   fastReplies: false,
+  hideSlides: false,
 };
 
 function parseVisualWidth(value: unknown): VisualWidth {
@@ -84,6 +90,7 @@ function parse(raw: string | null): VoiceScreenPrefs {
         : DEFAULT_VOICE_SCREEN.mascotCorner,
       offerQuiz: typeof saved.offerQuiz === "boolean" ? saved.offerQuiz : DEFAULT_VOICE_SCREEN.offerQuiz,
       fastReplies: typeof saved.fastReplies === "boolean" ? saved.fastReplies : DEFAULT_VOICE_SCREEN.fastReplies,
+      hideSlides: typeof saved.hideSlides === "boolean" ? saved.hideSlides : DEFAULT_VOICE_SCREEN.hideSlides,
     };
   } catch (error) {
     console.warn("[VoiceScreen] the stored layout could not be read; using the default.", error);

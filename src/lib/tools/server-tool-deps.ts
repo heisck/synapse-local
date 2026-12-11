@@ -27,6 +27,7 @@ export function createServerToolExecutionDeps(sessionKey: string, signal?: Abort
     },
     setWorkstationPage: (id, page) => wsStore.setPage(id, page),
     processPage: (ws, page) => scheduler.requestPage(ws, page, { signal }),
+    readCachedPage: (ws, page) => getSharedPageCache().get(ws.fingerprint, page),
     renderPageDataUrl: async (ws, page) => {
       const rendered = await docHelper.renderPage(ws.filePath, page, { maxSide: 960, signal });
       return `data:${rendered.mimeType};base64,${rendered.imageBase64}`;
@@ -34,6 +35,11 @@ export function createServerToolExecutionDeps(sessionKey: string, signal?: Abort
     getUiState: () => sessionStore.getState(sessionKey),
     applyCommand: (command) => sessionStore.applyCommand(sessionKey, command),
     recordCue: (boxId) => sessionStore.recordCue(sessionKey, boxId),
+    charsSpokenSinceScreenChange: () => sessionStore.charsSpokenSinceScreenChange(sessionKey),
+    claimUnspokenChangeAnswer: () => sessionStore.claimUnspokenChangeAnswer(sessionKey),
+    countPartInReply: () => sessionStore.countPartInReply(sessionKey),
+    endReply: () => sessionStore.endReply(sessionKey),
+    hasReplyEnded: () => sessionStore.hasReplyEnded(sessionKey),
     widgetCommands: (boxId) => sessionStore.widgetCommandsFor(sessionKey, boxId),
     checkYouTube: (id) => checkYouTubeVideo(id),
     correctImageUrl: correctCommonsImageFolder,

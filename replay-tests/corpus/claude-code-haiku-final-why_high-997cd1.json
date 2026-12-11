@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "997cd1a336507b22",
+  "knownModelFaults": [],
+  "box": {
+    "id": "why_high",
+    "title": "Same job, fewer lines",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;background:transparent;color:#1d1d1f}.wrap{display:flex;flex-direction:column;justify-content:center;gap:24px;height:100%;padding:16px;box-sizing:border-box}.row{display:flex;align-items:center;gap:20px}.lbl{width:200px;font-weight:700;font-size:18px}.box{border:2px solid #4a6fa5;border-radius:10px;padding:14px 18px;background:#f4f7fb}pre{margin:0;font-family:ui-monospace,monospace;font-size:18px;line-height:1.6}.count{font-size:20px;font-weight:700;color:#4a6fa5}</style><div class='wrap'><div class='row'><div class='lbl'>High-level</div><div class='box'><pre>total = 2 + 3</pre></div><div class='count'>1 line</div></div><div class='row' data-scene='2'><div class='lbl'>Machine language</div><div class='box'><pre>LOAD 2<br>ADD 3<br>STORE total</pre></div><div class='count'>3 lines</div></div></div>"
+  }
+}

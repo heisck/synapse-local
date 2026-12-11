@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "8b0409605098423f",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compile_flow",
+    "title": "Compilation: source to target",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1f2937}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;padding:14px;box-sizing:border-box}.row{display:flex;align-items:center;gap:14px}.b{border:2px solid #6366f1;border-radius:12px;padding:14px 18px;background:#f5f7ff;font-family:monospace;font-size:19px;text-align:center}.c{background:#eef2ff;font-family:system-ui;font-weight:700;font-size:20px}.a{font-size:30px;color:#6366f1}.err{border-color:#dc2626;background:#fef2f2;font-family:system-ui;font-size:16px}.eq{font-family:system-ui;font-size:17px;color:#4b5563;text-align:center}</style><div class='wrap'><div class='row'><div class='b'>total = 2 + 3<br><span style='font-family:system-ui;font-size:14px'>source program</span></div><div class='a'>&#8594;</div><div class='b c'>COMPILER</div><div class='a'>&#8594;</div><div class='b'>LOAD 2<br>ADD 3<br>STORE total<br><span style='font-family:system-ui;font-size:14px'>target program</span></div></div><div class='a'>&#8595;</div><div class='b err'>Error messages (if any)</div><div class='eq'>Both programs give the same result: 5.</div></div>"
+  }
+}

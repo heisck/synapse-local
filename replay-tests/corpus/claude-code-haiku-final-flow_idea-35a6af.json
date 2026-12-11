@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "35a6af12a089b186",
+  "knownModelFaults": [],
+  "box": {
+    "id": "flow_idea",
+    "title": "Compilation, step by step",
+    "content": "<style>html,body{margin:0;height:100%;font-family:system-ui,sans-serif;color:#1d1d1f}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;padding:16px;box-sizing:border-box}.box{border:2px solid #4a6cf7;border-radius:10px;padding:12px 20px;background:#f4f6ff;font-family:ui-monospace,monospace;font-size:18px;text-align:center}.comp{background:#e9f7ee;border-color:#2e8b57;font-family:system-ui,sans-serif;font-weight:700;font-size:20px}.tgt{background:#fff7ec;border-color:#e08a2e}.err{border-color:#d33;background:#fff0f0;color:#a11;font-family:system-ui,sans-serif;font-size:16px}.arrow{font-size:26px;color:#666;font-weight:700}.lab{font-size:14px;color:#666;font-family:system-ui,sans-serif}</style><div class='wrap'><div data-scene='1' class='box'>source program: total = 2 + 3</div><div data-scene='1' class='arrow'>&#8595;</div><div data-scene='1' class='box comp'>Compiler</div><div data-scene='2' class='arrow'>&#8595;</div><div data-scene='2' class='box tgt'>target program: LOAD 2 / ADD 3 / STORE total</div><div data-scene='2' class='lab'>Same job, different language.</div><div data-scene='3' class='box err'>Error messages: sent back to you if the source has mistakes</div><div data-scene='3' class='box tgt'>Input &#8594; target program &#8594; Output (runs later)</div></div>"
+  }
+}

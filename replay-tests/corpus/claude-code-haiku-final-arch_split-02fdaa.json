@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "02fdaa199ff3814a",
+  "knownModelFaults": [],
+  "box": {
+    "id": "arch_split",
+    "title": "Front end and back end",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;background:transparent;gap:20px}.row{display:flex;align-items:center;gap:16px}.box{border:2px solid #888;border-radius:12px;padding:14px 18px;text-align:center;min-width:150px}.box h3{margin:0 0 6px;font-size:14px;color:#555}.code{font-family:monospace;font-size:17px}.il{border-color:#2a6df4;color:#2a6df4;font-weight:700;font-size:20px}.arrow{font-size:30px;color:#2a6df4}.fe{background:rgba(42,109,244,.08)}.be{background:rgba(40,160,90,.08)}.tag{font-size:14px;color:#555;text-align:center}</style><div class='row'><div class='box' data-scene='1+'><h3>Source language</h3><div class='code'>C, Java, Python</div></div><div class='arrow' data-scene='1+'>→</div><div class='box fe' data-scene='1+'><h3>Front end</h3><div class='tag'>depends on the language</div></div><div class='arrow' data-scene='1+'>→</div><div class='box il' data-scene='1+'>Intermediate<br>language</div><div class='arrow' data-scene='2+'>→</div><div class='box be' data-scene='2+'><h3>Back end</h3><div class='tag'>depends on the machine</div></div><div class='arrow' data-scene='2+'>→</div><div class='box' data-scene='2+'><h3>Target language</h3><div class='code'>x86 / ARM</div></div></div><div class='box' data-scene='3+' style='border-color:#28a05a'><h3>Retargeting</h3><div class='code'>New machine? Write only a new back end.</div></div><script>(function(){function show(n){document.querySelectorAll('[data-scene]').forEach(function(e){var s=e.getAttribute('data-scene');var on=s.endsWith('+')?n>=parseInt(s,10):n==parseInt(s,10);e.style.visibility=on?'visible':'hidden';});}show(1);window.synapse&&synapse.on&&synapse.on('scene',function(a){show(a.n);});})();</script>"
+  }
+}

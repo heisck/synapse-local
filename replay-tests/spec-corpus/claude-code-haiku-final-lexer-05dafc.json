@@ -1,0 +1,136 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "05dafc5d79f9c2eb",
+  "box": {
+    "id": "lexer",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md",
+            "align": "center"
+          },
+          "children": [
+            "chips",
+            "key"
+          ]
+        },
+        "chips": {
+          "type": "Row",
+          "props": {
+            "gap": "md",
+            "align": "center"
+          },
+          "children": [
+            "k1",
+            "i1",
+            "o1",
+            "l1",
+            "p1"
+          ]
+        },
+        "k1": {
+          "type": "Card",
+          "props": {
+            "title": "Keyword"
+          },
+          "children": [
+            "k1t"
+          ]
+        },
+        "k1t": {
+          "type": "Text",
+          "props": {
+            "text": "int",
+            "tone": "info"
+          },
+          "children": []
+        },
+        "i1": {
+          "type": "Card",
+          "props": {
+            "title": "Identifier"
+          },
+          "children": [
+            "i1t"
+          ]
+        },
+        "i1t": {
+          "type": "Text",
+          "props": {
+            "text": "a",
+            "tone": "info"
+          },
+          "children": []
+        },
+        "o1": {
+          "type": "Card",
+          "props": {
+            "title": "Operator"
+          },
+          "children": [
+            "o1t"
+          ]
+        },
+        "o1t": {
+          "type": "Text",
+          "props": {
+            "text": "=",
+            "tone": "info"
+          },
+          "children": []
+        },
+        "l1": {
+          "type": "Card",
+          "props": {
+            "title": "Literal"
+          },
+          "children": [
+            "l1t"
+          ]
+        },
+        "l1t": {
+          "type": "Text",
+          "props": {
+            "text": "5",
+            "tone": "info"
+          },
+          "children": []
+        },
+        "p1": {
+          "type": "Card",
+          "props": {
+            "title": "Punctuation"
+          },
+          "children": [
+            "p1t"
+          ]
+        },
+        "p1t": {
+          "type": "Text",
+          "props": {
+            "text": ";",
+            "tone": "info"
+          },
+          "children": []
+        },
+        "key": {
+          "type": "Callout",
+          "props": {
+            "title": "Lexical errors",
+            "text": "A character the language does not allow, such as # in int a# = 5;, is reported here.",
+            "tone": "warning"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

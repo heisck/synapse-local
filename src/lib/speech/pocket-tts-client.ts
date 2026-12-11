@@ -196,7 +196,36 @@ const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
 ];
+/**
+ * Short forms read out in full. Measured with Pocket TTS 4.0.1 and Parakeet (phase 7 chunk 5): "Fig." came back as
+ * "Figon" and "vs." dropped the next word in some takes.
+ */
+const SHORT_FORMS: Record<string, string> = {
+  "vs.": "versus", "etc.": "et cetera", "fig.": "figure", "cf.": "compare", "approx.": "about", "eq.": "equation",
+};
+const SHORT_FORM = /(?<![\w.])(vs\.|etc\.|fig\.|cf\.|approx\.|eq\.)(?=[\s,;:)]|$)/gi;
+/**
+ * Unit symbols after a number, read as words: 4.0.1 dropped the "h" of "km/h" and read "0.2 s" as "0.2 Z". One-letter
+ * units need a space after the number, so "1990s" and "2x" are left alone.
+ */
+const UNITS: Record<string, string> = {
+  "km/h": "kilometres per hour", "m/s": "metres per second", mph: "miles per hour",
+  ms: "milliseconds", min: "minutes", px: "pixels", km: "kilometres", cm: "centimetres", mm: "millimetres",
+  kg: "kilograms", mg: "milligrams", s: "seconds", h: "hours", m: "metres", g: "grams",
+  Hz: "hertz", kHz: "kilohertz", MHz: "megahertz", GHz: "gigahertz", KB: "kilobytes", MB: "megabytes", GB: "gigabytes", TB: "terabytes",
+};
+const UNIT_AFTER_NUMBER = /(\d(?:[\d,]*\d)?(?:\.\d+)?)(?:\s?(km\/h|m\/s|mph|ms|min|px|km|cm|mm|kg|mg|kHz|MHz|GHz|Hz|KB|MB|GB|TB)|\s(s|h|m|g))\b(?!\/)/g;
 const ROMAN_NUMERAL = /^(?:X{0,2}(?:IX|IV|V?I{0,3}))$/;
+
+/**
+ * Letters said one by one, with spaces: measured on 4.0.1, "H T T P" and "M L" came back right every time, while
+ * "H, T, T, P" paused after each letter and "M.L., U.I." ran together ("MLNUI").
+ */
+function spellLetters(word: string): string {
+  return SAID_AS_WORDS.has(word) || ROMAN_NUMERAL.test(word) || (word.length > 3 && /[AEIOU]/.test(word))
+    ? word
+    : word.split("").join(" ");
+}
 
 /** Normalizes numbers, dates, operators, initials, and curly quotes so Pocket TTS speaks them clearly. */
 export function prepareForPocket(text: string): string {
@@ -215,6 +244,19 @@ export function prepareForPocket(text: string): string {
     .replace(/(\d)\s?%/g, "$1 percent")
     .replace(/\be\.g\.,?/gi, "for example")
     .replace(/\bi\.e\.,?/gi, "that is")
+    .replace(SHORT_FORM, (short: string, _found: string, at: number, whole: string) =>
+      // A short form that ends the sentence keeps its full stop.
+      `${SHORT_FORMS[short.toLowerCase()]}${/^(?:\s+[A-Z]|\s*$)/.test(whole.slice(at + short.length)) ? "." : ""}`,
+    )
+    .replace(/\s+&\s+/g, " and ")
+    .replace(/\bO\(\s*([^()]{1,30}?)\s*\)/g, "big O of $1")
+    .replace(/(?<![\w.])([a-zA-Z])\(\s*([^()]{1,30}?)\s*\)/g, "$1 of $2")
+    // Measured: 4.0.1 skips a short aside in brackets, "(ML)" in every take; said between commas it is kept.
+    .replace(/\s+\(([^()]{1,80})\)(\s*[.,;:!?])?/g, (_whole, aside: string, after?: string) => `, ${aside}${after?.trim() || ","}`)
+    .replace(UNIT_AFTER_NUMBER, (_whole, number: string, unit?: string, single?: string) => `${number} ${UNITS[unit ?? single ?? ""]}`)
+    // A fraction is "over"; two numbers with a two-digit side are a date or a ratio ("12/25", "24/7"), kept (review).
+    .replace(/(?<![\w/])([a-z]|\d+(?:\.\d+)?)\s?\/\s?([a-z]|\d+(?:\.\d+)?)(?![\w/])/g, (whole: string, top: string, bottom: string) =>
+      /^\d/.test(top) && /^\d/.test(bottom) && (/^\d{2}/.test(top) || /^\d{2}/.test(bottom)) ? whole : `${top} over ${bottom}`)
     .replace(/\b(?:[A-Za-z]\.){2,}/g, (initials: string, at: number, whole: string) =>
       `${initials.replace(/\./g, "").toUpperCase()}${/^(?:\s+[A-Z]|\s*$)/.test(whole.slice(at + initials.length)) ? ". " : " "}`,
     )
@@ -228,14 +270,16 @@ export function prepareForPocket(text: string): string {
     .replace(/\s*=\s*/g, " equals ")
     .replace(/ > /g, " is greater than ")
     .replace(/ < /g, " is less than ")
-    .replace(/\b[A-Z]{2,5}\b(?!'[A-Za-z])/g, (word) =>
-      SAID_AS_WORDS.has(word) || ROMAN_NUMERAL.test(word) || (word.length > 3 && /[AEIOU]/.test(word))
-        ? word
-        : word.split("").join(", "),
-    )
+    .replace(/\b([A-Z]{2,5})(s?)\b(?!'[A-Za-z])/g, (_whole, word: string, plural: string) => {
+      const said = spellLetters(word);
+      // Measured: "G P U's" came back as GPUs, "G P U s" as GPUS (the s said as a letter).
+      return `${said}${plural && said !== word ? "'s" : plural}`;
+    })
     .replace(/ {2,}/g, " ")
+    // A symbol said as a word leaves a space before the next comma ("total, =, two" → "total, equals , two").
+    .replace(/ +([,;:!?])/g, "$1")
     .trim()
-    .replace(/(?<![\d.,:/])\b(?:0|[1-9]\d{0,3})\b(?![.,:/]\d)/g, (digits) => numberWords(Number(digits)));
+    .replace(/(?<![\d.,:/$£€])\b(?:0|[1-9]\d{0,3})\b(?![.,:/]\d)/g, (digits) => numberWords(Number(digits)));
 }
 
 /** Signed 16-bit little-endian PCM bytes to floats in [-1, 1). */

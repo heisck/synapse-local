@@ -163,6 +163,30 @@ describe("scene widgets from real lessons", () => {
     }
   }, 30_000);
 
+  it("shrinks a height:100% wrapper that our body padding leaves a few pixels short of the frame (phase 7 r9 eval)", async () => {
+    // Haiku's outline_idea: html and body 100% high, a centred column 100% high. Our body{padding:2px} made it 296 px in a
+    // 300 px frame, so the frame-high test missed it and the steps stayed cut off top and bottom.
+    const steps = Array.from({ length: 8 }, (_, n) => `<div class="c"${n === 0 ? ' id="first"' : n === 7 ? ' id="last"' : ""}>Step ${n + 1}</div>`).join("");
+    const html = `<style>html,body{height:100%}.w{height:100%;display:flex;flex-direction:column;justify-content:center;gap:10px;font-size:16px}.c{border:2px solid #4a7dff;padding:6px 12px}</style>`
+      + `<div class="w">${steps}</div>`;
+    const page = await browser.newPage();
+    try {
+      await page.setViewportSize({ width: 660, height: 300 });
+      await page.setContent(buildWidgetDocument(html, {}, true));
+      await page.waitForTimeout(500);
+      const seen = await page.evaluate(() => ({
+        zoom: Number(document.body.style.zoom || 1),
+        top: document.getElementById("first")!.getBoundingClientRect().top,
+        bottom: document.getElementById("last")!.getBoundingClientRect().bottom,
+      }));
+      expect(seen.zoom).toBeLessThan(1);
+      expect(seen.top).toBeGreaterThanOrEqual(0);
+      expect(seen.bottom).toBeLessThanOrEqual(301);
+    } finally {
+      await page.close();
+    }
+  }, 30_000);
+
   it("leaves a full-frame wrapper whose content fits alone (2026-12-10)", async () => {
     const html = `<style>body{margin:0}.w{display:flex;align-items:center;justify-content:center;height:100vh}</style><div class="w" id="w"><b>small</b></div>`;
     const page = await browser.newPage();

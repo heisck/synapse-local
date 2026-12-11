@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "b030707193863852",
+  "knownModelFaults": [],
+  "box": {
+    "id": "architecture",
+    "title": "Front end, middle, back end",
+    "content": "<div style='font-family:system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:22px;font-size:19px'><div style='display:flex;gap:16px;align-items:center;flex-wrap:wrap;justify-content:center'><div style='background:#eef;padding:14px 20px;border-radius:12px;font-family:monospace'>result = a + b</div><div style='font-size:28px'>→</div><div style='background:#fde;padding:14px 20px;border-radius:14px;text-align:center'><b>Front end</b><br><span style='font-size:15px'>reads the source language</span></div><div style='font-size:28px'>→</div><div style='background:#ffe;padding:14px 20px;border-radius:12px;font-family:monospace'>middle form</div><div style='font-size:28px'>→</div><div style='background:#fde;padding:14px 20px;border-radius:14px;text-align:center'><b>Back end</b><br><span style='font-size:15px'>makes code for one machine</span></div><div style='font-size:28px'>→</div><div style='background:#efe;padding:14px 20px;border-radius:12px;font-family:monospace'>LOAD a<br>ADD b<br>STORE result</div></div><div data-scene='2' style='background:#f5f5f5;padding:14px 22px;border-radius:12px;max-width:820px;text-align:center'>New machine? Replace only the back end. The front end stays.</div></div>"
+  }
+}

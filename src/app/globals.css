@@ -173,3 +173,19 @@
 
 /* The quiz's wait after a wrong answer (QUIZ_WRONG_ADVANCE_MS): the bar empties as the next question nears. */
 @keyframes quiz-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* The box the voice has just reached glows, then fades (phase 7 chunk 6, POINT_GLOW_MS). With reduced motion it stays
+   lit without the fade and goes when the voice screen clears it. */
+@keyframes box-point-glow {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+[data-point-ring] {
+  box-shadow: inset 0 0 0 3px var(--ring), 0 0 18px 2px color-mix(in oklch, var(--ring) 45%, transparent);
+  animation: box-point-glow 2.4s ease-out forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-point-ring] { animation: none; }
+}

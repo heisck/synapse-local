@@ -1,0 +1,71 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "8523983c22efef88",
+  "box": {
+    "id": "mistake_check",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Row",
+          "props": {
+            "gap": "lg",
+            "align": "center"
+          },
+          "children": [
+            "bad",
+            "a1",
+            "msg"
+          ]
+        },
+        "bad": {
+          "type": "Card",
+          "props": {
+            "title": "Your code"
+          },
+          "children": [
+            "badT"
+          ]
+        },
+        "badT": {
+          "type": "Text",
+          "props": {
+            "text": "total = 2 +",
+            "tone": "warning"
+          },
+          "children": []
+        },
+        "a1": {
+          "type": "Heading",
+          "props": {
+            "text": "→",
+            "level": 1
+          },
+          "children": []
+        },
+        "msg": {
+          "type": "Card",
+          "props": {
+            "title": "Compiler report"
+          },
+          "children": [
+            "msgT"
+          ]
+        },
+        "msgT": {
+          "type": "Text",
+          "props": {
+            "text": "Error: nothing after the + sign",
+            "tone": "danger"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

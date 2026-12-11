@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "6952ffda69d8c956",
+  "knownModelFaults": [],
+  "box": {
+    "id": "stages",
+    "title": "Inside the compiler",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1f2937}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:16px;padding:14px;box-sizing:border-box}.box{border:2px solid #6366f1;border-radius:12px;padding:14px 20px;background:#f5f7ff;text-align:center;min-width:420px}.lbl{font-family:system-ui;font-weight:700;font-size:18px;margin-bottom:6px}.mono{font-family:monospace;font-size:20px}.tok span{display:inline-block;border:1px solid #9ca3af;border-radius:6px;padding:4px 8px;margin:3px;background:#fff}.a{font-size:26px;color:#6366f1}.sm{font-size:15px;color:#4b5563}</style><div class='wrap'><div class='box' data-scene='1'><div class='lbl'>1. Scanner (lexical analysis): cut into tokens</div><div class='tok'><span>total</span><span>=</span><span>2</span><span>+</span><span>3</span></div></div><div class='box' data-scene='2+'><div class='lbl'>2. Parser (syntax analysis): build the tree</div><div class='mono'>=<br>&nbsp;&nbsp;total &nbsp;&nbsp;+<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;2 &nbsp;3</div></div><div class='box' data-scene='3+'><div class='lbl'>3. Semantic analysis: check meaning</div><div class='sm'>Symbol table: total = name; 2 and 3 = numbers. Adding numbers is allowed. &#10003;</div></div><div class='box' data-scene='4'><div class='lbl'>4. Code generator: write target steps</div><div class='mono'>LOAD 2<br>ADD 3<br>STORE total</div></div></div>"
+  }
+}

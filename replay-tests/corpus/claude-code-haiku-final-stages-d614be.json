@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "d614be8a2974a49d",
+  "knownModelFaults": [],
+  "box": {
+    "id": "stages",
+    "title": "The stages, with total = 2 + 3",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;background:transparent;color:#1d1d1f}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;height:100%;padding:16px;box-sizing:border-box}.chips{display:flex;gap:10px}.chip{border:2px solid #4a6fa5;border-radius:8px;padding:10px 16px;background:#f4f7fb;font-family:ui-monospace,monospace;font-size:20px}.name{font-size:18px;font-weight:700;color:#4a6fa5}.tree{font-family:ui-monospace,monospace;font-size:20px;line-height:1.5;text-align:center}.note{font-size:18px;color:#1d1d1f}</style><div class='wrap'><div data-scene='1' class='chips'><span class='chip'>total</span><span class='chip'>=</span><span class='chip'>2</span><span class='chip'>+</span><span class='chip'>3</span></div><div class='name' data-scene='1'>Scanner: cuts the code into tokens</div><div data-scene='2' class='tree'><div>=</div><div>&nbsp;&nbsp;&nbsp;&nbsp;total&nbsp;&nbsp;&nbsp;+</div><div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;2&nbsp;&nbsp;3</div></div><div class='name' data-scene='2'>Parser: builds the structure, like a sentence diagram</div><div data-scene='3' class='note'>Semantic analysis: checks meaning, such as total being a name that exists</div><div data-scene='4' class='note'>Optimizer, then code generator: writes LOAD 2 / ADD 3 / STORE total</div></div>"
+  }
+}

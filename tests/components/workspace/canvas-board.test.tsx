@@ -111,6 +111,22 @@ describe("CanvasBoard", () => {
     expect(withReply.container.querySelector("[data-canvas-board]")!.parentElement!.className).not.toContain("mb-16");
   });
 
+  it("lights only the pointed boxes, and lights them again for a new point at the same box", () => {
+    sizeBoard(1200, 612);
+    const { container, rerender } = render(<CanvasBoard canvas={GRID} slide={null} pointAt={{ ids: ["notes"], key: 1 }} />);
+    const ring = () => container.querySelector("[data-canvas-element='notes'] [data-point-ring]");
+    const first = ring();
+    expect(first).not.toBeNull();
+    expect(first?.getAttribute("aria-hidden")).toBe("true");
+    expect(container.querySelectorAll("[data-point-ring]")).toHaveLength(1);
+    expect(container.querySelector("[data-canvas-element='notes']")?.hasAttribute("data-pointed")).toBe(true);
+    rerender(<CanvasBoard canvas={GRID} slide={null} pointAt={{ ids: ["notes"], key: 2 }} />);
+    expect(ring()).not.toBeNull();
+    expect(ring()).not.toBe(first);
+    rerender(<CanvasBoard canvas={GRID} slide={null} />);
+    expect(container.querySelector("[data-point-ring]")).toBeNull();
+  });
+
   it("covers the grid with the curtain while the next part is built, keeping the boxes under it and the reply in view", () => {
     sizeBoard(1200, 612);
     const { container, rerender } = render(<CanvasBoard canvas={GRID} slide={null} reply={<p>words</p>} curtain={<p>Building</p>} />);

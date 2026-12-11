@@ -1,0 +1,77 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "0a2fac8a01eb3757",
+  "box": {
+    "id": "source_prog",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Row",
+          "props": {
+            "gap": "lg",
+            "align": "center"
+          },
+          "children": [
+            "c1",
+            "c2",
+            "c3"
+          ]
+        },
+        "c1": {
+          "type": "Card",
+          "props": {
+            "title": "C"
+          },
+          "children": [
+            "t1"
+          ]
+        },
+        "t1": {
+          "type": "Text",
+          "props": {
+            "text": "total = 2 + 3;"
+          },
+          "children": []
+        },
+        "c2": {
+          "type": "Card",
+          "props": {
+            "title": "Java"
+          },
+          "children": [
+            "t2"
+          ]
+        },
+        "t2": {
+          "type": "Text",
+          "props": {
+            "text": "int total = 2 + 3;"
+          },
+          "children": []
+        },
+        "c3": {
+          "type": "Card",
+          "props": {
+            "title": "Python"
+          },
+          "children": [
+            "t3"
+          ]
+        },
+        "t3": {
+          "type": "Text",
+          "props": {
+            "text": "total = 2 + 3"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

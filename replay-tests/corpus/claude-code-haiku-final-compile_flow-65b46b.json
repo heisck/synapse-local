@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "65b46b25d987b1ea",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compile_flow",
+    "title": "Compilation: translate first, run later",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;background:transparent;color:#1d1d1f}@media(prefers-color-scheme:dark){body{color:#f2f2f7}}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;height:100%}.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center}.box{border:2px solid #5b6cff;border-radius:14px;padding:14px 18px;min-width:190px;text-align:center}.comp{background:#5b6cff22;font-weight:600;font-size:18px}.lbl{font-size:13px;opacity:.7;margin-bottom:6px}code{font-family:ui-monospace,monospace;font-size:17px;white-space:pre}.arrow{font-size:30px;opacity:.6}.err{border-color:#d93025;color:#d93025}</style><div class='wrap'><div class='row'><div class='box'><div class='lbl'>Source program</div><code>total = a + b</code></div><div class='arrow'>&#8594;</div><div class='box comp'>Compiler</div><div class='arrow'>&#8594;</div><div class='box' data-scene='2'><div class='lbl'>Target program (same meaning)</div><code>LOAD a\nADD b\nSTORE total</code></div></div><div class='row'><div class='box' data-scene='3'><div class='lbl'>Input (values)</div><code>a = 2, b = 3</code></div><div class='arrow' data-scene='3'>&#8594;</div><div class='box' data-scene='3'><div class='lbl'>Output (run later)</div><code>total = 5</code></div></div><div class='box err' data-scene='2'>Error messages come from the compiler</div></div>"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "b7bca43bb206cdf4",
+  "knownModelFaults": [],
+  "box": {
+    "id": "s4_compile",
+    "title": "Compilation: translate first, then run",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100%;background:transparent;color:inherit}.row{display:flex;align-items:center;gap:18px;font-size:22px}.box{border:2px solid currentColor;border-radius:10px;padding:14px 18px;text-align:center}.arrow{font-size:30px}.hi{background:#fde68a;color:#111;border-radius:10px}</style><div style='text-align:center'><div class='row'><div class='box' data-scene='1'>Source program<br><small>total = 2 + 3</small></div><div class='arrow' data-scene='2'>→</div><div class='box' data-scene='2'>Compiler<br><small>translates the whole program</small></div><div class='arrow' data-scene='3'>→</div><div class='box' data-scene='3'>Target program<br><small>machine instructions</small></div><div class='arrow' data-scene='4'>→</div><div class='box' data-scene='4'>Output<br><small>5</small></div></div></div><script>synapse.on('scene', function(a){ /* scenes handled by page */ });</script>"
+  }
+}

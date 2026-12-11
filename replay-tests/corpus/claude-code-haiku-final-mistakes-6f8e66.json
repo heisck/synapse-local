@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "6f8e661190ba9aff",
+  "knownModelFaults": [],
+  "box": {
+    "id": "mistakes",
+    "title": "The compiler also spots mistakes",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1d2330}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;height:100%;padding:16px;box-sizing:border-box}.code{font-family:ui-monospace,monospace;font-size:22px;border:2px solid #4a6fa5;border-radius:12px;padding:16px 22px;background:#f2f6fc;white-space:pre}.bad{border-color:#c0392b;background:#fdecea}.msg{font-size:18px;color:#c0392b;border:2px solid #c0392b;border-radius:12px;padding:12px 18px;background:#fff}.ok{color:#1e7d46;border-color:#1e7d46;background:#eaf7ef}.caret{color:#c0392b;font-weight:700}@media (prefers-color-scheme: dark){body{color:#e6e9f0}.code{background:#1f2633}.bad{background:#3a1f1f}.msg{background:#1d1d1d}.ok{background:#17301f}}</style><div class='wrap'><div class='code' data-scene='1'>total = 2 +</div><div class='msg' data-scene='1'>Error: line 1, something is missing after the +</div><div class='code' data-scene='2'>total = 2 + 3</div><div class='msg ok' data-scene='2'>No errors found. Translation can go ahead.</div></div>"
+  }
+}

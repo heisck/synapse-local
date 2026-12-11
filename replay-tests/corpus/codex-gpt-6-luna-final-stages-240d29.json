@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "240d2941b154e4f9",
+  "knownModelFaults": [],
+  "box": {
+    "id": "stages",
+    "title": "From source to target",
+    "content": "<div data-scene=\"1\"><h2>Source code</h2><p>result = a + b</p></div><div data-scene=\"2\"><h2>Scanner</h2><p>result · = · a · + · b</p></div><div data-scene=\"3\"><h2>Parser</h2><p>result = (a + b)</p></div><div data-scene=\"4\"><h2>Semantic checks + symbol table</h2><p>Are names and types valid?</p></div><div data-scene=\"5\"><h2>Intermediate code</h2><p>temporary = a + b<br>result = temporary</p></div><div data-scene=\"6\"><h2>Optimizer → code generator</h2><p>Improved intermediate form → target code</p></div>"
+  }
+}

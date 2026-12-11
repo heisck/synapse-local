@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "acaae76078cd66e6",
+  "knownModelFaults": [],
+  "box": {
+    "id": "mistake_story",
+    "title": "The compiler reports a mistake",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100%;background:transparent}.row{display:flex;align-items:center;gap:24px}.box{border:2px solid #888;border-radius:12px;padding:18px 22px;min-width:220px}.box h3{margin:0 0 8px;font-size:15px;color:#555}.code{font-family:monospace;font-size:20px;line-height:1.6}.big{font-size:30px;font-weight:700;color:#2a6df4;text-align:center;border:2px solid #2a6df4;border-radius:12px;padding:18px 22px}.err{border-color:#d33;color:#d33}.err .code{color:#d33}</style><div class='row'><div class='box' data-scene='1+'><h3>Your code</h3><div class='code'>total = 2 +</div></div><div class='big' data-scene='2+'>compiler</div><div class='box err' data-scene='3+'><h3>Report</h3><div class='code'>Error: a number is missing after +</div></div></div><script>(function(){function show(n){document.querySelectorAll('[data-scene]').forEach(function(e){var s=e.getAttribute('data-scene');e.style.visibility=(n>=parseInt(s,10))?'visible':'hidden';});}show(1);window.synapse&&synapse.on&&synapse.on('scene',function(a){show(a.n);});})();</script>"
+  }
+}

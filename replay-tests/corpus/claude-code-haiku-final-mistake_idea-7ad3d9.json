@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "7ad3d9e77e1a428d",
+  "knownModelFaults": [],
+  "box": {
+    "id": "mistake_idea",
+    "title": "The compiler also checks",
+    "content": "<style>html,body{margin:0;height:100%;font-family:system-ui,sans-serif;color:#1d1d1f}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:16px;padding:16px;box-sizing:border-box}.box{border:2px solid #4a6cf7;border-radius:10px;padding:14px 22px;font-family:ui-monospace,monospace;font-size:22px;background:#f4f6ff}.err{border-color:#d33;background:#fff0f0;color:#a11;font-size:17px;font-family:system-ui,sans-serif}.arrow{font-size:30px;color:#4a6cf7;font-weight:700}</style><div class='wrap'><div data-scene='1' class='box'>total = 2 +</div><div data-scene='2' class='arrow'>&#8595; compiler checks &#8595;</div><div data-scene='2' class='box err'>Error: line 1, the + has nothing after it. Fix it before translating.</div></div>"
+  }
+}

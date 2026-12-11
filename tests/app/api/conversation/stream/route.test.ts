@@ -213,16 +213,39 @@ describe("POST /api/conversation/stream previews of boxes still streaming in (de
     const text = await (await POST(postRequest({ ...VALID_BODY, workspaceTools: true, workspaceSessionKey: session }))).text();
 
     const previews = toolEvents(text);
-    expect(previews.map((command) => command.type)).toEqual(["preview_canvas", "preview_canvas", "preview_canvas", "preview_canvas"]);
-    expect(previews.slice(0, 3).map((command) => command.canvas?.elements.map((element) => element.id))).toEqual([["old", "a"], ["old", "a", "b"], ["old", "a", "b", "c"]]);
-    expect(previews[3].canvas).toBeNull();
+    expect(previews.map((command) => command.type)).toEqual(["preview_canvas", "preview_canvas", "preview_canvas", "preview_canvas", "preview_canvas"]);
+    // The first is the call's start (the board as it is), so the build curtain can rise while the call is written.
+    expect(previews.slice(0, 4).map((command) => command.canvas?.elements.map((element) => element.id))).toEqual([["old"], ["old", "a"], ["old", "a", "b"], ["old", "a", "b", "c"]]);
+    expect(previews[4].canvas).toBeNull();
     // The store, and so the canvas the real call builds on, is untouched by previews.
     expect(getSharedWorkspaceSessionStore().getState(session).canvas?.elements.map((element) => element.id)).toEqual(["old"]);
     expect(text.indexOf('"canvas":null')).toBeLessThan(text.indexOf('event: text\ndata: {"text":"Done."}'));
     expect(text).toContain('event: done\ndata: {"sessionId":"p1","durationMs":5}');
   });
 
-  it("previews nothing for other tools, for videos, or when the turn has no workspace tools", async () => {
+  it("starts each workspace reply's lesson part count at zero, so the part cap counts one reply only", async () => {
+    const session = "part-count-test";
+    const { getSharedWorkspaceSessionStore } = await import("@/lib/tools/workspace-session-store");
+    const store = getSharedWorkspaceSessionStore();
+    for (let part = 0; part < 5; part++) store.countPartInReply(session);
+    providerStreams({ type: "text-delta", text: "Next part." }, { type: "done", sessionId: "p2", durationMs: 5 });
+    await (await POST(postRequest({ ...VALID_BODY, workspaceTools: true, workspaceSessionKey: session }))).text();
+    expect(store.countPartInReply(session)).toBe(1);
+  });
+
+  it("keeps the builder reply's part count and ended state when a talker aside runs beside it (review)", async () => {
+    const session = "talker-aside-test";
+    const { getSharedWorkspaceSessionStore } = await import("@/lib/tools/workspace-session-store");
+    const store = getSharedWorkspaceSessionStore();
+    for (let part = 0; part < 5; part++) store.countPartInReply(session);
+    store.endReply(session);
+    providerStreams({ type: "text-delta", text: "Good question." }, { type: "done", sessionId: "t1", durationMs: 5 });
+    await (await POST(postRequest({ ...VALID_BODY, role: "talker", workspaceTools: true, workspaceSessionKey: session }))).text();
+    expect(store.hasReplyEnded(session)).toBe(true);
+    expect(store.countPartInReply(session)).toBe(6);
+  });
+
+  it("previews nothing for other tools or when the turn has no workspace tools, and only marks the build for videos", async () => {
     const events: ProviderReplyEvent[] = [
       ...toolInputEvents("mcp__synapse_workspace__find_images", ['{"query": "heart"}']),
       { type: "tool-finished" },
@@ -232,7 +255,8 @@ describe("POST /api/conversation/stream previews of boxes still streaming in (de
       { type: "done", sessionId: null, durationMs: 1 },
     ];
     providerStreams(...events);
-    expect(toolEvents(await (await POST(postRequest({ ...VALID_BODY, workspaceTools: true, workspaceSessionKey: "preview-none" }))).text())).toEqual([]);
+    const videoOnly = toolEvents(await (await POST(postRequest({ ...VALID_BODY, workspaceTools: true, workspaceSessionKey: "preview-none" }))).text());
+    expect(videoOnly.map((command) => command.canvas?.elements.map((element) => element.id) ?? null)).toEqual([[], null]);
 
     providerStreams(...toolInputEvents(PUT, PIECES), { type: "tool-finished" }, { type: "text-delta", text: "Hi" }, { type: "done", sessionId: null, durationMs: 1 });
     const text = await (await POST(postRequest(VALID_BODY))).text();
@@ -247,6 +271,6 @@ describe("POST /api/conversation/stream previews of boxes still streaming in (de
       { type: "done", sessionId: null, durationMs: 1 },
     );
     const previews = toolEvents(await (await POST(postRequest({ ...VALID_BODY, workspaceTools: true, workspaceSessionKey: "preview-refused" }))).text());
-    expect(previews.map((command) => command.canvas?.elements.map((element) => element.id) ?? null)).toEqual([["a"], null]);
+    expect(previews.map((command) => command.canvas?.elements.map((element) => element.id) ?? null)).toEqual([[], ["a"], null]);
   });
 });

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "301778b1babf3b95",
+  "knownModelFaults": [],
+  "box": {
+    "id": "s5_arch",
+    "title": "Front end, middle, back end",
+    "content": "<style>body{margin:0;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100%;background:transparent;color:inherit}.row{display:flex;align-items:center;gap:14px;font-size:20px}.box{border:2px solid currentColor;border-radius:10px;padding:14px 16px;text-align:center;min-width:150px}.arrow{font-size:28px}.note{margin-top:22px;font-size:18px;opacity:.85}</style><div style='text-align:center'><div class='row'><div class='box'>Front end<br><small>reads the source language</small></div><div class='arrow'>→</div><div class='box' data-scene='2'>Intermediate language<br><small>one shared middle form</small></div><div class='arrow'>→</div><div class='box' data-scene='3'>Back end<br><small>writes the machine code</small></div><div class='arrow'>→</div><div class='box' data-scene='3'>Target language<br><small>machine code</small></div></div><div class='note' data-scene='4'>Retargeting: for a new machine, replace only the back end. The front end and middle stay the same.</div></div>"
+  }
+}

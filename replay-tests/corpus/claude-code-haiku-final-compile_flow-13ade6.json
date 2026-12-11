@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "13ade681cd8993f2",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compile_flow",
+    "title": "Compilation: translate first, then run",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1d2330}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;height:100%;padding:16px;box-sizing:border-box}.row{display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center}.b{border:2px solid #4a6fa5;border-radius:12px;padding:14px 18px;background:#f2f6fc;font-size:18px;min-width:150px;text-align:center}.code{font-family:ui-monospace,monospace;font-size:18px}.c{border-color:#7a5ea8;background:#f5f0fb;color:#7a5ea8;font-weight:700}.a{font-size:34px;color:#4a6fa5}.note{font-size:16px;color:#555}@media (prefers-color-scheme: dark){body{color:#e6e9f0}.b{background:#1f2633}.c{background:#2a2238}.note{color:#aab}}</style><div class='wrap'><div class='row'><div class='b code' data-scene='1'>total = 2 + 3</div><div class='a' data-scene='1'>→</div><div class='b c' data-scene='1'>COMPILER</div><div class='a' data-scene='1'>→</div><div class='b code' data-scene='1'>LOAD 2<br>ADD 3<br>STORE total</div></div><div class='row' data-scene='2'><div class='b c'>COMPILER runs once</div><div class='a'>→</div><div class='b code'>target program</div><div class='a'>+ input</div><div class='b'>Output: 5</div></div><div class='note' data-scene='2'>Later runs skip the compiler and use the saved target program.</div></div></div>"
+  }
+}

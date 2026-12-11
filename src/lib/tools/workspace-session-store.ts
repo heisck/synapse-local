@@ -1,6 +1,6 @@
 import type { WorkspaceUiCommand, WorkspaceUiState } from "./workspace-tools";
 import { CanvasFileStore } from "../workspace/canvas-file-store";
-import { EMPTY_CANVAS } from "../workspace/canvas-state";
+import { EMPTY_CANVAS, isCanvasActive, syncSlideElement } from "../workspace/canvas-state";
 
 const DEFAULT_UI_STATE: WorkspaceUiState = {
   workstationId: null,
@@ -133,6 +133,10 @@ export class WorkspaceSessionStore {
     return this.states.get(sessionKey) ?? { ...DEFAULT_UI_STATE };
   }
 
+  hasSession(sessionKey: string): boolean {
+    return this.states.has(sessionKey);
+  }
+
   syncContext(sessionKey: string, patch: Partial<WorkspaceUiState>): WorkspaceUiState {
     const next = { ...this.getState(sessionKey), ...patch };
     this.states.set(sessionKey, next);
@@ -143,6 +147,11 @@ export class WorkspaceSessionStore {
     this.states.delete(sessionKey);
     this.changeCounts.delete(sessionKey);
     this.spokenChars.delete(sessionKey);
+    this.spokenAtScreenChange.delete(sessionKey);
+    this.screenChangeSerials.delete(sessionKey);
+    this.answeredUnspokenChange.delete(sessionKey);
+    this.partsInReply.delete(sessionKey);
+    this.endedReplies.delete(sessionKey);
     this.lastCues.delete(sessionKey);
     this.loadedCanvases.delete(sessionKey);
     void this.canvasFiles?.save(sessionKey, null);
@@ -169,22 +178,92 @@ export class WorkspaceSessionStore {
     return silent;
   }
 
+  /**
+   * Spoken characters since the board, a slide or a scene last changed in this session. Sonnet wrote its narration in
+   * thinking, which is never heard, so boxes and scenes changed in silence (2026-12-10); keep_teaching tells it so.
+   */
+  charsSpokenSinceScreenChange(sessionKey: string): number {
+    const at = this.spokenAtScreenChange.get(sessionKey);
+    return at === undefined ? Infinity : (this.spokenChars.get(sessionKey) ?? 0) - at;
+  }
+
+  private spokenAtScreenChange = new Map<string, number>();
+  private screenChangeSerials = new Map<string, number>();
+  private answeredUnspokenChange = new Map<string, number>();
+
+  /**
+   * True the first time it is asked about the latest screen change, false after. Haiku sent a scene cue and
+   * keep_teaching in one message six times in the r5 eval; keep_teaching answers such a call at once, but only once per
+   * change, so a model that never speaks cannot loop on it.
+   */
+  claimUnspokenChangeAnswer(sessionKey: string): boolean {
+    const serial = this.screenChangeSerials.get(sessionKey);
+    if (serial === undefined || this.answeredUnspokenChange.get(sessionKey) === serial) return false;
+    this.answeredUnspokenChange.set(sessionKey, serial);
+    return true;
+  }
+
+  /** The conversation route starts each reply's part count at zero. */
+  startReply(sessionKey: string): void {
+    this.partsInReply.delete(sessionKey);
+    this.endedReplies.delete(sessionKey);
+  }
+
+  /** keep_teaching ended this reply at the part cap: later calls in it are refused (phase 7, r4 eval). */
+  endReply(sessionKey: string): void {
+    this.endedReplies.add(sessionKey);
+  }
+
+  hasReplyEnded(sessionKey: string): boolean {
+    return this.endedReplies.has(sessionKey);
+  }
+
+  /** Counts one more lesson part (a keep_teaching call) in this reply and returns the count. */
+  countPartInReply(sessionKey: string): number {
+    const parts = (this.partsInReply.get(sessionKey) ?? 0) + 1;
+    this.partsInReply.set(sessionKey, parts);
+    return parts;
+  }
+
+  private partsInReply = new Map<string, number>();
+  private endedReplies = new Set<string>();
+
   /** How many screen changes this session has had, so a turn can tell whether its tools changed anything. */
   countScreenChanges(sessionKey: string): number {
     return this.changeCounts.get(sessionKey) ?? 0;
+  }
+
+  /**
+   * The learner switched Slides off or on. The slide box leaves or comes back with the switch, kept on disk too, so a
+   * board with boxes on it does not keep a hidden slide after the learner turns Slides back on (review). The model did
+   * nothing, so no screen change is counted and the browser is not sent a command.
+   */
+  setSlidesShownByLearner(sessionKey: string, shown: boolean): WorkspaceUiState {
+    const cur = this.getState(sessionKey);
+    const canvas = cur.canvas && isCanvasActive(cur.canvas) ? syncSlideElement(cur.canvas, shown) : cur.canvas;
+    const next = { ...cur, slidesHiddenByLearner: !shown, viewerVisible: shown, canvas };
+    this.states.set(sessionKey, next);
+    if (canvas && canvas !== cur.canvas) void this.canvasFiles?.save(sessionKey, canvas);
+    return next;
   }
 
   applyCommand(sessionKey: string, command: WorkspaceUiCommand): WorkspaceUiState {
     const cur = this.getState(sessionKey);
     let next: WorkspaceUiState;
     if (command.type !== "inspect_scene") this.changeCounts.set(sessionKey, this.countScreenChanges(sessionKey) + 1);
+    // A point (control_element with only an id) shows nothing new: it is said first, then called, so no words follow it.
+    // A page turned out of sight (keepHidden) shows nothing new either (review).
+    if (command.type === "set_canvas" || (command.type === "show_page" && !command.keepHidden) || (command.type === "control_element" && !command.point)) {
+      this.spokenAtScreenChange.set(sessionKey, this.spokenChars.get(sessionKey) ?? 0);
+      this.screenChangeSerials.set(sessionKey, (this.screenChangeSerials.get(sessionKey) ?? 0) + 1);
+    }
     switch (command.type) {
       case "inspect_scene": return cur;
       case "show_page":
         next = {
           ...cur,
           workstationId: command.workstationId,
-          viewerVisible: true,
+          viewerVisible: command.keepHidden ? cur.viewerVisible : true,
           page: command.page,
           mode: "fit",
           zoom: 1,

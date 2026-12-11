@@ -1,0 +1,47 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "0d900a3cd033e49d",
+  "box": {
+    "id": "s1_flow",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "nodes": [
+              {
+                "id": "src",
+                "label": "Source language: total = 2 + 3 (easy for people)"
+              },
+              {
+                "id": "comp",
+                "label": "Compiler (the translator)"
+              },
+              {
+                "id": "tgt",
+                "label": "Target language: machine instructions (easy for the computer)"
+              }
+            ],
+            "edges": [
+              {
+                "from": "src",
+                "to": "comp"
+              },
+              {
+                "from": "comp",
+                "to": "tgt"
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

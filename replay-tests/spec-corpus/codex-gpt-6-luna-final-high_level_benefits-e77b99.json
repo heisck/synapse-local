@@ -1,0 +1,56 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "e77b99d01107ab73",
+  "box": {
+    "id": "high_level_benefits",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "nodes": [
+              {
+                "id": "human",
+                "label": "Closer to human thinking"
+              },
+              {
+                "id": "check",
+                "label": "Compiler spots some mistakes"
+              },
+              {
+                "id": "short",
+                "label": "Often shorter programs"
+              },
+              {
+                "id": "fast",
+                "label": "Faster development"
+              }
+            ],
+            "edges": [
+              {
+                "from": "human",
+                "to": "fast"
+              },
+              {
+                "from": "check",
+                "to": "fast"
+              },
+              {
+                "from": "short",
+                "to": "fast"
+              }
+            ],
+            "direction": "down"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

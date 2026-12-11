@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "c2303e765afbd637",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_idea",
+    "title": "A compiler translates",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;background:transparent;color:#1d1d1f}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;gap:18px;padding:16px;box-sizing:border-box}.box{border:2px solid #4a6cf7;border-radius:10px;padding:16px 24px;font-family:ui-monospace,monospace;font-size:22px;background:#f4f6ff;text-align:center}.arrow{font-size:34px;color:#4a6cf7;font-weight:700}.label{font-size:15px;color:#666}</style><div class='wrap'><div data-scene='1' class='box'>total = 2 + 3<div class='label'>source language: what you write</div></div><div data-scene='2' class='arrow'>&#8595; compiler &#8595;</div><div data-scene='2' class='box' style='background:#fff7ec;border-color:#e08a2e'>LOAD 2<br>ADD 3<br>STORE total<div class='label'>target language: what the machine runs</div></div></div>"
+  }
+}

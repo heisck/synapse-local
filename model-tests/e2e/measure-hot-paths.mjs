@@ -65,7 +65,7 @@ try {
       data: { root: "b", elements: { b: { type: "Button", props: { label: "Start lesson" }, on: { press: { action: "tell_tutor", params: { message: "Show me how a stack works with plates, as scenes you play while you talk, then point at the top plate." } } }, children: [] } } } };
     await fetch(`${BASE}/api/workspace/canvas?session=${WS}`, { method: "PUT", headers: H, body: JSON.stringify({ canvas: { grid: { columns: 5, rows: 5 }, elements: [lessonBox] } }) });
     const lesson = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    await shareVoiceHelper(lesson);
+    await shareVoiceHelper(lesson, BASE);
     await treatAsActiveWorkstation(lesson, WS, BASE);
     await lesson.goto(BASE, { waitUntil: "networkidle" });
     await lesson.getByRole("button", { name: /Voice mode|Resume voice/ }).click();

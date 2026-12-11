@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "c926b32d0f608eaf",
+  "knownModelFaults": [],
+  "box": {
+    "id": "run_flow",
+    "title": "After the compiler: running the program",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100%;background:transparent}.row{display:flex;align-items:center;gap:16px}.box{border:2px solid #888;border-radius:12px;padding:14px 18px;text-align:center;min-width:130px}.box h3{margin:0 0 6px;font-size:14px;color:#555}.code{font-family:monospace;font-size:16px}.comp{border-color:#2a6df4;color:#2a6df4;font-weight:700}.arrow{font-size:30px;color:#2a6df4}</style><div class='row'><div class='box'><h3>Machine language</h3><div class='code'>LOAD 5<br>STORE total</div></div><div class='arrow'>→</div><div class='box comp'>Computer<br>runs it</div><div class='arrow'>→</div><div class='box'><h3>Results</h3><div class='code'>total = 5</div></div></div><script>(function(){})();</script>"
+  }
+}

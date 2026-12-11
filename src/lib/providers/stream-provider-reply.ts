@@ -4,6 +4,7 @@ import { createServerToolExecutionDeps } from "../tools/server-tool-deps";
 import { getSharedWorkspaceSessionStore } from "../tools/workspace-session-store";
 import { buildTalkerSystemPrompt, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool, type BoardSize } from "../tools/workspace-tools";
 import { getSharedWorkstationStore } from "../workstations/workstation-store";
+import { syncSlideElement } from "../workspace/canvas-state";
 import { streamAntigravityReply } from "./antigravity/stream-antigravity-reply";
 import { streamClaudeCodeReply } from "./claude-code/stream-claude-code-reply";
 import { streamCodexReply } from "./codex/stream-codex-reply";
@@ -25,7 +26,7 @@ export interface StreamProviderReplyInput extends Omit<ProviderReplyRequest, "co
   providerId: string;
   apiBaseUrl?: string;
   /** Where the learner is in the document, and the board's size in CSS pixels (left out by older pages). */
-  workspaceView?: Pick<WorkspaceUiState, "workstationId" | "page" | "mode" | "zoom" | "viewerVisible"> & { board?: BoardSize };
+  workspaceView?: Pick<WorkspaceUiState, "workstationId" | "page" | "mode" | "zoom" | "viewerVisible" | "slidesHiddenByLearner"> & { board?: BoardSize };
   /** The learner's "Offer a quiz after each topic" setting; off when the page doesn't say (decision 40). */
   quizAfterTopic?: boolean;
   /**
@@ -77,9 +78,14 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
     const before = sessionStore.getState(sessionKey);
     // The user changed page, sizing or zoom since the last turn, so an old pan or focus no longer applies.
     const moved = workspaceView && (before.page !== workspaceView.page || before.mode !== workspaceView.mode || before.zoom !== workspaceView.zoom);
-    const uiState = workspaceView
+    let uiState = workspaceView
       ? sessionStore.syncContext(sessionKey, moved ? { ...workspaceView, panX: 0, panY: 0, focusElementId: null, focusBox: null } : workspaceView)
       : before;
+    // Slides the learner turned off leave the board too, as the page already shows it, so the model plans without them.
+    if (uiState.slidesHiddenByLearner && uiState.canvas) {
+      const withoutSlide = syncSlideElement(uiState.canvas, false);
+      if (withoutSlide !== uiState.canvas) uiState = sessionStore.syncContext(sessionKey, { canvas: withoutSlide });
+    }
     const teaching = { quizAfterTopic: quizAfterTopic ?? false };
     // What is on screen goes with the message, so a reused CLI process never works from an old screen.
     enrichedRequest = { ...enrichedRequest, prompt: `${describeWorkspaceNow(activeWs, uiState, board)}\n\n${request.prompt}` };
@@ -96,8 +102,16 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
       systemPrompt: cli.id === "antigravity" ? `${systemPrompt}\n\n${describeToolsForGenericCaller()}` : systemPrompt,
       ...(cli.id === "codex"
         ? {
-            onToolCall: (name, args) =>
-              executeWorkspaceTool(name, args, createServerToolExecutionDeps(sessionKey, request.signal)),
+            // Codex calls run here, not through /api/tools/execute, so they log the same line as Claude's (l9 eval:
+            // a Luna lesson left no trace of its page turns or keep_teaching calls).
+            onToolCall: async (name, args) => {
+              const started = performance.now();
+              const out = await executeWorkspaceTool(name, args, createServerToolExecutionDeps(sessionKey, request.signal));
+              console.info("[ToolExecute] done", {
+                tool: name.slice(0, 60), ok: out.ok, durationMs: Number((performance.now() - started).toFixed(1)), provider: "codex",
+              });
+              return out;
+            },
           }
         : {}),
       ...(cli.id === "claude-code" ? { mcpConfigPath: await writeEphemeralMcpConfig(sessionKey, baseUrl) } : {}),

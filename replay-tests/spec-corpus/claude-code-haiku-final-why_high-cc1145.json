@@ -1,0 +1,62 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "cc114516e8c160a6",
+  "box": {
+    "id": "why_high",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Row",
+          "props": {
+            "gap": "lg",
+            "align": "start"
+          },
+          "children": [
+            "hi",
+            "lo"
+          ]
+        },
+        "hi": {
+          "type": "Card",
+          "props": {
+            "title": "High-level: 1 line"
+          },
+          "children": [
+            "hiT"
+          ]
+        },
+        "hiT": {
+          "type": "Text",
+          "props": {
+            "text": "total = 2 + 3",
+            "tone": "success"
+          },
+          "children": []
+        },
+        "lo": {
+          "type": "Card",
+          "props": {
+            "title": "Machine language: several lines"
+          },
+          "children": [
+            "loT"
+          ]
+        },
+        "loT": {
+          "type": "Text",
+          "props": {
+            "text": "load 2\nload 3\nadd them\nstore the result\n(one step per line)",
+            "tone": "warning"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

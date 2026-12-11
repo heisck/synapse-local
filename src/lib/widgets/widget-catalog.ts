@@ -39,13 +39,19 @@ const chartProps = z.object({
  * (or `yKey`), as Recharts takes them, and one list of `values` (its `unit` becomes the y label). Sent 10 and 3 times in
  * the 2026-12-09 evals, each refused and retried. Values are passed as sent, so a wrong type is still refused.
  */
-export function readOtherChartShapes(props: Record<string, unknown>): Record<string, unknown> {
+export function readOtherChartShapes(raw: Record<string, unknown>): Record<string, unknown> {
+  const props = readChartNamesFromOtherLibraries(raw);
   if (props.series !== undefined) return props;
   const { data, xKey, yKeys, yKey, ...rest } = props;
   const keys = Array.isArray(yKeys) ? yKeys : typeof yKey === "string" ? [yKey] : null;
   const rows = Array.isArray(data) && data.every((row) => Boolean(row) && typeof row === "object" && !Array.isArray(row)) ? (data as Record<string, unknown>[]) : null;
   if (props.labels === undefined && rows && typeof xKey === "string" && keys?.length && keys.every((key) => typeof key === "string")) {
     return { ...rest, labels: rows.map((row) => row[xKey]), series: keys.map((key: string) => ({ name: key, values: rows.map((row) => row[key]) })) };
+  }
+  // `data: [{label, value}]`, one row per bar (Sonnet, 2026-12-10).
+  const pairs = rows && props.labels === undefined && xKey === undefined ? rows.map(readLabelValueRow) : null;
+  if (pairs?.length && pairs.every(Boolean)) {
+    return { ...rest, labels: pairs.map((pair) => pair!.label), series: [{ name: typeof rest.yLabel === "string" ? rest.yLabel : "value", values: pairs.map((pair) => pair!.value) }] };
   }
   if (Array.isArray(props.labels) && Array.isArray(props.values)) {
     const { values, unit, ...others } = props;
@@ -55,8 +61,62 @@ export function readOtherChartShapes(props: Record<string, unknown>): Record<str
   return props;
 }
 
+const CHART_TYPES = new Set(["bar", "line", "area", "pie", "scatter"]);
+
+/**
+ * Names other chart libraries use, read as ours: `kind` for `type`, Chart.js `datasets: [{label, data}]` for series,
+ * `series: [{name, data}]` (ECharts, Highcharts) for values. Each was refused and retried in a lesson (2026-12-09/10);
+ * a chart with no type at all is a bar chart, the plainest.
+ */
+function readChartNamesFromOtherLibraries(props: Record<string, unknown>): Record<string, unknown> {
+  let read = props;
+  if (read.type === undefined && typeof read.kind === "string" && CHART_TYPES.has(read.kind)) {
+    const { kind, ...rest } = read;
+    read = { ...rest, type: kind };
+  }
+  if (read.series === undefined && Array.isArray(read.datasets)) {
+    const { datasets, ...rest } = read;
+    read = { ...rest, series: datasets.map((set) => (isPlainObject(set) ? { name: set.label ?? set.name ?? "value", values: set.data ?? set.values } : set)) };
+  }
+  if (Array.isArray(read.series) && read.series.some((one) => isPlainObject(one) && one.values === undefined && Array.isArray(one.data))) {
+    read = { ...read, series: read.series.map((one) => (isPlainObject(one) && one.values === undefined && Array.isArray(one.data) ? (({ data, ...kept }) => ({ ...kept, values: data }))(one) : one)) };
+  }
+  if (read.type === undefined && read.kind === undefined && (read.series !== undefined || read.values !== undefined || read.data !== undefined)) read = { ...read, type: "bar" };
+  return read;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function readLabelValueRow(row: Record<string, unknown>): { label: unknown; value: unknown } | null {
+  const label = row.label ?? row.name ?? row.x ?? row.category;
+  const value = row.value ?? row.y ?? row.count;
+  return label !== undefined && value !== undefined ? { label, value } : null;
+}
+
+/**
+ * Diagram edges sent as pairs (`["a", "b"]` or `["a", "b", "label"]`) and nodes sent as bare names, read as the
+ * objects the schema takes (Sonnet sent pairs in the owner's 2026-12-10 lesson and was refused three times).
+ */
+export function readOtherDiagramShapes(props: Record<string, unknown>): Record<string, unknown> {
+  let read = props;
+  if (Array.isArray(read.nodes) && read.nodes.some((node) => typeof node === "string")) {
+    read = { ...read, nodes: read.nodes.map((node) => (typeof node === "string" ? { id: node, label: node } : node)) };
+  }
+  if (Array.isArray(read.edges) && read.edges.some((edge) => Array.isArray(edge))) {
+    read = {
+      ...read,
+      edges: read.edges.map((edge) => (Array.isArray(edge) && (edge.length === 2 || edge.length === 3) && edge.every((part) => typeof part === "string")
+        ? { from: edge[0], to: edge[1], ...(edge[2] ? { label: edge[2] } : {}) }
+        : edge)),
+    };
+  }
+  return read;
+}
+
 /** Components whose props can arrive in another known shape, and how to read it; used before the schema check. */
-export const WIDGET_PROP_READERS: Partial<Record<string, (props: Record<string, unknown>) => Record<string, unknown>>> = { Chart: readOtherChartShapes };
+export const WIDGET_PROP_READERS: Partial<Record<string, (props: Record<string, unknown>) => Record<string, unknown>>> = { Chart: readOtherChartShapes, Diagram: readOtherDiagramShapes };
 
 /** One value or a list: models naturally write {"/highlight": 2} as well as [2, 3]. Components read it with asList. */
 const oneOrMany = <T extends z.ZodType>(item: T, max: number) => z.union([item, z.array(item).max(max)]);

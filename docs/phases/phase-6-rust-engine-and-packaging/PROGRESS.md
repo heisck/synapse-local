@@ -36,7 +36,7 @@
 **Traps**
 - Dev numbers are 2–4× slower (paint, 20 boxes: 111.7 ms). Measure on `next start`.
 - `window.synapseTestTurn` is off in production, so spoken evals run only on dev; `LESSON=1` is the production route.
-- The helper relay defaults to origin :3000; pass `HELPER_ORIGIN`. It now logs a 403 with the origin it used.
+- The helper relay defaults to origin :3000; pass `HELPER_ORIGIN`. It now logs a 403 with the origin it used. (Phase 7: it now checks first and relays nothing when the helper accepts the page.)
 - vitest hides `console.info` in model-tests; write results with `process.stdout.write`.
 
 **Bug the lesson found:** haiku sent made-up commands ("top", then "point") to a scene-only widget, and the widget errored with "No handler".

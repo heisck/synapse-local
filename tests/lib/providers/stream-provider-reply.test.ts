@@ -303,6 +303,18 @@ describe("streamProviderReply with the live workspace view", () => {
     expect(request.systemPrompt).not.toContain("call_mcp_tool");
   });
 
+  it("logs each Codex tool call it runs in-process, with the tool, outcome and provider (l9 eval)", async () => {
+    streamCodexReplyMock.mockClear();
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    await collect(streamProviderReply(
+      { providerId: "codex", model: "gpt-6-luna", prompt: "Hi", workspaceTools: true, workspaceSessionKey: "codex-log", workspaceView: view }, settingsPath));
+    const request = streamCodexReplyMock.mock.calls[0][0] as { onToolCall: (name: string, args: unknown) => Promise<{ ok: boolean }> };
+    const out = await request.onToolCall("no_such_tool", {});
+    expect(out.ok).toBe(false);
+    expect(info).toHaveBeenCalledWith("[ToolExecute] done", expect.objectContaining({ tool: "no_such_tool", ok: false, provider: "codex" }));
+    info.mockRestore();
+  });
+
   it("refuses a turn whose view belongs to a workstation that is no longer active", async () => {
     getActiveWorkstationMock.mockResolvedValue({ ...WS, id: "ws-2" });
     const error = await errorFrom(streamProviderReply(

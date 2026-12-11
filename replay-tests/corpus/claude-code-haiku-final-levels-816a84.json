@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "816a84af0eb1904a",
+  "knownModelFaults": [],
+  "box": {
+    "id": "levels",
+    "title": "High-level vs low-level",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1f2937}.wrap{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;height:100%;padding:14px;box-sizing:border-box}.col{border:2px solid #6366f1;border-radius:12px;padding:14px;background:#f5f7ff;display:flex;flex-direction:column;gap:8px}.h{font-weight:700;font-size:18px}.code{font-family:monospace;font-size:20px;white-space:pre}.note{font-size:15px;color:#4b5563}.err{border-color:#dc2626;background:#fef2f2}</style><div class='wrap'><div class='col'><div class='h'>High-level (for people)</div><div class='code'>total = 2 + 3</div><div class='note'>Reads like words and sums.</div></div><div class='col'><div class='h'>Low-level (for the computer)</div><div class='code'>LOAD 2\nADD 3\nSTORE total</div><div class='note'>Short steps the machine runs.</div></div><div class='col err'><div class='h'>Mistake caught</div><div class='code'>total = 2 +</div><div class='note'>Compiler reports: missing number after +.</div></div></div>"
+  }
+}

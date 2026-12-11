@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "c3196b411bfc3df5",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_translation",
+    "title": "One program, two languages",
+    "content": "<div class=\"card\" data-scene=\"1\"><strong>Source language</strong><p>result = 2 + 3</p><div>↓ compiler</div><strong>Target language</strong><p>LOAD 2<br>ADD 3<br>STORE result</p></div><div class=\"card\" data-scene=\"2\"><strong>Source language</strong><p>result = 2 + 3</p><div>↓ compiler</div><strong>Target language</strong><p style=\"color:var(--chart-2)\">LOAD 2<br>ADD 3<br>STORE result</p></div>"
+  }
+}

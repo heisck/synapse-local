@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "fbb93d8c9451dfbd",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compile_path",
+    "title": "Compilation, step by step",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;background:transparent;color:#1d1d1f}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;height:100%;padding:16px;box-sizing:border-box}.line{display:flex;align-items:center;gap:14px}.box{border:2px solid #4a6fa5;border-radius:10px;padding:12px 18px;background:#f4f7fb;font-family:ui-monospace,monospace;font-size:18px}.comp{background:#4a6fa5;color:#fff;border-radius:10px;padding:12px 18px;font-weight:700;font-size:18px}.arr{font-size:24px;color:#4a6fa5}.err{border:2px solid #c0392b;background:#fdecea;color:#c0392b;border-radius:10px;padding:12px 18px;font-size:16px}</style><div class='wrap'><div class='line' data-scene='1'><div class='box'>Source program: total = 2 + 3</div></div><div class='line' data-scene='2'><div class='box'>Source program</div><div class='arr'>&rarr;</div><div class='comp'>Compiler</div><div class='arr'>&rarr;</div><div class='box'>Target program: LOAD 2 / ADD 3 / STORE total</div></div><div class='line' data-scene='3'><div class='comp'>Compiler</div><div class='arr'>&rarr;</div><div class='err'>Error messages (if mistakes)</div></div><div class='line' data-scene='3'><div class='box'>Target program</div><div class='arr'>&rarr;</div><div class='box'>Output: 5</div></div></div>"
+  }
+}

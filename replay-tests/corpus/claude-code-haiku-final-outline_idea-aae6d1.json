@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "aae6d134ff62fc74",
+  "knownModelFaults": [],
+  "box": {
+    "id": "outline_idea",
+    "title": "Outline of the compilation process",
+    "content": "<style>html,body{margin:0;height:100%;font-family:system-ui,sans-serif;color:#1d1d1f}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:6px;padding:12px;box-sizing:border-box}.s{border:2px solid #4a6cf7;border-radius:8px;padding:6px 14px;background:#f4f6ff;font-size:16px;width:70%;text-align:center}.o{border-color:#e08a2e;background:#fff7ec}.a{font-size:16px;color:#666;font-weight:700}.ex{font-family:ui-monospace,monospace;font-size:13px;color:#555}</style><div class='wrap'><div class='s'>Source program<div class='ex'>total = 2 + 3</div></div><div class='a'>&#8595;</div><div class='s'>Lexical analyzer &rarr; lexical units</div><div class='a'>&#8595;</div><div class='s'>Syntax analyzer &rarr; parse trees</div><div class='a'>&#8595;</div><div class='s'>Semantic analyzer + symbol table</div><div class='a'>&#8595;</div><div class='s'>Intermediate code generator</div><div class='a'>&#8595;</div><div class='s o'>Optimization (optional)</div><div class='a'>&#8595;</div><div class='s'>Code generator &rarr; machine language</div><div class='a'>&#8595;</div><div class='s'>Computer: input data in, results out</div></div>"
+  }
+}

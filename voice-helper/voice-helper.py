@@ -6,8 +6,10 @@
 #   # CUDA build, several GB of NVIDIA libraries a CPU helper never touches.
 #   "torch>=2.5",
 #   # 3.2.0 or later: `generate_audio_stream(stop=...)` first shipped there,
-#   # and it is what stops generation the moment the page hangs up.
-#   "pocket-tts==3.3.0",
+#   # and it is what stops generation the moment the page hangs up. 4.0.1's
+#   # default model is english_2026-10, the same size as 3.3.0's english_2026-09,
+#   # with fixes for misread numbers and acronyms (phase 7).
+#   "pocket-tts==4.0.1",
 #   "onnx-asr[cpu,hub]==0.12.0",
 #   "kokoro>=0.9.4",
 #   "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",

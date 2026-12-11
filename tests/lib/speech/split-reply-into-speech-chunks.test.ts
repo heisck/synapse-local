@@ -17,6 +17,12 @@ describe("lastSentenceEnd", () => {
     ['A question? "Quoted." Then', 22],
     ["A line\nthen more", 7],
     ["", 0],
+    ["Text, e.g. books", 0],
+    ["Done. Cats vs. dogs", 6],
+    ["See Fig. 2 and more", 0],
+    ["No. It is", 4],
+    ["It is Mr. Bean's car. Then", 22],
+    ["Apples, pears, etc. Then", 20],
   ])("%j ends its last whole sentence at %d", (text, end) => {
     expect(lastSentenceEnd(text)).toBe(end);
   });
@@ -68,6 +74,19 @@ describe("toSpeakableText", () => {
     expect(clean).not.toContain("*");
     expect(clean).not.toContain("`");
     expect(clean).not.toContain("https://");
+  });
+
+  it("reads indented star bullets and a number that starts a bullet as list items, never as times (review)", () => {
+    const nested = toSpeakableText("* first\n  * nested item");
+    expect(nested).not.toMatch(/times/);
+    expect(nested).toContain("nested item");
+    expect(toSpeakableText("Step 1\n* 2 apples")).not.toMatch(/times/);
+    expect(toSpeakableText("3 * 4 is twelve.")).toBe("3 times 4 is twelve.");
+  });
+
+  it("says a lone star or a star between words as times, and still strips emphasis stars (haiku, r6 eval)", () => {
+    expect(toSpeakableText("In our line, + and * are grouped by precedence.")).toBe("In our line, + and times are grouped by precedence.");
+    expect(toSpeakableText("Then a*b is computed, and *this* is **bold**.")).toBe("Then a times b is computed, and this is bold.");
   });
 
   it("keeps snake_case underscores while stripping italic and bold underscores", () => {
@@ -132,6 +151,74 @@ describe("splitReplyIntoSpeechChunks", () => {
   it("rejects a non-positive maxChunkChars limit", () => {
     expect(() => splitReplyIntoSpeechChunks("Hello.", 0)).toThrow(RangeError);
     expect(() => splitReplyIntoSpeechChunks("Hello.", -5)).toThrow(RangeError);
+  });
+});
+
+describe("SpeechFeed cues (phase 7 chunk 1)", () => {
+  it("ends a chunk exactly at a cue, so a screen change called between two sentences fires after the first", () => {
+    const feed = new SpeechFeed();
+    feed.push("Scene two shows the parser. ");
+    const cue = feed.caption.spoken.trimEnd().length;
+    feed.cueAt(cue);
+    feed.push("It reads the tokens one by one and builds a tree. Each node is a rule.");
+    feed.finish();
+    expect(feed.take()).toBe("Scene two shows the parser.");
+    expect(feed.takenUpTo).toBe(cue);
+    expect(feed.takeAll().join(" ")).toBe("It reads the tokens one by one and builds a tree. Each node is a rule.");
+  });
+
+  it("speaks the words before a cue at once, even when they end on no full stop", () => {
+    const feed = new SpeechFeed();
+    feed.push("a chart shows it best");
+    expect(feed.take()).toBe(""); // waits for the sentence to end
+    feed.cueAt(feed.caption.spoken.length);
+    expect(feed.take()).toBe("a chart shows it best.");
+    expect(feed.takenUpTo).toBe(feed.caption.spoken.length);
+  });
+
+  it("cuts mid-sentence at a cue and keeps the rest of the sentence for the next chunk", () => {
+    const feed = new SpeechFeed();
+    feed.push("Look at");
+    feed.cueAt(7);
+    feed.push(" this chart. It has two bars.");
+    feed.finish();
+    expect(feed.take()).toBe("Look at."); // speech cleanup ends every chunk on a stop
+    expect(feed.takeAll().join(" ")).toBe("this chart. It has two bars.");
+  });
+
+  it("ignores a cue the voice has already passed and cues given twice", () => {
+    const feed = new SpeechFeed();
+    feed.push("One. Two. ");
+    expect(feed.take()).toBe("One. Two.");
+    feed.cueAt(3);
+    feed.push("Three four five.");
+    feed.cueAt(feed.caption.spoken.length);
+    feed.cueAt(feed.caption.spoken.length);
+    expect(feed.take()).toBe("Three four five.");
+    expect(feed.take()).toBe("");
+  });
+
+  it("reports a cue reached by a cut with nothing to say, so the change is not held for the next sentence", () => {
+    const feed = new SpeechFeed();
+    const reached: number[] = [];
+    feed.onSilentReach = (upTo) => reached.push(upTo);
+    feed.push("It ends here. ");
+    expect(feed.take()).toBe("It ends here.");
+    feed.push("**");
+    feed.cueAt(feed.caption.spoken.length);
+    expect(feed.take()).toBe("");
+    expect(reached).toEqual([feed.caption.spoken.length]);
+  });
+
+  it("splits a long stretch before a cue into bounded chunks whose last one reaches the cue", () => {
+    const feed = new SpeechFeed(40);
+    feed.push("This sentence is long enough to split. And this one also goes on a while.");
+    const cue = feed.caption.spoken.length;
+    feed.cueAt(cue);
+    const chunks = feed.takeAll();
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.every((chunk) => chunk.length <= 40)).toBe(true);
+    expect(feed.takenUpTo).toBe(cue);
   });
 });
 
@@ -374,6 +461,14 @@ describe("SpeechFeed first clause", () => {
     const maths = new SpeechFeed();
     maths.push("Take the value $x$ squared, then");
     expect(maths.take()).toBe("");
+  });
+
+  it("does not cut the first clause at a colon, so the voice never stops dead mid-sentence (haiku, r8 eval)", () => {
+    const feed = new SpeechFeed();
+    feed.push("This deck is about compilers: the programs that turn");
+    expect(feed.take()).toBe("");
+    feed.push(" code into instructions.");
+    expect(feed.take()).toBe("This deck is about compilers: the programs that turn code into instructions.");
   });
 });
 

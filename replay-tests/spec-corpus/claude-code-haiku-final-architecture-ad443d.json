@@ -1,0 +1,185 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "ad443dc9cb3f4c4a",
+  "box": {
+    "id": "architecture",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md",
+            "align": "center"
+          },
+          "children": [
+            "row",
+            "labels"
+          ]
+        },
+        "row": {
+          "type": "Row",
+          "props": {
+            "gap": "md",
+            "align": "center"
+          },
+          "children": [
+            "src",
+            "a1",
+            "fe",
+            "a2",
+            "il",
+            "a3",
+            "be",
+            "a4",
+            "tgt"
+          ]
+        },
+        "src": {
+          "type": "Card",
+          "props": {
+            "title": "Source"
+          },
+          "children": [
+            "srcT"
+          ]
+        },
+        "srcT": {
+          "type": "Text",
+          "props": {
+            "text": "total = 2 + 3"
+          },
+          "children": []
+        },
+        "a1": {
+          "type": "Heading",
+          "props": {
+            "text": "→",
+            "level": 1
+          },
+          "children": []
+        },
+        "fe": {
+          "type": "Card",
+          "props": {
+            "title": "Front end"
+          },
+          "children": [
+            "feT"
+          ]
+        },
+        "feT": {
+          "type": "Text",
+          "props": {
+            "text": "Reads the source"
+          },
+          "children": []
+        },
+        "a2": {
+          "type": "Heading",
+          "props": {
+            "text": "→",
+            "level": 1
+          },
+          "children": []
+        },
+        "il": {
+          "type": "Card",
+          "props": {
+            "title": "Intermediate language"
+          },
+          "children": [
+            "ilT"
+          ]
+        },
+        "ilT": {
+          "type": "Text",
+          "props": {
+            "text": "Neutral middle form"
+          },
+          "children": []
+        },
+        "a3": {
+          "type": "Heading",
+          "props": {
+            "text": "→",
+            "level": 1
+          },
+          "children": []
+        },
+        "be": {
+          "type": "Card",
+          "props": {
+            "title": "Back end"
+          },
+          "children": [
+            "beT"
+          ]
+        },
+        "beT": {
+          "type": "Text",
+          "props": {
+            "text": "Writes the target"
+          },
+          "children": []
+        },
+        "a4": {
+          "type": "Heading",
+          "props": {
+            "text": "→",
+            "level": 1
+          },
+          "children": []
+        },
+        "tgt": {
+          "type": "Card",
+          "props": {
+            "title": "Target"
+          },
+          "children": [
+            "tgtT"
+          ]
+        },
+        "tgtT": {
+          "type": "Text",
+          "props": {
+            "text": "Machine steps"
+          },
+          "children": []
+        },
+        "labels": {
+          "type": "Row",
+          "props": {
+            "gap": "lg",
+            "align": "center"
+          },
+          "children": [
+            "lbl1",
+            "lbl2"
+          ]
+        },
+        "lbl1": {
+          "type": "Badge",
+          "props": {
+            "text": "Language specific: front end",
+            "tone": "info"
+          },
+          "children": []
+        },
+        "lbl2": {
+          "type": "Badge",
+          "props": {
+            "text": "Machine specific: back end",
+            "tone": "success"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

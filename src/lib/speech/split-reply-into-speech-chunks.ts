@@ -101,8 +101,12 @@ export function toSpeakableText(text: string): string {
       }
       return ` ${spokenMaths(paren ?? dollar ?? "")} `;
     })
-    .replace(/(\d)\s*\*\s*(\d)/g, "$1 times $2")
+    // List markers go first, so an indented "  * item" is never read as the times sign below (review).
     .replace(/^[ \t]*[-*+][ \t]+/gm, LIST_ITEM_MARK)
+    .replace(/(\d)[ \t]*\*[ \t]*(\d)/g, "$1 times $2")
+    // A star that stands alone or joins two words is the times sign, not emphasis: the strip below turned Haiku's
+    // "+ and * are grouped by precedence" into "+ and are grouped" (r6 eval).
+    .replace(/(?<=[ \t])\*(?=[ \t])|(?<=\w)\*(?=\w)/g, (_, at: number, full: string) => (/\w$/.test(full.slice(0, at)) ? " times " : "times"))
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/https?:\/\/[^\s]+/g, "link")
@@ -130,11 +134,16 @@ export function toSpeakableText(text: string): string {
     .trim();
 }
 
+/** Short forms whose full stop does not end the sentence. */
+const SENTENCE_GOES_ON = /(?:^|[^\w.])(?:e\.g|i\.e|vs|cf|fig|approx|eq|dr|mr|mrs)\.$/i;
+
 /** Returns the end index of the last complete sentence in `text`, or 0 when none is complete yet. */
 export function lastSentenceEnd(text: string): number {
   if (/[.!?]["')\]]*\s*$/.test(text)) return text.length;
   let end = 0;
   for (const match of text.matchAll(/[.!?]["')\]]*\s+|\n+/g)) {
+    // "e.g. books" goes on: a voice cut there would pause mid-sentence (phase 7 chunk 5).
+    if (match[0][0] === "." && SENTENCE_GOES_ON.test(text.slice(0, match.index + 1))) continue;
     end = match.index + match[0].length;
   }
   return end;
@@ -223,12 +232,28 @@ export class SpeechFeed {
   /** After a skip part-way through a sentence, the rest of that sentence is dropped too. */
   private dropToSentenceEnd = false;
   private waiting: Array<() => void> = [];
+  /** Positions in the spoken text where a screen change waits for the voice: no chunk runs past one (phase 7 chunk 1). */
+  private cues: number[] = [];
+  /** Called when a cut up to a cue holds nothing to say (a stray quote or Markdown mark), so the cue is reached now. */
+  onSilentReach?: (upTo: number) => void;
 
   constructor(maxChunkChars = MAX_SPEECH_CHUNK_CHARS) {
     if (!Number.isFinite(maxChunkChars) || maxChunkChars < 1) {
       throw new RangeError(`maxChunkChars must be at least 1 (got ${maxChunkChars}).`);
     }
     this.maxChunkChars = Math.floor(maxChunkChars);
+  }
+
+  /**
+   * A screen change (a box, a scene, a slide turn) waits for the voice to reach `at` characters into the spoken text.
+   * Chunks then end exactly there, so the change lands as the voice gets to it, not when a long chunk that ran on past
+   * it ends (the owner's 2026-12-10 lesson: "when you're done talking about it, that's when it appears").
+   */
+  cueAt(at: number): void {
+    if (!Number.isFinite(at) || at <= this.queued || this.cues.includes(at)) return;
+    this.cues.push(at);
+    this.cues.sort((a, b) => a - b);
+    this.wake();
   }
 
   /** Appends a streamed delta (small token deltas from Claude/Antigravity, or a whole message from Codex). */
@@ -286,9 +311,8 @@ export class SpeechFeed {
       const from = this.queued;
       this.queued += cut;
       const slice = rest.slice(0, cut).trim();
-      if (!slice) continue;
-
-      const parts = splitReplyIntoSpeechChunks(slice, this.maxChunkChars);
+      const parts = slice ? splitReplyIntoSpeechChunks(slice, this.maxChunkChars) : [];
+      if (!parts.length && this.cues.some((cue) => cue > from && cue <= this.queued)) this.onSilentReach?.(this.queued);
       const total = parts.reduce((sum, part) => sum + part.length, 0) || 1;
       let sum = 0;
       for (const part of parts) {
@@ -347,10 +371,15 @@ export class SpeechFeed {
   }
 
   private findCut(rest: string): number {
+    this.cues = this.cues.filter((cue) => cue > this.queued);
+    const cue = this.cues[0];
+    // All the words before the next cue are here: speak exactly those, so the cue fires as the voice reaches it.
+    if (cue !== undefined && rest.length >= cue - this.queued) return cue - this.queued;
     if (this.finished) return rest.length;
     if (this.queued === 0) {
       // Start on a natural first clause while the provider is still generating the sentence.
-      const clause = /^[^,;:\n]{12,80}[:,;]\s+/.exec(rest);
+      // Not at a colon: a lone "…compilers:" chunk is said as a full stop (r8 eval: "This deck is about compilers." then "the programs…").
+      const clause = /^[^,;:\n]{12,80}[,;]\s+/.exec(rest);
       if (clause && !/[\$`\\]/.test(clause[0])) return clause[0].length;
     }
     const sentenceEnd = lastSentenceEnd(rest);

@@ -3,7 +3,26 @@
 // origin, and the answers are handed back with CORS for the page's own origin. Audio arrives whole, not streamed.
 const HELPER = "http://127.0.0.1:18230";
 // HELPER_ORIGIN: the origin the running helper accepts, when it was started for another app than the one on :3000.
-export async function shareVoiceHelper(page, helperOrigin = process.env.HELPER_ORIGIN ?? "http://127.0.0.1:3000") {
+// A helper refuses an origin before reading the body (403); an allowed one gets 415 for this empty text body.
+async function helperAccepts(origin) {
+  const response = await fetch(`${HELPER}/v1/audio/speech`, { method: "POST", headers: { origin, "content-type": "text/plain" }, body: "" });
+  return response.status !== 403;
+}
+
+/**
+ * When the helper accepts the page's own origin (the eval app started its own helper), nothing is relayed, so audio
+ * streams as it does for a learner. A forgotten HELPER_ORIGIN once sent :3000 to a helper started for :3919 and the
+ * whole phase 7 eval ran with no voice; now the origin is checked before the run and a wrong one stops it.
+ */
+export async function shareVoiceHelper(page, pageOrigin, helperOrigin = process.env.HELPER_ORIGIN ?? "http://127.0.0.1:3000") {
+  if (pageOrigin && await helperAccepts(pageOrigin)) {
+    console.info(`[ShareVoiceHelper] the helper accepts ${pageOrigin}: audio streams directly, nothing relayed`);
+    return;
+  }
+  if (!await helperAccepts(helperOrigin)) {
+    throw new Error(`[ShareVoiceHelper] the voice helper on ${HELPER} accepts neither ${pageOrigin} nor ${helperOrigin}: set HELPER_ORIGIN to the origin it was started for`);
+  }
+  console.info(`[ShareVoiceHelper] relaying the page's helper requests as ${helperOrigin}: audio arrives whole, not streamed`);
   await page.route(`${HELPER}/**`, async (route) => {
     const request = route.request();
     const pageOrigin = request.headers().origin ?? "*";

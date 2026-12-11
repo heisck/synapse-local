@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-11"
+  },
+  "contentHash": "8a1a0985b1411ded",
+  "knownModelFaults": [],
+  "box": {
+    "id": "architecture",
+    "title": "A compiler in two halves",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1d2330}.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;height:100%;padding:16px;box-sizing:border-box}.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center}.b{border:2px solid #4a6fa5;border-radius:12px;padding:14px 16px;background:#f2f6fc;font-size:17px;min-width:150px;text-align:center}.mid{border-color:#7a5ea8;background:#f5f0fb;color:#7a5ea8;font-weight:700}.fe{border-style:dashed}.a{font-size:30px;color:#4a6fa5}.tag{font-size:14px;color:#555;margin-top:4px}@media (prefers-color-scheme: dark){body{color:#e6e9f0}.b{background:#1f2633}.mid{background:#2a2238}.tag{color:#aab}}</style><div class='wrap'><div class='row'><div class='b'>Source program<div class='tag'>e.g. Python, C</div></div><div class='a'>→</div><div class='b fe' data-scene='1'>FRONT END<div class='tag'>language specific</div></div><div class='a'>→</div><div class='b mid' data-scene='1'>Intermediate language</div><div class='a'>→</div><div class='b' data-scene='2'>BACK END<div class='tag'>machine specific</div></div><div class='a'>→</div><div class='b'>Target program<div class='tag'>e.g. x86 or ARM</div></div></div><div class='tag' data-scene='2'>Swap the back end to target a new machine; the front end stays the same.</div></div>"
+  }
+}
