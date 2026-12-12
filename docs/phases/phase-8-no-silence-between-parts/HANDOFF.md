@@ -5,7 +5,7 @@
 **Current chunk:** 4, the sweep.
 
 **Next step:**
-1. Run p4g (Hydrogen), Haiku and Luna on the eval copy. Check the card's spot, `covers`, the slide's size and logProblems in each.
+1. p4g (Hydrogen, after the review fixes): 282 s, 6 points, no silence, no flashes, no log problems. The card sat bottom-centre over the widget box's empty lower half, crossing its frame, while the space under the slide was clear. Next: run Haiku and Luna, then decide whether a clear spot that crosses no box frame should win.
 2. Try Phonon-2's hotwords on code words ("git rebase", "localhost").
 
 **Eval runs:** rsync `src/`, `model-tests/` and `scripts/`. Run `bash synapse-local-eval/.eval-runs/run-one-eval.sh <run> <provider> <model>` in the background, then summarise with `summ2.py`.
