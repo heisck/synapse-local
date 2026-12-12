@@ -355,24 +355,31 @@ export function widgetFitScript(limits: { min: number; max: number } = FIT_SCALE
   // Content drawn to one side (three small cards at the left of a wide box) is moved to the middle (owner, 2026-12-11).
   // The page itself moves, not the layout, so the model's own coordinates and clicks still line up. Content that does
   // not fit across is never moved, and the page clips sideways only while it is moved.
-  let shiftX = 0, centred = false, lastExtent = "";
+  // Content drawn only across the top of a tall box (the fit is held by the width) is moved down to the middle too
+  // (Neon and Astra reviews, 2026-12-12).
+  let shiftX = 0, shiftY = 0, centred = false, lastExtent = "";
   const centre = () => {
     const body = document.body, html = document.documentElement;
     const drawn = body.scrollWidth > body.clientWidth + 1 ? null : measureDrawnExtent(body);
     // Less the move as it stands this frame: computed style follows a running glide, the target does not.
-    const moved = parseFloat(getComputedStyle(html).translate) || 0;
-    const next = drawn ? centringShiftX({ left: 0, right: innerWidth }, { left: drawn.left - moved, right: drawn.right - moved }) : 0;
+    const [movedX = 0, movedY = 0] = (getComputedStyle(html).translate || "").split(" ").map((part) => parseFloat(part) || 0);
+    const next = drawn ? centringShiftX({ left: 0, right: innerWidth }, { left: drawn.left - movedX, right: drawn.right - movedX }) : 0;
+    // Content past the bottom (a page that scrolls) gives no slack, so it is not moved.
+    const nextY = drawn ? centringShiftX({ left: 0, right: innerHeight }, { left: drawn.top - movedY, right: drawn.bottom - movedY }) : 0;
     // Where it draws once moved, so the board can float the caption where it hides least (the board cannot look inside).
-    const extent = drawn ? [drawn.left - moved + next, drawn.top, drawn.right - moved + next, drawn.bottom].map(Math.round) : null;
+    const extent = drawn ? [drawn.left - movedX + next, drawn.top - movedY + nextY, drawn.right - movedX + next, drawn.bottom - movedY + nextY].map(Math.round) : null;
     if (extent && extent.join() !== lastExtent) { lastExtent = extent.join(); parent.postMessage({ synapseWidget: 1, type: "drawn", left: extent[0], top: extent[1], right: extent[2], bottom: extent[3] }, "*"); }
-    if (next === shiftX) return;
+    if (next === shiftX && nextY === shiftY) return;
     shiftX = next;
+    shiftY = nextY;
     // The first placement jumps; later moves (the model adds a card) glide, unless the learner asked for less motion.
     if (centred && !matchMedia("(prefers-reduced-motion: reduce)").matches) html.style.transition = "translate .2s ease";
     centred = true;
-    html.style.translate = next ? next + "px 0" : "";
+    html.style.translate = next || nextY ? next + "px " + nextY + "px" : "";
     html.style.overflowX = next ? "hidden" : "";
+    html.style.overflowY = nextY ? "hidden" : "";
     body.dataset.centreShift = String(next);
+    body.dataset.centreShiftY = String(nextY);
   };
   const settle = () => { fit(); centre(); };
   // A widget's own script can add parts without resizing the page (a card into a row); such changes are measured at

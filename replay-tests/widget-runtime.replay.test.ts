@@ -59,17 +59,19 @@ async function replay(content: string, frame: { width: number; height: number })
       const scale = Number(body.style.zoom || 1);
       const height = body.getBoundingClientRect().height / scale;
       const wide = body.scrollWidth > body.clientWidth + 1;
-      const tall = document.documentElement.scrollHeight > innerHeight + 1;
+      // Less the runtime's own downward centring move, which extends the page's scroll height but is not content.
+      const shiftY = Number(body.dataset.centreShiftY ?? 0);
+      const tall = document.documentElement.scrollHeight - Math.max(0, shiftY) > innerHeight + 1;
       body.style.zoom = "1";
       const heightUnzoomed = body.getBoundingClientRect().height;
       body.style.zoom = String(scale);
       // Where the drawn content sits after the runtime centred it, in frame pixels.
-      let left = Infinity, right = -Infinity;
+      let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
       for (const el of body.querySelectorAll("*")) {
         const r = el.getBoundingClientRect();
-        if (r.width && r.height && !["SCRIPT", "STYLE"].includes(el.tagName) && getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)") { left = Math.min(left, r.left); right = Math.max(right, r.right); }
+        if (r.width && r.height && !["SCRIPT", "STYLE"].includes(el.tagName) && getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)") { left = Math.min(left, r.left); right = Math.max(right, r.right); top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); }
       }
-      return { scale, height, heightUnzoomed, wide, tall, shift: Number(body.dataset.centreShift ?? 0), drawn: { left, right }, view: innerWidth };
+      return { scale, height, heightUnzoomed, wide, tall, shift: Number(body.dataset.centreShift ?? 0), shiftY, drawn: { left, right, top, bottom }, view: innerWidth, viewHeight: innerHeight };
     });
     const messages = await page.evaluate(() => (window as unknown as { replayMessages: unknown[] }).replayMessages);
     const faults = messages.map(readWidgetMessage).flatMap((m) => (m?.type === "error" ? [m.message] : m?.type === "broken" ? m.values.map((v) => `shows ${v}`) : []));
@@ -112,6 +114,21 @@ describe("our widget runtime centres what a model drew to one side (owner, 2026-
     expect(Math.abs(drawn!.right - result.drawn.right)).toBeLessThanOrEqual(2);
   });
 
+  it("moves a short row drawn across the top of a tall box down to its middle (Neon and Astra reviews, 2026-12-12)", async () => {
+    const result = await replay(LEFT_CARDS, FRAMES[1]);
+    expect(result.shiftY).toBeGreaterThan(0);
+    const slackTop = result.drawn.top, slackBottom = result.viewHeight - result.drawn.bottom;
+    expect(Math.abs(slackTop - slackBottom), `top ${slackTop} bottom ${slackBottom}`).toBeLessThanOrEqual(14);
+    const drawn = result.messages.find((m) => (m as { type?: string })?.type === "drawn") as { top: number; bottom: number } | undefined;
+    expect(Math.abs(drawn!.top - result.drawn.top), "the board is told where it now draws").toBeLessThanOrEqual(2);
+  });
+
+  it("does not move a page that runs past the bottom of its box", async () => {
+    const long = `<div style="background:#1d2b22;padding:12px">${"<p>A line of notes.</p>".repeat(60)}</div>`;
+    const result = await replay(long, FRAMES[2]);
+    expect(result.shiftY).toBe(0);
+  });
+
   it("leaves a table that already spans the box where it is", async () => {
     const result = await replay(WIDE_TABLE, FRAMES[0]);
     expect(result.shift).toBe(0);
@@ -131,6 +148,7 @@ describe.skipIf(!entries.length)("real model widgets replayed through our widget
         // A full or half box is big enough for any one idea at the smallest zoom; a quarter box may hold too much.
         expect(result.drawn.left >= -1 || result.shift === 0, `centring pushed content off the left: ${where}`).toBe(true);
         expect(result.drawn.right <= result.view + 1 || result.shift === 0, `centring pushed content off the right: ${where}`).toBe(true);
+        expect(result.drawn.bottom <= result.viewHeight + 1 || result.shiftY === 0, `centring pushed content off the bottom: ${where}`).toBe(true);
         if (frame.name !== "quarter") expect(result.tall, `taller than its box even at the smallest zoom: ${where}`).toBe(false);
         const unexpected = result.faults.filter((fault) => !entry.knownModelFaults.some((known) => fault.startsWith(known)));
         expect(unexpected, `runtime faults not known for this box: ${where}`).toEqual([]);
