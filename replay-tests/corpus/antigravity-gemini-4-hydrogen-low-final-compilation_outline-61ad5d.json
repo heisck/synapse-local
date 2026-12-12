@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-12"
+  },
+  "contentHash": "61ad5ddca577ad1f",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compilation_outline",
+    "title": "From Machine Code to Results",
+    "content": "<style>\n  .wrap { display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; padding:16px; box-sizing:border-box; font-family:system-ui, sans-serif; gap:20px; }\n  .badge { font-size:13px; font-weight:600; padding:5px 12px; border-radius:999px; border:1px solid var(--border); background:rgba(128,128,128,0.1); color:var(--muted-foreground); }\n  .flow { display:flex; align-items:center; gap:18px; }\n  .inputs { display:flex; flex-direction:column; gap:14px; }\n  .box { padding:14px 18px; border-radius:10px; border:1px solid var(--border); background:var(--card); color:var(--foreground); font-size:15px; font-weight:600; text-align:center; }\n  .comp { padding:24px 28px; border-radius:12px; border:2px solid var(--primary); background:rgba(59,130,246,0.1); color:var(--foreground); font-size:17px; font-weight:700; }\n  .res { padding:16px 20px; border-radius:10px; border:2px solid #22c55e; background:rgba(34,197,94,0.08); color:var(--foreground); font-size:15px; font-weight:600; }\n  .arrow { font-size:22px; color:var(--muted-foreground); font-weight:bold; }\n</style>\n<div class=\"wrap\">\n  <div class=\"badge\">Optimization: optional</div>\n  <div class=\"flow\">\n    <div class=\"inputs\">\n      <div class=\"box\">Machine Language<br><span class=\"muted\" style=\"font-size:13px;font-weight:400;\">(from Compiler)</span></div>\n      <div class=\"box\">Input Data<br><span class=\"muted\" style=\"font-size:13px;font-weight:400;\">(e.g. x = 4)</span></div>\n    </div>\n    <div class=\"arrow\">→</div>\n    <div class=\"comp\">Computer</div>\n    <div class=\"arrow\">→</div>\n    <div class=\"res\">Results<br><span class=\"muted\" style=\"font-size:13px;font-weight:400;\">(e.g. total = 9)</span></div>\n  </div>\n</div>"
+  }
+}

@@ -154,11 +154,12 @@ try {
       await viewer.waitFor({ timeout: 20000 });
       // Pressing a page arrow and timing until the new page's image is decoded and a frame has painted.
       const turn = (label) => doc.evaluate(async (label) => {
-        const button = document.querySelector(`[data-testid=slide-viewer] button[aria-label="${label}"]`);
+        // No page buttons any more: the arrow keys on the page turn it.
+        const pageViewport = document.querySelector("[data-testid=slide-viewer] [data-page-viewport]");
         const from = Number(document.querySelector("[data-testid=slide-viewer]").getAttribute("data-page"));
         const want = label === "Next page" ? from + 1 : from - 1;
         const t0 = performance.now();
-        button.click();
+        pageViewport.dispatchEvent(new KeyboardEvent("keydown", { key: label === "Next page" ? "ArrowRight" : "ArrowLeft", bubbles: true }));
         for (;;) {
           const img = document.querySelector(`[data-testid=slide-viewer] img[data-scene-page="${want}"]`);
           if (img && img.complete && img.naturalWidth > 0) break;

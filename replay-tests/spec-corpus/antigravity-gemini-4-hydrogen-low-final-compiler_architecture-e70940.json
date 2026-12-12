@@ -1,0 +1,65 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-12"
+  },
+  "contentHash": "e70940ae97c5e989",
+  "box": {
+    "id": "compiler_architecture",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "direction": "right",
+            "directed": true,
+            "nodes": [
+              {
+                "id": "source",
+                "label": "Source Language\n(total = 2 + 3)"
+              },
+              {
+                "id": "frontend",
+                "label": "Front End\n(language specific)"
+              },
+              {
+                "id": "ir",
+                "label": "Intermediate Language\n(ADD 2, 3)"
+              },
+              {
+                "id": "backend",
+                "label": "Back End\n(machine specific)"
+              },
+              {
+                "id": "target",
+                "label": "Target Language\n(x86 or ARM)"
+              }
+            ],
+            "edges": [
+              {
+                "from": "source",
+                "to": "frontend"
+              },
+              {
+                "from": "frontend",
+                "to": "ir"
+              },
+              {
+                "from": "ir",
+                "to": "backend"
+              },
+              {
+                "from": "backend",
+                "to": "target"
+              }
+            ]
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

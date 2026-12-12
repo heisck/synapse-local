@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-12"
+  },
+  "contentHash": "905f64fb37dc3ce4",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_checks",
+    "title": "Translation can catch mistakes",
+    "content": "<style>\n*{box-sizing:border-box} body{margin:0;color:var(--foreground);font:16px system-ui}\n.wrap{height:100%;display:flex;align-items:center;justify-content:center}\n.panel{width:min(900px,96%);padding:22px;border:1px solid var(--border);border-radius:14px;background:var(--card)}\nh3{margin:0 0 14px;font-size:21px}.flow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;align-items:center}\n.box{padding:16px;border:1px solid var(--border);border-radius:10px;text-align:center;min-height:100px;display:flex;flex-direction:column;justify-content:center;gap:8px}\n.label{font-size:13px;color:var(--muted-foreground)} code{font-size:17px}.arrow{text-align:center;color:var(--chart-1);font-weight:700}\n.note{margin-top:14px;color:var(--muted-foreground);text-align:center}\n[data-scene=\"2\"]{display:none}\n</style><div class=\"wrap\"><div class=\"panel\">\n<h3>What happens during translation?</h3>\n<div class=\"flow\">\n<div class=\"box\"><span class=\"label\">Source language</span><code>total = 2 + 3</code></div>\n<div class=\"arrow\">compiler →<br>translates</div>\n<div class=\"box\"><span class=\"label\">Target language</span><code>ADD 2, 3</code></div>\n</div>\n<div class=\"note\" data-scene=\"1\">Valid source code is translated into target instructions.</div>\n<div class=\"flow\" data-scene=\"2\">\n<div class=\"box\"><span class=\"label\">Source language</span><code>total = 2 +</code></div>\n<div class=\"arrow\">compiler →<br>checks syntax</div>\n<div class=\"box\"><span class=\"label\">Compiler report</span><code>Syntax error: missing value</code></div>\n</div>\n<div class=\"note\" data-scene=\"2\">During translation, a compiler can report obvious mistakes before the program runs.</div>\n</div></div>"
+  }
+}

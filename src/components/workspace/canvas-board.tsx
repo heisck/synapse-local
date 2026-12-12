@@ -8,7 +8,8 @@ import { WidgetFrame } from "@/components/widgets/widget-frame";
 import { CodeBlock, EquationBlock, RichText } from "@/components/workspace/teaching-blocks";
 import { DATA_KINDS, type CanvasElement, type CanvasState, type TextSize } from "@/lib/workspace/canvas-state";
 import { placeElementsInGrid } from "@/lib/workspace/place-elements-in-grid";
-import { CANVAS_GAP_PX, MIN_COLUMN_PX, growBoxesIntoEmptyCells, measureRowNeeds, packUsedRows, shareRowHeights, type BoxNeed } from "@/lib/workspace/fit-canvas-to-screen";
+import { CANVAS_GAP_PX, MIN_COLUMN_PX, growBoxesIntoEmptyCells, packUsedRows, type BoxNeed } from "@/lib/workspace/fit-canvas-to-screen";
+import { hugSlideBox, layoutFittedBoard, reflowedRowHeights } from "@/lib/workspace/place-slide-on-board";
 import { FitContentToBox } from "@/components/workspace/fit-content-to-box";
 import { measureDrawnExtent } from "@/lib/workspace/centre-drawn-content";
 import { CAPTION_INSET_PX, measureBoardDrawing, pickCaptionSpot, type CaptionPlace, type CaptionSpot } from "@/lib/workspace/pick-caption-spot";
@@ -41,7 +42,10 @@ export function CanvasBoard({
   curtain,
   pointAt,
   waiting,
+  slideAspect,
 }: {
+  /** The open page's width / height: its box takes that shape (decision 17). */
+  slideAspect?: number;
   /** Parts built but not yet reached by the voice (phase 8 decision 11): each keeps its cell, unseen and unread. */
   waiting?: ReadonlySet<string>;
   onWidgetEvent?: WidgetEventHandler;
@@ -61,24 +65,33 @@ export function CanvasBoard({
   // A part leaving `waiting` draws in (decision 11): the frame fades in, then its pieces in reading order. Before paint,
   // so the box never shows whole first.
   const wasWaiting = useRef<ReadonlySet<string>>(new Set());
+  /** Boxes on screen at the last paint; null before the first, so a board opened with boxes does not animate them all. */
+  const wasShown = useRef<ReadonlySet<string> | null>(null);
+  const visibleKey = canvas.elements.filter((element) => !element.hidden).map((element) => element.id).join("\n");
   useLayoutEffect(() => {
     const before = wasWaiting.current;
     wasWaiting.current = waiting ?? new Set();
+    const shownBefore = wasShown.current;
+    const shownNow = new Set(visibleKey ? visibleKey.split("\n") : []);
+    wasShown.current = shownNow;
     const board = boardRef.current;
     if (!board) return;
-    before.forEach((id) => {
-      if (waiting?.has(id)) return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const drawIn = (id: string, why: "part" | "arrived") => {
       const box = board.querySelector<HTMLElement>(`[data-canvas-element="${CSS.escape(id)}"]`);
       if (!box) return;
-      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       if (!reduced && typeof box.animate === "function") box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out", fill: "backwards" });
       const body = box.querySelector("[data-canvas-body]") ?? box;
       const pieces = drawInPieces(body, 120);
-      // A custom widget draws in inside its own frame.
-      getLiveWidget(id)?.send?.("synapse:reveal", {});
-      console.info("[Parts] drew in", { id, pieces, reduced: Boolean(reduced) });
-    });
-  }, [waiting]);
+      // A custom widget draws in inside its own frame; a widget just mounted runs its own first paint.
+      if (why === "part") getLiveWidget(id)?.send?.("synapse:reveal", {});
+      console.info("[Parts] drew in", { id, why, pieces, reduced: Boolean(reduced) });
+    };
+    before.forEach((id) => { if (!waiting?.has(id) && shownNow.has(id)) drawIn(id, "part"); });
+    // Any other box that comes on screen draws in the same way (owner, 2026-12-12: nothing should just appear); a
+    // waiting part draws in when it is released, above.
+    if (shownBefore) shownNow.forEach((id) => { if (!shownBefore.has(id) && !before.has(id) && !waiting?.has(id)) drawIn(id, "arrived"); });
+  }, [waiting, visibleKey]);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
     const el = boardRef.current;
@@ -103,23 +116,36 @@ export function CanvasBoard({
   // the boxes above are hidden fills the screen, and a box alone in its rows spans the full width. Boxes animate when rows change. Reflowed onto a narrow screen, about
   // three boxes fit per screen and the board scrolls.
   const reflowed = columns < canvas.grid.columns;
-  const placed = useMemo(() => {
-    if (!reflowed) { const packed = packUsedRows(cells); return { cells: growBoxesIntoEmptyCells(packed.cells, columns), rows: packed.rows }; }
-    const usedRows = Math.max(1, ...[...cells.values()].map((cell) => cell.row + cell.rowSpan - 1));
-    return { cells, rows: Math.min(3, usedRows) };
-  }, [cells, reflowed, columns]);
-  const screenRows = placed.rows;
-  const fittedRow = (size.height - CANVAS_GAP_PX * (screenRows - 1)) / screenRows;
-  const rowHeight = !size.height ? MIN_ROW_PX : reflowed ? Math.max(MIN_ROW_PX, fittedRow) : Math.max(MIN_FITTED_ROW_PX, fittedRow);
   // Each fitted box reports the height that shows its content at full size; rows of pictures lend it room.
   const [needs, setNeeds] = useState<ReadonlyMap<string, BoxNeed>>(() => new Map());
   const noteNeed = useCallback((id: string, need: BoxNeed) => setNeeds((prev) => (prev.get(id)?.full === need.full && prev.get(id)?.least === need.least ? prev : new Map(prev).set(id, need))), []);
-  const rowHeights = useMemo(() => {
-    if (!size.height || reflowed) return undefined;
+  const fitted = useMemo(() => {
+    if (reflowed || !size.height) return undefined;
     const kinds = new Map(visible.map((element) => [element.id, element.kind]));
-    const rowNeeds = measureRowNeeds(placed.cells, screenRows, (id) => kinds.get(id) ?? "text", (id) => needs.get(id), PICTURE_KINDS);
-    return shareRowHeights(size.height - CANVAS_GAP_PX * (screenRows - 1), rowNeeds).map((height) => Math.max(MIN_FITTED_ROW_PX, height));
-  }, [size.height, reflowed, visible, placed.cells, screenRows, needs]);
+    return layoutFittedBoard({ cells, columns, board: size, kindOf: (id) => kinds.get(id) ?? "text", needOf: (id) => needs.get(id), pictureKinds: PICTURE_KINDS, minRow: MIN_FITTED_ROW_PX, slideAspect });
+  }, [reflowed, size, visible, cells, columns, needs, slideAspect]);
+  const placed = useMemo(() => {
+    if (fitted) return { cells: fitted.cells, rows: fitted.rows };
+    if (!reflowed) { const packed = packUsedRows(cells); return { cells: growBoxesIntoEmptyCells(packed.cells, columns), rows: packed.rows }; }
+    const usedRows = Math.max(1, ...[...cells.values()].map((cell) => cell.row + cell.rowSpan - 1));
+    return { cells, rows: Math.min(3, usedRows) };
+  }, [fitted, cells, reflowed, columns]);
+  const screenRows = placed.rows;
+  const fittedRow = (size.height - CANVAS_GAP_PX * (screenRows - 1)) / screenRows;
+  const rowHeight = !size.height ? MIN_ROW_PX : reflowed ? Math.max(MIN_ROW_PX, fittedRow) : Math.max(MIN_FITTED_ROW_PX, fittedRow);
+  // Narrow screens: rows of `rowHeight`, but a row the page has to itself takes the page's own height.
+  const reflowedSlide = useMemo(() => {
+    const slideElement = visible.find((element) => element.kind === "slide");
+    const cell = slideElement && placed.cells.get(slideElement.id);
+    if (!reflowed || !size.width || !slideAspect || !slideElement || !cell) return undefined;
+    const width = ((size.width - CANVAS_GAP_PX * (columns - 1)) / columns) * cell.columnSpan + CANVAS_GAP_PX * (cell.columnSpan - 1);
+    const usedRows = Math.max(1, ...[...placed.cells.values()].map((other) => other.row + other.rowSpan - 1));
+    const rows = reflowedRowHeights(placed.cells, usedRows, rowHeight, { id: slideElement.id, width, aspect: slideAspect });
+    const height = rows.slice(cell.row - 1, cell.row - 1 + cell.rowSpan).reduce((sum, row) => sum + row, 0) + CANVAS_GAP_PX * (cell.rowSpan - 1);
+    return { rows, slide: { id: slideElement.id, size: hugSlideBox({ width, height }, slideAspect) } };
+  }, [reflowed, size.width, slideAspect, visible, placed.cells, columns, rowHeight]);
+  const rowHeights = fitted?.rowHeights ?? reflowedSlide?.rows;
+  const slideBox = fitted?.slide ?? reflowedSlide?.slide;
 
   useEffect(() => {
     if (scrollRequest && boardRef.current) scrollBoxIntoBoard(boardRef.current, scrollRequest.id, "smooth");
@@ -185,7 +211,7 @@ export function CanvasBoard({
       <div ref={boardRef} data-canvas-board="" data-scene-panel="canvas" inert={Boolean(curtain)} onWheel={() => setUserScrolled(scrollRequest)} onTouchMove={() => setUserScrolled(scrollRequest)} className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]">
         <div
           className="grid"
-          style={{ gap: CANVAS_GAP_PX, gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridAutoRows: `${rowHeight}px`, gridTemplateRows: rowHeights?.map((height) => `${height}px`).join(" ") }}
+          style={{ gap: CANVAS_GAP_PX, gridTemplateColumns: fitted?.columnsTemplate ?? `repeat(${columns}, minmax(0, 1fr))`, gridAutoRows: `${rowHeight}px`, gridTemplateRows: rowHeights?.map((height) => `${height}px`).join(" ") }}
           data-columns={columns}
         >
           {visible.map((element) => {
@@ -198,12 +224,18 @@ export function CanvasBoard({
                 data-canvas-element={element.id}
                 data-kind={element.kind}
                 aria-label={element.title || element.id.replaceAll("_", " ")}
-                style={{ gridColumn: `${cell.column} / span ${cell.columnSpan}`, gridRow: `${cell.row} / span ${cell.rowSpan}` }}
+                // The page's box wraps the page (its own shape), centred in its cell or at the top of a side column.
+                style={{
+                  gridColumn: `${cell.column} / span ${cell.columnSpan}`,
+                  gridRow: `${cell.row} / span ${cell.rowSpan}`,
+                  ...(slideBox?.id === element.id ? { width: slideBox.size.width, height: slideBox.size.height, justifySelf: "center", alignSelf: fitted?.slide?.side ? "start" : "center" } : {}),
+                }}
+                data-slide-side={slideBox?.id === element.id ? fitted?.slide?.side ?? "stacked" : undefined}
                 data-pointed={pointAt?.ids.includes(element.id) ? "" : undefined}
                 data-waiting={waiting?.has(element.id) ? "" : undefined}
                 aria-hidden={waiting?.has(element.id) || undefined}
                 // A class, not an inline style: the layout animation owns the box's inline visibility and clears it.
-                className={cn("relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card/80 p-3 text-left", waiting?.has(element.id) && "invisible")}
+                className={cn("relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card/80 text-left", element.kind === "slide" ? "p-1.5" : "p-3", waiting?.has(element.id) && "invisible")}
               >
                 {pointAt?.ids.includes(element.id) && (
                   <span key={pointAt.key} data-point-ring="" aria-hidden className="pointer-events-none absolute inset-0 z-10 rounded-2xl" />

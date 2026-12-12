@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-12"
+  },
+  "contentHash": "896c33e0750013b9",
+  "knownModelFaults": [],
+  "box": {
+    "id": "high_level_benefits",
+    "title": "Why use a high-level language?",
+    "content": "<style>\n*{box-sizing:border-box}body{margin:0;color:var(--foreground);font:14px system-ui}\n.wrap{height:100%;display:grid;place-items:center}.panel{width:min(980px,96%);padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--card)}\nh3{margin:0 0 10px;text-align:center;font-size:19px}\n.flow{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:stretch}\n.box{border:1px solid var(--border);border-radius:10px;padding:10px;text-align:center;display:flex;flex-direction:column;justify-content:center;gap:7px;min-height:85px}\n.label{color:var(--muted-foreground);font-size:12px}code{font-size:15px}\n.compiler{padding:10px 8px;text-align:center;color:var(--chart-1);font-weight:700}\n.benefits{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}\n.benefit{padding:7px 10px;border:1px solid var(--border);border-radius:9px;color:var(--muted-foreground)}\n[data-scene=\"1\"] .benefit:nth-child(1),[data-scene=\"2\"] .benefit:nth-child(2),[data-scene=\"3\"] .benefit:nth-child(3){border-color:var(--chart-1);color:var(--foreground);background:color-mix(in srgb,var(--chart-1) 18%,transparent)}\n</style><div class=\"wrap\"><div class=\"panel\">\n<h3>One task: add 2 and 3</h3>\n<div class=\"flow\">\n<div class=\"box\"><span class=\"label\">High-level source</span><code>total = 2 + 3</code></div>\n<div class=\"compiler\">compiler →<br>translates</div>\n<div class=\"box\"><span class=\"label\">Low-level target</span><code>LOAD 2;<br>ADD 3;<br>STORE total</code></div>\n</div>\n<div class=\"benefits\" data-scene=\"1\"><div class=\"benefit\">Closer to human thinking</div><div class=\"benefit\">Shorter code</div><div class=\"benefit\">Can catch some mistakes</div></div>\n<div class=\"benefits\" data-scene=\"2\"><div class=\"benefit\">Closer to human thinking</div><div class=\"benefit\">Shorter code</div><div class=\"benefit\">Can catch some mistakes</div></div>\n<div class=\"benefits\" data-scene=\"3\"><div class=\"benefit\">Closer to human thinking</div><div class=\"benefit\">Shorter code</div><div class=\"benefit\">Can catch some mistakes</div></div>\n</div></div>"
+  }
+}

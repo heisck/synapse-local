@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-12"
+  },
+  "contentHash": "475d0cc959edfeb7",
+  "knownModelFaults": [],
+  "box": {
+    "id": "error_checking",
+    "title": "Spotting Mistakes Early",
+    "content": "<style>\n  .wrap { display:flex; flex-direction:column; gap:16px; justify-content:center; height:100%; padding:16px; box-sizing:border-box; font-family:system-ui, sans-serif; }\n  .row-box { display:flex; align-items:center; gap:14px; padding:16px 20px; border-radius:12px; border:2px solid var(--border); background:var(--card); }\n  .row-ok { border-color:#22c55e; background:rgba(34,197,94,0.08); }\n  .row-err { border-color:#ef4444; background:rgba(239,68,68,0.08); }\n  .code { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:18px; font-weight:600; padding:8px 14px; border-radius:8px; background:var(--card); border:1px solid var(--border); color:var(--foreground); white-space:nowrap; }\n  .arrow { font-size:20px; color:var(--muted-foreground); font-weight:bold; }\n  .compiler { padding:8px 16px; border-radius:8px; background:var(--primary); color:#fff; font-weight:600; font-size:15px; white-space:nowrap; }\n  .result { font-size:16px; font-weight:600; }\n  .ok-text { color:#16a34a; }\n  .err-text { color:#dc2626; }\n  .hl-plus { color:#fff; background:#ef4444; padding:0 5px; border-radius:4px; }\n</style>\n<div class=\"wrap\">\n  <div class=\"row-box row-ok\">\n    <div class=\"code\">total = 2 + 3</div>\n    <div class=\"arrow\">→</div>\n    <div class=\"compiler\">Compiler</div>\n    <div class=\"arrow\">→</div>\n    <div class=\"result ok-text\">Valid: translates to machine code</div>\n  </div>\n  <div class=\"row-box row-err\">\n    <div class=\"code\">total = 2 <span class=\"hl-plus\">+</span></div>\n    <div class=\"arrow\">→</div>\n    <div class=\"compiler\">Compiler</div>\n    <div class=\"arrow\">→</div>\n    <div class=\"result err-text\">Error: missing number after +</div>\n  </div>\n</div>"
+  }
+}

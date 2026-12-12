@@ -1,0 +1,133 @@
+import { useState } from "react";
+import { describe, expect, it } from "vitest";
+import { render } from "vitest-browser-react";
+import { CanvasBoard } from "@/components/workspace/canvas-board";
+import { SlideViewer } from "@/components/workspace/slide-viewer";
+import { EMPTY_CANVAS, putCanvasElements, type CanvasState } from "@/lib/workspace/canvas-state";
+import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
+
+/**
+ * Phase 8 decision 17 (owner, 2026-12-12): the page is never a strip at the bottom. Its box takes the page's shape,
+ * a lone page moves to a side column on a wide screen, and there is no control bar.
+ */
+const WS: WorkstationRecord = {
+  id: "ws-1",
+  name: "Compilers",
+  filePath: "/home/user/compilers.pdf",
+  format: "pdf",
+  fingerprint: "a".repeat(64),
+  pageCount: 9,
+  currentPage: 3,
+  active: true,
+  createdAt: "2026-12-12T00:00:00Z",
+  lastOpenedAt: "2026-12-12T00:00:00Z",
+};
+
+const pageFetch: typeof fetch = async () =>
+  new Response(JSON.stringify({ analysis: { page: 3, format: "pdf", size: { width: 1600, height: 900 }, mode: "digital-fast", lines: [], elements: [], rawText: "", timingsMs: {}, rssMb: 0, peakMb: 0, engineVersion: "test" } }));
+
+function canvasOf(items: unknown[], columns: number, rows: number): CanvasState {
+  const change = putCanvasElements(EMPTY_CANVAS, items, columns, rows);
+  if (!change.ok) throw new Error(change.error);
+  return change.canvas;
+}
+
+/** p3g's board: a box over four rows, the slide full width under it. */
+const P3G = canvasOf([
+  { id: "notes", title: "Compiler stages", content: "Source code goes in.\n\nThe lexer makes tokens.\n\nThe parser builds a tree.", column: 1, row: 1, columnSpan: 6, rowSpan: 4 },
+  { id: "slide", kind: "slide", column: 1, row: 5, columnSpan: 6 },
+], 6, 5);
+
+function Board({ width, height, canvas = P3G }: { width: number; height: number; canvas?: CanvasState }) {
+  const [aspect, setAspect] = useState<number>();
+  const [zoom, setZoom] = useState(1);
+  const slide = (
+    <SlideViewer workstation={WS} page={3} fillHeight zoom={zoom} panX={0} panY={0} fetchImpl={pageFetch}
+      onPageAspect={setAspect} onViewportChange={(patch) => { if (patch.zoom) setZoom(patch.zoom); if (patch.reset) setZoom(1); }} />
+  );
+  return (
+    <div style={{ width, height, display: "flex", flexDirection: "column" }}>
+      <CanvasBoard canvas={canvas} slide={slide} slideAspect={aspect} />
+    </div>
+  );
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 700));
+const slideBox = (root: HTMLElement) => root.querySelector<HTMLElement>('[data-canvas-element="slide"]')!;
+/** The empty band between the page and its viewer, on each axis (px). */
+function band(root: HTMLElement) {
+  const viewport = root.querySelector<HTMLElement>("[data-page-viewport]")!;
+  const page = viewport.firstElementChild as HTMLElement;
+  return { x: viewport.clientWidth - page.offsetWidth, y: viewport.clientHeight - page.offsetHeight, page: page.getBoundingClientRect() };
+}
+
+describe("the page on the board (phase 8 decision 17)", () => {
+  it("gives p3g's strip of a slide its own height under a short box, wrapped to its shape", async () => {
+    const screen = await render(<Board width={1400} height={700} />);
+    await settle();
+    const { x, y, page } = band(screen.container);
+    // Was a 175 px strip; now whichever layout shows it bigger.
+    expect(page.height).toBeGreaterThan(450);
+    expect(Math.abs(x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(y)).toBeLessThanOrEqual(2);
+  });
+
+  it("moves a slide under a box that needs the height to a side column on a wide screen", async () => {
+    const long = Array.from({ length: 14 }, (_, i) => `Step ${i + 1}: the compiler reads, checks and rewrites the program.`).join("\n\n");
+    const canvas = canvasOf([
+      { id: "notes", title: "Compiler stages", content: long, column: 1, row: 1, columnSpan: 6, rowSpan: 4 },
+      { id: "slide", kind: "slide", column: 1, row: 5, columnSpan: 6 },
+    ], 6, 5);
+    const screen = await render(<Board width={1400} height={700} canvas={canvas} />);
+    await settle();
+    const box = slideBox(screen.container);
+    expect(box.dataset.slideSide).toBe("right");
+    const { x, y, page } = band(screen.container);
+    expect(page.width).toBeGreaterThan(750);
+    expect(Math.abs(x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(y)).toBeLessThanOrEqual(2);
+    // The other box takes the full height beside it.
+    const notes = screen.container.querySelector<HTMLElement>('[data-canvas-element="notes"]')!.getBoundingClientRect();
+    expect(notes.height).toBeGreaterThan(650);
+    expect(notes.right).toBeLessThanOrEqual(box.getBoundingClientRect().left);
+    // Narrowed after its first fit, the box's text is re-centred, not left pushed off its right edge.
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const body = screen.container.querySelector<HTMLElement>('[data-canvas-element="notes"] [data-canvas-body]')!.getBoundingClientRect();
+    const lines = [...screen.container.querySelectorAll<HTMLElement>('[data-canvas-element="notes"] [data-canvas-content] > *')];
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) expect(line.getBoundingClientRect().right).toBeLessThanOrEqual(body.right + 1);
+  });
+
+  it("fills its box edge to edge on a phone, where the boxes stack", async () => {
+    const screen = await render(<Board width={390} height={800} />);
+    await settle();
+    expect(slideBox(screen.container).dataset.slideSide).toBe("stacked");
+    const { x, y, page } = band(screen.container);
+    expect(page.width).toBeGreaterThan(330);
+    expect(Math.abs(x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(y)).toBeLessThanOrEqual(2);
+  });
+
+  it("has no control bar; the wheel zooms and a double-click resets", async () => {
+    const screen = await render(<Board width={1400} height={700} />);
+    await settle();
+    const viewer = screen.container.querySelector<HTMLElement>("[data-testid=slide-viewer]")!;
+    expect(viewer.querySelectorAll("button")).toHaveLength(0);
+    const viewport = viewer.querySelector<HTMLElement>("[data-page-viewport]")!;
+    const rect = viewport.getBoundingClientRect();
+    viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -300, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2, bubbles: true, cancelable: true }));
+    await settle();
+    expect(Number(viewer.querySelector("img")!.dataset.zoom)).toBeGreaterThan(1);
+    viewport.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await settle();
+    expect(viewer.querySelector("img")!.dataset.zoom).toBe("1");
+  });
+
+  it("shows a diagram without the React Flow label", async () => {
+    const canvas = canvasOf([{ id: "flow", kind: "diagram", title: "Stages", data: { nodes: [{ id: "a" }, { id: "b" }], edges: [{ from: "a", to: "b" }] }, column: 1, row: 1 }], 1, 1);
+    const screen = await render(<Board width={900} height={500} canvas={canvas} />);
+    await settle();
+    expect(screen.container.querySelector(".react-flow")).not.toBeNull();
+    expect(screen.container.querySelector(".react-flow__attribution")).toBeNull();
+  });
+});

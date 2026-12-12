@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-12"
+  },
+  "contentHash": "5233aa31f4d76536",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_io",
+    "title": "Compiler input and output",
+    "content": "<style>\n*{box-sizing:border-box}body{margin:0;color:var(--foreground);font:14px system-ui}\n.wrap{height:100%;display:grid;place-items:center}.panel{width:min(980px,96%);padding:14px;border:1px solid var(--border);border-radius:14px;background:var(--card)}\nh3{margin:0 0 12px;text-align:center;font-size:19px}\n.row{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center}\n.box{border:1px solid var(--border);border-radius:10px;padding:10px;text-align:center;min-height:65px;display:flex;flex-direction:column;justify-content:center;gap:5px}\n.label{font-size:12px;color:var(--muted-foreground)}code{font-size:15px}\n.compiler{padding:12px;border:2px solid var(--chart-1);border-radius:12px;text-align:center;font-weight:700}\n.outcomes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}\n.note{text-align:center;margin-top:8px;color:var(--muted-foreground)}\n[data-scene=\"2\"],[data-scene=\"3\"]{display:none}\n</style><div class=\"wrap\"><div class=\"panel\">\n<h3>From source to what the computer can use</h3>\n<div class=\"row\">\n<div class=\"box\"><span class=\"label\">Input · Source Program</span><code data-scene=\"1\">total = 2 + 3</code><code data-scene=\"2\">total = 2 +</code><code data-scene=\"3\">total = 2 + 3</code></div>\n<div class=\"compiler\">Compiler<br>→</div>\n<div class=\"box\"><span class=\"label\">Possible results</span><div class=\"outcomes\">\n<div class=\"box\" data-scene=\"1\"><span class=\"label\">Target Program</span><code>ADD 2, 3</code></div>\n<div class=\"box\" data-scene=\"2\"><span class=\"label\">Error messages</span><code>Missing value</code></div>\n<div class=\"box\" data-scene=\"3\"><span class=\"label\">Target Program</span><code>ADD 2, 3</code></div>\n<div class=\"box\" data-scene=\"3\"><span class=\"label\">Output</span><code>5</code></div>\n</div></div>\n</div>\n<div class=\"note\" data-scene=\"1\">The compiler receives source code and translates it.</div>\n<div class=\"note\" data-scene=\"2\">Malformed source produces an error message instead of target code.</div>\n<div class=\"note\" data-scene=\"3\">The target program keeps the source’s meaning: its output is 5.</div>\n</div></div>"
+  }
+}

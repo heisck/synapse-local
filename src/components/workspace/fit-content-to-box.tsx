@@ -69,8 +69,9 @@ export function FitContentToBox({
         needRef.current = need;
         onNeedRef.current?.(need);
       }
-      if (stepsRef.current >= MAX_STEPS_PER_RESIZE) return;
-      const next = nextFitScale(
+      // Past the step limit the scale stays, but the move is still measured: a box narrowed after its last fit (the
+      // slide moving beside it, 2026-12-12) kept a 236 px move from its wide size and cut its text off on the right.
+      const next = stepsRef.current >= MAX_STEPS_PER_RESIZE ? current : nextFitScale(
         { boxWidth: body.clientWidth, boxHeight: body.clientHeight, contentWidth: shownWidth / current, contentHeight: shownHeight / current, scale: current },
         limits,
       );

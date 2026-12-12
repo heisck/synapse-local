@@ -4,6 +4,7 @@
  * enforce every policy). The iframe's sandbox (no allow-same-origin) does the rest: no app DOM, cookies or storage.
  */
 import { measureWidgetContent, widgetContentHeight, widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
+import { pointArrowsAtNextItemScript } from "@/lib/widgets/point-arrows-at-next-item";
 import { brokenValueWatchScript } from "./find-broken-values";
 import { drawInPieces } from "@/lib/workspace/draw-in-pieces";
 
@@ -353,6 +354,7 @@ export function buildWidgetDocument(html: string, theme: Record<string, string> 
     `<style>:root{${vars}}${BASE_CSS}</style>`,
     `<script>${RUNTIME}</script>`,
     `<script>${widgetFitScript()}</script>`,
+    `<script>${pointArrowsAtNextItemScript()}</script>`,
     `<script>${readableTextScript(dark)}</script>`,
     `<script>${brokenValueWatchScript()}</script>`,
     "</head><body>",

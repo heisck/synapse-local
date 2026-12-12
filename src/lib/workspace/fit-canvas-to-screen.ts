@@ -8,17 +8,30 @@ import { centringShiftX, measureDrawnExtent } from "./centre-drawn-content";
 import type { GridCell } from "./place-elements-in-grid";
 
 /**
- * Renumbers rows so only rows that hold a shown box remain, keeping order and spans. A quiz left in rows 5–6 after the
+ * Renumbers rows so only rows that hold a shown box remain, keeping order, and merges next rows the same boxes cover. A quiz left in rows 5–6 after the
  * boxes above it are hidden moves to rows 1–2 and gets the whole screen instead of sitting under four empty rows.
  */
 export function packUsedRows(cells: ReadonlyMap<string, GridCell>): { cells: Map<string, GridCell>; rows: number } {
-  const used = new Set<number>();
-  for (const cell of cells.values()) for (let row = cell.row; row < cell.row + cell.rowSpan; row += 1) used.add(row);
-  const order = [...used].sort((a, b) => a - b);
-  const newRow = new Map(order.map((row, index) => [row, index + 1]));
+  const covering = new Map<number, string[]>();
+  for (const [id, cell] of cells) for (let row = cell.row; row < cell.row + cell.rowSpan; row += 1) covering.set(row, [...(covering.get(row) ?? []), id]);
+  const order = [...covering.keys()].sort((a, b) => a - b);
+  // Next rows covered by the same boxes are one row: no box divides them, so the extra rows only stretched that box
+  // (Hydrogen p3g, 2026-12-12: a box spanning 4 rows over the slide's 1 took 4/5 of the screen and left the slide a
+  // 100 px strip). Row heights then follow what each box needs.
+  const newRow = new Map<number, number>();
+  let count = 0, last = "";
+  for (const row of order) {
+    const key = covering.get(row)!.sort().join("\n");
+    if (key !== last || !newRow.has(row - 1)) count += 1;
+    newRow.set(row, count);
+    last = key;
+  }
   const packed = new Map<string, GridCell>();
-  for (const [id, cell] of cells) packed.set(id, { ...cell, row: newRow.get(cell.row) ?? 1 });
-  return { cells: packed, rows: Math.max(1, order.length) };
+  for (const [id, cell] of cells) {
+    const top = newRow.get(cell.row) ?? 1;
+    packed.set(id, { ...cell, row: top, rowSpan: (newRow.get(cell.row + cell.rowSpan - 1) ?? top) - top + 1 });
+  }
+  return { cells: packed, rows: Math.max(1, count) };
 }
 
 /** Space between boxes on the board, in CSS pixels. */
@@ -268,7 +281,7 @@ export function widgetFitScript(limits: { min: number; max: number } = FIT_SCALE
   const widgetContentHeight = ${widgetContentHeight.toString()};
   const measureDrawnExtent = ${measureDrawnExtent.toString()};
   const centringShiftX = ${centringShiftX.toString()};
-  let scale = 1, ceiling = Infinity, frame = "", before = null, unpinned = null, grown = [];
+  let scale = 1, ceiling = Infinity, frame = "", before = null, drawnAt = null, unpinned = null, grown = [];
   // A body fixed to the frame (100vh) is zoomed with its content, so content spilling out of it stayed cut off at any
   // zoom, and a flex column body squeezed its children to fit instead (2026-12-10 replay). Such a body is let grow
   // with its content, never shorter than the frame at the current zoom, and the fit shrinks the whole to fit. The same
@@ -317,13 +330,15 @@ export function widgetFitScript(limits: { min: number; max: number } = FIT_SCALE
       if (unpinned || grown.length) { body.dataset.fitUnpinned = "1"; unpin(); }
     }
     const size = innerWidth + "x" + innerHeight;
-    if (size !== frame) { frame = size; ceiling = Infinity; before = null; }
+    if (size !== frame) { frame = size; ceiling = Infinity; before = null; drawnAt = null; }
     for (let step = 0; step < 12; step += 1) {
       // The body's own margins are zoomed with it but sit outside its box (2026-12-09 replay: \`body{margin:8px}\` left a
       // widget 8 px too tall for a 300 px frame at 1.527x).
       const height = widgetContentHeight(measureWidgetContent(body, scale));
       const wide = body.scrollWidth > body.clientWidth + 1;
-      const reflowed = before !== null && height > before.height * 1.02 + 1;
+      // Against the step before and against where growing began: steps of under 2% each added up to 2.4% (a Luna
+      // pipeline grew from 1 to 1.3x, 2026-12-12 replay), so the layout drifted from the one drawn.
+      const reflowed = before !== null && (height > before.height * 1.02 + 1 || height > drawnAt.height * 1.02 + 1);
       if ((wide || reflowed) && before !== null) { ceiling = Math.min(ceiling, scale); const back = before.scale; before = null; apply(back); continue; }
       if (wide) ceiling = Math.min(ceiling, scale);
       before = null;
@@ -333,7 +348,7 @@ export function widgetFitScript(limits: { min: number; max: number } = FIT_SCALE
         if ((next - scale) / scale < 0.03) next = scale;
       }
       if (next === scale) return;
-      if (next > scale) before = { scale, height };
+      if (next > scale) { before = { scale, height }; if (drawnAt === null || scale < drawnAt.scale) drawnAt = before; }
       apply(next);
     }
   };

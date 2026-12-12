@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, useState, type ComponentType, type ReactNode } from "react";
+import { Children, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, ArrowUp } from "lucide-react";
 import { defineRegistry, useBoundProp, type Components } from "@json-render/react";
@@ -17,6 +17,7 @@ import { PagePreview } from "@/components/widgets/page-preview";
 import { WidgetErrorBoundary, WidgetErrorNote } from "@/components/widgets/widget-error-boundary";
 import { asList, widgetCatalog, WIDGET_COMPONENTS } from "@/lib/widgets/widget-catalog";
 import { cn } from "@/lib/utils";
+import { arrowTurn, nextItemAfter, pointArrowsIn, unturnedRect } from "@/lib/widgets/point-arrows-at-next-item";
 
 type Tone = "normal" | "muted" | "info" | "success" | "warning" | "danger";
 const TONE_TEXT: Record<Tone, string> = {
@@ -67,13 +68,33 @@ function guardEach<T extends object>(components: T): T {
   })) as T;
 }
 
+/**
+ * A row whose arrows point at the next item: Haiku draws a flow as cards with a "→" heading between them, and on a
+ * narrow box the next card wraps below (owner, 2026-12-12). Re-points after each render and when the row resizes.
+ */
+function WidgetRow({ className, children }: { className: string; children?: ReactNode }) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const point = () => pointArrowsIn(el, arrowTurn, nextItemAfter, unturnedRect);
+    point();
+    // Without ResizeObserver (jsdom) the arrows keep this render's turn; the row itself must still draw.
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(point);
+    watch.observe(el);
+    return () => watch.disconnect();
+  });
+  return <div ref={row} className={className}>{children}</div>;
+}
+
 /** The catalogue's components (decision 10), drawn with the app's shadcn primitives and theme. */
 export const { registry: widgetRegistry } = defineRegistry(widgetCatalog, {
   components: guardEach<Components<typeof widgetCatalog>>({
     Stack: ({ props, children }) => <div className={cn("flex flex-col", GAP[props.gap ?? "md"], ALIGN[props.align ?? "stretch"])}>{children}</div>,
     // Cards in a row share its width, from 12rem each, and wrap below that: content-wide cards huddled at one side of a
     // full-screen box and left most of it empty (phase 7 r11 eval). Badges and text in a row keep their own size.
-    Row: ({ props, children }) => <div className={cn("flex", GAP[props.gap ?? "md"], ALIGN[props.align ?? "center"], props.wrap !== false && "flex-wrap", "[&>section]:grow [&>section]:basis-48")}>{children}</div>,
+    Row: ({ props, children }) => <WidgetRow className={cn("flex", GAP[props.gap ?? "md"], ALIGN[props.align ?? "center"], props.wrap !== false && "flex-wrap", "[&>section]:grow [&>section]:basis-48")}>{children}</WidgetRow>,
     Card: ({ props, children }) => (
       <section className="flex flex-col gap-3 rounded-xl border border-border bg-background/60 p-3">
         {props.title && <h4 className="text-sm font-semibold">{props.title}</h4>}

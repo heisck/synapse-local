@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-12"
+  },
+  "contentHash": "476eed85c618153e",
+  "knownModelFaults": [],
+  "box": {
+    "id": "high_vs_low",
+    "title": "High-level versus low-level",
+    "content": "<style>\n.wrap{font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:16px;box-sizing:border-box;gap:14px;color:#1f2937}\n.cols{display:flex;align-items:stretch;justify-content:center;gap:12px;flex-wrap:wrap}\n.col{border:2px solid #334155;border-radius:10px;padding:12px 14px;background:#f8fafc;min-width:190px;text-align:center}\n.col h4{margin:0 0 8px;font-size:14px;color:#334155}\n.code{font-family:ui-monospace,monospace;font-size:14px;line-height:1.6;background:#ffffff;border-radius:6px;padding:6px 8px;border:1px solid #cbd5e1}\n.cap{margin-top:8px;font-size:12px;color:#475569;font-style:italic}\n.mid{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;color:#475569;min-width:80px}\n.mid .line{display:block;width:80px;height:2px;background:#475569;position:relative}\n.mid .line::after{content:'';position:absolute;right:-2px;top:-4px;border-left:8px solid #475569;border-top:5px solid transparent;border-bottom:5px solid transparent}\n.strip{width:100%;max-width:640px;border:2px dashed #b45309;border-radius:10px;padding:10px 14px;background:#fffbeb;text-align:center}\n.strip h4{margin:0 0 8px;font-size:14px;color:#92400e}\n.bad{font-family:ui-monospace,monospace;font-size:14px;color:#1f2937}\n.report{font-family:ui-monospace,monospace;font-size:13px;color:#b91c1c;margin-top:4px}\n@media (prefers-color-scheme: dark){.wrap{color:#e2e8f0}.col{background:#1e293b;border-color:#94a3b8}.col h4{color:#cbd5e1}.code{background:#0f172a;border-color:#334155;color:#e2e8f0}.cap{color:#94a3b8}.mid{color:#cbd5e1}.mid .line{background:#cbd5e1}.mid .line::after{border-left-color:#cbd5e1}.strip{background:#422006;border-color:#f59e0b}.strip h4{color:#fcd34d}.bad{color:#e2e8f0}.report{color:#fca5a5}}\n</style>\n<div class=\"wrap\">\n  <div class=\"cols\">\n    <div class=\"col\">\n      <h4>High-level (for people)</h4>\n      <div class=\"code\">total = 2 + 3</div>\n      <div class=\"cap\">close to human words</div>\n    </div>\n    <div class=\"mid\"><span>compiler</span><span class=\"line\"></span></div>\n    <div class=\"col\">\n      <h4>Low-level (machine language)</h4>\n      <div class=\"code\">LOAD 2<br>ADD 3<br>STORE total</div>\n      <div class=\"cap\">close to the computer's own steps</div>\n    </div>\n  </div>\n  <div class=\"strip\">\n    <h4>Compiler spots a mistake</h4>\n    <div class=\"bad\">total = 2 +</div>\n    <div class=\"report\">Error: nothing after the +</div>\n  </div>\n</div>"
+  }
+}

@@ -78,7 +78,7 @@ const asksToStop = (text) => /shall we (stop|continue|move on)|say next|ready fo
 // The owner (2026-12-11): examples must not default to one country's names.
 const oneCountryNames = (text) => /\b(Kofi|Kufi|Ama|Kwame|Kwesi|Akosua|Abena|Accra|Kumasi|cedis?)\b/.test(text);
 const STEPS_4 = [
-  ["deck", "Teach me these slides from the start.", (n, c, t, turn) => t.includes("keep_teaching") && turn.keptGoing >= KEPT_TURNS && !asksToStop(turn.spoken) && noQuiz(n) && !oneCountryNames(turn.spoken) && !turn.sync?.slideBackAfterHide],
+  ["deck", "Teach me these slides from the start.", (n, c, t, turn) => t.includes("keep_teaching") && turn.keptGoing >= KEPT_TURNS && !asksToStop(turn.spoken) && noQuiz(n) && !oneCountryNames(turn.spoken) && !turn.sync?.slideBackAfterHide && turn.unseenParts.length === 0],
   ["close", "Close the chat.", (n, c, t, turn) => t.includes("end_session") && !turn.voiceOpen],
 ];
 const SET_STEPS = { 2: STEPS_2, 3: STEPS_3, 4: STEPS_4 }[process.env.SET] ?? STEPS;
@@ -252,7 +252,8 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   // Parts of the lesson that went on by themselves: a keep_teaching call the voice caught up with (decision 48, same
   // reply) or a kept-going turn (the fallback when a reply ends after the call), including one told the lesson did not
   // move (l9 eval: three such turns went uncounted, and the run waited 15 minutes for turns that had already run).
-  const keptGoing = () => caughtUp.length + sent.filter((body) => body.includes("go on with the lesson") || body.includes("the lesson did not move")).length;
+  // Builder requests quote the lesson prompt they build for (p13h: 27 builds), so only the voice's requests count.
+  const keptGoing = () => caughtUp.length + sent.filter((body) => !body.includes('"role":"builder"') && (body.includes("go on with the lesson") || body.includes("the lesson did not move"))).length;
   try {
     await p.goto(BASE, { waitUntil: "networkidle" });
     await p.getByRole("button", { name: /Voice mode|Resume voice/ }).click();
@@ -277,7 +278,11 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
       await p.waitForFunction(() => typeof window.synapseTestTurn === "function", null, { timeout: 20000 });
       // A deck lesson goes on by itself; stop it after KEPT_TURNS so the step ends (development hook).
       if (process.env.SET === "4") await p.evaluate((limit) => { window.synapseTestKeptGoingLimit = limit; }, KEPT_TURNS);
-      await p.evaluate((text) => window.synapseTestTurn(text), phrase);
+      // The turn's promise holds every chained lesson reply (phase 8 decision 13), so a deck lesson's turn lasts the
+      // whole lesson: awaiting it kept the deck loop below from ever running, and p13h taught 47 slides for 40 minutes
+      // until the run's timeout closed the page with nothing measured. The deck step starts the turn and watches it.
+      if (process.env.SET === "4" && name === "deck") await p.evaluate((text) => { void window.synapseTestTurn(text); }, phrase);
+      else await p.evaluate((text) => window.synapseTestTurn(text), phrase);
     }
     // The lesson goes on by itself (decision 48), part after part in one reply, so the deck step never goes quiet: once
     // KEPT_TURNS parts went on, read the screen mid-lesson, as a learner would see it, and stop there.
@@ -329,16 +334,19 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   const voiceStopped = log.match(/speech stopped, keeping text reply[^\n]*\n?[^\n]*/)?.[0];
   if (voiceStopped) failure ||= `the voice stopped, so sync was not measured: ${voiceStopped.replace(/\s+/g, " ").slice(0, 160)}`;
   const tools = toolsCalledInLog(log);
+  // Parts the voice reached while their box was not on the board: the learner heard about a box they could not see
+  // (Hydrogen p2g, 2026-12-12: eight parts released unbuilt because the builder's boards starved behind held voice changes).
+  const unseenParts = voiceLog.map((line) => line.match(/\[Parts\] released \{id: ([\w-]+),.*built: false/)?.[1]).filter(Boolean);
   const cur = await getCanvas();
   const fresh = added(prev, cur);
   let passed = false;
   // Closing the page stops the deck lesson mid-reply on purpose; any other dropped reply is a failure.
   if (!(process.env.SET === "4" && name === "deck" && keptGoing() >= KEPT_TURNS)) failure ||= turnInterruption(log);
-  try { passed = !failure && Boolean(check(fresh, cur, tools, { sent, reply, spoken: spoken.join(" "), voiceOpen, keptGoing: keptGoing(), sync })); } catch (e) { failure ||= String(e); }
+  try { passed = !failure && Boolean(check(fresh, cur, tools, { sent, reply, spoken: spoken.join(" "), voiceOpen, keptGoing: keptGoing(), sync, unseenParts })); } catch (e) { failure ||= String(e); }
   // A failed check names itself, so the row says what was expected without opening the script.
   if (!passed && !failure) failure = `check not met: ${String(check).replace(/\s+/g, " ").slice(0, 220)}`;
   const row = { step: name, passed, seconds: Math.round((Date.now() - t0) / 1000), firstSpeechMs: firstSpeechAt && turnStartedAt ? firstSpeechAt - turnStartedAt : null, tools, newBoxes: fresh.map((e) => `${e.id}:${[...new Set(types(e))].join("+")}${e.textSize ? `(${e.textSize})` : ""}`),
-    problems, sync, unspokenChanges: (log.match(/after a screen change nobody talked about/g) ?? []).length, unspokenAnsweredAtOnce: (log.match(/answered at once: the last screen change/g) ?? []).length, logProblems: auditDevLog(log), ...(recompiledDuring(log) ? { recompiled: true } : {}), overlaps: m.overlaps?.length ?? null, layout: layout && { ...layout, typingOnly: fresh.filter(isTypingOnlyWidget).map((e) => e.id) }, heard: heard.slice(0, 90), reply: reply.slice(0, 300), errors: errors.filter((e) => !/status of 409/.test(e)).slice(0, 3), failure, ...(heard ? {} : { voiceLog: voiceLog.slice(-8) }) };
+    problems, sync, ...(unseenParts.length ? { unseenParts } : {}), unspokenChanges: (log.match(/after a screen change nobody talked about/g) ?? []).length, unspokenAnsweredAtOnce: (log.match(/answered at once: the last screen change/g) ?? []).length, logProblems: auditDevLog(log), ...(recompiledDuring(log) ? { recompiled: true } : {}), overlaps: m.overlaps?.length ?? null, layout: layout && { ...layout, typingOnly: fresh.filter(isTypingOnlyWidget).map((e) => e.id) }, heard: heard.slice(0, 90), reply: reply.slice(0, 300), errors: errors.filter((e) => !/status of 409/.test(e)).slice(0, 3), failure, ...(heard ? {} : { voiceLog: voiceLog.slice(-8) }) };
   results.push(row);
   console.log(JSON.stringify(row));
   // The raw trace of each step, for whoever fixes the next failure: a summary row alone hides the cause (Meta-Harness,

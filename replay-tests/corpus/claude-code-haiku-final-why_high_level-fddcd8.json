@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-12"
+  },
+  "contentHash": "fddcd8d658625478",
+  "knownModelFaults": [],
+  "box": {
+    "id": "why_high_level",
+    "title": "Why programmers choose high-level languages",
+    "content": "<style>\n.wrap{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100%;padding:16px;box-sizing:border-box;color:#1f2937}\n.cards{display:flex;gap:14px;justify-content:center;align-items:stretch;flex-wrap:wrap;width:100%}\n.card{flex:1 1 180px;max-width:240px;border:2px solid #334155;border-radius:10px;padding:12px 14px;background:#f8fafc;text-align:center;display:flex;flex-direction:column;gap:10px}\n.num{width:32px;height:32px;border-radius:50%;background:#334155;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;margin:0 auto;font-size:15px}\n.card h4{margin:0;font-size:14px;color:#334155}\n.code{font-family:ui-monospace,monospace;font-size:14px;background:#ffffff;border:1px solid #cbd5e1;border-radius:6px;padding:6px 8px;color:#1f2937}\n.cap{font-size:12px;color:#b91c1c;font-family:ui-monospace,monospace}\n.bars{display:flex;flex-direction:column;gap:8px;text-align:left;font-size:12px;color:#334155}\n.bar{height:22px;border-radius:4px;background:#4338ca;color:#fff;display:flex;align-items:center;padding:0 8px;white-space:nowrap}\n.bar.short{width:34%;background:#0f766e}\n.bar.long{width:100%}\n@media (prefers-color-scheme: dark){.wrap{color:#e2e8f0}.card{background:#1e293b;border-color:#94a3b8}.card h4{color:#cbd5e1}.num{background:#94a3b8;color:#0f172a}.code{background:#0f172a;border-color:#334155;color:#e2e8f0}.cap{color:#fca5a5}.bars{color:#cbd5e1}.bar{background:#818cf8;color:#0f172a}.bar.short{background:#5eead4}}\n</style>\n<div class=\"wrap\"><div class=\"cards\">\n  <div class=\"card\">\n    <div class=\"num\">1</div>\n    <h4>Closer to how people think</h4>\n    <div class=\"code\">total = 2 + 3</div>\n  </div>\n  <div class=\"card\">\n    <div class=\"num\">2</div>\n    <h4>Compiler catches mistakes</h4>\n    <div class=\"code\">total = 2 +</div>\n    <div class=\"cap\">error reported</div>\n  </div>\n  <div class=\"card\">\n    <div class=\"num\">3</div>\n    <h4>Shorter programs</h4>\n    <div class=\"bars\">\n      <div>1 line high-level<div class=\"bar short\">total = 2 + 3</div></div>\n      <div>3 lines machine (LOAD, ADD, STORE)<div class=\"bar long\">LOAD 2 · ADD 3 · STORE total</div></div>\n    </div>\n  </div>\n</div></div>"
+  }
+}

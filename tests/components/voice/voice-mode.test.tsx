@@ -574,9 +574,13 @@ describe("VoiceMode", () => {
     });
 
     await waitFor(() => expect(onWorkstationPageChange).toHaveBeenCalledWith(12));
-    expect(screen.getByTestId("slide-viewer").getAttribute("data-page")).toBe("12");
-    expect(screen.getByTestId("focused-element-box")).toBeTruthy();
-    expect(spokenTexts).toEqual(["Here is Example one on page twelve."]);
+    // The page change is the stream's first event; the zoom and the speech fetch come after it, so wait for them too
+    // (read at once, they failed about one full-suite run in two under load).
+    await waitFor(() => {
+      expect(screen.getByTestId("slide-viewer").getAttribute("data-page")).toBe("12");
+      expect(screen.getByTestId("focused-element-box")).toBeTruthy();
+      expect(spokenTexts).toEqual(["Here is Example one on page twelve."]);
+    });
   });
 
   it("holds slide changes and zooms to the voice, in the order they were called (chunk 33)", async () => {

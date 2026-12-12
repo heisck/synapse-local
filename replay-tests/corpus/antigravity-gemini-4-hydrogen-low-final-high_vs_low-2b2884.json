@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-12"
+  },
+  "contentHash": "2b2884b22f8f13ad",
+  "knownModelFaults": [],
+  "box": {
+    "id": "high_vs_low",
+    "title": "High-Level vs Machine Language",
+    "content": "<style>\n  .wrap { display:grid; grid-template-columns:1fr 1fr; gap:18px; height:100%; padding:16px; box-sizing:border-box; font-family:system-ui, sans-serif; align-items:stretch; }\n  .panel { display:flex; flex-direction:column; justify-content:space-between; padding:18px; border-radius:12px; border:1px solid var(--border); background:var(--card); }\n  .hdr { font-size:16px; font-weight:700; color:var(--primary); margin-bottom:12px; }\n  .code { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:17px; line-height:1.5; padding:14px; border-radius:8px; border:1px solid var(--border); background:rgba(128,128,128,0.06); color:var(--foreground); white-space:pre; flex:1; display:flex; align-items:center; }\n  .note { margin-top:12px; font-size:14px; color:var(--muted-foreground); font-weight:500; }\n</style>\n<div class=\"wrap\">\n  <div class=\"panel\">\n    <div>\n      <div class=\"hdr\">High-Level (1 line)</div>\n      <div class=\"code\">total = 2 + 3</div>\n    </div>\n    <div class=\"note\">Easy to read and short</div>\n  </div>\n  <div class=\"panel\">\n    <div>\n      <div class=\"hdr\">Machine Language (3 steps)</div>\n      <div class=\"code\">0010 0002 (LOAD 2)\n0100 0003 (ADD 3)\n1000 0001 (STORE total)</div>\n    </div>\n    <div class=\"note\">Longer and harder to write</div>\n  </div>\n</div>"
+  }
+}

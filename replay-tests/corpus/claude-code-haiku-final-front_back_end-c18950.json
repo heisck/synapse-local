@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-12"
+  },
+  "contentHash": "c18950eae59dcb5d",
+  "knownModelFaults": [],
+  "box": {
+    "id": "front_back_end",
+    "title": "Front end, middle, back end",
+    "content": "<style>\n.wrap{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100%;padding:16px;box-sizing:border-box;color:#1f2937}\n.pipe{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}\n.box{border:2px solid #334155;border-radius:10px;padding:10px 12px;background:#f8fafc;width:190px;text-align:center}\n.box h4{margin:0 0 4px;font-size:14px;color:#334155}\n.cap{font-size:11px;color:#475569;font-style:italic;margin-bottom:8px}\n.code{font-family:ui-monospace,monospace;font-size:13px;line-height:1.5;background:#ffffff;border:1px solid #cbd5e1;border-radius:6px;padding:5px 6px}\n.mid{border-color:#4338ca;background:#e0e7ff}\n.arrow{display:flex;flex-direction:column;align-items:center;font-size:11px;color:#475569;width:90px}\n.arrow .line{display:block;width:90px;height:2px;background:#475569;position:relative}\n.arrow .line::after{content:'';position:absolute;right:-2px;top:-4px;border-left:8px solid #475569;border-top:5px solid transparent;border-bottom:5px solid transparent}\n@media (prefers-color-scheme: dark){.wrap{color:#e2e8f0}.box{background:#1e293b;border-color:#94a3b8}.box h4{color:#cbd5e1}.cap{color:#94a3b8}.code{background:#0f172a;border-color:#334155;color:#e2e8f0}.mid{background:#312e81;border-color:#a5b4fc}.arrow{color:#cbd5e1}.arrow .line{background:#cbd5e1}.arrow .line::after{border-left-color:#cbd5e1}}\n</style>\n<div class=\"wrap\"><div class=\"pipe\">\n  <div class=\"box\">\n    <h4>Front end</h4>\n    <div class=\"cap\">language specific</div>\n    <div class=\"code\">total = 2 + 3</div>\n  </div>\n  <div class=\"arrow\"><span>reads the source</span><span class=\"line\"></span></div>\n  <div class=\"box mid\">\n    <h4>Intermediate language</h4>\n    <div class=\"cap\">neutral middle form</div>\n    <div class=\"code\">ADD 2, 3 → total</div>\n  </div>\n  <div class=\"arrow\"><span>writes for one machine</span><span class=\"line\"></span></div>\n  <div class=\"box\">\n    <h4>Back end</h4>\n    <div class=\"cap\">machine specific</div>\n    <div class=\"code\">LOAD 2<br>ADD 3<br>STORE total</div>\n  </div>\n</div></div>"
+  }
+}

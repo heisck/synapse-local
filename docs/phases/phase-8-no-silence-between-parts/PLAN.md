@@ -55,6 +55,13 @@ The owner also asked (same day) for better spatial awareness and attention to de
     - The chain stops at the limit of turns in a row, on a question, on the deck's last page, when the learner speaks, and while the learner's words over a build are still being answered. The whole chain is saved as one turn in the history.
 14. **The voice helper's port is a setting.** `SYNAPSE_VOICE_HELPER_PORT` (default 18230) sets the helper's port for the app, the start script and the eval helper share, so an eval copy can run beside the owner's app.
 15. **The rail's voice options are grouped switches, beside the workstations (owner, 2026-12-11).** With voice mode open, the rail splits into two equal halves, options above and workstations below. Each half scrolls on its own, with no scrollbar or arrow buttons: a fade at an edge shows more is there (`FadeScrollArea`). Options are grouped under Screen, Conversation and How replies are made, and each is a switch, not a check mark. Fast replies and Talk while building were two check marks that never ran together (a parts turn has no talker), so they are now one three-way choice (One model, Fast replies, Talk & build), with a line under it that explains the chosen one. A row low in the list opens its menu upward.
+16. **Arrows point at the next item wherever it lands (owner, 2026-12-12).** Models draw a flow once, for the width they imagined, and a row that wraps on a narrow box puts the next stage below its "→". After each layout change the app turns every arrow-only element in a flex or grid row to point at the next item: down when it starts below, back when it sits to the left. It only rotates the arrow, so nothing else moves and the zoom fit is unaffected. Widget pages run it as a script (`pointArrowsAtNextItemScript`) and ui-spec rows call the same pass (`pointArrowsIn`). Parts that the scene runtime stacks in one spot are not "next"; the item after the stack is. The arrow is measured as laid out, before its turn, or a stretched arrow flips back and forth.
+17. **The slide hugs its own shape and can sit beside the boxes (owner, 2026-12-12).** In p3g the slide sat in a thin strip at the bottom, with empty space on both sides, too small to read. Three causes, each fixed where it starts:
+    - Rows that one box spans together (notes over rows 1 to 4) counted as four rows, so the slide's single row got a fifth of the height. `packUsedRows` now merges rows that the same boxes cover.
+    - The slide's box was a grid cell of any shape, and the page was letterboxed inside it. The board now knows the page's shape (`onPageAspect`) and sizes the slide's box to wrap the page (`place-slide-on-board.ts`).
+    - On a wide screen, a slide alone in its rows may move to a side column, at most 70% of the width (`SLIDE_SIDE_MAX_SHARE`), when the page comes out bigger there than stacked. The other boxes keep their order beside it.
+    - The control bar is gone. The model turns pages; the learner scrolls or pinches to zoom, drags to look around, double-clicks to reset, and arrow keys turn pages. Diagrams no longer show the "React Flow" label.
+    - When the screen is busy, the model hides the page with `hide_page` and says nothing about it.
 
 ## Code map
 
@@ -73,6 +80,7 @@ The owner also asked (same day) for better spatial awareness and attention to de
 | `src/components/workspace/caption-card.tsx`, `src/lib/workspace/pick-caption-spot.ts`, `src/lib/voice/caption-window.ts` | The floating reply card |
 | `src/lib/workspace/centre-drawn-content.ts`, `src/components/workspace/fit-content-to-box.tsx` | Centring what a box draws |
 | `browser-tests/`, `vitest.browser.config.ts` | Real-browser layout tests and board screenshots |
+| `src/lib/workspace/place-slide-on-board.ts`, `src/components/workspace/slide-viewer.tsx` | The slide's box wraps its page; side column; zoom by wheel, drag to pan |
 
 ## Chunks
 

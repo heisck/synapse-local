@@ -7,8 +7,21 @@ const cell = (row: number, rowSpan = 1, column = 1, columnSpan = 1): GridCell =>
 describe("packUsedRows", () => {
   it("moves a quiz left in rows 5-6 to the top when the boxes above it are hidden", () => {
     const packed = packUsedRows(new Map([["quiz", cell(5, 2, 1, 2)]]));
+    expect(packed.rows).toBe(1);
+    expect(packed.cells.get("quiz")).toEqual(cell(1, 1, 1, 2));
+  });
+
+  it("makes rows no box divides one row, so a box spanning 4 rows over the slide does not leave it a strip (Hydrogen p3g)", () => {
+    const packed = packUsedRows(new Map([["box", cell(1, 4, 1, 2)], ["slide", cell(5)]]));
     expect(packed.rows).toBe(2);
-    expect(packed.cells.get("quiz")).toEqual(cell(1, 2, 1, 2));
+    expect(packed.cells.get("box")).toEqual(cell(1, 1, 1, 2));
+    expect(packed.cells.get("slide")).toEqual(cell(2));
+  });
+
+  it("keeps a span that other boxes divide", () => {
+    const packed = packUsedRows(new Map([["tall", cell(1, 2)], ["top", cell(1, 1, 2)], ["bottom", cell(2, 1, 2)]]));
+    expect(packed.rows).toBe(2);
+    expect(packed.cells.get("tall")).toEqual(cell(1, 2));
   });
 
   it("drops an empty row between boxes but keeps order, spans and columns", () => {

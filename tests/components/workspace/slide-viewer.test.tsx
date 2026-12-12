@@ -60,9 +60,9 @@ describe("SlideViewer", () => {
       />,
     );
 
-    expect(screen.getByText("5/20")).toBeTruthy();
+    expect(screen.getByLabelText(/page 5 of 20/)).toBeTruthy();
     expect(screen.getByTestId("slide-viewer").dataset.status).toBe("loading");
-    // Only the controls: no document name, crop counter or status labels.
+    // Only the page: no document name, crop counter or status labels on screen.
     expect(screen.queryByText("Physiology II")).toBeNull();
     expect(screen.queryByText("Reading slide…")).toBeNull();
 
@@ -89,10 +89,16 @@ describe("SlideViewer", () => {
     expect(screen.getByTestId("focused-element-box")).toBeTruthy();
     expect(screen.getByTestId("slide-viewer").dataset.screenShared).toBe("true");
 
-    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    // No control bar: the teacher turns pages; the learner uses keys, wheel and double-click.
+    expect(screen.queryByTestId("slide-toolbar")).toBeNull();
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    const pageViewport = screen.getByTestId("slide-viewer").querySelector<HTMLElement>("[data-page-viewport]")!;
+    fireEvent.keyDown(pageViewport, { key: "ArrowRight" });
     expect(onPageChange).toHaveBeenCalledWith(13);
+    fireEvent.keyDown(pageViewport, { key: "ArrowLeft" });
+    expect(onPageChange).toHaveBeenCalledWith(11);
 
-    fireEvent.click(screen.getByRole("button", { name: "Reset zoom" }));
+    fireEvent.doubleClick(pageViewport);
     expect(onViewportChange).toHaveBeenCalledWith({ reset: true });
   });
 

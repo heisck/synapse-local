@@ -255,7 +255,7 @@ export function DiagramWidget({ nodes, edges = [], direction: asked, directed = 
   return (
     // Read-only diagram: React Flow's connection handles are made invisible through its own colour variables.
     <div ref={boxRef} data-diagram="" data-direction={direction} className="h-full min-h-72 w-full" style={{ ["--xy-handle-background-color" as string]: "transparent", ["--xy-handle-border-color" as string]: "transparent" }}>
-      <ReactFlow nodes={flow.flowNodes} edges={flow.flowEdges} fitView onInit={(instance) => { flowRef.current = instance; }} nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} zoomOnScroll={false} preventScrolling={false}
+      <ReactFlow nodes={flow.flowNodes} edges={flow.flowEdges} fitView proOptions={{ hideAttribution: true }} onInit={(instance) => { flowRef.current = instance; }} nodesDraggable={false} nodesConnectable={false} elementsSelectable={false} zoomOnScroll={false} preventScrolling={false}
         className="!bg-transparent" />
     </div>
   );

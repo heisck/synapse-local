@@ -191,7 +191,7 @@ const quizProps = z.object({
  */
 export const WIDGET_COMPONENTS = {
   Stack: { props: z.object({ gap: gap.optional(), align: z.enum(["start", "center", "end", "stretch"]).optional() }), description: "Children top to bottom." },
-  Row: { props: z.object({ gap: gap.optional(), align: z.enum(["start", "center", "end"]).optional(), wrap: z.boolean().optional() }), description: "Children side by side." },
+  Row: { props: z.object({ gap: gap.optional(), align: z.enum(["start", "center", "end", "stretch"]).optional(), wrap: z.boolean().optional() }), description: "Children side by side." },
   Card: { props: z.object({ title: z.string().max(120).optional() }), description: "A bordered group with an optional title." },
   Heading: { props: z.object({ text: z.string().max(200), level: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional() }), description: "A heading." },
   Text: { props: z.object({ text: scalar, tone: tone.optional() }), description: "A paragraph; $inline maths$ and **bold** work." },

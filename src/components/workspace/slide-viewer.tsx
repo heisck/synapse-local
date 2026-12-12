@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Maximize2, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import { Maximize2 } from "lucide-react";
 import type { NormalizedBox, PageAnalysis } from "@/lib/documents/document-types";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 import { cn } from "@/lib/utils";
@@ -22,6 +22,8 @@ export interface SlideViewerProps {
   focusBox?: NormalizedBox | null;
   screenSharingEnabled?: boolean;
   onPageChange?: (nextPage: number) => void;
+  /** The open page's shape (width / height), once known: the board gives the page's box that shape. */
+  onPageAspect?: (aspect: number) => void;
   onViewportChange?: (patch: { mode?: "fit" | "fill" | "cover"; zoom?: number; panX?: number; panY?: number; reset?: boolean }) => void;
   fetchImpl?: typeof fetch;
 }
@@ -41,6 +43,7 @@ export function SlideViewer({
   screenSharingEnabled = false,
   onPageChange,
   onViewportChange,
+  onPageAspect,
   fetchImpl = fetch,
 }: SlideViewerProps) {
   const pageKey = `${workstation.id}:${page}`;
@@ -91,6 +94,10 @@ export function SlideViewer({
     return () => observer.disconnect();
   }, []);
   const source = analysis?.size ?? (loaded.key === pageKey ? loaded : null);
+  const aspect = source && source.width > 0 && source.height > 0 ? source.width / source.height : undefined;
+  useEffect(() => {
+    if (aspect) onPageAspect?.(aspect);
+  }, [aspect, onPageAspect]);
   // Fitting the box to the page sets the viewer's width from its height; the page then fills it exactly in Fit.
   const contentWidth = fitToContent && source && size.height ? Math.ceil((source.width / source.height) * size.height) : undefined;
   const fitWidth = source && size.width && size.height ? size.width / source.width : 0;
@@ -100,6 +107,7 @@ export function SlideViewer({
   const height = source && scale ? source.height * scale * clampedZoom : undefined;
 
   // Only a new page, sizing, pan, focus or scroll request moves the scroll; a resize keeps the user's position.
+  const zoomAnchor = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const applied = useRef<{ key: string; request?: { edge: "top" | "bottom" } }>({ key: "" });
   const placementKey = JSON.stringify([pageKey, mode, clampedZoom, panX, panY, focusBox]);
   useLayoutEffect(() => {
@@ -108,6 +116,14 @@ export function SlideViewer({
     if (applied.current.key === placementKey && applied.current.request === scrollRequest) return;
     applied.current = { key: placementKey, request: scrollRequest };
     // Native scroll bounds keep the page reachable even when a focus box is near an edge.
+    const anchor = zoomAnchor.current;
+    zoomAnchor.current = null;
+    if (anchor) {
+      // A wheel zoom keeps the point under the pointer where it was.
+      el.scrollLeft = width * anchor.x - anchor.left;
+      el.scrollTop = height * anchor.y - anchor.top;
+      return;
+    }
     const centerX = focusBox ? focusBox.x + focusBox.width / 2 : (1 - panX) / 2;
     const centerY = focusBox ? focusBox.y + focusBox.height / 2 : (1 - panY) / 2;
     el.scrollLeft = width * centerX - el.clientWidth / 2;
@@ -115,10 +131,44 @@ export function SlideViewer({
     if (scrollRequest) el.scrollTop = scrollRequest.edge === "bottom" ? el.scrollHeight : 0;
   }, [width, height, panX, panY, focusBox, mode, pageKey, scrollRequest, placementKey]);
 
+  // No buttons: the teacher turns and zooms the pages. The learner zooms with the wheel or a pinch
+  // (a fitted page; a filled page scrolls unless Ctrl is held), drags to look around,
+  // double-clicks to reset and uses the arrow keys to turn pages.
+  const latest = useRef({ zoom: clampedZoom, width, height, mode, onViewportChange });
+  useLayoutEffect(() => {
+    latest.current = { zoom: clampedZoom, width, height, mode, onViewportChange };
+  });
+  useEffect(() => {
+    const el = viewport.current;
+    if (!el) return;
+    const onWheel = (event: WheelEvent) => {
+      const now = latest.current;
+      if (!now.width || !now.height || !now.onViewportChange) return;
+      if (now.mode === "fill" && !event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const next = Math.max(1, Math.min(4, Number((now.zoom * Math.exp(-event.deltaY * 0.002)).toFixed(2))));
+      if (next === now.zoom) return;
+      const rect = el.getBoundingClientRect();
+      const left = event.clientX - rect.left;
+      const top = event.clientY - rect.top;
+      const offsetTop = Math.max(0, (el.clientHeight - now.height) / 2);
+      const offsetLeft = Math.max(0, (el.clientWidth - now.width) / 2);
+      zoomAnchor.current = {
+        x: Math.max(0, Math.min(1, (el.scrollLeft + left - offsetLeft) / now.width)),
+        y: Math.max(0, Math.min(1, (el.scrollTop + top - offsetTop) / now.height)),
+        left,
+        top,
+      };
+      now.onViewportChange({ zoom: next });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+  const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+
   return (
     <div
-      className={cn("flex h-full min-h-0 flex-col gap-2", contentWidth ? "max-w-full" : "w-full")}
-      // Fitted to the page: the toolbar wraps to the page's width instead of widening the box.
+      className={cn("flex h-full min-h-0 flex-col", contentWidth ? "max-w-full" : "w-full")}
       style={contentWidth ? { width: contentWidth + size.chrome } : undefined}
       data-testid="slide-viewer"
       data-page={page}
@@ -126,68 +176,37 @@ export function SlideViewer({
       data-parts={analysis?.elements.length}
       data-screen-shared={screenSharingEnabled || undefined}
     >
-      {/* Just the controls: page arrows around a compact page number, then sizing and zoom. */}
-      <div className="flex shrink-0 items-center justify-center gap-0.5 text-xs text-muted-foreground" data-testid="slide-toolbar">
-        <button
-          type="button"
-          aria-label="Previous page"
-          disabled={page <= 1}
-          onClick={() => onPageChange?.(Math.max(1, page - 1))}
-          className="rounded-lg p-1 transition-colors hover:bg-muted disabled:opacity-40"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-        <span className="whitespace-nowrap font-mono text-[11px] tabular-nums" aria-label={`Page ${page} of ${workstation.pageCount}`}>
-          {page}/{workstation.pageCount}
-        </span>
-        <button
-          type="button"
-          aria-label="Next page"
-          disabled={page >= workstation.pageCount}
-          onClick={() => onPageChange?.(Math.min(workstation.pageCount, page + 1))}
-          className="rounded-lg p-1 transition-colors hover:bg-muted disabled:opacity-40"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </button>
-        {(["fit", "fill"] as const).map((sizing) => (
-          <button key={sizing} type="button" aria-pressed={mode === sizing && zoom === 1}
-            className="rounded-lg px-1.5 py-1 hover:bg-muted" onClick={() => onViewportChange?.({ mode: sizing, reset: true })}>
-            {sizing === "fit" ? "Fit" : "Fill"}
-          </button>
-        ))}
-        <button
-          type="button"
-          aria-label="Zoom out"
-          disabled={clampedZoom <= 1}
-          onClick={() => onViewportChange?.({ zoom: Math.max(1, Number((clampedZoom - 0.5).toFixed(2))) })}
-          className="rounded-lg p-1 transition-colors hover:bg-muted disabled:opacity-40"
-        >
-          <ZoomOut className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          aria-label="Zoom in"
-          disabled={clampedZoom >= 4}
-          onClick={() => onViewportChange?.({ zoom: Math.min(4, Number((clampedZoom + 0.5).toFixed(2))) })}
-          className="rounded-lg p-1 transition-colors hover:bg-muted disabled:opacity-40"
-        >
-          <ZoomIn className="h-4 w-4" />
-        </button>
-        {(clampedZoom !== 1 || focusElementId) && (
-          <button
-            type="button"
-            aria-label="Reset zoom"
-            onClick={() => onViewportChange?.({ reset: true })}
-            className="rounded-lg p-1 transition-colors hover:bg-muted"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-          </button>
-        )}
-      </div>
-
-      <div ref={viewport} data-page-viewport data-scene-panel="viewer" tabIndex={0} aria-label="Scrollable document"
+      <div ref={viewport} data-page-viewport data-scene-panel="viewer" tabIndex={0}
+        aria-label={`${workstation.name}, page ${page} of ${workstation.pageCount}. Scroll or pinch to zoom, drag to look around, arrow keys turn pages.`}
+        onPointerDown={(event) => {
+          const el = event.currentTarget;
+          if (event.pointerType !== "mouse" || event.button !== 0) return;
+          if (el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight) return;
+          drag.current = { x: event.clientX, y: event.clientY, left: el.scrollLeft, top: el.scrollTop };
+          el.setPointerCapture?.(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          const start = drag.current;
+          if (!start) return;
+          event.currentTarget.scrollLeft = start.left - (event.clientX - start.x);
+          event.currentTarget.scrollTop = start.top - (event.clientY - start.y);
+        }}
+        onPointerUp={() => { drag.current = null; }}
+        onPointerCancel={() => { drag.current = null; }}
+        onDoubleClick={() => onViewportChange?.({ reset: true })}
+        onKeyDown={(event) => {
+          const el = event.currentTarget;
+          // Arrows scroll a zoomed page first; at a fitted page they turn it.
+          if (el.scrollWidth > el.clientWidth + 1) return;
+          if (event.key === "ArrowRight" && page < workstation.pageCount) onPageChange?.(page + 1);
+          else if (event.key === "ArrowLeft" && page > 1) onPageChange?.(page - 1);
+          else return;
+          event.preventDefault();
+        }}
         style={contentWidth ? { width: contentWidth + size.chrome, maxWidth: "100%" } : undefined}
-        className={cn("relative overflow-auto [scrollbar-gutter:stable] rounded-xl border border-border/60 bg-background/95", fillHeight ? "min-h-0 flex-1" : "h-[52dvh] min-h-32")}>
+        className={cn("relative overflow-auto rounded-xl border border-border/60 bg-background/95", clampedZoom > 1 && "cursor-grab active:cursor-grabbing",
+          // A fitted page never scrolls, so it keeps no scrollbar gutter: the page fills its box edge to edge.
+          (clampedZoom > 1 || mode !== "fit") && "[scrollbar-gutter:stable]", fillHeight ? "min-h-0 flex-1" : "h-[52dvh] min-h-32")}>
         <div className="relative mx-auto" style={{ width, height, marginTop: height ? Math.max(0, (size.height - height) / 2) : 0 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img key={pageKey} src={imageUrl} alt={`${workstation.name} page ${page}`}

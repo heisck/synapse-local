@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-12"
+  },
+  "contentHash": "1f91e4f881d95157",
+  "knownModelFaults": [],
+  "box": {
+    "id": "symbol_table_and_run",
+    "title": "Symbol Table & Execution",
+    "content": "<style>.wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;height:100%;padding:12px;box-sizing:border-box;font-family:system-ui,sans-serif}.sym-card{background:var(--card);border:1.5px solid var(--border);border-radius:10px;padding:10px 16px;min-width:220px}.sym-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--primary);margin-bottom:6px;text-align:center}table{width:100%;border-collapse:collapse;font-size:14px}th,td{border:1px solid var(--border);padding:5px 10px;text-align:left;color:var(--foreground)}th{color:var(--muted-foreground);font-weight:600}.flow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center}.fbox{background:var(--card);border:1.5px solid var(--border);border-radius:8px;padding:8px 12px;text-align:center;font-size:13px;color:var(--foreground)}.fbox b{display:block;font-size:12px;color:var(--muted-foreground);margin-bottom:2px}.code{font-family:ui-monospace,monospace;font-size:12px}.arr{font-size:18px;font-weight:700;color:var(--muted-foreground)}.res{border-color:var(--primary);font-weight:700}</style><div class=\"wrap\"><div class=\"sym-card\"><div class=\"sym-title\">Symbol Table</div><table><tr><th>Name</th><th>Type</th></tr><tr><td><code>total</code></td><td><code>int</code></td></tr></table></div><div class=\"flow\"><div class=\"fbox\"><b>Machine Language</b><span class=\"code\">LOAD 2, ADD 3, STORE total</span></div><div class=\"arr\">+</div><div class=\"fbox\"><b>Input Data</b></div><div class=\"arr\">→</div><div class=\"fbox\"><b>Computer</b></div><div class=\"arr\">→</div><div class=\"fbox res\"><b>Results</b>total = 5</div></div></div>"
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-12"
+  },
+  "contentHash": "03ab9908d8f6ef25",
+  "box": {
+    "id": "high_vs_low",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Row",
+          "props": {
+            "gap": "md",
+            "align": "start"
+          },
+          "children": [
+            "high",
+            "low"
+          ]
+        },
+        "high": {
+          "type": "Card",
+          "props": {
+            "title": "High-Level Language"
+          },
+          "children": [
+            "high_code",
+            "high_note"
+          ]
+        },
+        "high_code": {
+          "type": "Code",
+          "props": {
+            "language": "python",
+            "code": "total = 2 + 3"
+          },
+          "children": []
+        },
+        "high_note": {
+          "type": "Badge",
+          "props": {
+            "text": "1 short line, human-friendly",
+            "tone": "success"
+          },
+          "children": []
+        },
+        "low": {
+          "type": "Card",
+          "props": {
+            "title": "Machine Language"
+          },
+          "children": [
+            "low_code",
+            "low_note"
+          ]
+        },
+        "low_code": {
+          "type": "Code",
+          "props": {
+            "language": "asm",
+            "code": "LOAD R1, 2\nLOAD R2, 3\nADD R3, R1, R2\nSTORE R3, total"
+          },
+          "children": []
+        },
+        "low_note": {
+          "type": "Badge",
+          "props": {
+            "text": "4 lines, machine-friendly",
+            "tone": "info"
+          },
+          "children": []
+        }
+      },
+      "state": {}
+    }
+  }
+}

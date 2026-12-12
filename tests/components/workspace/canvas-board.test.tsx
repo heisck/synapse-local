@@ -178,7 +178,8 @@ describe("CanvasBoard", () => {
     sizeBoard(1200, 612);
     const tall = canvasOf([{ id: "a", kind: "text", content: "a", column: 1, row: 1, rowSpan: 4 }], 1, 2);
     const { container } = render(<CanvasBoard canvas={tall} slide={null} />);
-    expect(container.querySelector<HTMLElement>("[data-columns]")!.style.gridAutoRows).toBe("144px");
+    // Rows only it covers are one row (Hydrogen p3g), and that row takes the whole height.
+    expect(container.querySelector<HTMLElement>("[data-columns]")!.style.gridAutoRows).toBe("612px");
   });
 
   it("moves a box left under hidden ones to the top, so it gets the whole screen", () => {
@@ -188,8 +189,8 @@ describe("CanvasBoard", () => {
       { id: "quiz", content: "b", column: 1, row: 5, columnSpan: 2, rowSpan: 2 },
     ], 2, 6);
     const { container } = render(<CanvasBoard canvas={canvas} slide={null} />);
-    expect(container.querySelector<HTMLElement>('[data-canvas-element="quiz"]')!.style.gridRow).toBe("1 / span 2");
-    expect(container.querySelector<HTMLElement>("[data-columns]")!.style.gridAutoRows).toBe("300px");
+    expect(container.querySelector<HTMLElement>('[data-canvas-element="quiz"]')!.style.gridRow).toBe("1 / span 1");
+    expect(container.querySelector<HTMLElement>("[data-columns]")!.style.gridAutoRows).toBe("612px");
   });
 
   it("reflows into fewer columns on a narrow screen, keeping reading order and never overlapping", () => {

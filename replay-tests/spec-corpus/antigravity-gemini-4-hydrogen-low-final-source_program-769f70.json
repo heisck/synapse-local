@@ -1,0 +1,54 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-12"
+  },
+  "contentHash": "769f705ba248c677",
+  "box": {
+    "id": "source_program",
+    "kind": "ui",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Stack",
+          "props": {
+            "gap": "md"
+          },
+          "children": [
+            "tag",
+            "c_code",
+            "py_code"
+          ]
+        },
+        "tag": {
+          "type": "Badge",
+          "props": {
+            "text": "Human-readable input",
+            "tone": "info"
+          },
+          "children": []
+        },
+        "c_code": {
+          "type": "Code",
+          "props": {
+            "title": "C / Java",
+            "language": "c",
+            "code": "int total = 2 + 3;"
+          },
+          "children": []
+        },
+        "py_code": {
+          "type": "Code",
+          "props": {
+            "title": "Python",
+            "language": "python",
+            "code": "total = 2 + 3"
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

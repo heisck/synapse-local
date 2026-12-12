@@ -1,17 +1,17 @@
 # phase-8-no-silence-between-parts: handoff
 
-**Done:** chunks 0, 1, 5 and P1 to P6 (decisions 5 to 11), the trophy (12), chained replies (13), the helper port (14), the rail redesign (15), the p11h fixes, the learnt keep_teaching lead (decision 2), and all seven findings of the opus phase review. Committed on 2026-12-11.
+**Done:** chunks 0, 1, 5 and P1 to P6 (decisions 5 to 11), decisions 12 to 15, and the learnt lead, committed 2026-12-11. Since then, uncommitted:
+- Arrows (decision 16), the fit drift fix, and the harness audit's cut markers.
+- The Hydrogen benchmark (p1g to p3g), the builder-board starvation fix (`takeReadyBuilderBoard`), `unseenParts` in the eval, and every box drawing in.
+- Slide layout (decision 17): row merge, the slide box sized to its page, the side column, no control bar, no diagram label, and the narrowed-box centring fix.
 
-**Current chunk:** 4, the sweep. The learnt lead is not yet checked live. The next Haiku run should show "talk on late" gaps under 2.5 s after the first slow answer (p12h: 3.9, 26.2, 4.6 s).
+**Current chunk:** 4, the sweep.
 
-**Next step:** rsync `src/`, `model-tests/`, `scripts/` into `synapse-local-eval`, then run p13h (Haiku) and p12l (Luna). Summarise, harvest, and run `npm run test:replay`. Aim for at least 30 runs, then decide the `partsMode` default.
+**Next step:** run all gates, including `npm run test:replay` and `npm run test:browser`. Commit with explicit paths. Then run p4g (Hydrogen), Haiku and Luna on the eval copy, and check the slide size in their screenshots.
 
-**Eval runs:** `bash synapse-local-eval/.eval-runs/run-one-eval.sh <run> <provider> <model>` in the background. It runs its own app on 3919 with the helper on 18240 and stops it afterwards. Test only Haiku and gpt-6-luna. Summarise with `python3 .eval-runs/summ2.py .eval-runs/<run>/teach-<provider-model>.json`.
+**Eval runs:** `bash synapse-local-eval/.eval-runs/run-one-eval.sh <run> <provider> <model>` in the background. Rsync `src/`, `model-tests/` and `scripts/` first. Summarise with `summ2.py`, and read `turn.json` `voiceLog` for the browser's `[Parts]` lines.
 
 **Open:**
-- A chained reply dropped by a barge-in may leave board changes on the server.
-- `start-synapse-app` uses only the default helper port.
-- `keepPlan` lets a late builder rewrite a shown box.
-- An old `show_part` hold may release a re-planned box at the old place.
-- Resume for Gemini or Antigravity across per-role folders is unchecked.
-- The p12h close step failed from a network outage (DNS lookups failed); re-run it when the network is up.
+- p3g's 7.0 s "talk on late" silence. The side column is a heuristic (70% share, larger page wins). On a phone the model's row spans are kept, so a slide below a tall box sits far down.
+- Harness audit items need measured runs. A barge-in may leave a chained reply's board changes; `keepPlan` lets a late builder rewrite a shown box; an old `show_part` hold may release a re-planned box at the old place.
+- `start-synapse-app` uses only the default helper port. Gemini or Antigravity resume across per-role folders is unchecked.

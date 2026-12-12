@@ -46,3 +46,35 @@ describe("a part the voice reaches draws in (phase 8 decision 11)", () => {
     expect(screen.container.querySelector<HTMLElement>('[data-canvas-element="story"]')!.getAnimations()).toHaveLength(0);
   });
 });
+
+describe("any box that comes on screen draws in (owner, 2026-12-12: nothing should just appear)", () => {
+  const Board = ({ canvas }: { canvas: CanvasState }) => (
+    <div style={{ width: 1200, height: 600, display: "flex", flexDirection: "column" }}>
+      <CanvasBoard canvas={canvas} slide={null} />
+    </div>
+  );
+
+  it("fades in a box added to a board already on screen, but not the boxes the board opened with", async () => {
+    const first = canvasOf([{ id: "story", title: "Story", content: "The lexer reads characters.", column: 1, row: 1 }], 2, 1);
+    const screen = await render(<Board canvas={first} />);
+    const box = (id: string) => screen.container.querySelector<HTMLElement>(`[data-canvas-element="${id}"]`)!;
+    expect(box("story").getAnimations()).toHaveLength(0);
+    const second = putCanvasElements(first, [{ id: "steps", title: "Steps", content: "First it reads a letter.\n\nThen it groups letters.", column: 2, row: 1 }]);
+    if (!second.ok) throw new Error(second.error);
+    await screen.rerender(<Board canvas={second.canvas} />);
+    expect(box("steps").getAnimations().length).toBe(1);
+    expect(box("story").getAnimations().filter((each) => each instanceof CSSAnimation || (each.effect as KeyframeEffect)?.getKeyframes().some((frame) => frame.opacity === 0))).toHaveLength(0);
+  });
+
+  it("fades a hidden box back in when it is shown again", async () => {
+    const both = canvasOf([
+      { id: "story", title: "Story", content: "The lexer reads characters.", column: 1, row: 1 },
+      { id: "steps", title: "Steps", content: "First it reads a letter.", column: 2, row: 1, hidden: true },
+    ], 2, 1);
+    const screen = await render(<Board canvas={both} />);
+    const shown = putCanvasElements(both, [{ id: "steps", hidden: false }]);
+    if (!shown.ok) throw new Error(shown.error);
+    await screen.rerender(<Board canvas={shown.canvas} />);
+    expect(screen.container.querySelector<HTMLElement>('[data-canvas-element="steps"]')!.getAnimations().length).toBe(1);
+  });
+});

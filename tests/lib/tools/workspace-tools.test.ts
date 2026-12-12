@@ -2,7 +2,7 @@ import { MEDIUM_BY_CONTENT } from "@/lib/tools/teaching-prompt";
 import { describe, expect, it, vi } from "vitest";
 import type { PageAnalysis } from "@/lib/documents/document-types";
 import { WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
-import { WORKSPACE_TOOLS, type PartPlan, type ToolRole, type WorkspaceUiCommand, buildTalkerSystemPrompt, describeBoard, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool, findVideoUrls, KEEP_TEACHING_PARTS_PER_REPLY, SLIDES_HIDDEN_NOTE } from "@/lib/tools/workspace-tools";
+import { WORKSPACE_TOOLS, type PartPlan, type ToolRole, type WorkspaceUiCommand, buildTalkerSystemPrompt, describeBoard, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool, findVideoUrls, KEEP_TEACHING_PARTS_PER_REPLY, SLIDES_HIDDEN_NOTE, cutForModel } from "@/lib/tools/workspace-tools";
 import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 
@@ -1134,7 +1134,7 @@ describe("canvas tool review regressions", () => {
     expect(prompt).toContain("Talk about the subject, never about your own work");
     expect(prompt).toContain("walk the learner through it");
     // Haiku narrated its housekeeping ("I'll hide the last box", "I'll draw the flow") and introduced a slide twice.
-    expect(prompt).toContain("Hiding, showing and moving boxes happen without a word.");
+    expect(prompt).toContain("Hiding, showing and moving boxes and the page happen without a word.");
     expect(prompt).toContain("say what the last scene shows too before you go on to the next part");
     // r5 eval: Haiku said "I'll read its text and build its picture on the boxes" and "Scene three is the semantic check".
     expect(prompt).toContain('\"I\'ll read its text\"');
@@ -1230,7 +1230,7 @@ describe("teaching prompt: quizzes and guided solving", () => {
     const prompt = buildWorkspaceSystemPrompt();
     expect(prompt).toContain("THE SCREEN IS YOUR WHOLE SPACE. It never scrolls");
     expect(prompt).toContain("never add rows below");
-    expect(prompt).toContain("when what you teach isn't on that page, hide it (hide_page)");
+    expect(prompt).toContain("when what you teach isn't on that page, or the screen is busy, hide it (hide_page)");
     expect(prompt).toContain("A picture labelled with numbers or letters is no use without its key");
     expect(prompt).toContain("Never make empty boxes the learner clicks or types into");
   });
@@ -1515,5 +1515,19 @@ describe("build_parts and show_part: the voice plans, the builder builds (phase 
     expect(listed("voice")).toContain("show_part");
     expect(listed("voice")).not.toContain("put_elements");
     expect(listed()).not.toContain("build_parts");
+  });
+});
+
+describe("cutForModel", () => {
+  it("returns text within the limit unchanged", () => {
+    expect(cutForModel("short", 10)).toBe("short");
+    expect(cutForModel("", 0)).toBe("");
+  });
+
+  it("marks a cut with how many characters were left out, so the model never takes part of a page for the whole (harness audit)", () => {
+    expect(cutForModel("abcdefghij", 4)).toBe("abcd [… 6 more characters cut]");
+    expect(cutForModel("abcdefghij", 4, "perceive_page reads the whole page")).toBe(
+      "abcd [… 6 more characters cut; perceive_page reads the whole page]",
+    );
   });
 });

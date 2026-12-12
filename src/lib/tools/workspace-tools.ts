@@ -678,6 +678,16 @@ function syncCanvasSlide(deps: ToolExecutionDeps, viewerVisible: boolean) {
 }
 
 const SHOWN_PAGE_WORDS_MAX = 4_000;
+const PERCEIVED_ELEMENTS_MAX = 80;
+
+/**
+ * Cuts text for a tool result and says so, with how much was left out: a silent cut reads as the whole thing (harness
+ * audit, 2026-12-12: a long slide's words and a part's brief were cut with no sign).
+ */
+export function cutForModel(text: string, max: number, rest = ""): string {
+  if (text.length <= max) return text;
+  return `${text.slice(0, max)} [… ${text.length - max} more characters cut${rest ? `; ${rest}` : ""}]`;
+}
 
 /**
  * Phase 7 r5 eval: the model turned each slide with show_page, then spent a round trip on perceive_page and filled the
@@ -698,7 +708,7 @@ async function readShownPageWords(deps: ToolExecutionDeps, active: WorkstationRe
   if (!deps.readCachedPage) return {};
   try {
     const cached = await deps.readCachedPage(active, page);
-    return cached ? { words: cached.rawText.slice(0, SHOWN_PAGE_WORDS_MAX) } : {};
+    return cached ? { words: cutForModel(cached.rawText, SHOWN_PAGE_WORDS_MAX, "perceive_page reads the whole page") } : {};
   } catch (error) {
     console.warn("[WorkspaceTools] could not read the shown page from the cache; the model can call perceive_page", { page, error: error instanceof Error ? error.message : String(error) });
     return {};
@@ -787,7 +797,7 @@ async function showPartCall(args: Record<string, unknown>, deps: ToolExecutionDe
     return {
       ok: true,
       result: {
-        held: `${id} is not built yet; it appears on its own when it is ready. Talk on about its idea without describing what is on it (${part.shows.slice(0, 200)}).`,
+        held: `${id} is not built yet; it appears on its own when it is ready. Talk on about its idea without describing what is on it (${cutForModel(part.shows, 200)}).`,
       },
       command,
     };
@@ -798,7 +808,7 @@ async function showPartCall(args: Record<string, unknown>, deps: ToolExecutionDe
     ok: true,
     result: {
       held: `${id} appears as your voice reaches this point. Now talk about what it shows, in the order the learner reads it.`,
-      ...(box ? { onScreen: describeBoxAsText(box, BOX_TEXT_CHARS.state) } : { plannedToShow: part.shows.slice(0, 200) }),
+      ...(box ? { onScreen: describeBoxAsText(box, BOX_TEXT_CHARS.state) } : { plannedToShow: cutForModel(part.shows, 200) }),
     },
     command,
   };
@@ -1263,8 +1273,9 @@ export async function executeWorkspaceTool(
         pageCount: active.pageCount,
         size: analysis.size,
         mode: analysis.mode,
-        elements: analysis.elements.slice(0, 80),
-        rawText: analysis.rawText.slice(0, 12_000),
+        elements: analysis.elements.slice(0, PERCEIVED_ELEMENTS_MAX),
+        ...(analysis.elements.length > PERCEIVED_ELEMENTS_MAX ? { elementsCut: `${analysis.elements.length - PERCEIVED_ELEMENTS_MAX} more elements not listed` } : {}),
+        rawText: cutForModel(analysis.rawText, 12_000),
       },
       ...(imageUrl ? { imageUrl } : {}),
     };

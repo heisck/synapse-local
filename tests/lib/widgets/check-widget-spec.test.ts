@@ -52,6 +52,14 @@ describe("checkWidgetSpec", () => {
     expect(failure({ root: "nope", elements: { a: { type: "Stack", props: {} } } })).toMatch(/root/i);
   });
 
+  it("accepts every align the renderer draws on both Row and Stack (p1g: Hydrogen's Row align stretch was refused)", () => {
+    for (const type of ["Row", "Stack"]) {
+      for (const align of ["start", "center", "end", "stretch"]) {
+        expect(checkWidgetSpec({ root: "m", elements: { m: { type, props: { align }, children: [] } } }).ok).toBe(true);
+      }
+    }
+  });
+
   it("reports bad props with the element, type and field", () => {
     const error = failure({ root: "b", elements: { b: { type: "Button", props: { label: 5 } } } });
     expect(error).toContain('element "b" (Button): label');

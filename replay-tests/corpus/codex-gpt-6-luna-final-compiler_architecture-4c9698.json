@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "codex-gpt-6-luna",
+    "step": "final",
+    "harvested": "2026-12-12"
+  },
+  "contentHash": "4c9698fe8fa4de03",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_architecture",
+    "title": "Two sides of a compiler",
+    "content": "<style>\n*{box-sizing:border-box}body{margin:0;color:var(--foreground);font:14px system-ui}\n.wrap{height:100%;display:grid;place-items:center}.panel{width:min(1060px,96%);padding:16px;border:1px solid var(--border);border-radius:14px;background:var(--card)}\nh3{margin:0 0 12px;text-align:center;font-size:19px}\n.flow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;align-items:stretch}\n.box{border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center;min-height:110px;display:flex;flex-direction:column;justify-content:center;gap:8px}\n.front{border-color:var(--chart-1)}.back{border-color:var(--chart-2)}\n.label{font-size:12px;color:var(--muted-foreground)}code{font-size:15px}\n.arrow{text-align:center;align-self:center;color:var(--chart-1);font-weight:700}\n.bottom{margin-top:10px;text-align:center;color:var(--muted-foreground)}\n[data-scene=\"1\"] .focus1,[data-scene=\"2\"] .focus2{box-shadow:0 0 0 3px color-mix(in srgb,var(--chart-1) 28%,transparent)}\n[data-scene=\"2\"] .focus1{opacity:.65}\n</style><div class=\"wrap\"><div class=\"panel\">\n<h3>One meaning, two compiler jobs</h3>\n<div class=\"flow\" data-scene=\"1\">\n<div class=\"box focus1\"><b>Front End</b><span class=\"label\">Language-specific · reads source</span><code>total = 2 + 3</code></div>\n<div class=\"arrow\">→ Intermediate Language →<br><code>ADD 2, 3</code></div>\n<div class=\"box focus2\"><b>Back End</b><span class=\"label\">Machine-specific</span><code>LOAD 2; ADD 3; STORE total</code></div>\n</div>\n<div class=\"flow\" data-scene=\"2\">\n<div class=\"box focus1\"><b>Front End</b><span class=\"label\">Language-specific · reusable</span><code>total = 2 + 3</code></div>\n<div class=\"arrow\">→ Intermediate Language →<br><code>ADD 2, 3</code></div>\n<div class=\"box focus2\"><b>Back End</b><span class=\"label\">Machine-specific · emits target</span><code>LOAD 2; ADD 3; STORE total</code></div>\n</div>\n<div class=\"bottom\" data-scene=\"1\">Separation of concerns: understand the language, then generate machine instructions.</div>\n<div class=\"bottom\" data-scene=\"2\">Retargeting: keep the front end; connect a different back end for another machine.</div>\n</div></div>"
+  }
+}

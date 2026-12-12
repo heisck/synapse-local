@@ -1,0 +1,57 @@
+{
+  "source": {
+    "run": "antigravity-gemini-4-hydrogen-low",
+    "step": "final",
+    "harvested": "2026-12-12"
+  },
+  "contentHash": "1f8c6387ab47c4e0",
+  "box": {
+    "id": "compilation_diagram",
+    "kind": "diagram",
+    "data": {
+      "root": "main",
+      "elements": {
+        "main": {
+          "type": "Diagram",
+          "props": {
+            "nodes": [
+              {
+                "id": "source",
+                "label": "Source Program (Input)\ntotal = 2 + 3\n(= 5, same meaning)"
+              },
+              {
+                "id": "compiler",
+                "label": "Compiler"
+              },
+              {
+                "id": "target",
+                "label": "Target Program (Output)\nLOAD 2, ADD 3, STORE total\n(= 5, same meaning)"
+              },
+              {
+                "id": "errors",
+                "label": "Error messages"
+              }
+            ],
+            "edges": [
+              {
+                "from": "source",
+                "to": "compiler"
+              },
+              {
+                "from": "compiler",
+                "to": "target"
+              },
+              {
+                "from": "compiler",
+                "to": "errors"
+              }
+            ],
+            "direction": "right",
+            "directed": true
+          },
+          "children": []
+        }
+      }
+    }
+  }
+}

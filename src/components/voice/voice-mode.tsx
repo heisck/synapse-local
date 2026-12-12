@@ -28,6 +28,7 @@ import { SlideViewer } from "@/components/workspace/slide-viewer";
 import { CanvasBoard } from "@/components/workspace/canvas-board";
 import { useBuildCurtain } from "@/components/workspace/use-build-curtain";
 import { EMPTY_CANVAS, isCanvasActive, syncSlideElement, type CanvasState } from "@/lib/workspace/canvas-state";
+import { takeReadyBuilderBoard, type BuilderBoard } from "@/lib/voice/take-ready-builder-board";
 import { POINT_GLOW_MS, findBoxesToPointAt } from "@/lib/workspace/find-boxes-to-point-at";
 import type { NormalizedBox } from "@/lib/documents/document-types";
 import { measureWorkspaceScene, waitForCanvasMedia } from "@/lib/tools/measure-workspace-scene";
@@ -329,6 +330,8 @@ export function VoiceMode({
   const [scrollRequest, setScrollRequest] = useState<{ edge: "top" | "bottom" }>();
   const [mode, setMode] = useState<"fit" | "fill" | "cover">("fit");
   const [zoom, setZoom] = useState(1);
+  /** The open page's width / height, from the viewer: the board shapes the page's box to it. */
+  const [slideAspect, setSlideAspect] = useState<number | undefined>();
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
   const [focusElementId, setFocusElementId] = useState<string | null>(null);
@@ -792,7 +795,7 @@ export function VoiceMode({
       const builtThisTurn = new Set<string>();
       const heldVoiceVersions = new Set<number>();
       let shownVersion = 0;
-      let builderStash: { canvas: CanvasState; version: number } | null = null;
+      let builderStash: BuilderBoard[] = [];
       const showWaiting = () => setWaitingParts(new Set([...unreleased].filter((id) => builtThisTurn.has(id))));
       const releasePart = (id: string, why: string) => {
         if (!unreleased.delete(id)) return;
@@ -925,7 +928,7 @@ export function VoiceMode({
                 await Promise.all([waitForCanvasMedia(), waitForLiveWidgetsReady(WIDGET_MEASURE_WAIT_MS)]);
                 const result = await activeFetch("/api/workspace/scene", {
                   method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-                  body: JSON.stringify({ requestId: cmd.requestId, scene: { ...measureWorkspaceScene(cmd.targetId), ...((fromBuilder ? builderStash : viewerHeld > 0 || canvasHeld > 0) ? { heldForVoice: true } : {}) } }),
+                  body: JSON.stringify({ requestId: cmd.requestId, scene: { ...measureWorkspaceScene(cmd.targetId), ...((fromBuilder ? builderStash.length > 0 : viewerHeld > 0 || canvasHeld > 0) ? { heldForVoice: true } : {}) } }),
                 });
                 if (!result.ok) console.warn("[WorkspaceScene] measurement expired", { status: result.status });
               } else if (cmd.type === "show_page" || cmd.type === "hide_page" || cmd.type === "set_viewport") {
@@ -1158,11 +1161,10 @@ export function VoiceMode({
           console.info("[Parts] builder board applied", { version, waiting: [...unreleased].filter((id) => builtThisTurn.has(id)) });
         };
         const applyBuilderStash = () => {
-          const stash = builderStash;
-          if (!stash || [...heldVoiceVersions].some((held) => held < stash.version)) return;
-          builderStash = null;
-          if (stash.version < shownVersion) return;
-          applyBuilderCanvas(stash.canvas, stash.version);
+          const { ready, waiting } = takeReadyBuilderBoard(builderStash, heldVoiceVersions);
+          builderStash = waiting;
+          if (!ready || ready.version < shownVersion) return;
+          applyBuilderCanvas(ready.canvas, ready.version);
         };
         const onBuilderCommand = (cmd: WorkspaceUiCommand) => {
           if (cmd.type !== "set_canvas") {
@@ -1177,7 +1179,7 @@ export function VoiceMode({
           }
           if ([...heldVoiceVersions].some((held) => held < version)) {
             console.info("[Parts] builder board waits for an earlier voice change", { version });
-            builderStash = { canvas: cmd.canvas, version };
+            builderStash = [...builderStash, { canvas: cmd.canvas, version }];
             return;
           }
           applyBuilderCanvas(cmd.canvas, version);
@@ -1929,6 +1931,7 @@ export function VoiceMode({
             focusBox={focusBox}
             screenSharingEnabled={screenSharingEnabled}
             fetchImpl={fetchImpl}
+            onPageAspect={setSlideAspect}
             onPageChange={(nextPage) => {
               setScrollRequest(undefined);
               setViewerPage(nextPage);
@@ -2040,6 +2043,7 @@ export function VoiceMode({
       ) : undefined}
       onWidgetEvent={onWidgetEvent}
       slide={slideViewer}
+      slideAspect={slideAspect}
       scrollRequest={canvasScroll}
       pointAt={pointAt}
       mascotCorner={screen.mascotCorner}
