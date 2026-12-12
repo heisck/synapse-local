@@ -343,6 +343,18 @@ describe("streamProviderReply with the live workspace view", () => {
     expect(getSharedWorkspaceSessionStore().getState("board-a")).not.toHaveProperty("board");
   });
 
+  it("tells a request with no view (the builder) the board as measured, without moving the learner's place", async () => {
+    streamClaudeCodeReplyMock.mockClear();
+    await turn("board-b", { ...view, page: 4 });
+    const store = getSharedWorkspaceSessionStore();
+    await collect(streamProviderReply({ providerId: "claude-code", model: "haiku", prompt: "Build", workspaceTools: true, workspaceSessionKey: "board-b",
+      board: { width: 1440, height: 900 } }, settingsPath));
+    const request = streamClaudeCodeReplyMock.mock.calls[1][0] as { prompt: string };
+    expect(request.prompt).toContain("Screen for boxes: 1440×900 px");
+    expect(store.getState("board-b")).toMatchObject({ page: 4 });
+    expect(store.getState("board-b")).not.toHaveProperty("board");
+  });
+
   it("runs a talker turn with no screen tools and the talker prompt, which still describes the document", async () => {
     streamClaudeCodeReplyMock.mockClear();
     await collect(streamProviderReply(

@@ -27,6 +27,11 @@ export interface StreamProviderReplyInput extends Omit<ProviderReplyRequest, "co
   apiBaseUrl?: string;
   /** Where the learner is in the document, and the board's size in CSS pixels (left out by older pages). */
   workspaceView?: Pick<WorkspaceUiState, "workstationId" | "page" | "mode" | "zoom" | "viewerVisible" | "slidesHiddenByLearner"> & { board?: BoardSize };
+  /**
+   * The board as measured when this request was sent, for its [Now:] only, never stored: the builder sends no
+   * workspaceView (it must not move the learner's place), so it planned for a board it was never told (p4g).
+   */
+  board?: BoardSize;
   /** The learner's "Offer a quiz after each topic" setting; off when the page doesn't say (decision 40). */
   quizAfterTopic?: boolean;
   /**
@@ -50,9 +55,10 @@ const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => As
  * - otherwise, a failure before any text, for a model not in the known list, gets the list appended.
  */
 export async function* streamProviderReply(input: StreamProviderReplyInput, settingsPath?: string): AsyncGenerator<ProviderReplyEvent> {
-  const { providerId, apiBaseUrl, workspaceView: view, quizAfterTopic, role, ...request } = input;
+  const { providerId, apiBaseUrl, workspaceView: view, board: boardNow, quizAfterTopic, role, ...request } = input;
   // The board size goes into this turn's [Now:] only; the rest is the learner's place in the document, kept per session.
-  const { board, ...place } = view ?? {};
+  const { board: viewBoard, ...place } = view ?? {};
+  const board = boardNow ?? viewBoard;
   const workspaceView = view ? (place as Omit<NonNullable<typeof view>, "board">) : undefined;
   const cli = findProviderCli(providerId);
   if (!cli) throw new ProviderReplyError(`Unknown provider "${providerId}".`);

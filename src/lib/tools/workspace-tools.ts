@@ -1484,7 +1484,8 @@ export function describeWorkspaceNow(activeWorkstation: WorkstationRecord | null
 }
 
 /** The board's size in CSS pixels, as the browser measured it when the turn began. */
-export type BoardSize = { width: number; height: number };
+/** The board in CSS px, and each laid-out box's resting size as the page measured it when the request was sent. */
+export type BoardSize = { width: number; height: number; boxes?: { id: string; width: number; height: number }[] };
 
 /**
  * The space the boxes share, so the model can plan a layout for the screen it has (decision 17): a 2-column split
@@ -1498,8 +1499,16 @@ export function describeBoard(board: BoardSize, canvas: CanvasState): string {
   const size = `Screen for boxes: ${Math.round(width)}×${Math.round(height)} px (${shape}).`;
   const shown = canvas.elements.filter((element) => !element.hidden);
   const fitColumns = Math.max(1, Math.floor((width + CANVAS_GAP_PX) / (MIN_COLUMN_PX + CANVAS_GAP_PX)));
-  if (fitColumns < canvas.grid.columns) return `${size} Narrow: at most ${fitColumns} column${fitColumns > 1 ? "s" : ""} fit side by side, so boxes stack and the screen scrolls.`;
+  // Measured sizes when the page sent one for every box shown: the page's box takes up to 70% of the width, so equal
+  // cells were wrong by hundreds of px (p4g: "714×900" for a 428×900 slot; Neon and Astra reviews, 2026-12-12). Any
+  // box unmeasured (built after the page measured) falls back to the estimate rather than a partial list.
+  const sizes = new Map(board.boxes?.map((box) => [box.id, box]));
+  const measured = shown.length && shown.every((element) => sizes.has(element.id))
+    ? ` Boxes as laid out now: ${shown.map((element) => `${element.id} ${sizes.get(element.id)!.width}×${sizes.get(element.id)!.height}`).join(", ")}.`
+    : "";
+  if (fitColumns < canvas.grid.columns) return `${size} Narrow: at most ${fitColumns} column${fitColumns > 1 ? "s" : ""} fit side by side, so boxes stack and the screen scrolls.${measured}`;
   if (!shown.length) return `${size} Up to ${fitColumns} columns fit side by side.`;
+  if (measured) return `${size}${measured}`;
   const rows = packUsedRows(new Map(shown.map((element) => [element.id, element.cell]))).rows;
   const cellWidth = (width - CANVAS_GAP_PX * (canvas.grid.columns - 1)) / canvas.grid.columns;
   const cellHeight = (height - CANVAS_GAP_PX * (rows - 1)) / rows;

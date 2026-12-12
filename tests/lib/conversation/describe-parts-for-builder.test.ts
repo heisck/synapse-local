@@ -19,10 +19,20 @@ describe("describePartsForBuilder", () => {
     expect(text.split("\n")).toHaveLength(3);
   });
 
-  it("keeps only the latest 800 characters of a long voice text, marked as cut", () => {
+  it("keeps only the latest 320 characters of a long voice text, marked as cut", () => {
     const said = `${"a".repeat(900)}END`;
     const voiceLine = describePartsForBuilder([part("lexer")], "Go on", said).split("\n")[1];
-    expect(voiceLine).toContain(`…${said.slice(-800)}"`);
-    expect(voiceLine).not.toContain("a".repeat(801));
+    expect(voiceLine).toContain(`…${said.slice(-320)}"`);
+    expect(voiceLine).not.toContain("a".repeat(321));
+  });
+
+  it("marks a chained lesson reply as going on from the learner's own words", () => {
+    const text = describePartsForBuilder([part("lexer")], "Teach the compiler", "", true);
+    expect(text.split("\n")[0]).toBe('[The learner said: "Teach the compiler"; the lesson is going on from there]');
+    expect(text).not.toContain("Not spoken");
+  });
+
+  it("says the lesson goes on when the page, not the learner, started the turn", () => {
+    expect(describePartsForBuilder([part("lexer")], "", "", true).split("\n")[0]).toBe("[The lesson is going on from the last part; the learner has not spoken since]");
   });
 });

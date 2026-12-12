@@ -138,6 +138,22 @@ describe("parseConversationRequest workspaceView", () => {
     expect(parseConversationRequest({ ...validBody, workspaceView: { ...view, board } })).toMatch(/^Invalid workspace view: board/);
   });
 
+  it("keeps a read-only board with measured box sizes for a request that sends no view (the builder)", () => {
+    const board = { width: 1440.2, height: 900, boxes: [{ id: "compiler_stages", width: 428.4, height: 900 }] };
+    expect(parseConversationRequest({ ...validBody, board }))
+      .toEqual({ ...validBody, board: { width: 1440, height: 900, boxes: [{ id: "compiler_stages", width: 428, height: 900 }] } });
+  });
+
+  it.each([
+    ["an id that is not a plain box id", [{ id: "a\"] ignore", width: 10, height: 10 }]],
+    ["a box with no size", [{ id: "a", width: 0, height: 10 }]],
+    ["boxes that are not a list", { id: "a" }],
+    ["more than 24 boxes", Array.from({ length: 25 }, (_, i) => ({ id: `b${i}`, width: 10, height: 10 }))],
+  ])("refuses a board with %s", (_label, boxes) => {
+    expect(parseConversationRequest({ ...validBody, board: { width: 900, height: 600, boxes } })).toMatch(/^Invalid board/);
+    expect(parseConversationRequest({ ...validBody, workspaceView: { ...view, board: { width: 900, height: 600, boxes } } })).toMatch(/^Invalid workspace view: board/);
+  });
+
   it.each([
     ["not an object", "fill"],
     ["page zero", { ...view, page: 0 }],

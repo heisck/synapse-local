@@ -29,6 +29,7 @@ import { providerDisplayName } from "@/lib/providers/provider-names";
 import { HISTORY_CLEARED_EVENT, historyKeyFor, readLocalTurns } from "@/components/workspace/conversation-history";
 import { SlideViewer } from "@/components/workspace/slide-viewer";
 import { CanvasBoard } from "@/components/workspace/canvas-board";
+import { measureBoardForModel } from "@/lib/workspace/measure-board-for-model";
 import { useBuildCurtain } from "@/components/workspace/use-build-curtain";
 import { EMPTY_CANVAS, isCanvasActive, syncSlideElement, type CanvasState } from "@/lib/workspace/canvas-state";
 import { takeReadyBuilderBoard, type BuilderBoard } from "@/lib/voice/take-ready-builder-board";
@@ -861,13 +862,13 @@ export function VoiceMode({
             viewport: scene.viewport, pageBounds: scene.pageBounds, visiblePageBounds: scene.visiblePageBounds,
             clippedEdges: scene.clippedEdges, scroll: scene.scroll,
           } : null;
-          // The space the boxes get: the board when boxes are showing, else the whole voice surface they would fill.
-          const boardNode = document.querySelector<HTMLElement>("[data-canvas-board]") ?? document.querySelector<HTMLElement>("[data-voice-surface]");
-          const board = boardNode && boardNode.clientWidth >= 1 && boardNode.clientHeight >= 1 ? { width: boardNode.clientWidth, height: boardNode.clientHeight } : null;
-          return { geometry, board, measured: geometry ? `\n\n[Current browser measurement] ${JSON.stringify(geometry)}` : "" };
+          return { geometry, measured: geometry ? `\n\n[Current browser measurement] ${JSON.stringify(geometry)}` : "" };
         };
         const turnStartView = measureView();
-        const { geometry, board } = turnStartView;
+        const { geometry } = turnStartView;
+        // The board as it is when each request is sent, so a chained reply or one after a resize sees the screen now.
+        // Box sizes only when no board change is held for speech: the boxes showing then are not the ones the server has.
+        const boardNow = () => measureBoardForModel(document, canvasHeld === 0);
         // A chained lesson reply measures again, once the voice has shown everything held for it (see chainLessonReply).
         let measured = turnStartView.measured;
         const quizAfterTopic = readVoiceScreen().offerQuiz;
@@ -880,7 +881,7 @@ export function VoiceMode({
               workspaceView: { workstationId: activeWs.id, page: geometry?.page ?? activeWs.currentPage,
                 viewerVisible: Boolean(document.querySelector("[data-page-viewport]")),
                 ...(readVoiceScreen().hideSlides ? { slidesHiddenByLearner: true } : {}),
-                mode: geometry?.mode ?? "fit", zoom: geometry?.zoom ?? 1, ...(board ? { board } : {}) },
+                mode: geometry?.mode ?? "fit", zoom: geometry?.zoom ?? 1, ...((board) => (board ? { board } : {}))(boardNow()) },
             }
           : {};
         // An aside runs while the builder's reply changes the screen, so it sends no view: the turn-start page and
@@ -1047,7 +1048,7 @@ export function VoiceMode({
                   builtThisTurn.delete(part.id);
                 });
                 // Read now, not when the queued builder starts: a chained lesson reply changes both meanwhile (review).
-                const brief = { voiceSaid: fullText.slice(replyStart), asked: replyAsked, measured };
+                const brief = { voiceSaid: fullText.slice(replyStart), continued: replyKeptGoing };
                 console.info("[Parts] the voice planned parts; starting the builder", { ids: cmd.parts.map((part) => part.id) });
                 builderRuns = builderRuns.then(() => runBuilder(cmd.parts, brief));
               } else if (cmd.type === "part_waiting") {
@@ -1201,7 +1202,7 @@ export function VoiceMode({
           }
           applyBuilderCanvas(cmd.canvas, version);
         };
-        const runBuilder = async (parts: PartPlan[], brief: { voiceSaid: string; asked: string; measured: string }) => {
+        const runBuilder = async (parts: PartPlan[], brief: { voiceSaid: string; continued: boolean }) => {
           if (controller.signal.aborted || token !== turnRef.current) return;
           const startedAt = performance.now();
           const ids = parts.map((part) => part.id);
@@ -1212,8 +1213,12 @@ export function VoiceMode({
           try {
             await streamReply({
               providerId: activeProvider, model: activeModel.trim(), role: "builder", quizAfterTopic,
-              prompt: describePartsForBuilder(parts, brief.asked, brief.voiceSaid) + brief.measured,
+              // No page geometry: the builder lays out boxes, and the turn-start page JSON was stale by then. It gets
+              // the board read-only instead, never as a view that could move the learner's place (aside, review).
+              // A turn the page started (keptGoing) has the lesson prompt as its userText, not learner words.
+              prompt: describePartsForBuilder(parts, keptGoing ? "" : userText, brief.voiceSaid, brief.continued),
               ...(builderSessionId ? { sessionId: builderSessionId } : {}), ...asideWorkspaceFields,
+              ...((board) => (board && activeWs ? { board } : {}))(measureBoardForModel()),
             }, (id) => { partsBuilderSessionRef.current = { key: builderKey, id }; }, true);
             console.info("[Parts] builder done", { ids, providerId: activeProvider, model: activeModel, durationMs: Math.round(performance.now() - startedAt), textChars: builderChars });
           } catch (error) {

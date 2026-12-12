@@ -271,6 +271,22 @@ describe("describeBoard", () => {
     expect(describeBoard({ width: 400, height: 700 }, { grid: { columns: 4, rows: 1 }, elements: [box("a", 1, 1)] }))
       .toBe("Screen for boxes: 400×700 px (tall, 1:1.8). Narrow: at most 2 columns fit side by side, so boxes stack and the screen scrolls.");
   });
+
+  it("gives each shown box's measured size instead of an equal-cell guess when the page measured them all", () => {
+    const canvas = { grid: { columns: 2, rows: 1 }, elements: [box("slide", 1, 1), box("stages", 2, 1), box("old", 1, 2, true)] };
+    const board = { width: 1440, height: 900, boxes: [{ id: "slide", width: 1000, height: 569 }, { id: "stages", width: 428, height: 900 }] };
+    expect(describeBoard(board, canvas)).toBe("Screen for boxes: 1440×900 px (wide, 1.6:1). Boxes as laid out now: slide 1000×569, stages 428×900.");
+  });
+
+  it("falls back to the cell estimate when a shown box was built after the page measured", () => {
+    const canvas = { grid: { columns: 2, rows: 1 }, elements: [box("slide", 1, 1), box("new", 2, 1)] };
+    expect(describeBoard({ width: 1212, height: 600, boxes: [{ id: "slide", width: 800, height: 600 }] }, canvas)).toContain("One cell of this grid is about 600×600 px");
+  });
+
+  it("adds the measured sizes to the narrow-screen warning", () => {
+    const canvas = { grid: { columns: 4, rows: 1 }, elements: [box("a", 1, 1)] };
+    expect(describeBoard({ width: 400, height: 700, boxes: [{ id: "a", width: 384, height: 300 }] }, canvas)).toMatch(/scrolls\. Boxes as laid out now: a 384×300\.$/);
+  });
 });
 
 describe("workspace geometry tools", () => {
