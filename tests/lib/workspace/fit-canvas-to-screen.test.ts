@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FIT_SCALE_LIMITS, PICTURE_ROW_MIN_SHARE, boxNeedAfterMeasure, growBoxesIntoEmptyCells, measureRowNeeds, nextFitScale, packUsedRows, shareRowHeights, widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
+import { FIT_SCALE_LIMITS, PICTURE_ROW_MIN_SHARE, boxNeedAfterMeasure, columnsThatFit, growBoxesIntoEmptyCells, measureRowNeeds, nextFitScale, packUsedRows, shareRowHeights, widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
 import { placeElementsInGrid, type GridCell } from "@/lib/workspace/place-elements-in-grid";
 
 const cell = (row: number, rowSpan = 1, column = 1, columnSpan = 1): GridCell => ({ row, rowSpan, column, columnSpan });
@@ -308,3 +308,13 @@ describe("widgetFitScript", () => {
   });
 });
 
+
+describe("columnsThatFit", () => {
+  it("gives a phone one column and a wider board as many 180 px columns as fit", () => {
+    expect(columnsThatFit(390)).toBe(1);
+    expect(columnsThatFit(479)).toBe(1);
+    expect(columnsThatFit(480)).toBe(2);
+    expect(columnsThatFit(768)).toBe(4);
+    expect(columnsThatFit(1440)).toBe(7);
+  });
+});

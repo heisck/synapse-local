@@ -8,7 +8,7 @@ import { WidgetFrame } from "@/components/widgets/widget-frame";
 import { CodeBlock, EquationBlock, RichText } from "@/components/workspace/teaching-blocks";
 import { DATA_KINDS, type CanvasElement, type CanvasState, type TextSize } from "@/lib/workspace/canvas-state";
 import { placeElementsInGrid } from "@/lib/workspace/place-elements-in-grid";
-import { CANVAS_GAP_PX, MIN_COLUMN_PX, growBoxesIntoEmptyCells, packUsedRows, type BoxNeed } from "@/lib/workspace/fit-canvas-to-screen";
+import { CANVAS_GAP_PX, columnsThatFit, growBoxesIntoEmptyCells, packUsedRows, type BoxNeed } from "@/lib/workspace/fit-canvas-to-screen";
 import { hugSlideBox, layoutFittedBoard, reflowedRowHeights } from "@/lib/workspace/place-slide-on-board";
 import { FitContentToBox } from "@/components/workspace/fit-content-to-box";
 import { measureDrawnExtent } from "@/lib/workspace/centre-drawn-content";
@@ -105,7 +105,7 @@ export function CanvasBoard({
 
   const visible = useMemo(() => canvas.elements.filter((element) => !element.hidden), [canvas.elements]);
   // Too narrow for the model's columns: reflow into fewer, keeping reading order (row by row).
-  const fitColumns = size.width ? Math.max(1, Math.floor((size.width + CANVAS_GAP_PX) / (MIN_COLUMN_PX + CANVAS_GAP_PX))) : canvas.grid.columns;
+  const fitColumns = size.width ? columnsThatFit(size.width) : canvas.grid.columns;
   const columns = Math.min(canvas.grid.columns, fitColumns);
   const cells = useMemo(() => {
     if (columns === canvas.grid.columns) return new Map(visible.map((element) => [element.id, element.cell]));

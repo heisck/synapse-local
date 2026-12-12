@@ -33,7 +33,7 @@ import {
 import { describeBoxAsText, describeWidgetScene } from "../workspace/describe-box-as-text";
 import { describeScreenLayout } from "../workspace/describe-screen-layout";
 import { checkWidgetHtml } from "../widgets/check-widget-html";
-import { CANVAS_GAP_PX, MIN_COLUMN_PX, packUsedRows } from "../workspace/fit-canvas-to-screen";
+import { CANVAS_GAP_PX, columnsThatFit, packUsedRows } from "../workspace/fit-canvas-to-screen";
 
 export type WorkspaceLayoutOption = VoiceLayout | "visual-only";
 
@@ -1490,7 +1490,7 @@ export type BoardSize = { width: number; height: number; boxes?: { id: string; w
 /**
  * The space the boxes share, so the model can plan a layout for the screen it has (decision 17): a 2-column split
  * suits a wide screen, stacked rows a tall one. Mirrors the board's own rules: columns narrower than
- * MIN_COLUMN_PX stack, and only rows in use share the height.
+ * columnsThatFit stack (one column on a phone), and only rows in use share the height.
  */
 export function describeBoard(board: BoardSize, canvas: CanvasState): string {
   const { width, height } = board;
@@ -1498,7 +1498,7 @@ export function describeBoard(board: BoardSize, canvas: CanvasState): string {
   const shape = ratio >= 1.3 ? `wide, ${ratio.toFixed(1)}:1` : ratio <= 0.8 ? `tall, 1:${(1 / ratio).toFixed(1)}` : "about square";
   const size = `Screen for boxes: ${Math.round(width)}×${Math.round(height)} px (${shape}).`;
   const shown = canvas.elements.filter((element) => !element.hidden);
-  const fitColumns = Math.max(1, Math.floor((width + CANVAS_GAP_PX) / (MIN_COLUMN_PX + CANVAS_GAP_PX)));
+  const fitColumns = columnsThatFit(width);
   // Measured sizes when the page sent one for every box shown: the page's box takes up to 70% of the width, so equal
   // cells were wrong by hundreds of px (p4g: "714×900" for a 428×900 slot; Neon and Astra reviews, 2026-12-12). Any
   // box unmeasured (built after the page measured) falls back to the estimate rather than a partial list.
@@ -1506,7 +1506,7 @@ export function describeBoard(board: BoardSize, canvas: CanvasState): string {
   const measured = shown.length && shown.every((element) => sizes.has(element.id))
     ? ` Boxes as laid out now: ${shown.map((element) => `${element.id} ${sizes.get(element.id)!.width}×${sizes.get(element.id)!.height}`).join(", ")}.`
     : "";
-  if (fitColumns < canvas.grid.columns) return `${size} Narrow: at most ${fitColumns} column${fitColumns > 1 ? "s" : ""} fit side by side, so boxes stack and the screen scrolls.${measured}`;
+  if (fitColumns < canvas.grid.columns) return `${size} Narrow: ${fitColumns > 1 ? `at most ${fitColumns} columns fit side by side` : "one column, as on a phone"}, so boxes stack and the screen scrolls.${measured}`;
   if (!shown.length) return `${size} Up to ${fitColumns} columns fit side by side.`;
   if (measured) return `${size}${measured}`;
   const rows = packUsedRows(new Map(shown.map((element) => [element.id, element.cell]))).rows;

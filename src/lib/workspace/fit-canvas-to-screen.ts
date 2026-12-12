@@ -38,6 +38,18 @@ export function packUsedRows(cells: ReadonlyMap<string, GridCell>): { cells: Map
 export const CANVAS_GAP_PX = 12;
 /** Narrower than this per column, the board drops columns and reflows (phones, narrow windows). */
 export const MIN_COLUMN_PX = 180;
+/**
+ * A board narrower than this is a phone: one column. Two 180 px columns fit a 390 px phone, and a widget squeezed into
+ * one was fit-scaled past reading (owner's p4g phone check, 2026-12-12). Not MIN_COLUMN_PX itself, which also decides
+ * when the slide goes beside boxes on a wide screen.
+ */
+export const PHONE_BOARD_PX = 480;
+
+/** How many columns fit side by side on a board `width` px wide; the board and the model's description both use it. */
+export function columnsThatFit(width: number): number {
+  if (width < PHONE_BOARD_PX) return 1;
+  return Math.max(1, Math.floor((width + CANVAS_GAP_PX) / (MIN_COLUMN_PX + CANVAS_GAP_PX)));
+}
 
 const sharesRows = (a: GridCell, b: GridCell) => a.row < b.row + b.rowSpan && b.row < a.row + a.rowSpan;
 

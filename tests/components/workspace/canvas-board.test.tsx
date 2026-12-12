@@ -193,8 +193,16 @@ describe("CanvasBoard", () => {
     expect(container.querySelector<HTMLElement>("[data-columns]")!.style.gridAutoRows).toBe("612px");
   });
 
-  it("reflows into fewer columns on a narrow screen, keeping reading order and never overlapping", () => {
+  it("stacks every box in one column on a phone (owner's p4g phone check, 2026-12-12)", () => {
     sizeBoard(390, 800);
+    const { container } = render(<CanvasBoard canvas={GRID} slide={null} />);
+    expect(container.querySelector<HTMLElement>("[data-columns]")!.dataset.columns).toBe("1");
+    const order = Array.from(container.querySelectorAll<HTMLElement>("[data-canvas-element]")).map((el) => [el.dataset.canvasElement, el.style.gridColumn]);
+    expect(order).toEqual([["formula", "1 / span 1"], ["code_box", "1 / span 1"], ["notes", "1 / span 1"], ["slide", "1 / span 1"]]);
+  });
+
+  it("reflows into fewer columns on a narrow screen, keeping reading order and never overlapping", () => {
+    sizeBoard(500, 800);
     const { container } = render(<CanvasBoard canvas={GRID} slide={null} />);
     const grid = container.querySelector<HTMLElement>("[data-columns]")!;
     expect(grid.dataset.columns).toBe("2");

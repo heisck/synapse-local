@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render } from "vitest-browser-react";
+import { page as browserPage } from "vitest/browser";
 import { CanvasBoard } from "@/components/workspace/canvas-board";
 import { measureDrawnExtent } from "@/lib/workspace/centre-drawn-content";
 import { EMPTY_CANVAS, putCanvasElements, type CanvasState } from "@/lib/workspace/canvas-state";
@@ -120,6 +121,32 @@ describe("the reply card floats where it hides least of what the boxes draw (own
       const drawn = Array.from(taught.querySelectorAll("iframe, img, .react-flow__node"));
       expect(drawn.length).toBeGreaterThan(0);
       for (const part of drawn) expect(overlap(card().getBoundingClientRect(), part.getBoundingClientRect())).toBe(0);
+    });
+
+    it("keeps the reply card and the mascot on screen on a phone, where the boxes stack and scroll (owner, p4g, 2026-12-12)", async () => {
+      const screen = await render(
+        <div style={{ position: "relative", width: 390, height: 800 }}>
+          <div style={{ width: 390, height: 800, display: "flex", flexDirection: "column" }}>
+            <CanvasBoard canvas={p5lBoard as unknown as CanvasState} slide={slide} pointAt={{ ids: ["compilation_meaning"], key: 1 }}
+              reply={<p style={{ height: 90 }}>The front end reads the source, the back end writes the machine code.</p>} />
+          </div>
+          <div data-testid="corner-mascot" style={{ position: "absolute", right: 12, bottom: 12, width: 56, height: 56 }} />
+        </div>,
+      );
+      const card = () => screen.container.querySelector<HTMLElement>("[aria-label=Reply]")!;
+      await settled(() => card().dataset.captionSpot);
+      const board = screen.container.querySelector<HTMLElement>("[data-canvas-board]")!.getBoundingClientRect();
+      const placed = card().getBoundingClientRect();
+      const mascot = screen.container.querySelector("[data-testid=corner-mascot]")!.getBoundingClientRect();
+      await browserPage.screenshot({ path: "../../shots/out/caption-phone-390.png" });
+      // One column: each box takes the board's width instead of two squeezed 180 px columns.
+      for (const box of screen.container.querySelectorAll<HTMLElement>("[data-canvas-element]")) expect(box.offsetWidth).toBeGreaterThan(board.width * 0.9);
+      expect(placed.width).toBeGreaterThan(0);
+      expect(placed.left).toBeGreaterThanOrEqual(board.left - 1);
+      expect(placed.right).toBeLessThanOrEqual(board.right + 1);
+      expect(placed.top).toBeGreaterThanOrEqual(board.top - 1);
+      expect(placed.bottom).toBeLessThanOrEqual(board.bottom + 1);
+      expect(overlap(placed, mascot)).toBe(0);
     });
   });
 });

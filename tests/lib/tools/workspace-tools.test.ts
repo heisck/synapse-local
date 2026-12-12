@@ -268,8 +268,13 @@ describe("describeBoard", () => {
   });
 
   it("warns that boxes stack when the grid has more columns than fit", () => {
-    expect(describeBoard({ width: 400, height: 700 }, { grid: { columns: 4, rows: 1 }, elements: [box("a", 1, 1)] }))
-      .toBe("Screen for boxes: 400×700 px (tall, 1:1.8). Narrow: at most 2 columns fit side by side, so boxes stack and the screen scrolls.");
+    expect(describeBoard({ width: 600, height: 700 }, { grid: { columns: 4, rows: 1 }, elements: [box("a", 1, 1)] }))
+      .toBe("Screen for boxes: 600×700 px (about square). Narrow: at most 3 columns fit side by side, so boxes stack and the screen scrolls.");
+  });
+
+  it("gives a phone one column, as the board does (two 180 px columns fit a 390 px phone and squeezed a widget unreadable)", () => {
+    expect(describeBoard({ width: 390, height: 700 }, { grid: { columns: 2, rows: 1 }, elements: [box("a", 1, 1)] }))
+      .toBe("Screen for boxes: 390×700 px (tall, 1:1.8). Narrow: one column, as on a phone, so boxes stack and the screen scrolls.");
   });
 
   it("gives each shown box's measured size instead of an equal-cell guess when the page measured them all", () => {
