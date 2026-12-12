@@ -144,6 +144,31 @@ describe("the card's width (owner, 2026-12-12: the card covered the box above a 
     expect(place).toEqual({ spot: "top-left", nudge: 0, width: 464 });
   });
 
+  it("sits clear of every box frame rather than over a box's empty part (p4g, 2026-12-12)", () => {
+    // p4g at 1440x900: the slide on the left, a tall widget on the right drawn only in its top half, the mascot bottom
+    // left. Bottom-centre hid nothing but crossed the widget's frame while the space under the slide was empty.
+    const board = { width: 1420, height: 880 };
+    const ownCard = { width: CAPTION_MAX_WIDTH_PX, height: 150, textHeight: 90 };
+    const slideFrame = { left: 20, top: 10, width: 954, height: 545, frame: true };
+    const pageDrawn = { left: 28, top: 18, width: 938, height: 529, page: true };
+    const widgetFrame = { left: 986, top: 10, width: 410, height: 848, frame: true };
+    const widgetDrawn = { left: 1000, top: 60, width: 380, height: 340 };
+    const mascot = { left: 0, top: 800, width: 70, height: 70 };
+    const place = pickCaptionSpot(board, ownCard, [pageDrawn, widgetDrawn, slideFrame, widgetFrame], "bottom-centre", [mascot], captionSizes(board, ownCard));
+    const size = captionSizes(board, ownCard).find((each) => each.width === (place.width ?? CAPTION_MAX_WIDTH_PX))!;
+    const at = captionSpotPosition(place.spot, board, size);
+    const rect = { ...at, top: at.top + (place.spot.startsWith("bottom") ? -place.nudge : place.nudge), ...size };
+    expect(rect.left + rect.width).toBeLessThanOrEqual(widgetFrame.left);
+    expect(rect.top).toBeGreaterThanOrEqual(slideFrame.top + slideFrame.height);
+  });
+
+  it("still prefers a box's empty part to covering the page or the model's drawing", () => {
+    const board = { width: 1000, height: 600 };
+    const frame = { left: 0, top: 0, width: 1000, height: 600, frame: true };
+    const drawnTop = { left: 0, top: 0, width: 1000, height: 300 };
+    expect(pickCaptionSpot(board, card, [drawnTop, frame]).spot).toBe("bottom-centre");
+  });
+
   it("leaves out sizes taller than the card may grow", () => {
     const short = { width: 1000, height: 300 };
     const sizes = captionSizes(short, { width: CAPTION_MAX_WIDTH_PX, height: 120, textHeight: 100 });

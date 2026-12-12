@@ -10,9 +10,11 @@ export interface Rect { left: number; top: number; width: number; height: number
 
 /**
  * A drawn rect, its box, and how much hiding it costs: the box being taught weighs FOCUS_WEIGHT, the rest 1. `page`
- * marks the document's own page picture, which the card may cover before anything the model drew.
+ * marks the document's own page picture, which the card may cover before anything the model drew. `frame` marks a
+ * box's whole frame, drawn or not: a clear spot outside every frame beats a clear spot over a box's empty part (p4g,
+ * 2026-12-12: the card sat bottom-centre across the widget's frame while the space under the slide was empty).
  */
-export interface DrawnRect extends Rect { weight?: number; id?: string; page?: boolean }
+export interface DrawnRect extends Rect { weight?: number; id?: string; page?: boolean; frame?: boolean }
 
 /**
  * Hiding the box being taught costs this many times hiding another (p5l, 2026-12-11: on a full board the card sat
@@ -111,7 +113,8 @@ function nudgeClear(at: Rect, fromBottom: boolean, blocked: readonly Rect[]): nu
  * card's own size when none are given) is tried at each spot. A card as wide as the board has only a top and a bottom
  * spot. A spot whose card would touch a `blocked` rect (the floating mascot, owner 2026-12-11) moves in from its edge
  * just far enough to clear it, and is dropped when that pushes the card off the board. Of the rest, the one hiding the
- * least drawing wins, and covering only the page picture beats covering anything the model drew; ties go to the wider card, then the earlier spot in ORDER, and a narrower card must hide
+ * least drawing wins, and covering only the page picture beats covering anything the model drew. Among spots that hide
+ * nothing, one outside every box frame beats one over a box's empty part; ties go to the wider card, then the earlier spot in ORDER, and a narrower card must hide
  * NARROW_GAIN of its area less. Keeps `current` at the card's present width unless another place hides at least
  * MOVE_GAIN of the card's area less. `width` is returned only for a size narrower than the widest.
  */
@@ -133,20 +136,21 @@ export function pickCaptionSpot(
       const top = at.top + (fromBottom ? -nudge : nudge);
       if (nudge > 0 && (top < CAPTION_INSET_PX || top + size.height > board.height - CAPTION_INSET_PX)) continue;
       const moved = { ...at, top };
-      let model = 0, page = 0;
+      let model = 0, page = 0, framed = 0;
       for (const rect of drawn) {
         const hid = overlapArea(moved, rect) * (rect.weight ?? 1);
-        if (rect.page) page += hid; else model += hid;
+        if (rect.frame) framed += hid; else if (rect.page) page += hid; else model += hid;
       }
-      // Clear space first, then only the page, then the model's drawing (tier 0, 1, 2).
-      const tier = model > 1 ? 2 : page > 1 ? 1 : 0;
-      places.push({ spot, nudge, width: size.width, height: size.height, tier, hidden: model + (tier === 2 ? PAGE_COST * page : page) });
+      // Outside every box, then over a box's empty part, then only the page, then the model's drawing (tier 0 to 3).
+      const tier = model > 1 ? 3 : page > 1 ? 2 : framed > 1 ? 1 : 0;
+      const hidden = tier === 3 ? model + PAGE_COST * page : tier === 2 ? page : framed;
+      places.push({ spot, nudge, width: size.width, height: size.height, tier, hidden });
     }
   }
   // Every spot pushed off the board (a tiny board under a big mascot): sit at the bottom middle, over the mascot.
   if (!places.length) return { spot: "bottom-centre", nudge: 0 };
   // A spot hiding nothing always beats one hiding something, and one hiding only the page beats one hiding the model's
-  // drawing. The narrowing and staying-put margins below only weigh spots in the same tier (Astra review,
+  // drawing; among clear spots, one off every box frame wins. The narrowing and staying-put margins below only weigh spots in the same tier (Astra review,
   // 2026-12-12; browser test: a 512 px card over 28 px of words beat a clear 464).
   let best = places[0];
   for (const place of places.slice(1)) {
@@ -229,7 +233,8 @@ function measureBoxDrawing(box: HTMLElement, measure: (root: Element) => Edges |
 /**
  * What the boxes on `board` really draw, in px from `origin`'s top-left, clipped to the box and to what the board
  * shows. Boxes named in `focus` (the one being taught) weigh FOCUS_WEIGHT. A box still waiting for the voice is
- * invisible and draws nothing.
+ * invisible and draws nothing. Each box's whole frame follows as a `frame` rect, a waiting box's too: it holds its
+ * place and draws in there soon.
  */
 export function measureBoardDrawing(board: HTMLElement, origin: { left: number; top: number }, measure: (root: Element) => Edges | null, focus: readonly string[] = []): DrawnRect[] {
   const view = board.getBoundingClientRect();
@@ -247,6 +252,12 @@ export function measureBoardDrawing(board: HTMLElement, origin: { left: number; 
     if (focus.includes(box.dataset.canvasElement ?? "")) rect.weight = FOCUS_WEIGHT;
     else if (box.dataset.kind === "slide") rect.page = true;
     rects.push(rect);
+  }
+  for (const box of Array.from(board.querySelectorAll<HTMLElement>("[data-canvas-element]"))) {
+    const whole = box.getBoundingClientRect();
+    const left = Math.max(whole.left, view.left), top = Math.max(whole.top, view.top);
+    const right = Math.min(whole.right, view.right), bottom = Math.min(whole.bottom, view.bottom);
+    if (right > left && bottom > top) rects.push({ left: left - origin.left, top: top - origin.top, width: right - left, height: bottom - top, frame: true });
   }
   return rects;
 }

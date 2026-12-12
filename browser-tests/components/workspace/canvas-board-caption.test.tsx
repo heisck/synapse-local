@@ -107,7 +107,7 @@ describe("the reply card floats where it hides least of what the boxes draw (own
       await settled(() => board.querySelectorAll(".react-flow__node").length);
       const hidden = boxOf(screen.container, "compiler_architecture").getBoundingClientRect();
       const origin = board.parentElement!.getBoundingClientRect();
-      const rects = measureBoardDrawing(board, origin, measureDrawnExtent);
+      const rects = measureBoardDrawing(board, origin, measureDrawnExtent).filter((rect) => !rect.frame);
       expect(rects).toHaveLength(2);
       expect(rects.some((rect) => rect.left >= hidden.left - origin.left - 1 && rect.top < hidden.bottom - origin.top)).toBe(false);
     });

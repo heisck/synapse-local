@@ -195,4 +195,21 @@ describe("the page on the board (phase 8 decision 17)", () => {
     expect(overlap(card.getBoundingClientRect(), page)).toBe(0);
     expect(overlap(card.getBoundingClientRect(), text)).toBe(0);
   });
+
+  it("sits off every box frame when there is free space, not across a box's empty part (p4g, 2026-12-12)", async () => {
+    // p4g at 1440x900: the slide and a box drawn only near its top. The card sat bottom-centre across the box's frame
+    // while the space under the slide was empty.
+    const canvas = canvasOf([
+      { id: "slide", kind: "slide", column: 1, row: 1, columnSpan: 2 },
+      { id: "stages", title: "Stages of a compiler", content: "1. Scanner\n\nBreaks total = 2 + 3 into 5 tokens.", column: 1, row: 2, columnSpan: 2 },
+    ], 2, 2);
+    const words = "The symbol table is like a shared notebook that every stage uses to look up variable names and their types.".split(" ");
+    const reply = <div data-caption-words=""><p style={{ fontSize: 18, lineHeight: 1.6 }}>{words.map((word, i) => <span key={i}>{word} </span>)}</p></div>;
+    const screen = await render(<Board width={1408} height={860} canvas={canvas} reply={reply} />);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const card = screen.container.querySelector<HTMLElement>("[aria-label=Reply]")!.getBoundingClientRect();
+    const frames = ["slide", "stages"].map((id) => screen.container.querySelector(`[data-canvas-element="${id}"]`)!.getBoundingClientRect());
+    const overlap = (a: DOMRect, b: DOMRect) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    for (const frame of frames) expect(overlap(card, frame)).toBe(0);
+  });
 });

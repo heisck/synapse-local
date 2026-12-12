@@ -88,7 +88,7 @@ function measureCaption(board: HTMLElement) {
   const placed = placeCaptionOnBoard(area, board, card, measureDrawnExtent, focus, card.dataset.captionSpot as CaptionSpot | undefined);
   if (!placed) return undefined;
   const hides = placed.drawn
-    .filter((drawn) => drawn.id && drawn.width * drawn.height > 0)
+    .filter((drawn) => drawn.id && !drawn.frame && drawn.width * drawn.height > 0)
     .map((drawn) => ({ id: drawn.id!, share: +(overlapArea(placed.rect, drawn) / (drawn.width * drawn.height)).toFixed(2) }))
     .filter((hidden) => hidden.share >= CAPTION_HIDES_SHARE);
   const space = area.getBoundingClientRect();
