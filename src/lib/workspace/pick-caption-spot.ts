@@ -65,9 +65,30 @@ export function overlapArea(a: Rect, b: Rect): number {
 
 /**
  * The card's spot, how far it moves in from the board edge (up from the bottom, down from the top) to clear a floating
- * thing, and its width when it narrowed to fit a free corner.
+ * thing, its width when it narrowed to fit a free corner, and `shift`, how far right (negative: left) of the spot it
+ * slides to sit in the middle of the free space it is in.
  */
-export interface CaptionPlace { spot: CaptionSpot; nudge: number; width?: number }
+export interface CaptionPlace { spot: CaptionSpot; nudge: number; width?: number; shift?: number }
+
+/**
+ * How far the clear card at `at` slides sideways to sit in the middle of the free span it is in: between the board's
+ * insets and the nearest drawn rect (a box frame, the page or the model's drawing) beside it at its height (owner, 2026-12-12: under a slide with the widget on the
+ * right, the card should use the whole space below the slide, not hug the board's corner). 0 when sliding would touch
+ * a `blocked` rect or anything drawn.
+ */
+function shiftToFreeSpan(at: Rect, board: { width: number }, drawn: readonly Rect[], blocked: readonly Rect[]): number {
+  let from = CAPTION_INSET_PX, to = board.width - CAPTION_INSET_PX;
+  for (const rect of drawn) {
+    if (rect.top >= at.top + at.height || rect.top + rect.height <= at.top) continue;
+    if (rect.left + rect.width <= at.left) from = Math.max(from, rect.left + rect.width + CLEAR_GAP_PX);
+    else if (rect.left >= at.left + at.width) to = Math.min(to, rect.left - CLEAR_GAP_PX);
+    else return 0;
+  }
+  if (to - from < at.width) return 0;
+  const shift = Math.round(from + (to - from - at.width) / 2 - at.left);
+  const moved = { ...at, left: at.left + shift };
+  return Math.abs(shift) >= 1 && !blocked.some((rect) => overlapArea(moved, rect) > 0) ? shift : 0;
+}
 
 /**
  * The card's sizes to try, widest first: from CAPTION_MAX_WIDTH_PX (or the board less its insets) down to
@@ -144,7 +165,8 @@ export function pickCaptionSpot(
       // Outside every box, then over a box's empty part, then only the page, then the model's drawing (tier 0 to 3).
       const tier = model > 1 ? 3 : page > 1 ? 2 : framed > 1 ? 1 : 0;
       const hidden = tier === 3 ? model + PAGE_COST * page : tier === 2 ? page : framed;
-      places.push({ spot, nudge, width: size.width, height: size.height, tier, hidden });
+      const shift = tier === 0 ? shiftToFreeSpan(moved, board, drawn, blocked) : 0;
+      places.push({ spot, nudge, width: size.width, height: size.height, tier, hidden, ...(shift ? { shift } : {}) });
     }
   }
   // Every spot pushed off the board (a tiny board under a big mascot): sit at the bottom middle, over the mascot.
@@ -161,7 +183,7 @@ export function pickCaptionSpot(
   const keepable = kept && kept !== best && kept.tier === best.tier;
   const chosen = keepable && kept.hidden - best.hidden < MOVE_GAIN * card.width * card.height ? kept : best;
   const widest = sizes[0]?.width ?? card.width;
-  return { spot: chosen.spot, nudge: chosen.nudge, ...(sizes.length > 1 && chosen.width < widest ? { width: chosen.width } : {}) };
+  return { spot: chosen.spot, nudge: chosen.nudge, ...(sizes.length > 1 && chosen.width < widest ? { width: chosen.width } : {}), ...(chosen.shift ? { shift: chosen.shift } : {}) };
 }
 
 /**
@@ -190,7 +212,7 @@ export function placeCaptionOnBoard(
   const size = sizes.find((each) => each.width === (place.width ?? sizes[0].width)) ?? own;
   const at = captionSpotPosition(place.spot, space, size);
   const top = at.top + (place.spot.startsWith("bottom") ? -place.nudge : place.nudge);
-  return { ...place, drawn, rect: { left: at.left, top, width: size.width, height: size.height } };
+  return { ...place, drawn, rect: { left: at.left + (place.shift ?? 0), top, width: size.width, height: size.height } };
 }
 
 type Edges = { left: number; top: number; right: number; bottom: number };

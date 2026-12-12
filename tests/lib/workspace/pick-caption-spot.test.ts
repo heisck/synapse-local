@@ -141,7 +141,8 @@ describe("the card's width (owner, 2026-12-12: the card covered the box above a 
     const page = { left: 32, top: 132, width: 996, height: 560 };
     const sizes = [{ width: 512, height: 84 }, { width: 464, height: 96 }];
     const place = pickCaptionSpot(board, { width: 512, height: 84 }, [words, page], "top-left", [], sizes);
-    expect(place).toEqual({ spot: "top-left", nudge: 0, width: 464 });
+    // It centres in the free span left of the words (12..488), not across the board onto them.
+    expect(place).toEqual({ spot: "top-left", nudge: 0, width: 464, shift: 6 });
   });
 
   it("sits clear of every box frame rather than over a box's empty part (p4g, 2026-12-12)", () => {

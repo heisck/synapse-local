@@ -178,19 +178,22 @@ export function CanvasBoard({
     const board = boardRef.current, card = replyRef.current, area = board?.parentElement;
     if (!hasReply || !board || !card || !area || typeof ResizeObserver === "undefined") return;
     let spot: CaptionSpot | undefined;
-    const place = () => {
-      const placed = placeCaptionOnBoard(area, board, card, measureDrawnExtent, focusRef.current, spot);
-      if (!placed) return;
-      const next: CaptionPlace = { spot: placed.spot, nudge: placed.nudge, ...(placed.width ? { width: placed.width } : {}) };
-      spot = next.spot;
-      setReplyPlace((was) => (was.spot === next.spot && was.nudge === next.nudge && was.width === next.width ? was : next));
-    };
-    place();
-    placeRef.current = place;
     // Boxes land, fit, centre and scroll over many frames: look again a moment after things settle.
     let queued = 0;
     const soon = () => { if (!queued) queued = window.setTimeout(() => { queued = 0; place(); }, 250); };
     const sizes = new ResizeObserver(soon);
+    const place = () => {
+      // A box that resizes (a slide moving to its side column narrows the boxes beside it) re-places the card: it was
+      // left where an earlier layout had room (browser test, 2026-12-12). Observing a box twice is a no-op.
+      board.querySelectorAll("[data-canvas-element]").forEach((box) => sizes.observe(box));
+      const placed = placeCaptionOnBoard(area, board, card, measureDrawnExtent, focusRef.current, spot);
+      if (!placed) return;
+      const next: CaptionPlace = { spot: placed.spot, nudge: placed.nudge, ...(placed.width ? { width: placed.width } : {}), ...(placed.shift ? { shift: placed.shift } : {}) };
+      spot = next.spot;
+      setReplyPlace((was) => (was.spot === next.spot && was.nudge === next.nudge && was.width === next.width && was.shift === next.shift ? was : next));
+    };
+    place();
+    placeRef.current = place;
     sizes.observe(area);
     sizes.observe(card);
     const changes = new MutationObserver(soon);
@@ -222,6 +225,9 @@ export function CanvasBoard({
                 key={element.id}
                 layout
                 transition={{ type: "spring", stiffness: 260, damping: 30 }}
+                // A layout glide moves the box by transform, which no observer sees: the card placed mid-glide read
+                // the old frames and stayed off-centre (browser test, 2026-12-12). Place it again once the box rests.
+                onLayoutAnimationComplete={() => placeRef.current?.()}
                 data-canvas-element={element.id}
                 data-kind={element.kind}
                 aria-label={element.title || element.id.replaceAll("_", " ")}
@@ -280,7 +286,14 @@ export function CanvasBoard({
           style={{
             ...(replyPlace.nudge ? { [replySpot.startsWith("top") ? "top" : "bottom"]: CAPTION_INSET_PX + replyPlace.nudge } : {}),
             ...(replyPlace.width ? { width: replyPlace.width } : {}),
+            // Slid sideways into the middle of the free space it sits in (pickCaptionSpot's shift).
+            ...(replyPlace.shift
+              ? replySpot.endsWith("left") ? { left: CAPTION_INSET_PX + replyPlace.shift }
+                : replySpot.endsWith("right") ? { right: CAPTION_INSET_PX - replyPlace.shift }
+                : { left: `calc(50% + ${replyPlace.shift}px)` }
+              : {}),
           }}
+          data-caption-shift={replyPlace.shift ?? 0}
           data-caption-width={replyPlace.width ?? "full"}
           className={cn(
             "absolute z-30 max-h-[45%] w-[min(44rem,calc(100%-1.5rem))] overflow-auto rounded-2xl border border-border bg-card px-4 py-3 shadow-lg",

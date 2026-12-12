@@ -184,3 +184,9 @@ One entry per finished chunk.
   Security pass: no findings beyond the pin. Spawns use no shell, origin checks apply, and no login files are read.
 
   Gates: vitest 1446, tsc, lint, docs, browser 25, replay 1725.
+- **Reply card uses the free space (owner, p4g screenshots, 2026-12-12):**
+  - In p4g the card covered the empty bottom of the compiler-stages box. Box frames were never measured, so an empty box counted as free space. Every box's frame is now measured, waiting boxes included. A spot clear of every frame comes first, then a box's empty part, then the page, then the model's drawing. Frames stay out of the report's `hides`. Commit d02ea8c; its browser test fails without the fix.
+  - A clear card now centres in the free span at its height. The span runs between the board insets and the nearest thing drawn beside it: a box frame, the page or the model's drawing. Under a slide with a widget beside it, the card sits in the middle of the space below the slide, not in the board's corner.
+  - Trap: framer-motion's layout glide moves boxes by transform, and no ResizeObserver or MutationObserver sees a transform. The last placement ran mid-glide, against box widths of 516 and 1020 when the final widths were 419 and 977. Each box now places the card again in `onLayoutAnimationComplete`. The browser test fails without that hook.
+  - A first version took the span from box frames only, so it slid the card onto words outside any box: 286 px across a 464 px card. The span now ends at any drawn rect, and that unit test expects a 6 px shift.
+  - Gates: vitest 1448, tsc, lint, docs, browser 27.

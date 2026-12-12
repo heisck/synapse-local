@@ -212,4 +212,28 @@ describe("the page on the board (phase 8 decision 17)", () => {
     const overlap = (a: DOMRect, b: DOMRect) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
     for (const frame of frames) expect(overlap(card, frame)).toBe(0);
   });
+
+  it("centres the card in the free space beside a side-column widget, not in the board's corner (owner, 2026-12-12)", async () => {
+    // The owner's p4g screenshot: the slide on the left, a tall widget on the right, the card under the slide. It sat
+    // at the board's left edge; it should sit in the middle of the space under the slide.
+    const long = Array.from({ length: 12 }, (_, i) => `Stage ${i + 1}: the compiler reads and rewrites the program.`).join("\n\n");
+    const canvas = canvasOf([
+      { id: "stages", title: "Stages of a compiler", content: long, column: 1, row: 1, columnSpan: 6, rowSpan: 4 },
+      { id: "slide", kind: "slide", column: 1, row: 5, columnSpan: 6 },
+    ], 6, 5);
+    const words = "The symbol table is like a shared notebook that every stage uses.".split(" ");
+    const reply = <div data-caption-words=""><p style={{ fontSize: 18, lineHeight: 1.6 }}>{words.map((word, i) => <span key={i}>{word} </span>)}</p></div>;
+    const screen = await render(<Board width={1408} height={860} canvas={canvas} reply={reply} />);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const card = screen.container.querySelector<HTMLElement>("[aria-label=Reply]")!.getBoundingClientRect();
+    const boxes = ["slide", "stages"].map((id) => screen.container.querySelector(`[data-canvas-element="${id}"]`)!.getBoundingClientRect());
+    const overlap = (a: DOMRect, b: DOMRect) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    for (const box of boxes) expect(overlap(card, box)).toBe(0);
+    // Its free span: between the board's insets and the boxes beside it at its height.
+    const board = screen.container.querySelector("[data-canvas-board]")!.parentElement!.getBoundingClientRect();
+    const level = boxes.filter((box) => box.top < card.bottom && box.bottom > card.top);
+    const right = Math.min(board.right - 12, ...level.filter((box) => box.left >= card.right).map((box) => box.left - 8));
+    const left = Math.max(board.left + 12, ...level.filter((box) => box.right <= card.left).map((box) => box.right + 8));
+    expect(Math.abs((card.left - left) - (right - card.right))).toBeLessThanOrEqual(2);
+  });
 });
