@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeBoxAsText, describeHtmlAsText, describeSpecAsText } from "@/lib/workspace/describe-box-as-text";
+import { describeBoxAsText, describeHtmlAsText, describeSpecAsText, describeWidgetScene } from "@/lib/workspace/describe-box-as-text";
 
 const box = (kind: string, content = "", data?: unknown) => ({ kind, title: "", content, data }) as Parameters<typeof describeBoxAsText>[0];
 
@@ -46,5 +46,46 @@ describe("describeBoxAsText", () => {
     expect(describeSpecAsText({ root: "a", elements: { a: { children: ["a"], props: { text: "loop" } } } })).toBe("loop");
     expect(describeSpecAsText(null)).toBe("");
     expect(describeBoxAsText(box("widget", ""))).toBe("");
+  });
+});
+
+describe("describeWidgetScene", () => {
+  // p4g's compiler_stages, cut down: four scenes, nested parts, a void tag and a self-closed SVG shape inside a scene.
+  const stages = `<style>.chip{border-radius:999px}</style><div class="stage-wrap">
+    <h3>Compiler stages</h3>
+    <div data-scene="1"><div class="badge">1. Scanner</div><p>Breaks <code>total = 2 + 3</code><br> into tokens</p></div>
+    <div data-scene="2"><div class="badge">2. Parser</div><svg><circle r="4"/><text>=</text></svg><p>Builds a tree</p></div>
+    <div data-scene='3+'><div><div>3. Semantic analysis</div></div><img src="x.png"><p>Checks types</p></div>
+    <div data-scene=4>4. Code generation</div>
+    <p>Always shown</p>
+  </div><script>synapse.on("highlight", () => {}); synapse.on('reset', () => {});</script>`;
+
+  it("reads only scene 1's words, not the later scenes', p4g 2026-12-12", () => {
+    const { text, scenes } = describeWidgetScene(stages);
+    expect(text).toContain("1. Scanner");
+    expect(text).toContain("Always shown");
+    expect(text).not.toMatch(/Parser|Semantic|Code generation/);
+    expect(scenes).toBe(4);
+  });
+
+  it("reads a later scene, keeping parts marked to stay on from an earlier one", () => {
+    const { text } = describeWidgetScene(stages, 4);
+    expect(text).toContain("3. Semantic analysis");
+    expect(text).toContain("4. Code generation");
+    expect(text).not.toMatch(/Scanner|Parser/);
+  });
+
+  it("lists the scene command and the widget's own commands", () => {
+    expect(describeWidgetScene(stages).commands).toEqual(["scene", "highlight", "reset"]);
+    expect(describeWidgetScene("<p>No scenes</p>")).toEqual({ text: "No scenes", scenes: 0, commands: [] });
+  });
+
+  it("tells the reader a widget has more scenes than the one described", () => {
+    expect(describeBoxAsText(box("widget", stages))).toMatch(/^scene 1 of 4: Compiler stages · 1\. Scanner/);
+  });
+
+  it("keeps reading after an unclosed scene part instead of dropping the rest of the page", () => {
+    expect(describeWidgetScene('<div data-scene="2"><p>later').text).toBe("");
+    expect(describeWidgetScene('<p>first</p><div data-scene="2">later</div><p>after</p>').text).toBe("first · after");
   });
 });

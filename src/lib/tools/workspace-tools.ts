@@ -30,7 +30,7 @@ import {
   type CanvasChange,
   type CanvasState,
 } from "../workspace/canvas-state";
-import { describeBoxAsText } from "../workspace/describe-box-as-text";
+import { describeBoxAsText, describeWidgetScene } from "../workspace/describe-box-as-text";
 import { describeScreenLayout } from "../workspace/describe-screen-layout";
 import { checkWidgetHtml } from "../widgets/check-widget-html";
 import { CANVAS_GAP_PX, MIN_COLUMN_PX, packUsedRows } from "../workspace/fit-canvas-to-screen";
@@ -809,8 +809,18 @@ async function showPartCall(args: Record<string, unknown>, deps: ToolExecutionDe
     result: {
       held: `${id} appears as your voice reaches this point. Now talk about what it shows, in the order the learner reads it.`,
       ...(box ? { onScreen: describeBoxAsText(box, BOX_TEXT_CHARS.state) } : { plannedToShow: cutForModel(part.shows, 200) }),
+      // Its scenes and commands, so the voice moves a demonstration on as it talks (p4g never left scene 1).
+      ...(box?.kind === "widget" ? showPartControls(box.content) : {}),
     },
     command,
+  };
+}
+
+function showPartControls(html: string): { scenes?: string; commands?: string[] } {
+  const { scenes, commands } = describeWidgetScene(html, 1, 0);
+  return {
+    ...(scenes > 1 ? { scenes: `${scenes} scenes; it opens on scene 1. As your words reach scene 2, call control_element with command "scene" and args {"n": 2}, and so on.` } : {}),
+    ...(commands.length ? { commands } : {}),
   };
 }
 

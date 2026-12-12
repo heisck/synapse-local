@@ -1369,6 +1369,17 @@ describe("build_parts and show_part: the voice plans, the builder builds (phase 
     warn.mockRestore();
   });
 
+  it("tells the voice only scene 1 of a demonstration and how to move its scenes on (p4g, 2026-12-12)", async () => {
+    const session = new WorkspaceSessionStore();
+    await executeWorkspaceTool("build_parts", { parts: [part("stages")] }, roleDeps(session, "voice"));
+    const content = '<div data-scene="1">1. Scanner</div><div data-scene="2">2. Parser</div><div data-scene="3">3. Semantic analysis</div>';
+    await executeWorkspaceTool("put_elements", { elements: [{ id: "stages", kind: "widget", title: "Stages", content }] }, roleDeps(session, "builder"));
+    const shown = await executeWorkspaceTool("show_part", { id: "stages" }, roleDeps(session, "voice"));
+    expect(shown.result.onScreen).toBe("scene 1 of 3: 1. Scanner");
+    expect(shown.result.commands).toEqual(["scene"]);
+    expect(String(shown.result.scenes)).toContain('command "scene" and args {"n": 2}');
+  });
+
   it("shows a built part once, telling the voice what the box really says, and lists the parts left when the id is wrong", async () => {
     const session = new WorkspaceSessionStore();
     await executeWorkspaceTool("build_parts", { parts: [part("lexer"), part("parser")] }, roleDeps(session, "voice"));

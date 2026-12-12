@@ -58,6 +58,40 @@ export function describeHtmlAsText(html: string, maxChars = 240): string {
   return shorten(text.replace(/\s+/g, " ").replace(/(?:\s*·\s*)+/g, " · ").replace(/^\s*·\s*|\s*·\s*$/g, "").trim(), maxChars);
 }
 
+/** Elements with no closing tag. */
+const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+
+/**
+ * What a widget page shows in one scene, and its controls. Parts marked data-scene="N" show only in scene N and
+ * "N+" from scene N on (the widget runtime's rule), so the other scenes' parts are dropped before reading the words.
+ * p4g (2026-12-12): show_part read every scene's words at once, so Hydrogen talked through all four compiler stages
+ * while the screen stayed on the first, and it never moved the scenes on. `scenes` is the highest scene number;
+ * `commands` are "scene" plus the names the widget's script listens for (`synapse.on("name", …)`).
+ */
+export function describeWidgetScene(html: string, scene = 1, maxChars = 240): { text: string; scenes: number; commands: string[] } {
+  const commands = new Set<string>();
+  for (const [, name] of html.matchAll(/\.on\(\s*["'`]([\w-]+)["'`]/g)) commands.add(name);
+  const body = html.replace(/<(script|style|template)\b[\s\S]*?<\/\1\s*>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ");
+  let scenes = 0, kept = "", skipDepth = 0, last = 0;
+  for (const match of body.matchAll(/<(\/?)([a-zA-Z][\w:-]*)\b([^>]*?)(\/?)>/g)) {
+    const [tag, closing, rawName, attrs, selfClosed] = match;
+    const name = rawName.toLowerCase();
+    if (!skipDepth) kept += body.slice(last, match.index);
+    last = match.index + tag.length;
+    const single = Boolean(selfClosed) || VOID_TAGS.has(name);
+    if (skipDepth) { if (!single) skipDepth += closing ? -1 : 1; continue; }
+    const range = closing ? null : /\bdata-scene\s*=\s*["']?\s*(\d+)\s*(\+?)\s*["']?/i.exec(attrs);
+    if (range) {
+      scenes = Math.max(scenes, Number(range[1]));
+      const on = range[2] ? scene >= Number(range[1]) : scene === Number(range[1]);
+      if (!on) { if (!single) skipDepth = 1; continue; }
+    }
+    kept += tag;
+  }
+  if (!skipDepth) kept += body.slice(last);
+  return { text: describeHtmlAsText(kept, maxChars), scenes, commands: [...(scenes ? ["scene"] : []), ...commands] };
+}
+
 /** Prose as read: Markdown marks and table rules dropped, lines joined. */
 function describeProse(markdown: string, maxChars: number): string {
   const lines = markdown.split("\n").map((line) => line.trim()).filter((line) => line && !/^\|?\s*:?-{2,}/.test(line));
@@ -71,7 +105,10 @@ export function describeBoxAsText(element: Pick<CanvasElement, "kind" | "title" 
     case "text": return describeProse(element.content, maxChars);
     case "equation": return shorten(element.content.trim(), maxChars);
     case "code": return shorten(`code: ${element.content.trim().split("\n").slice(0, 3).join(" / ")}`, maxChars);
-    case "widget": return describeHtmlAsText(element.content, maxChars);
+    case "widget": {
+      const { text, scenes } = describeWidgetScene(element.content, 1, maxChars);
+      return scenes > 1 ? shorten(`scene 1 of ${scenes}: ${text}`, maxChars) : text;
+    }
     case "slide": return "the open document page";
     default: return element.data === undefined ? shorten(element.content.trim(), maxChars) : describeSpecAsText(element.data, maxChars);
   }
