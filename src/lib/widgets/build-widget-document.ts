@@ -5,6 +5,7 @@
  */
 import { measureWidgetContent, widgetContentHeight, widgetFitScript } from "@/lib/workspace/fit-canvas-to-screen";
 import { pointArrowsAtNextItemScript } from "@/lib/widgets/point-arrows-at-next-item";
+import { squareWrappedPillsScript } from "@/lib/widgets/square-wrapped-pills";
 import { brokenValueWatchScript } from "./find-broken-values";
 import { drawInPieces } from "@/lib/workspace/draw-in-pieces";
 
@@ -355,6 +356,7 @@ export function buildWidgetDocument(html: string, theme: Record<string, string> 
     `<script>${RUNTIME}</script>`,
     `<script>${widgetFitScript()}</script>`,
     `<script>${pointArrowsAtNextItemScript()}</script>`,
+    `<script>${squareWrappedPillsScript()}</script>`,
     `<script>${readableTextScript(dark)}</script>`,
     `<script>${brokenValueWatchScript()}</script>`,
     "</head><body>",
