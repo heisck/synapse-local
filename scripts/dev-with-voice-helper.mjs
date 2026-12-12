@@ -97,14 +97,26 @@ export function hasUv() {
   return found.status === 0;
 }
 
+/** Phonon-2 is an opt-in recogniser from a separate package, added for that run only. */
+export const PHONON_STT_MODEL = "phonon-2";
+/** Pinned to the version benchmarked and checked live (2026-12-12): a new release runs only after it is checked. */
+const PHONON_PACKAGE = "fermion-research==0.2.19";
+// uv resolves `--with` packages on their own, past the script's CPU torch source, so without this index the first
+// run pulled CUDA torch and its libraries (about 3 GB; seen 2026-12-12).
+const CPU_TORCH_INDEX = "https://download.pytorch.org/whl/cpu";
+
 /**
  * The voice helper, allowed to answer only the app's own address on `port` (or its default :3000 when unset). It
- * listens on `helperPort` when given, else its default 18230.
+ * listens on `helperPort` when given, else its default 18230, and recognises speech with `sttModel` when given
+ * (`SYNAPSE_STT_MODEL`), else its default Parakeet.
  */
-export function voiceHelperFor(port, helperPort) {
+export function voiceHelperFor(port, helperPort, sttModel) {
   const origins = port ? ["--origin", `http://127.0.0.1:${port}`, "--origin", `http://localhost:${port}`] : [];
   const listen = helperPort ? ["--port", String(helperPort)] : [];
-  return { name: "voice helper", command: "uv", args: ["run", "voice-helper/voice-helper.py", ...origins, ...listen] };
+  const model = sttModel?.trim();
+  const stt = model ? ["--stt-model", model] : [];
+  const extra = model === PHONON_STT_MODEL ? ["--with", PHONON_PACKAGE, "--index", CPU_TORCH_INDEX] : [];
+  return { name: "voice helper", command: "uv", args: ["run", ...extra, "voice-helper/voice-helper.py", ...origins, ...listen, ...stt] };
 }
 
 /**
@@ -139,7 +151,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       process.env.NEXT_PUBLIC_SYNAPSE_VOICE_HELPER_PORT = String(helperPort);
       log(`the voice helper listens on ${helperPort} (SYNAPSE_VOICE_HELPER_PORT).`);
     }
-    helper = voiceHelperFor(portAt > 0 ? nextArgs[portAt + 1] : process.env.PORT, helperPort);
+    const sttModel = process.env.SYNAPSE_STT_MODEL;
+    if (sttModel?.trim()) log(`the voice helper recognises speech with ${sttModel.trim()} (SYNAPSE_STT_MODEL).`);
+    helper = voiceHelperFor(portAt > 0 ? nextArgs[portAt + 1] : process.env.PORT, helperPort, sttModel);
     log("starting the app and the voice helper. The first run downloads the speech models, which takes a while.");
   }
   runTogether(app, helper).then((code) => process.exit(code));

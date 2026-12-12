@@ -8,6 +8,7 @@ import {
   transcribeSpeechUtterance,
   type VadFactoryCallbacks,
 } from "@/lib/voice/local-mic-vad";
+import type { SpeechSoFar } from "@/lib/voice/transcribe-while-speaking";
 
 describe("local-mic-vad", () => {
   it("opens the microphone with WebRTC noise suppression, echo cancellation, and AGC", async () => {
@@ -146,6 +147,148 @@ describe("local-mic-vad", () => {
     await handle.destroy();
     expect(pause).toHaveBeenCalledTimes(1);
     expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("feeds the live transcript: starts with speech, marks pauses, keeps the words on end, clears them on misfire or mute, waits out the tutor's voice", async () => {
+    let callbacks: VadFactoryCallbacks | undefined;
+    let muted = false, tutorSpeaking = false;
+    const calls: string[] = [];
+    let active = false;
+    const speechSoFar: SpeechSoFar = {
+      start: () => { active = true; calls.push("start"); },
+      frame: (frame, quiet) => { if (active) calls.push(`frame${frame.length}${quiet ? " quiet" : ""}`); },
+      stop: () => { active = false; calls.push("stop"); },
+      discard: () => { active = false; calls.push("discard"); },
+      get active() { return active; },
+    };
+    await startLocalMicVad({
+      stream: {} as MediaStream,
+      isMuted: () => muted,
+      isHolding: () => false,
+      isTutorSpeaking: () => tutorSpeaking,
+      isTutorThinking: () => false,
+      tutorStoppedAt: () => 0,
+      canAcceptUtterance: () => true,
+      onVadLevel: vi.fn(),
+      onBargeIn: vi.fn(),
+      onHeldAudio: vi.fn(),
+      onUtterance: vi.fn(),
+      speechSoFar,
+      createVad: async (cb) => {
+        callbacks = cb;
+        return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() };
+      },
+    });
+
+    callbacks!.onSpeechStart();
+    callbacks!.onFrameProcessed({ isSpeech: 0.9 }, new Float32Array(512));
+    callbacks!.onFrameProcessed({ isSpeech: 0.1 }, new Float32Array(512));
+    callbacks!.onVADMisfire();
+    expect(calls).toEqual(["start", "frame512", "frame512 quiet", "discard"]);
+
+    calls.length = 0;
+    callbacks!.onSpeechStart();
+    callbacks!.onSpeechEnd(new Float32Array(3200));
+    expect(calls).toEqual(["start", "stop"]);
+
+    calls.length = 0;
+    callbacks!.onSpeechStart();
+    muted = true;
+    callbacks!.onFrameProcessed({ isSpeech: 0.9 }, new Float32Array(512));
+    callbacks!.onFrameProcessed({ isSpeech: 0.9 }, new Float32Array(512));
+    expect(calls).toEqual(["start", "discard"]);
+
+    // Over the tutor's voice it is most likely echo: nothing shows until a barge-in.
+    calls.length = 0;
+    muted = false;
+    tutorSpeaking = true;
+    callbacks!.onSpeechStart();
+    callbacks!.onFrameProcessed({ isSpeech: 0.9 }, new Float32Array(512));
+    expect(calls).toEqual([]);
+  });
+
+  it("shows no live words for speech that cannot become a turn, and clears words of speech dropped at its end", async () => {
+    let callbacks: VadFactoryCallbacks | undefined;
+    let canAccept = false;
+    const calls: string[] = [];
+    let active = false;
+    const onUtterance = vi.fn();
+    const speechSoFar: SpeechSoFar = {
+      start: () => { active = true; calls.push("start"); },
+      frame: () => undefined,
+      stop: () => { active = false; calls.push("stop"); },
+      discard: () => { active = false; calls.push("discard"); },
+      get active() { return active; },
+    };
+    await startLocalMicVad({
+      stream: {} as MediaStream,
+      isMuted: () => false,
+      isHolding: () => false,
+      isTutorSpeaking: () => false,
+      isTutorThinking: () => false,
+      tutorStoppedAt: () => 0,
+      canAcceptUtterance: () => canAccept,
+      onVadLevel: vi.fn(),
+      onBargeIn: vi.fn(),
+      onHeldAudio: vi.fn(),
+      onUtterance,
+      speechSoFar,
+      createVad: async (cb) => {
+        callbacks = cb;
+        return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() };
+      },
+    });
+
+    // Push-to-talk mode: open-mic speech is never sent, so it never shows (review, 2026-12-12).
+    callbacks!.onSpeechStart();
+    callbacks!.onSpeechEnd(new Float32Array(3200));
+    expect(calls).toEqual([]);
+
+    // Room for a turn at the start but not at the end: the words go with the speech.
+    canAccept = true;
+    callbacks!.onSpeechStart();
+    canAccept = false;
+    callbacks!.onSpeechEnd(new Float32Array(3200));
+    expect(calls).toEqual(["start", "discard"]);
+    expect(onUtterance).not.toHaveBeenCalled();
+  });
+
+  it("keeps held speech's live words through a pause instead of starting over", async () => {
+    let callbacks: VadFactoryCallbacks | undefined;
+    const calls: string[] = [];
+    let active = false;
+    const speechSoFar: SpeechSoFar = {
+      start: () => { active = true; calls.push("start"); },
+      frame: () => { calls.push("frame"); },
+      stop: () => { active = false; calls.push("stop"); },
+      discard: () => { active = false; calls.push("discard"); },
+      get active() { return active; },
+    };
+    await startLocalMicVad({
+      stream: {} as MediaStream,
+      isMuted: () => false,
+      isHolding: () => true,
+      isTutorSpeaking: () => false,
+      isTutorThinking: () => false,
+      tutorStoppedAt: () => 0,
+      canAcceptUtterance: () => true,
+      onVadLevel: vi.fn(),
+      onBargeIn: vi.fn(),
+      onHeldAudio: vi.fn(),
+      onUtterance: vi.fn(),
+      speechSoFar,
+      createVad: async (cb) => {
+        callbacks = cb;
+        return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() };
+      },
+    });
+
+    callbacks!.onFrameProcessed({ isSpeech: 0.9 }, new Float32Array(512));
+    callbacks!.onSpeechEnd(new Float32Array(3200));
+    // The learner pauses while still holding, then talks again.
+    callbacks!.onSpeechStart();
+    callbacks!.onFrameProcessed({ isSpeech: 0.9 }, new Float32Array(512));
+    expect(calls).toEqual(["start", "frame", "frame"]);
   });
 
   it("captures held frames immediately, skips duplicate onSpeechEnd after release, and cleans up on abort or start error", async () => {

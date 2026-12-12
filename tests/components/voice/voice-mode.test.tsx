@@ -140,6 +140,9 @@ describe("VoiceMode", () => {
       assistantText: "Here is one.\n\n```ts\nfor (let i = 0; i < 3; i++) {}\n```",
       shown: "```ts\nfor (let i = 0; i < 3; i++) {}\n```",
     });
+    // The learner's words fold away once the reply shows; the Transcript button brings them back.
+    expect(screen.queryByText("Show me a loop")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Transcript" }));
     expect(screen.getByText("Show me a loop")).toBeTruthy();
     expect(screen.getByTestId("voice-mascot").getAttribute("data-compact")).toBe("true");
     expect(screen.getByLabelText("On screen").textContent).toContain("for (let i = 0; i < 3; i++) {}");
@@ -224,6 +227,43 @@ describe("VoiceMode", () => {
     expect(vadHandle.pause).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Unmute microphone" }));
     expect(vadHandle.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the live words of speech cut off by a mute (review, 2026-12-12)", async () => {
+    let vadOptions: StartLocalMicVadOptions | undefined;
+    const vadHandle: VadHandle = { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() };
+    const fetchImpl = vi.fn((input: RequestInfo | URL) =>
+      String(input).endsWith("/v1/audio/transcriptions")
+        ? Promise.resolve(new Response(JSON.stringify({ text: "half a question" }), { status: 200 }))
+        : Promise.reject(new Error("unexpected fetch")),
+    ) as unknown as typeof fetch;
+    render(
+      <VoiceMode
+        providerId="claude-code"
+        model="haiku"
+        voice="eponine"
+        origin="http://localhost:3000"
+        helperProbe={{ status: "unreachable" }}
+        onClose={vi.fn()}
+        openMic={async () => makeFakeStream()}
+        startVad={async (options) => {
+          vadOptions = options;
+          return vadHandle;
+        }}
+        fetchImpl={fetchImpl}
+      />,
+    );
+    await waitFor(() => expect(vadOptions?.speechSoFar).toBeDefined());
+    const live = vadOptions!.speechSoFar!;
+    act(() => {
+      live.start();
+      live.frame(new Float32Array(16_000));
+    });
+    await waitFor(() => expect(screen.getByText("half a question")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "Mute microphone" }));
+    expect(live.active).toBe(false);
+    expect(screen.queryByText("half a question")).toBeNull();
   });
 
   it("shows a clear error message when microphone permission is denied", async () => {
@@ -327,6 +367,10 @@ describe("VoiceMode", () => {
       vadOptions!.onUtterance(new Float32Array(3200));
     });
     await waitFor(() => expect(screen.getByText("Provider crashed")).toBeTruthy());
+    // As a toast over the page, closed by the learner.
+    expect(screen.getByRole("alert").textContent).toContain("Provider crashed");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(screen.queryByText("Provider crashed")).toBeNull());
   });
 
   it("ignores empty transcripts, surfaces STT errors, and aborts in-flight STT when starting hold-to-talk", async () => {

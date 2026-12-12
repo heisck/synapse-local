@@ -601,6 +601,41 @@ def load_transcriber(name: str, threads: int) -> TranscribeFn:
     return transcribe
 
 
+PHONON_MODEL = "phonon-2"
+# The launcher adds fermion-research for that run, with the CPU torch index (scripts/dev-with-voice-helper.mjs).
+PHONON_INSTALL = "SYNAPSE_STT_MODEL=phonon-2 npm run dev"
+
+
+def load_phonon_transcriber(threads: int, tts_threads: int) -> TranscribeFn:
+    """Phonon-2, opt in. Measured 2026-12-12 (i5-1335U, 4 threads): 83-436 ms on 1-7 s clips against Parakeet's
+    213-716 ms, but 2.85% word errors on clean read speech against 1.68%, and it garbled code words ("localhost")."""
+    import os
+
+    import numpy as np
+
+    os.environ.setdefault("FERMION_CPU_THREADS", str(threads))
+    try:
+        import fermion
+        import torch
+    except ImportError as error:
+        raise SystemExit(f"[VoiceHelper] {PHONON_MODEL} needs fermion-research: run {PHONON_INSTALL}") from error
+
+    started = time.perf_counter()
+    speech = fermion.load_speech(PHONON_MODEL, quiet=True)
+    # Loading resets torch's thread count, which Pocket TTS shares; Phonon's own encoder keeps its C thread pool.
+    torch.set_num_threads(tts_threads)
+    log(f"recognition model {PHONON_MODEL} loaded in {time.perf_counter() - started:.1f}s, threads={threads}")
+    lock = threading.Lock()
+
+    def transcribe(pcm: bytes) -> str:
+        audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
+        with lock:
+            text, _decode_s, _audio_s = speech.transcribe_array(audio)
+        return str(text).strip()
+
+    return transcribe
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Synapse Local voice helper")
     parser.add_argument("--origin", action="append", default=None,
@@ -613,13 +648,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--kokoro-threads", type=int, default=4,
                         help="Threads for Kokoro's ONNX model; 4 keeps the first phrase fast on a busy machine.")
     parser.add_argument("--stt-model", default="nemo-parakeet-tdt-0.6b-v2",
-                        help="Any onnx-asr model name, or 'none' to run speech only.")
+                        help=f"Any onnx-asr model name, '{PHONON_MODEL}' (run: {PHONON_INSTALL}), "
+                             "or 'none' to run speech only.")
     parser.add_argument("--stt-threads", type=int, default=4)
     args = parser.parse_args(argv)
 
     origins = args.origin or list(DEFAULT_ORIGINS)
     speak = load_speaker(args.tts_threads, args.kokoro_threads)
-    transcribe = None if args.stt_model == "none" else load_transcriber(args.stt_model, args.stt_threads)
+    if args.stt_model == "none":
+        transcribe = None
+    elif args.stt_model == PHONON_MODEL:
+        transcribe = load_phonon_transcriber(args.stt_threads, args.tts_threads)
+    else:
+        transcribe = load_transcriber(args.stt_model, args.stt_threads)
     health = {
         "status": "ok",
         "name": "synapse-voice-helper",

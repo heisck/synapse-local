@@ -15,6 +15,7 @@ import { SynapseLogo } from "@/components/brand/synapse-logo";
 import { SynapseMascot } from "@/components/mascot/synapse-mascot";
 import { VoiceMode } from "@/components/voice/voice-mode";
 import { WorkstationRail } from "@/components/workspace/workstation-rail";
+import { FadeScrollArea } from "@/components/workspace/fade-scroll-area";
 import { clearLocalTurns, historyKeyFor } from "@/components/workspace/conversation-history";
 import { keepVoiceScreenFor, readVoiceScreen, subscribeVoiceScreen } from "@/lib/voice/voice-screen";
 import type { DetectedProviderCli, ProviderId } from "@/lib/providers/detect-installed-provider-clis";
@@ -212,11 +213,9 @@ function OptionPopover({
       </button>
 
       {open && (
-        <div
-          role="listbox"
-          aria-label={label}
-          className="absolute left-0 right-0 top-[calc(100%+0.375rem)] z-50 max-h-60 overflow-y-auto rounded-xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl"
-        >
+        <div className="absolute left-0 right-0 top-[calc(100%+0.375rem)] z-50 rounded-xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl">
+        {/* Rows sit apart so the hovered and the chosen one never touch (owner, 2026-12-12); a fade, not a scrollbar. */}
+        <FadeScrollArea role="listbox" aria-label={label} className="flex max-h-60 flex-col gap-1">
           {items.map((item) => {
             const selected = item.value === selectedValue;
             return (
@@ -260,6 +259,7 @@ function OptionPopover({
               </div>
             );
           })}
+        </FadeScrollArea>
         </div>
       )}
     </div>
@@ -849,7 +849,6 @@ export function MinimalVoiceWorkspace() {
                   className={cn(FIELD_CLASS, "text-xs")}
                 />
               </div>
-              <p className="break-all font-mono text-[10px] leading-snug text-muted-foreground">{selectedWorkstation.filePath}</p>
             </ControlSection>
           )}
           <ControlSection title="CLI command" icon={TerminalSquare}>
@@ -865,22 +864,26 @@ export function MinimalVoiceWorkspace() {
                     aria-label="CLI command"
                     className={cn(FIELD_CLASS, "font-mono text-xs")}
                   />
-                  <button
-                    type="button"
-                    onClick={() => void saveCommand(commandInput)}
-                    disabled={savingCommand}
-                    className="rounded-xl border border-border bg-secondary px-3 py-1.5 text-xs font-medium text-secondary-foreground transition-colors hover:bg-accent disabled:opacity-50"
-                  >
-                    Save
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void saveCommand(null)}
-                    disabled={savingCommand}
-                    className="rounded-xl border border-border/70 px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50"
-                  >
-                    Reset
-                  </button>
+                  {/* One split button: two halves and a full-height line between them (owner, 2026-12-12). */}
+                  <div role="group" aria-label="CLI command actions" className="flex shrink-0 items-stretch overflow-hidden rounded-xl border border-border bg-secondary">
+                    <button
+                      type="button"
+                      onClick={() => void saveCommand(commandInput)}
+                      disabled={savingCommand}
+                      className="px-3 text-xs font-medium text-secondary-foreground transition-colors hover:bg-accent disabled:opacity-50"
+                    >
+                      Save
+                    </button>
+                    <span aria-hidden className="w-px self-stretch bg-border" />
+                    <button
+                      type="button"
+                      onClick={() => void saveCommand(null)}
+                      disabled={savingCommand}
+                      className="px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+                    >
+                      Reset
+                    </button>
+                  </div>
                 </div>
                 {commandNotice && (
                   <p className="text-xs text-muted-foreground">{commandNotice}</p>

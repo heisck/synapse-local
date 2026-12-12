@@ -62,7 +62,7 @@ export function readAppArgs(argv) {
 export function appProcesses(port, { uv }) {
   const nextBin = path.join(repoRoot, "node_modules", "next", "dist", "bin", "next");
   const app = { name: "app", command: process.execPath, args: [nextBin, "start", "--hostname", "127.0.0.1", "--port", String(port)] };
-  return { app, helper: uv ? voiceHelperFor(port) : null };
+  return { app, helper: uv ? voiceHelperFor(port, undefined, process.env.SYNAPSE_STT_MODEL) : null };
 }
 
 /** The platform's own "open this address" command. */

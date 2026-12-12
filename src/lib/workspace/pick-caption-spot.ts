@@ -8,8 +8,11 @@ export type CaptionSpot = "bottom-centre" | "bottom-left" | "bottom-right" | "to
 
 export interface Rect { left: number; top: number; width: number; height: number }
 
-/** A drawn rect and how much hiding it costs: the box being taught weighs FOCUS_WEIGHT, the rest 1. */
-export interface DrawnRect extends Rect { weight?: number }
+/**
+ * A drawn rect, its box, and how much hiding it costs: the box being taught weighs FOCUS_WEIGHT, the rest 1. `page`
+ * marks the document's own page picture, which the card may cover before anything the model drew.
+ */
+export interface DrawnRect extends Rect { weight?: number; id?: string; page?: boolean }
 
 /**
  * Hiding the box being taught costs this many times hiding another (p5l, 2026-12-11: on a full board the card sat
@@ -20,8 +23,26 @@ export const FOCUS_WEIGHT = 5;
 
 /** Space between the card and the board's edge. */
 export const CAPTION_INSET_PX = 12;
+/** The card's widest (44rem) and narrowest: it narrows to fit a free corner (owner, 2026-12-12: "control how wide"). */
+export const CAPTION_MAX_WIDTH_PX = 704;
+export const CAPTION_MIN_WIDTH_PX = 280;
+/** Free width beside a box that holds the narrowest card with its inset on both sides. */
+export const CAPTION_ROOM_PX = CAPTION_MIN_WIDTH_PX + 2 * CAPTION_INSET_PX;
+/** The card's widths are tried this far apart. */
+const WIDTH_STEP_PX = 48;
+/** A narrower card must hide this share of its own area less than a wider one to win: wide reads better. */
+const NARROW_GAIN = 0.05;
+/** The card never grows taller than this share of the board (its CSS max-height). */
+const CAPTION_MAX_HEIGHT_SHARE = 0.45;
 /** Another spot must hide this share of the card's area less than the current one before the card moves. */
 const MOVE_GAIN = 0.15;
+
+/**
+ * Covering the page picture costs this share of covering the model's drawing, among spots that both cover some of
+ * the model's drawing. Owner, 2026-12-12: with no free space the card sat over the model's widget, not the slide; "it
+ * has to overlap ... at least overlap on the slides, the original slides, not the renders the AI has generated".
+ */
+const PAGE_COST = 0.1;
 
 /** Most wanted first: under the eyes' rest point, then the bottom corners, then the top. */
 const ORDER: CaptionSpot[] = ["bottom-centre", "bottom-right", "bottom-left", "top-centre", "top-right", "top-left"];
@@ -34,14 +55,36 @@ export function captionSpotPosition(spot: CaptionSpot, board: { width: number; h
   return { left: Math.max(0, Math.round(left)), top: Math.max(0, Math.round(top)) };
 }
 
-function overlapArea(a: Rect, b: Rect): number {
+export function overlapArea(a: Rect, b: Rect): number {
   const width = Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left);
   const height = Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top);
   return width > 0 && height > 0 ? width * height : 0;
 }
 
-/** The card's spot, and how far it moves in from the board edge (up from the bottom, down from the top) to clear a floating thing. */
-export interface CaptionPlace { spot: CaptionSpot; nudge: number }
+/**
+ * The card's spot, how far it moves in from the board edge (up from the bottom, down from the top) to clear a floating
+ * thing, and its width when it narrowed to fit a free corner.
+ */
+export interface CaptionPlace { spot: CaptionSpot; nudge: number; width?: number }
+
+/**
+ * The card's sizes to try, widest first: from CAPTION_MAX_WIDTH_PX (or the board less its insets) down to
+ * CAPTION_MIN_WIDTH_PX. The words re-wrap, so their height grows as the card narrows (`textHeight` of `card.height` is
+ * the words, the rest stays). A size taller than the card may grow is left out.
+ */
+export function captionSizes(board: { width: number; height: number }, card: { width: number; height: number; textHeight: number }): { width: number; height: number }[] {
+  const widest = Math.max(1, Math.min(CAPTION_MAX_WIDTH_PX, board.width - 2 * CAPTION_INSET_PX));
+  const heightAt = (width: number) => Math.ceil(card.height - card.textHeight + (card.textHeight * card.width) / width);
+  const widths = [widest];
+  for (let width = widest - WIDTH_STEP_PX; width > CAPTION_MIN_WIDTH_PX; width -= WIDTH_STEP_PX) widths.push(width);
+  // The narrowest always, as it is what CAPTION_ROOM_PX leaves room for beside the page.
+  if (widest > CAPTION_MIN_WIDTH_PX) widths.push(CAPTION_MIN_WIDTH_PX);
+  if (card.width > CAPTION_MIN_WIDTH_PX && card.width < widest && !widths.includes(card.width)) widths.push(card.width);
+  widths.sort((a, b) => b - a);
+  return widths
+    .map((width) => ({ width, height: heightAt(width) }))
+    .filter((size, index) => index === 0 || size.height <= board.height * CAPTION_MAX_HEIGHT_SHARE);
+}
 
 /** Space kept between the card and a floating thing it steps around. */
 const CLEAR_GAP_PX = 8;
@@ -64,31 +107,86 @@ function nudgeClear(at: Rect, fromBottom: boolean, blocked: readonly Rect[]): nu
 }
 
 /**
- * Where the card goes. `drawn` are the rects of what the boxes draw, in board px. A card as wide as the board has only
- * a top and a bottom spot. A spot whose card would touch a `blocked` rect (the floating mascot, owner 2026-12-11) moves
- * in from its edge just far enough to clear it, and is dropped when that pushes the card off the board. Of the rest, the
- * one hiding the least drawing wins; ties go to the earlier spot in ORDER. Keeps `current` unless another spot hides at
- * least MOVE_GAIN of the card's area less.
+ * Where the card goes. `drawn` are the rects of what the boxes draw, in board px. Each of `sizes` (widest first; the
+ * card's own size when none are given) is tried at each spot. A card as wide as the board has only a top and a bottom
+ * spot. A spot whose card would touch a `blocked` rect (the floating mascot, owner 2026-12-11) moves in from its edge
+ * just far enough to clear it, and is dropped when that pushes the card off the board. Of the rest, the one hiding the
+ * least drawing wins, and covering only the page picture beats covering anything the model drew; ties go to the wider card, then the earlier spot in ORDER, and a narrower card must hide
+ * NARROW_GAIN of its area less. Keeps `current` at the card's present width unless another place hides at least
+ * MOVE_GAIN of the card's area less. `width` is returned only for a size narrower than the widest.
  */
-export function pickCaptionSpot(board: { width: number; height: number }, card: { width: number; height: number }, drawn: readonly DrawnRect[], current?: CaptionSpot, blocked: readonly Rect[] = []): CaptionPlace {
-  const spread = board.width - card.width - 2 * CAPTION_INSET_PX > 1;
-  const places: (CaptionPlace & { hidden: number })[] = [];
-  for (const spot of ORDER.filter((each) => spread || each.endsWith("centre"))) {
-    const at = { ...captionSpotPosition(spot, board, card), width: card.width, height: card.height };
-    const fromBottom = spot.startsWith("bottom");
-    const nudge = nudgeClear(at, fromBottom, blocked);
-    const top = at.top + (fromBottom ? -nudge : nudge);
-    if (nudge > 0 && (top < CAPTION_INSET_PX || top + card.height > board.height - CAPTION_INSET_PX)) continue;
-    const moved = { ...at, top };
-    places.push({ spot, nudge, hidden: drawn.reduce((sum, rect) => sum + overlapArea(moved, rect) * (rect.weight ?? 1), 0) });
+export function pickCaptionSpot(
+  board: { width: number; height: number },
+  card: { width: number; height: number },
+  drawn: readonly DrawnRect[],
+  current?: CaptionSpot,
+  blocked: readonly Rect[] = [],
+  sizes: readonly { width: number; height: number }[] = [card],
+): CaptionPlace {
+  const places: (CaptionPlace & { hidden: number; tier: number; height: number; width: number })[] = [];
+  for (const size of sizes) {
+    const spread = board.width - size.width - 2 * CAPTION_INSET_PX > 1;
+    for (const spot of ORDER.filter((each) => spread || each.endsWith("centre"))) {
+      const at = { ...captionSpotPosition(spot, board, size), width: size.width, height: size.height };
+      const fromBottom = spot.startsWith("bottom");
+      const nudge = nudgeClear(at, fromBottom, blocked);
+      const top = at.top + (fromBottom ? -nudge : nudge);
+      if (nudge > 0 && (top < CAPTION_INSET_PX || top + size.height > board.height - CAPTION_INSET_PX)) continue;
+      const moved = { ...at, top };
+      let model = 0, page = 0;
+      for (const rect of drawn) {
+        const hid = overlapArea(moved, rect) * (rect.weight ?? 1);
+        if (rect.page) page += hid; else model += hid;
+      }
+      // Clear space first, then only the page, then the model's drawing (tier 0, 1, 2).
+      const tier = model > 1 ? 2 : page > 1 ? 1 : 0;
+      places.push({ spot, nudge, width: size.width, height: size.height, tier, hidden: model + (tier === 2 ? PAGE_COST * page : page) });
+    }
   }
   // Every spot pushed off the board (a tiny board under a big mascot): sit at the bottom middle, over the mascot.
   if (!places.length) return { spot: "bottom-centre", nudge: 0 };
+  // A spot hiding nothing always beats one hiding something, and one hiding only the page beats one hiding the model's
+  // drawing. The narrowing and staying-put margins below only weigh spots in the same tier (Astra review,
+  // 2026-12-12; browser test: a 512 px card over 28 px of words beat a clear 464).
   let best = places[0];
-  for (const place of places.slice(1)) if (place.hidden < best.hidden - 1) best = place;
-  const kept = places.find((place) => place.spot === current);
-  const chosen = kept && kept !== best && kept.hidden - best.hidden < MOVE_GAIN * card.width * card.height ? kept : best;
-  return { spot: chosen.spot, nudge: chosen.nudge };
+  for (const place of places.slice(1)) {
+    const narrowerBy = place.width < best.width ? NARROW_GAIN * place.width * place.height : 0;
+    if (place.tier !== best.tier ? place.tier < best.tier : place.hidden < best.hidden - 1 - narrowerBy) best = place;
+  }
+  const kept = places.find((place) => place.spot === current && Math.abs(place.width - card.width) < 1);
+  const keepable = kept && kept !== best && kept.tier === best.tier;
+  const chosen = keepable && kept.hidden - best.hidden < MOVE_GAIN * card.width * card.height ? kept : best;
+  const widest = sizes[0]?.width ?? card.width;
+  return { spot: chosen.spot, nudge: chosen.nudge, ...(sizes.length > 1 && chosen.width < widest ? { width: chosen.width } : {}) };
+}
+
+/**
+ * Where the reply `card` goes over `board`, in px from `area`'s top-left. Shared by the board, which moves the card,
+ * and the screen measurement, which tells the model where the card will sit and what it hides. The card narrows only
+ * while it shows the spoken words: the open transcript and shown code keep its full width.
+ */
+export function placeCaptionOnBoard(
+  area: HTMLElement,
+  board: HTMLElement,
+  card: HTMLElement,
+  measure: (root: Element) => Edges | null,
+  focus: readonly string[] = [],
+  current?: CaptionSpot,
+): (CaptionPlace & { drawn: DrawnRect[]; rect: Rect }) | null {
+  const space = area.getBoundingClientRect();
+  if (!space.width || !space.height) return null;
+  const mascot = document.querySelector("[data-testid=corner-mascot]")?.getBoundingClientRect();
+  const blocked = mascot && mascot.width ? [{ left: mascot.left - space.left, top: mascot.top - space.top, width: mascot.width, height: mascot.height }] : [];
+  const own = { width: card.offsetWidth, height: card.offsetHeight };
+  const words = card.querySelector<HTMLElement>("[data-caption-words]");
+  const fixed = Boolean(card.querySelector("[data-caption-card][data-open], [data-caption-shown]"));
+  const sizes = fixed || !words ? [own] : captionSizes(space, { ...own, textHeight: words.offsetHeight });
+  const drawn = measureBoardDrawing(board, space, measure, focus);
+  const place = pickCaptionSpot(space, own, drawn, current, blocked, sizes);
+  const size = sizes.find((each) => each.width === (place.width ?? sizes[0].width)) ?? own;
+  const at = captionSpotPosition(place.spot, space, size);
+  const top = at.top + (place.spot.startsWith("bottom") ? -place.nudge : place.nudge);
+  return { ...place, drawn, rect: { left: at.left, top, width: size.width, height: size.height } };
 }
 
 type Edges = { left: number; top: number; right: number; bottom: number };
@@ -104,7 +202,7 @@ function unionOf(rects: readonly Edges[]): Edges | null {
  * What one box really draws, in viewport px. Widget frames report their own drawing (the "drawn" message, kept as
  * `data-drawn` in frame px). A diagram is its nodes and arrows: its pane and the library's corner credit span the
  * whole box (p5l: an empty diagram corner counted as drawing). The slide is its page picture, not the panel round a
- * letterboxed page. Our other boxes are measured; a frame not yet reported, or a page not yet loaded, counts whole.
+ * letterboxed page. Our other boxes are measured; a frame not yet reported counts whole, a page not yet loaded counts as its frame.
  */
 function measureBoxDrawing(box: HTMLElement, measure: (root: Element) => Edges | null): Edges | null {
   const whole = box.getBoundingClientRect();
@@ -118,7 +216,12 @@ function measureBoxDrawing(box: HTMLElement, measure: (root: Element) => Edges |
   if (box.querySelector("iframe")) return whole;
   const diagram = box.querySelector("[data-diagram]");
   if (diagram) return unionOf(Array.from(diagram.querySelectorAll(".react-flow__node, .react-flow__edge"), (part) => part.getBoundingClientRect())) ?? whole;
-  if (box.dataset.kind === "slide") return unionOf(Array.from(box.querySelectorAll("img"), (page) => page.getBoundingClientRect())) ?? whole;
+  if (box.dataset.kind === "slide") {
+    // A page picture still loading (or failed) is only its alt text: count the frame sized to the page instead.
+    const loaded = Array.from(box.querySelectorAll("img")).filter((page) => page.complete && page.naturalWidth > 0);
+    const frame = box.querySelector("[data-page-viewport]")?.firstElementChild;
+    return unionOf(loaded.map((page) => page.getBoundingClientRect())) ?? (frame ? frame.getBoundingClientRect() : whole);
+  }
   const content = box.querySelector("[data-canvas-content]");
   return content ? measure(content) : whole;
 }
@@ -139,7 +242,10 @@ export function measureBoardDrawing(board: HTMLElement, origin: { left: number; 
     const right = Math.min(drawn.right, view.right, whole.right), bottom = Math.min(drawn.bottom, view.bottom, whole.bottom);
     if (right <= left || bottom <= top) continue;
     const rect: DrawnRect = { left: left - origin.left, top: top - origin.top, width: right - left, height: bottom - top };
+    if (box.dataset.canvasElement) rect.id = box.dataset.canvasElement;
+    // The page being taught counts as the model's drawing: the card covers it last.
     if (focus.includes(box.dataset.canvasElement ?? "")) rect.weight = FOCUS_WEIGHT;
+    else if (box.dataset.kind === "slide") rect.page = true;
     rects.push(rect);
   }
   return rects;

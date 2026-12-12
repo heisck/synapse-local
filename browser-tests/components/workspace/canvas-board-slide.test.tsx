@@ -2,6 +2,7 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { render } from "vitest-browser-react";
 import { CanvasBoard } from "@/components/workspace/canvas-board";
+import { measureDrawnExtent } from "@/lib/workspace/centre-drawn-content";
 import { SlideViewer } from "@/components/workspace/slide-viewer";
 import { EMPTY_CANVAS, putCanvasElements, type CanvasState } from "@/lib/workspace/canvas-state";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
@@ -23,8 +24,8 @@ const WS: WorkstationRecord = {
   lastOpenedAt: "2026-12-12T00:00:00Z",
 };
 
-const pageFetch: typeof fetch = async () =>
-  new Response(JSON.stringify({ analysis: { page: 3, format: "pdf", size: { width: 1600, height: 900 }, mode: "digital-fast", lines: [], elements: [], rawText: "", timingsMs: {}, rssMb: 0, peakMb: 0, engineVersion: "test" } }));
+const pageFetchOf = (size: { width: number; height: number }): typeof fetch => async () =>
+  new Response(JSON.stringify({ analysis: { page: 3, format: "pdf", size, mode: "digital-fast", lines: [], elements: [], rawText: "", timingsMs: {}, rssMb: 0, peakMb: 0, engineVersion: "test" } }));
 
 function canvasOf(items: unknown[], columns: number, rows: number): CanvasState {
   const change = putCanvasElements(EMPTY_CANVAS, items, columns, rows);
@@ -38,16 +39,18 @@ const P3G = canvasOf([
   { id: "slide", kind: "slide", column: 1, row: 5, columnSpan: 6 },
 ], 6, 5);
 
-function Board({ width, height, canvas = P3G }: { width: number; height: number; canvas?: CanvasState }) {
+function Board({ width, height, canvas = P3G, pageSize = { width: 1600, height: 900 }, reply }: {
+  width: number; height: number; canvas?: CanvasState; pageSize?: { width: number; height: number }; reply?: React.ReactNode;
+}) {
   const [aspect, setAspect] = useState<number>();
   const [zoom, setZoom] = useState(1);
   const slide = (
-    <SlideViewer workstation={WS} page={3} fillHeight zoom={zoom} panX={0} panY={0} fetchImpl={pageFetch}
+    <SlideViewer workstation={WS} page={3} fillHeight zoom={zoom} panX={0} panY={0} fetchImpl={pageFetchOf(pageSize)}
       onPageAspect={setAspect} onViewportChange={(patch) => { if (patch.zoom) setZoom(patch.zoom); if (patch.reset) setZoom(1); }} />
   );
   return (
     <div style={{ width, height, display: "flex", flexDirection: "column" }}>
-      <CanvasBoard canvas={canvas} slide={slide} slideAspect={aspect} />
+      <CanvasBoard canvas={canvas} slide={slide} slideAspect={aspect} reply={reply} />
     </div>
   );
 }
@@ -108,19 +111,59 @@ describe("the page on the board (phase 8 decision 17)", () => {
     expect(Math.abs(y)).toBeLessThanOrEqual(2);
   });
 
-  it("has no control bar; the wheel zooms and a double-click resets", async () => {
+  it("has no control bar; Ctrl and the wheel zoom, a plain wheel is left to the board, a double-click resets", async () => {
     const screen = await render(<Board width={1400} height={700} />);
     await settle();
     const viewer = screen.container.querySelector<HTMLElement>("[data-testid=slide-viewer]")!;
     expect(viewer.querySelectorAll("button")).toHaveLength(0);
     const viewport = viewer.querySelector<HTMLElement>("[data-page-viewport]")!;
     const rect = viewport.getBoundingClientRect();
-    viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -300, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2, bubbles: true, cancelable: true }));
+    const at = { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2, bubbles: true, cancelable: true };
+    // Review, 2026-12-12: a plain wheel over a fitted page zoomed it, taking the board's scrolling.
+    const plain = new WheelEvent("wheel", { ...at, deltaY: -300 });
+    viewport.dispatchEvent(plain);
+    await settle();
+    expect(plain.defaultPrevented).toBe(false);
+    expect(viewer.querySelector("img")!.dataset.zoom).toBe("1");
+    viewport.dispatchEvent(new WheelEvent("wheel", { ...at, deltaY: -300, ctrlKey: true }));
     await settle();
     expect(Number(viewer.querySelector("img")!.dataset.zoom)).toBeGreaterThan(1);
     viewport.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     await settle();
     expect(viewer.querySelector("img")!.dataset.zoom).toBe("1");
+  });
+
+  it("after a pinch, two fingers move the page and a held button drags it, not the picture (owner, 2026-12-12)", async () => {
+    const screen = await render(<Board width={1400} height={700} />);
+    await settle();
+    const viewer = screen.container.querySelector<HTMLElement>("[data-testid=slide-viewer]")!;
+    const viewport = viewer.querySelector<HTMLElement>("[data-page-viewport]")!;
+    const img = viewer.querySelector("img")!;
+    const rect = viewport.getBoundingClientRect();
+    const at = { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2, bubbles: true, cancelable: true };
+    // A touchpad pinch is a wheel with Ctrl.
+    viewport.dispatchEvent(new WheelEvent("wheel", { ...at, deltaY: -300, ctrlKey: true }));
+    await settle();
+    const zoomed = Number(img.dataset.zoom);
+    expect(zoomed).toBeGreaterThan(1);
+    expect(viewport.scrollWidth).toBeGreaterThan(viewport.clientWidth);
+    // Two fingers are a plain wheel: left to the browser to scroll, the zoom unchanged.
+    const scroll = new WheelEvent("wheel", { ...at, deltaY: 120, deltaX: 60 });
+    viewport.dispatchEvent(scroll);
+    await settle();
+    expect(scroll.defaultPrevented).toBe(false);
+    expect(Number(img.dataset.zoom)).toBe(zoomed);
+    // Holding the button down drags the page, with no picture drag or selection starting.
+    expect(img.draggable).toBe(false);
+    const before = viewport.scrollLeft;
+    const down = new PointerEvent("pointerdown", { ...at, pointerType: "mouse", button: 0, pointerId: 1 });
+    viewport.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    // Stopping the default must not stop the page taking focus: the arrow keys need it.
+    expect(document.activeElement).toBe(viewport);
+    viewport.dispatchEvent(new PointerEvent("pointermove", { ...at, clientX: at.clientX - 80, pointerType: "mouse", pointerId: 1 }));
+    viewport.dispatchEvent(new PointerEvent("pointerup", { ...at, pointerType: "mouse", pointerId: 1 }));
+    expect(viewport.scrollLeft).toBeGreaterThan(before);
   });
 
   it("shows a diagram without the React Flow label", async () => {
@@ -129,5 +172,27 @@ describe("the page on the board (phase 8 decision 17)", () => {
     await settle();
     expect(screen.container.querySelector(".react-flow")).not.toBeNull();
     expect(screen.container.querySelector(".react-flow__attribution")).toBeNull();
+  });
+
+  it("narrows the reply card beside a widget over a wide page, hiding neither (owner's screen, 2026-12-12)", async () => {
+    const canvas = canvasOf([
+      { id: "widget", title: "Try it", content: "Type a sum and press run.\n\nThe lexer splits it into tokens.", column: 1, row: 1, columnSpan: 2 },
+      { id: "slide", kind: "slide", column: 1, row: 2, columnSpan: 2 },
+    ], 2, 2);
+    const words = "The lexer reads the characters one by one and groups them into tokens, so the parser never sees a raw space.".split(" ");
+    const reply = <div data-caption-words=""><p style={{ fontSize: 18, lineHeight: 1.6 }}>{words.map((word, i) => <span key={i}>{word} </span>)}</p></div>;
+    const screen = await render(<Board width={1060} height={700} canvas={canvas} reply={reply} />);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const card = screen.container.querySelector<HTMLElement>("[aria-label=Reply]")!;
+    const { page } = band(screen.container);
+    // What the widget draws: its words, not its whole block.
+    const edges = measureDrawnExtent(screen.container.querySelector('[data-canvas-element="widget"] [data-canvas-content]')!)!;
+    const text = new DOMRect(edges.left, edges.top, edges.right - edges.left, edges.bottom - edges.top);
+    const overlap = (a: DOMRect, b: DOMRect) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    // Was full width at the top centre, over the widget (owner's screenshot). The page picture never loads here: it
+    // must count as its frame (it was measured as its alt-text line, so the card went over it).
+    expect(Number(card.dataset.captionWidth)).toBeLessThan(704);
+    expect(overlap(card.getBoundingClientRect(), page)).toBe(0);
+    expect(overlap(card.getBoundingClientRect(), text)).toBe(0);
   });
 });

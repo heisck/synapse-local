@@ -12,7 +12,7 @@ import { CANVAS_GAP_PX, MIN_COLUMN_PX, growBoxesIntoEmptyCells, packUsedRows, ty
 import { hugSlideBox, layoutFittedBoard, reflowedRowHeights } from "@/lib/workspace/place-slide-on-board";
 import { FitContentToBox } from "@/components/workspace/fit-content-to-box";
 import { measureDrawnExtent } from "@/lib/workspace/centre-drawn-content";
-import { CAPTION_INSET_PX, measureBoardDrawing, pickCaptionSpot, type CaptionPlace, type CaptionSpot } from "@/lib/workspace/pick-caption-spot";
+import { CAPTION_INSET_PX, placeCaptionOnBoard, type CaptionPlace, type CaptionSpot } from "@/lib/workspace/pick-caption-spot";
 import { cn } from "@/lib/utils";
 import { drawInPieces } from "@/lib/workspace/draw-in-pieces";
 import { getLiveWidget } from "@/lib/widgets/live-widgets";
@@ -119,11 +119,12 @@ export function CanvasBoard({
   // Each fitted box reports the height that shows its content at full size; rows of pictures lend it room.
   const [needs, setNeeds] = useState<ReadonlyMap<string, BoxNeed>>(() => new Map());
   const noteNeed = useCallback((id: string, need: BoxNeed) => setNeeds((prev) => (prev.get(id)?.full === need.full && prev.get(id)?.least === need.least ? prev : new Map(prev).set(id, need))), []);
+  const captionShown = Boolean(reply);
   const fitted = useMemo(() => {
     if (reflowed || !size.height) return undefined;
     const kinds = new Map(visible.map((element) => [element.id, element.kind]));
-    return layoutFittedBoard({ cells, columns, board: size, kindOf: (id) => kinds.get(id) ?? "text", needOf: (id) => needs.get(id), pictureKinds: PICTURE_KINDS, minRow: MIN_FITTED_ROW_PX, slideAspect });
-  }, [reflowed, size, visible, cells, columns, needs, slideAspect]);
+    return layoutFittedBoard({ cells, columns, board: size, kindOf: (id) => kinds.get(id) ?? "text", needOf: (id) => needs.get(id), pictureKinds: PICTURE_KINDS, minRow: MIN_FITTED_ROW_PX, slideAspect, captionShown });
+  }, [reflowed, size, visible, cells, columns, needs, slideAspect, captionShown]);
   const placed = useMemo(() => {
     if (fitted) return { cells: fitted.cells, rows: fitted.rows };
     if (!reflowed) { const packed = packUsedRows(cells); return { cells: growBoxesIntoEmptyCells(packed.cells, columns), rows: packed.rows }; }
@@ -161,7 +162,7 @@ export function CanvasBoard({
   const replyRef = useRef<HTMLElement>(null);
   const [replyPlace, setReplyPlace] = useState<CaptionPlace>({ spot: "bottom-centre", nudge: 0 });
   const replySpot = replyPlace.spot;
-  const hasReply = Boolean(reply);
+  const hasReply = captionShown;
   // The box being taught: the last one pointed at or landed. It stays the focus after its glow fades, because the talk
   // stays on it, and the card keeps off it (FOCUS_WEIGHT).
   const focusRef = useRef<readonly string[]>([]);
@@ -169,6 +170,8 @@ export function CanvasBoard({
   useEffect(() => {
     if (!pointAt?.ids.length) return;
     focusRef.current = pointAt.ids;
+    // The screen report places the card as the board does, so it needs the same focus (Astra review, 2026-12-12).
+    if (boardRef.current) boardRef.current.dataset.captionFocus = pointAt.ids.join(" ");
     placeRef.current?.();
   }, [pointAt]);
   useLayoutEffect(() => {
@@ -176,13 +179,11 @@ export function CanvasBoard({
     if (!hasReply || !board || !card || !area || typeof ResizeObserver === "undefined") return;
     let spot: CaptionSpot | undefined;
     const place = () => {
-      const space = area.getBoundingClientRect();
-      if (!space.width || !space.height) return;
-      const mascot = document.querySelector("[data-testid=corner-mascot]")?.getBoundingClientRect();
-      const blocked = mascot && mascot.width ? [{ left: mascot.left - space.left, top: mascot.top - space.top, width: mascot.width, height: mascot.height }] : [];
-      const next = pickCaptionSpot(space, { width: card.offsetWidth, height: card.offsetHeight }, measureBoardDrawing(board, space, measureDrawnExtent, focusRef.current), spot, blocked);
+      const placed = placeCaptionOnBoard(area, board, card, measureDrawnExtent, focusRef.current, spot);
+      if (!placed) return;
+      const next: CaptionPlace = { spot: placed.spot, nudge: placed.nudge, ...(placed.width ? { width: placed.width } : {}) };
       spot = next.spot;
-      setReplyPlace((was) => (was.spot === next.spot && was.nudge === next.nudge ? was : next));
+      setReplyPlace((was) => (was.spot === next.spot && was.nudge === next.nudge && was.width === next.width ? was : next));
     };
     place();
     placeRef.current = place;
@@ -228,7 +229,7 @@ export function CanvasBoard({
                 style={{
                   gridColumn: `${cell.column} / span ${cell.columnSpan}`,
                   gridRow: `${cell.row} / span ${cell.rowSpan}`,
-                  ...(slideBox?.id === element.id ? { width: slideBox.size.width, height: slideBox.size.height, justifySelf: "center", alignSelf: fitted?.slide?.side ? "start" : "center" } : {}),
+                  ...(slideBox?.id === element.id ? { width: slideBox.size.width, height: slideBox.size.height, justifySelf: fitted?.slide?.justify ?? "center", alignSelf: fitted?.slide?.side ? "start" : "center" } : {}),
                 }}
                 data-slide-side={slideBox?.id === element.id ? fitted?.slide?.side ?? "stacked" : undefined}
                 data-pointed={pointAt?.ids.includes(element.id) ? "" : undefined}
@@ -275,7 +276,12 @@ export function CanvasBoard({
           data-caption-spot={replySpot}
           aria-label="Reply"
           // Stepped in from its edge to clear the floating mascot (pickCaptionSpot's nudge).
-          style={replyPlace.nudge ? { [replySpot.startsWith("top") ? "top" : "bottom"]: CAPTION_INSET_PX + replyPlace.nudge } : undefined}
+          // Narrowed to fit a free corner when one exists (owner, 2026-12-12), else the class's full width.
+          style={{
+            ...(replyPlace.nudge ? { [replySpot.startsWith("top") ? "top" : "bottom"]: CAPTION_INSET_PX + replyPlace.nudge } : {}),
+            ...(replyPlace.width ? { width: replyPlace.width } : {}),
+          }}
+          data-caption-width={replyPlace.width ?? "full"}
           className={cn(
             "absolute z-30 max-h-[45%] w-[min(44rem,calc(100%-1.5rem))] overflow-auto rounded-2xl border border-border bg-card px-4 py-3 shadow-lg",
             replySpot.startsWith("top") ? "top-3" : "bottom-3",

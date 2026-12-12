@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FOCUS_WEIGHT, captionSpotPosition, pickCaptionSpot } from "@/lib/workspace/pick-caption-spot";
+import { CAPTION_MAX_WIDTH_PX, CAPTION_MIN_WIDTH_PX, CAPTION_ROOM_PX, FOCUS_WEIGHT, captionSizes, captionSpotPosition, pickCaptionSpot } from "@/lib/workspace/pick-caption-spot";
 
 const board = { width: 1300, height: 700 };
 const card = { width: 600, height: 120 };
@@ -28,9 +28,35 @@ describe("pickCaptionSpot", () => {
   });
 
   it("stays put unless another spot is clearly better, so it does not hop as boxes change", () => {
+    // Every spot hides the full-board drawing; the current one hides a little more, not enough to move for.
+    const everywhere = { left: 0, top: 0, width: 1300, height: 700 };
     const small = { left: 400, top: 600, width: 40, height: 40 };
-    expect(pickCaptionSpot(board, card, [small], "bottom-centre").spot).toBe("bottom-centre");
-    expect(pickCaptionSpot(board, card, [small]).spot).not.toBe("bottom-centre");
+    expect(pickCaptionSpot(board, card, [everywhere, small], "bottom-centre").spot).toBe("bottom-centre");
+    expect(pickCaptionSpot(board, card, [everywhere, small]).spot).not.toBe("bottom-centre");
+  });
+
+  it("never stays on a spot that hides something when another hides nothing (Astra review, 2026-12-12)", () => {
+    const small = { left: 400, top: 600, width: 40, height: 40 };
+    expect(pickCaptionSpot(board, card, [small], "bottom-centre").spot).not.toBe("bottom-centre");
+  });
+
+  it("covers the document's page rather than the model's drawing when no spot is clear (owner, 2026-12-12)", () => {
+    // The owner's screenshot: the widget draws over the top left, the zoomed page fills the bottom half. The top-right
+    // card hid less in area (a strip of the widget) than any bottom card (all page), so it sat on the widget.
+    const widget = { left: 0, top: 0, width: 1000, height: 340, id: "stages" };
+    const page = { left: 0, top: 360, width: 1300, height: 340, id: "slide", page: true };
+    expect(pickCaptionSpot(board, card, [widget, page]).spot).toBe("bottom-centre");
+    // It also leaves the widget when it already sits there.
+    expect(pickCaptionSpot(board, card, [widget, page], "top-right").spot).toBe("bottom-centre");
+    // A clear spot still beats the page.
+    expect(pickCaptionSpot(board, card, [{ ...page, top: 0, height: 340 }]).spot).toBe("bottom-centre");
+    expect(pickCaptionSpot(board, card, [page]).spot.startsWith("top")).toBe(true);
+  });
+
+  it("guards the page as the model's drawing while the model points at it", () => {
+    const widget = { left: 0, top: 0, width: 1300, height: 340, id: "stages" };
+    const taught = { left: 0, top: 360, width: 1300, height: 340, id: "slide", weight: FOCUS_WEIGHT };
+    expect(pickCaptionSpot(board, card, [widget, taught]).spot.startsWith("top")).toBe(true);
   });
 
   it("uses only middle spots when the card is as wide as the board", () => {
@@ -73,5 +99,55 @@ describe("pickCaptionSpot", () => {
     const card = { width: 376, height: 150 };
     const mascot = { left: 0, top: 0, width: 400, height: 200 };
     expect(pickCaptionSpot(board, card, [], undefined, [mascot])).toEqual({ spot: "bottom-centre", nudge: 0 });
+  });
+});
+
+describe("the card's width (owner, 2026-12-12: the card covered the box above a centred slide)", () => {
+  // The owner's screen: a box over the full width, the page below it moved right, CAPTION_ROOM_PX free on its left.
+  const screen = { width: 1000, height: 790 };
+  const ownCard = { width: CAPTION_MAX_WIDTH_PX, height: 160, textHeight: 80 };
+  const topBox = { left: 0, top: 0, width: 1000, height: 330 };
+  const page = { left: CAPTION_ROOM_PX + 8, top: 350, width: 1000 - CAPTION_ROOM_PX - 16, height: 420 };
+
+  it("tries widths from the widest down to the narrowest, taller as the words re-wrap", () => {
+    const sizes = captionSizes(screen, ownCard);
+    expect(sizes[0]).toEqual({ width: CAPTION_MAX_WIDTH_PX, height: 160 });
+    expect(sizes.at(-1)!.width).toBe(CAPTION_MIN_WIDTH_PX);
+    expect(sizes.at(-1)!.height).toBe(Math.ceil(80 + (80 * CAPTION_MAX_WIDTH_PX) / CAPTION_MIN_WIDTH_PX));
+    expect(sizes.map((size) => size.width)).toEqual([...sizes.map((size) => size.width)].sort((a, b) => b - a));
+  });
+
+  it("narrows into the free corner beside the page instead of covering the box above it", () => {
+    const place = pickCaptionSpot(screen, ownCard, [topBox, page], undefined, [], captionSizes(screen, ownCard));
+    expect(place.spot).toBe("bottom-left");
+    expect(place.width).toBe(CAPTION_MIN_WIDTH_PX);
+  });
+
+  it("stays at full width when the full-width card hides nothing", () => {
+    const place = pickCaptionSpot(screen, ownCard, [{ left: 0, top: 0, width: 1000, height: 400 }], undefined, [], captionSizes(screen, ownCard));
+    expect(place).toEqual({ spot: "bottom-centre", nudge: 0 });
+  });
+
+  it("does not narrow to save a sliver: a narrower card must hide clearly less", () => {
+    const sliver = { left: 148, top: 625, width: 4, height: 4 };
+    const place = pickCaptionSpot(screen, ownCard, [sliver], undefined, [], captionSizes(screen, ownCard));
+    expect(place.width).toBeUndefined();
+  });
+
+  it("narrows to a clear spot rather than cover a few words at a wider one (browser test, 2026-12-12)", () => {
+    // Words 28 px under a 512 px card at the top left; a 464 px card there hides nothing.
+    const board = { width: 1060, height: 700 };
+    const words = { left: 496, top: 40, width: 204, height: 57 };
+    const page = { left: 32, top: 132, width: 996, height: 560 };
+    const sizes = [{ width: 512, height: 84 }, { width: 464, height: 96 }];
+    const place = pickCaptionSpot(board, { width: 512, height: 84 }, [words, page], "top-left", [], sizes);
+    expect(place).toEqual({ spot: "top-left", nudge: 0, width: 464 });
+  });
+
+  it("leaves out sizes taller than the card may grow", () => {
+    const short = { width: 1000, height: 300 };
+    const sizes = captionSizes(short, { width: CAPTION_MAX_WIDTH_PX, height: 120, textHeight: 100 });
+    expect(sizes.every((size, index) => index === 0 || size.height <= 300 * 0.45)).toBe(true);
+    expect(sizes.length).toBeLessThan(captionSizes(screen, ownCard).length);
   });
 });

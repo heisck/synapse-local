@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { PROVIDER_DISPLAY_NAMES } from "./provider-names";
 
 export type ProviderId = "claude-code" | "codex" | "antigravity" | "gemini-cli";
 
@@ -24,10 +25,10 @@ export interface DetectedProviderCli extends ProviderCli {
 
 // shortcut: plain command names work on Linux/macOS; Windows needs `.cmd` shims, handle in phase 6 packaging.
 export const PROVIDER_CLIS: readonly ProviderCli[] = [
-  { id: "claude-code", displayName: "Claude Code", defaultCommand: "claude" },
-  { id: "codex", displayName: "Codex", defaultCommand: "codex" },
-  { id: "antigravity", displayName: "Antigravity", defaultCommand: "agy" },
-  { id: "gemini-cli", displayName: "Gemini CLI", defaultCommand: "gemini" },
+  { id: "claude-code", displayName: PROVIDER_DISPLAY_NAMES["claude-code"], defaultCommand: "claude" },
+  { id: "codex", displayName: PROVIDER_DISPLAY_NAMES.codex, defaultCommand: "codex" },
+  { id: "antigravity", displayName: PROVIDER_DISPLAY_NAMES.antigravity, defaultCommand: "agy" },
+  { id: "gemini-cli", displayName: PROVIDER_DISPLAY_NAMES["gemini-cli"], defaultCommand: "gemini" },
 ];
 
 export const PROVIDER_IDS = PROVIDER_CLIS.map((cli) => cli.id);

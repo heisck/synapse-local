@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { growBoxesIntoEmptyCells, packUsedRows, type BoxNeed } from "@/lib/workspace/fit-canvas-to-screen";
 import type { GridCell } from "@/lib/workspace/place-elements-in-grid";
+import { CAPTION_ROOM_PX } from "@/lib/workspace/pick-caption-spot";
 import {
   SLIDE_BOX_CHROME_PX,
+  SLIDE_SHRINK_FOR_CAPTION,
   hugSlideBox,
   layoutFittedBoard,
   reflowedRowHeights,
@@ -14,7 +16,7 @@ const WIDE = 16 / 9;
 const pageShape = (size: { width: number; height: number }) => (size.width - SLIDE_BOX_CHROME_PX) / (size.height - SLIDE_BOX_CHROME_PX);
 const PICTURES = new Set(["slide", "image", "video", "chart", "diagram"]);
 
-function layout(cells: Record<string, GridCell>, board: { width: number; height: number }, slideAspect?: number, needs: Record<string, BoxNeed> = {}) {
+function layout(cells: Record<string, GridCell>, board: { width: number; height: number }, slideAspect?: number, needs: Record<string, BoxNeed> = {}, captionShown?: boolean) {
   const kinds: Record<string, string> = { slide: "slide" };
   return layoutFittedBoard({
     cells: new Map(Object.entries(cells)),
@@ -25,6 +27,7 @@ function layout(cells: Record<string, GridCell>, board: { width: number; height:
     pictureKinds: PICTURES,
     minRow: 60,
     slideAspect,
+    captionShown,
   });
 }
 
@@ -112,11 +115,59 @@ describe("layoutFittedBoard", () => {
     expect(pageShape(result.slide!.size)).toBeCloseTo(WIDE, 5);
   });
 
-  it("keeps a slide that is alone on the board where it is, wrapped to its shape", () => {
+  it("keeps a slide that is alone on the board where it is, wrapped to its shape, a little narrower for the reply card", () => {
+    // Whole, the page would be 1232 px wide, leaving 168 px: it gives up 136 px (11%) so the card has a corner.
     const result = layout({ slide: cell(1, 1, 12) }, { width: 1400, height: 700 }, WIDE);
     expect(result.slide?.side).toBeUndefined();
-    expect(result.slide!.size.height).toBe(700);
+    expect(result.slide!.size.width).toBe(1400 - CAPTION_ROOM_PX);
+    expect(result.slide!.justify).toBe("end");
     expect(pageShape(result.slide!.size)).toBeCloseTo(WIDE, 5);
+  });
+
+  it("moves a page that already leaves the card room to the right of its row, at full size", () => {
+    const result = layout({ slide: cell(1, 1, 12) }, { width: 1800, height: 600 }, WIDE);
+    expect(result.slide!.size.height).toBe(600);
+    expect(result.slide!.justify).toBe("end");
+    expect(1800 - result.slide!.size.width).toBeGreaterThanOrEqual(CAPTION_ROOM_PX);
+  });
+
+  it("keeps the page whole and centred when making room for the card would shrink it by more than a fifth", () => {
+    const whole = hugSlideBox({ width: 700, height: 2000 }, WIDE);
+    const result = layout({ slide: cell(1, 1, 12) }, { width: 700, height: 2000 }, WIDE);
+    expect(result.slide!.size).toEqual(whole);
+    expect(result.slide!.justify).toBe("center");
+    expect(700 * (1 - SLIDE_SHRINK_FOR_CAPTION)).toBeLessThan(CAPTION_ROOM_PX);
+  });
+
+  it("weighs the side column against the stacked page as shrunk for the card, not as it was before (Astra review, 2026-12-12)", () => {
+    const cells = { notes: cell(1, 1, 12), slide: cell(1, 2, 12) };
+    const needs = { notes: { full: 120, least: 80 } };
+    const withCard = layout(cells, { width: 900, height: 520 }, WIDE, needs, true);
+    const withoutCard = layout(cells, { width: 900, height: 520 }, WIDE, needs, false);
+    // Whole, the stacked page beats the side column; shrunk to leave the card room, it no longer does.
+    expect(withoutCard.slide?.side).toBeUndefined();
+    expect(withCard.slide?.side).toBe("right");
+    expect(withCard.slide!.size.width).toBeLessThan(withoutCard.slide!.size.width);
+  });
+
+  it("keeps the page whole and centred when no reply card shows", () => {
+    const result = layout({ slide: cell(1, 1, 12) }, { width: 1400, height: 700 }, WIDE, {}, false);
+    expect(result.slide!.size).toEqual(hugSlideBox({ width: 1400, height: 700 }, WIDE));
+    expect(result.slide!.justify).toBeUndefined();
+  });
+
+  it("keeps a page between other rows whole: the card sits at the board's top or bottom, never beside it (review, 2026-12-12)", () => {
+    const needs = { notes: { full: 120, least: 80 }, more: { full: 120, least: 80 } };
+    const middle = layout({ notes: cell(1, 1, 12), slide: cell(1, 2, 12), more: cell(1, 3, 12) }, { width: 1400, height: 1400 }, WIDE, needs);
+    expect(middle.slide!.justify).toBeUndefined();
+    expect(middle.slide!.size.width).toBe(1400);
+    const last = layout({ notes: cell(1, 1, 12), slide: cell(1, 2, 12) }, { width: 1400, height: 1400 }, WIDE, needs);
+    expect(last.slide!.justify).toBeDefined(); // weighed for the card, unlike the page in the middle
+  });
+
+  it("does not move a page that shares its rows with other boxes", () => {
+    const result = layout({ notes: cell(1, 1, 6), slide: cell(7, 1, 6) }, { width: 1400, height: 700 }, WIDE);
+    expect(result.slide!.justify).toBeUndefined();
   });
 
   it("without the page's shape, packs the boards as before and treats the slide as a picture", () => {

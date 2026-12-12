@@ -35,6 +35,31 @@ describe("CaptionCard", () => {
     expect(screen.getByText("Listening to you…")).toBeTruthy();
   });
 
+  it("shows the learner's words live under the Transcript button, then folds them once the reply starts (owner, 2026-12-12)", () => {
+    const { container, rerender } = render(<CaptionCard text="" words={[]} current={null} listening hearing="what is a lex" history={[]} />);
+    const button = screen.getByRole("button", { name: "Transcript" });
+    const live = screen.getByText("what is a lex");
+    expect(live.hasAttribute("data-live")).toBe(true);
+    // The button comes first, then the live words: nothing sits to the right of them.
+    expect(button.compareDocumentPosition(live) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("Listening to you…")).toBeNull();
+    // The card sizes itself by the live words while there is no reply.
+    expect(container.querySelector("[data-caption-words]")?.textContent).toBe("what is a lex");
+
+    rerender(<CaptionCard text="A lexer splits text." words={[]} current={null} userText="what is a lexer" history={[]} />);
+    expect(screen.queryByText("what is a lexer")).toBeNull();
+    expect(screen.getByText("A lexer splits text.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Transcript" }));
+    expect(screen.getByText("what is a lexer")).toBeTruthy();
+  });
+
+  it("reads out the learner's settled words, not every live guess (review, 2026-12-12)", () => {
+    const { rerender } = render(<CaptionCard text="" words={[]} current={null} hearing="what is" history={[]} />);
+    expect(screen.getByText("what is").getAttribute("aria-live")).toBe("off");
+    rerender(<CaptionCard text="" words={[]} current={null} userText="what is a lexer" history={[]} />);
+    expect(screen.getByText("what is a lexer").getAttribute("aria-live")).toBe("polite");
+  });
+
   it("opens earlier turns only when asked, and has no transcript button with none", () => {
     const { rerender } = render(<CaptionCard text="Now" words={[]} current={null} history={[]} />);
     expect(screen.queryByRole("button", { name: /transcript/i })).toBeNull();

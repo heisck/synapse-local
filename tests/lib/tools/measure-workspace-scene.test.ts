@@ -146,6 +146,43 @@ describe("measureWorkspaceScene canvas", () => {
     expect(scene.canvas.needScroll).toEqual(["formula", "steps"]);
   });
 
+  function addCard() {
+    const surface = document.querySelector("[data-voice-surface]")!;
+    // The board fills the area here, so the third row shows from 612 px down.
+    place(document.querySelector("[data-canvas-board]")!, 0, 0, 1000, 768);
+    surface.insertAdjacentHTML("beforeend", `<div data-scene-panel="response"><div data-caption-card data-open></div></div>`);
+    const card = surface.querySelector("[data-scene-panel=response]")!;
+    setNumber(card, { offsetWidth: 1000, offsetHeight: 200 });
+    const roots = document.querySelector("[data-canvas-element=roots]")!;
+    roots.insertAdjacentHTML("beforeend", `<button aria-label="Check answer"></button>`);
+    place(roots.querySelector("button")!, 100, 650, 80, 30);
+  }
+
+  it("names a control the reply card covers (Astra review, 2026-12-12)", () => {
+    buildCanvas();
+    addCard();
+    const scene = measureWorkspaceScene() as { canvas: { caption: { spot: string; covers?: { id: string; control: string }[] } } };
+    expect(scene.canvas.caption.spot).toBe("bottom-centre");
+    expect(scene.canvas.caption.covers).toEqual([{ id: "roots", control: "Check answer" }]);
+  });
+
+  it("names no control of a box still waiting to draw in (review, 2026-12-12)", () => {
+    buildCanvas();
+    addCard();
+    document.querySelector("[data-canvas-element=roots]")!.setAttribute("data-waiting", "");
+    const scene = measureWorkspaceScene() as { canvas: { caption: { covers?: unknown } } };
+    expect(scene.canvas.caption).not.toHaveProperty("covers");
+  });
+
+  it("places the card with the board's focus, as the board does", () => {
+    buildCanvas();
+    addCard();
+    (document.querySelector("[data-canvas-board]") as HTMLElement).dataset.captionFocus = "roots";
+    const scene = measureWorkspaceScene() as { canvas: { caption: { spot: string; covers?: unknown } } };
+    expect(scene.canvas.caption.spot).toBe("top-centre");
+    expect(scene.canvas.caption).not.toHaveProperty("covers");
+  });
+
   it("leaves the canvas out when no boxes are on screen", () => {
     buildViewer();
     expect(measureWorkspaceScene()).not.toHaveProperty("canvas");

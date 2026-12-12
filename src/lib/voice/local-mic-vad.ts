@@ -7,6 +7,7 @@
 
 import { BARGE_IN, createBargeInDetector } from "./barge-in";
 import { helperTranscribe, HELPER_STT_SAMPLE_RATE } from "../speech/pocket-tts-client";
+import type { SpeechSoFar } from "./transcribe-while-speaking";
 
 export const VOICE_MIC_CONSTRAINTS: MediaStreamConstraints = {
   audio: {
@@ -38,6 +39,8 @@ export interface VadFactoryCallbacks {
   onSpeechStart: () => void;
   onFrameProcessed: (probs: { isSpeech: number }, frame?: Float32Array) => void;
   onSpeechEnd: (audio: Float32Array) => void;
+  /** Speech too short to count ended: no onSpeechEnd follows. */
+  onVADMisfire: () => void;
 }
 
 export type CreateLocalVad = (
@@ -96,6 +99,8 @@ export interface StartLocalMicVadOptions {
   onBargeIn: () => void;
   onHeldAudio: (audio: Float32Array) => void;
   onUtterance: (audio: Float32Array) => void;
+  /** Gets the learner's speech frame by frame while they talk, to show their words live. */
+  speechSoFar?: SpeechSoFar;
   now?: () => number;
   createVad?: CreateLocalVad;
 }
@@ -112,20 +117,34 @@ export async function startLocalMicVad(options: StartLocalMicVadOptions): Promis
   let sawHeldFrame = false;
   let startedWhileHolding = false;
   let disposed = false;
+  // Speech that will not be sent (echo, too short, muted, no room for a turn) takes its live words with it.
+  const dropLiveWords = () => {
+    if (options.speechSoFar?.active) options.speechSoFar.discard();
+  };
 
   const vad = await createVad(
     {
       onSpeechStart: () => {
         overTutor = !options.isMuted() && options.isTutorSpeaking();
         startedWhileHolding = !options.isMuted() && options.isHolding();
+        // Over the tutor's voice it is most likely echo: the live words wait for a barge-in. Held speech is already
+        // showing, and starting again would wipe it; speech with no room for a turn is never sent, so never shown.
+        if (!options.isMuted() && !overTutor && !options.isHolding() && options.canAcceptUtterance()) {
+          options.speechSoFar?.start();
+        }
       },
       onFrameProcessed: ({ isSpeech }, frame) => {
         if (disposed) return;
         options.onVadLevel(isSpeech);
-        if (!options.isMuted() && options.isHolding() && frame?.length) {
+        if (options.isMuted()) {
+          dropLiveWords();
+        } else if (options.isHolding() && frame?.length) {
           sawHeldFrame = true;
           startedWhileHolding = true;
           options.onHeldAudio(frame.slice());
+          // Held speech shows live too; the page stops it when the learner lets go.
+          if (!options.speechSoFar?.active) options.speechSoFar?.start();
+          options.speechSoFar?.frame(frame, isSpeech < SILERO_VAD_CONFIG.negativeSpeechThreshold);
           return;
         }
         const tutorHasFloor =
@@ -133,11 +152,21 @@ export async function startLocalMicVad(options: StartLocalMicVadOptions): Promis
         if (bargeIn.frame(isSpeech, now(), tutorHasFloor)) {
           overTutor = false;
           options.onBargeIn();
+          if (!options.speechSoFar?.active) options.speechSoFar?.start();
         }
+        if (frame?.length) options.speechSoFar?.frame(frame, isSpeech < SILERO_VAD_CONFIG.negativeSpeechThreshold);
+      },
+      onVADMisfire: () => {
+        if (!options.isHolding()) dropLiveWords();
       },
       onSpeechEnd: (audio) => {
-        if (disposed || options.isMuted()) return;
+        if (disposed || options.isMuted()) {
+          dropLiveWords();
+          return;
+        }
         if (options.isHolding() || startedWhileHolding) {
+          // Still held: the page stops the live words on release. Let go already: the page sends what was held.
+          if (!options.isHolding()) options.speechSoFar?.stop();
           if (options.isHolding() && !sawHeldFrame) options.onHeldAudio(audio);
           sawHeldFrame = false;
           startedWhileHolding = false;
@@ -149,6 +178,7 @@ export async function startLocalMicVad(options: StartLocalMicVadOptions): Promis
             ms: Math.round(audio.length / 16),
           });
           overTutor = false;
+          dropLiveWords();
           return;
         }
         if (
@@ -159,10 +189,16 @@ export async function startLocalMicVad(options: StartLocalMicVadOptions): Promis
             ms: Math.round(audio.length / 16),
           });
           overTutor = false;
+          dropLiveWords();
           return;
         }
         overTutor = false;
-        if (!options.canAcceptUtterance()) return;
+        if (!options.canAcceptUtterance()) {
+          dropLiveWords();
+          return;
+        }
+        // The words stay shown until the whole utterance's transcript replaces them.
+        options.speechSoFar?.stop();
         options.onUtterance(audio);
       },
     },

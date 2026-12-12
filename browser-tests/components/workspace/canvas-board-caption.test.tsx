@@ -95,6 +95,10 @@ describe("the reply card floats where it hides least of what the boxes draw (own
       });
       expect(diagramRect).toBeLessThan(0.7 * area("compilation_meaning")); // was the whole box: the library's corner credit stretched it
       expect(slideRect).toBeLessThan(0.7 * area("slide")); // was the whole panel, dark margins included
+      // The page is the document's own, so the card may cover it before the model's drawing (owner, 2026-12-12).
+      expect(rects.filter((rect) => rect.page).map((rect) => rect.id)).toEqual(["slide"]);
+      const taught = measureBoardDrawing(board, origin, measureDrawnExtent, ["slide"]);
+      expect(taught.some((rect) => rect.page)).toBe(false);
     });
 
     it("counts no drawing for a box still waiting for the voice: it is invisible", async () => {

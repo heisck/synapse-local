@@ -131,12 +131,13 @@ export function SlideViewer({
     if (scrollRequest) el.scrollTop = scrollRequest.edge === "bottom" ? el.scrollHeight : 0;
   }, [width, height, panX, panY, focusBox, mode, pageKey, scrollRequest, placementKey]);
 
-  // No buttons: the teacher turns and zooms the pages. The learner zooms with the wheel or a pinch
-  // (a fitted page; a filled page scrolls unless Ctrl is held), drags to look around,
-  // double-clicks to reset and uses the arrow keys to turn pages.
-  const latest = useRef({ zoom: clampedZoom, width, height, mode, onViewportChange });
+  // No buttons: the teacher turns and zooms the pages. The learner zooms with a pinch (a touchpad pinch is a wheel
+  // with Ctrl) or Ctrl and the wheel. The plain wheel and two fingers always scroll: the page once zoomed, else the
+  // board around it. Dragging looks around too; a double-click resets and the arrow keys turn pages.
+  // Owner, 2026-12-12: after a pinch, two fingers zoomed again instead of moving the page.
+  const latest = useRef({ zoom: clampedZoom, width, height, onViewportChange });
   useLayoutEffect(() => {
-    latest.current = { zoom: clampedZoom, width, height, mode, onViewportChange };
+    latest.current = { zoom: clampedZoom, width, height, onViewportChange };
   });
   useEffect(() => {
     const el = viewport.current;
@@ -144,7 +145,10 @@ export function SlideViewer({
     const onWheel = (event: WheelEvent) => {
       const now = latest.current;
       if (!now.width || !now.height || !now.onViewportChange) return;
-      if (now.mode === "fill" && !event.ctrlKey && !event.metaKey) return;
+      const pinch = event.ctrlKey || event.metaKey;
+      // A plain wheel or two-finger swipe is the browser's: it scrolls the page, or the board around a fitted page
+      // (review, 2026-12-12: zooming there took the board's scrolling and cancelled sideways swipes).
+      if (!pinch) return;
       event.preventDefault();
       const next = Math.max(1, Math.min(4, Number((now.zoom * Math.exp(-event.deltaY * 0.002)).toFixed(2))));
       if (next === now.zoom) return;
@@ -177,11 +181,15 @@ export function SlideViewer({
       data-screen-shared={screenSharingEnabled || undefined}
     >
       <div ref={viewport} data-page-viewport data-scene-panel="viewer" tabIndex={0}
-        aria-label={`${workstation.name}, page ${page} of ${workstation.pageCount}. Scroll or pinch to zoom, drag to look around, arrow keys turn pages.`}
+        aria-label={`${workstation.name}, page ${page} of ${workstation.pageCount}. Pinch or Ctrl and scroll to zoom, scroll or drag to look around, arrow keys turn pages.`}
         onPointerDown={(event) => {
           const el = event.currentTarget;
           if (event.pointerType !== "mouse" || event.button !== 0) return;
           if (el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight) return;
+          // Holding the button down otherwise starts the browser's own picture drag or a text selection.
+          event.preventDefault();
+          // That also stops the click focusing the page, which the arrow keys need.
+          el.focus({ preventScroll: true });
           drag.current = { x: event.clientX, y: event.clientY, left: el.scrollLeft, top: el.scrollTop };
           el.setPointerCapture?.(event.pointerId);
         }}
@@ -204,7 +212,7 @@ export function SlideViewer({
           event.preventDefault();
         }}
         style={contentWidth ? { width: contentWidth + size.chrome, maxWidth: "100%" } : undefined}
-        className={cn("relative overflow-auto rounded-xl border border-border/60 bg-background/95", clampedZoom > 1 && "cursor-grab active:cursor-grabbing",
+        className={cn("relative select-none overflow-auto overscroll-contain rounded-xl border border-border/60 bg-background/95", clampedZoom > 1 && "cursor-grab active:cursor-grabbing",
           // A fitted page never scrolls, so it keeps no scrollbar gutter: the page fills its box edge to edge.
           (clampedZoom > 1 || mode !== "fit") && "[scrollbar-gutter:stable]", fillHeight ? "min-h-0 flex-1" : "h-[52dvh] min-h-32")}>
         <div className="relative mx-auto" style={{ width, height, marginTop: height ? Math.max(0, (size.height - height) / 2) : 0 }}>
@@ -213,6 +221,7 @@ export function SlideViewer({
             data-scene-page={page} data-workstation={workstation.id} data-zoom={clampedZoom} data-mode={mode}
             data-doc-width={analysis?.size?.width} data-doc-height={analysis?.size?.height}
             data-elements={JSON.stringify(analysis?.elements.map(({ id, box }) => ({ id, box })) ?? [])}
+            draggable={false}
             onLoad={(event) => setLoaded({ key: pageKey, width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
             className="block w-full max-w-none select-none" />
           {focusBox && (

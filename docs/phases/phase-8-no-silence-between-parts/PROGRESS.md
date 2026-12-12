@@ -135,3 +135,52 @@ One entry per finished chunk.
 - **p3g (Hydrogen, starvation fix):** both steps passed. The deck step took 191 s, first speech 5.5 s, 4 points, and every planned part was shown (no `unseenParts`). One silence of 7.0 s, "talk on late", is not yet addressed. Its screenshot showed the slide as a thin strip at the bottom of the board.
 - **Slide layout and controls (decision 17):** `packUsedRows` merges rows the same boxes cover, so a box spanning four rows no longer squeezes the slide to a fifth of the height. `place-slide-on-board.ts` sizes the slide's box to its page shape and picks a side column when the page comes out bigger there. The slide control bar is gone: wheel or pinch zooms around the pointer, dragging pans, a double-click resets, and arrow keys turn pages. The diagram's "React Flow" label is hidden. The prompt says the page sizes to its shape and is hidden without a word when the screen is busy. Tests: 16 layout unit tests, and 5 browser tests (the p3g board, long notes beside the slide, a phone, zoom and reset, no diagram label).
 - **A narrowed box kept its old centring shift:** after the slide moved beside the notes, the notes box had kept a 236 px shift from its wide size, so its text was cut off on the right. `FitContentToBox` stopped at its step limit before recomputing the shift. Past the limit it now keeps the scale but still measures the shift. A browser test failed without the fix and passes with it.
+- **Reply card, live words and polish (decisions 18 and 19, 2026-12-12):**
+  - The turn error toast.
+  - Card widths and clear spots.
+  - Room for the card beside a lone slide.
+  - The screen report naming what the card hides and covers, and which boxes wait for the voice.
+  - Live learner words, folding under the Transcript button.
+  - No scrollbars, the picker spacing and the Save/Reset split button.
+  - Phonon-2 as an opt-in recogniser.
+
+  Two delegates helped. Astra (GPT 6.3) reviewed the placement design; five of its points were adopted and the rest deferred (decision 18). Neon (Gemini Neon 4) benchmarked Phonon-2 against Parakeet (decision 19).
+
+  Traps found:
+  - A 512 px card hiding 28 px of words beat a clear 464 px card on the narrowing margin. It only showed in the full browser file, because the widget text moved by a few pixels.
+  - The side-column choice compared against the unshrunk stacked page.
+  - The crowded-screen advice said "leave a corner", which contradicts the prompt's "leave no gaps".
+  - Mixing "reply" into the fit's memo would have refitted the board on every render; a boolean does it.
+  - `uv run --with` resolves past the script's CPU torch source and starts a 3 GB CUDA download; `--index` fixes it.
+
+  Tests:
+  - Clear spots win, and the card never stays on a spot that hides something.
+  - The side column vs the shrunk stack, and a whole page with no card.
+  - Covers and waiting lines in the report, and the focus in the scene.
+  - Seven live transcript tests (one request at a time, stale answers dropped, one warning, the trim), the VAD feeding them, and the card's order.
+  - The launcher's model flag.
+  - A browser test that narrows the card off the widget text.
+
+  Gates: vitest 1430+1, tsc, lint, docs, replay 1725, browser 24.
+- **Owner's two follow-ups (2026-12-12):**
+  - The card sat on the model's widget, since a pixel of page cost the same as a pixel of widget and the top-right strip hid less area. Spots now rank clear, then page only, then the model's drawing (`page` on the drawn rect).
+  - A touchpad two-finger scroll is a plain wheel, which always zoomed, so a zoomed page could not be moved. The press-and-hold started the browser's picture drag; the floating "COMPILER ARCHITECTURE" in the screenshot was its ghost. Now Ctrl-wheel (pinch) zooms, the plain wheel scrolls once zoomed, and the picture is not draggable or selectable.
+  - Tests: the owner's layout picks the page over the widget, and a page being taught does not. In the browser: the slide is the only `page` rect, and the pinch, two-finger scroll and drag gestures. Both new tests failed on the old code.
+- **Review fixes for decisions 18 and 19 (2026-12-12).** One opus review (code-review high plus security-review) of the uncommitted range. Every finding fixed, each with a test that fails without it:
+  - The final transcript waited behind a live preview of the whole turn: one recogniser, and it cannot stop a request midway. A stretch of speech now closes at a pause past 8 s (or at 12 s), keeps its words, and later previews read only what follows (decision 18).
+  - Open-mic speech in push-to-talk mode showed live words that never went away. Live words now start only when the speech can become a turn, and speech that is dropped (echo, the voice's tail, too short, no room for a turn, muted) clears them (`discard`).
+  - A pause while holding to talk restarted the live words and wiped what was said before it.
+  - Muting cut speech off but left its words on the card.
+  - Room for the card beside a lone page was made even when the page sat between other rows, where the card never goes.
+  - The card opening with the first live words, then closing on dropped speech, would make the page jump twice; once opened by the learner's words it stays.
+  - `covers` named controls of boxes still waiting to draw in.
+  - A bare "quota" or "429" in an ordinary error read as a usage limit.
+  - Screen readers announced every live guess; now only the settled words.
+  - A plain wheel over a fitted page zoomed it, taking the board's scrolling (it was there before this phase).
+  - Holding the button on a zoomed page stopped it taking focus, so the arrow keys stopped working.
+  - Phonon-2's package is pinned to the measured 0.2.19.
+  - New tests for the toast and the provider names.
+
+  Security pass: no findings beyond the pin. Spawns use no shell, origin checks apply, and no login files are read.
+
+  Gates: vitest 1446, tsc, lint, docs, browser 25, replay 1725.

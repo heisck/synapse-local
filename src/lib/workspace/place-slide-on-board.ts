@@ -19,6 +19,7 @@ import {
   type BoxNeed,
 } from "./fit-canvas-to-screen";
 import type { GridCell } from "./place-elements-in-grid";
+import { CAPTION_ROOM_PX } from "./pick-caption-spot";
 
 /** The slide box's padding and border plus the viewer's border, on each axis (canvas-board's slide section, p-1.5). */
 export const SLIDE_BOX_CHROME_PX = 16;
@@ -28,6 +29,12 @@ export const SLIDE_BOX_CHROME_PX = 16;
  * box on a 1400×700 board is then as big as it would be stacked, with no band left and right of it.
  */
 export const SLIDE_SIDE_MAX_SHARE = 0.7;
+/**
+ * A stacked page with its rows to itself gives up to this share of its width so the reply card has a free corner
+ * beside it (owner, 2026-12-12: the card covered the box above a centred slide with ~100 px empty on each side; "move
+ * the slide a bit to the right … place the transcript at the left bottom side … I could shrink this a bit").
+ */
+export const SLIDE_SHRINK_FOR_CAPTION = 0.8;
 
 export interface BoxSize {
   width: number;
@@ -58,6 +65,8 @@ export interface FittedBoardInput {
   minRow: number;
   /** The page's width / height, once known. Without it the slide is a picture like any other. */
   slideAspect?: number;
+  /** False while no reply card shows (captions off, nothing said yet): the page keeps its full size then. */
+  captionShown?: boolean;
 }
 
 export interface FittedBoard {
@@ -67,7 +76,7 @@ export interface FittedBoard {
   /** CSS grid-template-columns. */
   columnsTemplate: string;
   /** The slide box's size and where it sits; absent when there is no slide or its shape is unknown. */
-  slide?: { id: string; size: BoxSize; side?: "left" | "right" };
+  slide?: { id: string; size: BoxSize; side?: "left" | "right"; justify?: "center" | "end" };
 }
 
 const sharesRows = (a: GridCell, b: GridCell) => a.row < b.row + b.rowSpan && b.row < a.row + a.rowSpan;
@@ -105,11 +114,17 @@ export function layoutFittedBoard(input: FittedBoardInput): FittedBoard {
     width: stacked.columnWidth * slideCell.columnSpan + CANVAS_GAP_PX * (slideCell.columnSpan - 1),
     height: spanSize(stacked.rowHeights, slideCell.row, slideCell.rowSpan),
   }, slideAspect);
-  const stackedResult: FittedBoard = { cells: stacked.cells, rows: stacked.rows, rowHeights: stacked.rowHeights, columnsTemplate: fractions, slide: { id: slideId, size: stackedSlide } };
-
-  // A side column: only on a landscape board, for a page with its rows to itself, beside at least one other box.
   const others = new Map([...input.cells].filter(([id]) => id !== slideId));
   const alone = [...stacked.cells].every(([id, cell]) => id === slideId || !sharesRows(cell, slideCell));
+  // The card sits at the board's top or bottom: room beside a page in the middle rows would only be lost.
+  const atEdge = slideCell.row === 1 || slideCell.row + slideCell.rowSpan - 1 === stacked.rows;
+  const stackedResult: FittedBoard = {
+    cells: stacked.cells, rows: stacked.rows, rowHeights: stacked.rowHeights, columnsTemplate: fractions,
+    slide: { id: slideId, ...(alone && atEdge && input.captionShown !== false ? roomForCaption(stackedSlide, slideCell, stacked, slideAspect) : { size: stackedSlide }) },
+  };
+  const stackedSize = stackedResult.slide!.size;
+
+  // A side column: only on a landscape board, for a page with its rows to itself, beside at least one other box.
   if (!others.size || !alone || board.width <= board.height) return stackedResult;
   const packedOthers = packUsedRows(others);
   const mostSideBySide = Math.max(...Array.from({ length: packedOthers.rows }, (_, i) =>
@@ -122,8 +137,9 @@ export function layoutFittedBoard(input: FittedBoardInput): FittedBoard {
   );
   if (sideWidth < MIN_COLUMN_PX) return stackedResult;
   const sideSlide = hugSlideBox({ width: sideWidth, height: board.height }, slideAspect);
-  // Whichever shows the page bigger (owner: "don't force yourself on one particular path").
-  if (sideSlide.width * sideSlide.height <= stackedSlide.width * stackedSlide.height) return stackedResult;
+  // Whichever shows the page bigger (owner: "don't force yourself on one particular path"), the stacked page as it
+  // ends up after making room for the reply card (Astra review, 2026-12-12: it was compared before that shrink).
+  if (sideSlide.width * sideSlide.height <= stackedSize.width * stackedSize.height) return stackedResult;
 
   const beside = stack(others, board.width - sideWidth - CANVAS_GAP_PX);
   const side = slideCell.row === 1 ? "left" : "right";
@@ -137,6 +153,23 @@ export function layoutFittedBoard(input: FittedBoardInput): FittedBoard {
     columnsTemplate: side === "left" ? `${width} ${fractions}` : `${fractions} ${width}`,
     slide: { id: slideId, size: sideSlide, side },
   };
+}
+
+/**
+ * A page alone in its rows, at the board's top or bottom, sits at the right of its row with CAPTION_ROOM_PX free on its left for the reply card,
+ * shrinking to SLIDE_SHRINK_FOR_CAPTION of its width at most. Too narrow a row for that keeps it whole and centred.
+ */
+function roomForCaption(
+  slide: BoxSize,
+  cell: GridCell,
+  stacked: { rowHeights: number[]; columnWidth: number },
+  aspect: number,
+): { size: BoxSize; justify: "center" | "end" } {
+  const rowWidth = stacked.columnWidth * cell.columnSpan + CANVAS_GAP_PX * (cell.columnSpan - 1);
+  if (rowWidth - slide.width >= CAPTION_ROOM_PX) return { size: slide, justify: "end" };
+  const narrower = rowWidth - CAPTION_ROOM_PX;
+  if (narrower < slide.width * SLIDE_SHRINK_FOR_CAPTION) return { size: slide, justify: "center" };
+  return { size: hugSlideBox({ width: narrower, height: spanSize(stacked.rowHeights, cell.row, cell.rowSpan) }, aspect), justify: "end" };
 }
 
 /**

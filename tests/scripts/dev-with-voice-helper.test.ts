@@ -113,6 +113,17 @@ describe("the voice helper's port (a second checkout beside the first)", () => {
     expect(voiceHelperFor(3919, 18240).args).toContain("http://127.0.0.1:3919");
   });
 
+  it("keeps the default recogniser unless SYNAPSE_STT_MODEL names one, and adds Phonon-2's package on CPU torch", async () => {
+    const { voiceHelperFor } = await import(SCRIPT);
+    expect(voiceHelperFor(3919).args).not.toContain("--stt-model");
+    expect(voiceHelperFor(3919, undefined, " ").args).not.toContain("--stt-model");
+    expect(voiceHelperFor(3919, undefined, "nemo-parakeet-tdt-0.6b-v3").args.slice(-2)).toEqual(["--stt-model", "nemo-parakeet-tdt-0.6b-v3"]);
+    expect(voiceHelperFor(3919, undefined, "nemo-parakeet-tdt-0.6b-v3").args).not.toContain("--with");
+    const phonon = voiceHelperFor(3919, 18240, "phonon-2").args;
+    expect(phonon.slice(0, 6)).toEqual(["run", "--with", "fermion-research==0.2.19", "--index", "https://download.pytorch.org/whl/cpu", "voice-helper/voice-helper.py"]);
+    expect(phonon.slice(-4)).toEqual(["--port", "18240", "--stt-model", "phonon-2"]);
+  });
+
   it("reads SYNAPSE_VOICE_HELPER_PORT, ignoring it when unset and refusing a bad value with a clear error", async () => {
     const { helperPortFromEnv } = await import(SCRIPT);
     expect(helperPortFromEnv(undefined)).toBeUndefined();

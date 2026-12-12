@@ -153,6 +153,11 @@
   background-color: var(--rail-surface);
 }
 
+/* No scrollbar anywhere (owner, 2026-12-12: "remove this scroll bar from all over the system"). Areas still scroll
+   by wheel, touch and keys; a FadeScrollArea fades the edge that hides more. */
+* { scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
+
 /* A list that scrolls without a scrollbar or arrow buttons (owner, 2026-12-11): the fade at an edge says more is there. */
 @utility scrollbar-hidden {
   scrollbar-width: none;

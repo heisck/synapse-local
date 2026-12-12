@@ -65,4 +65,49 @@ describe("describeScreenLayout", () => {
       expect(layout).not.toHaveProperty("board");
     }
   });
+
+  it("says where the card with the spoken words sits, and says what frees room when it hides a box (owner, 2026-12-12)", () => {
+    const board = { width: 1000, height: 790 };
+    const clear = describeScreenLayout({ board, elements: [box("flow", 1000, 330)], caption: { spot: "bottom-left", width: 280, height: 210 } });
+    expect(clear.caption).toBe("bottom left, 280×210 px");
+    expect(clear.verdict).toBe("fine");
+
+    const covering = describeScreenLayout({ board, elements: [box("flow", 1000, 330)], caption: { spot: "top-centre", width: 704, height: 160, hides: [{ id: "flow", share: 0.3 }] } });
+    expect(covering.verdict).toBe("fix");
+    expect(covering.problems.join(" ")).toMatch(/top middle, 704×160 px\) hides 30% of what flow draws: no clear spot/);
+    // Boxes grow into empty cells, so the advice names things the model can do, never "leave a corner".
+    expect(covering.problems.join(" ")).not.toMatch(/leave/i);
+
+    const little = describeScreenLayout({ board, elements: [box("flow", 1000, 330)], caption: { spot: "bottom-centre", width: 704, height: 160, hides: [{ id: "flow", share: 0.12 }] } });
+    expect(little.verdict).toBe("fine");
+    expect(little.advice.join(" ")).toMatch(/hides 12% of what flow draws/);
+
+    const tiny = describeScreenLayout({ board, elements: [box("flow", 1000, 330)], caption: { spot: "bottom-centre", width: 704, height: 160, hides: [{ id: "flow", share: 0.06 }] } });
+    expect(tiny.advice).toEqual(["Every box fits on the screen and is readable."]);
+  });
+
+  it("names a control the card covers even when it is a tiny share of its box (Astra review, 2026-12-12)", () => {
+    const layout = describeScreenLayout({
+      board: { width: 1000, height: 790 },
+      elements: [box("quiz", 1000, 600)],
+      caption: { spot: "bottom-right", width: 280, height: 160, hides: [{ id: "quiz", share: 0.02 }], covers: [{ id: "quiz", control: "Check answer" }, { id: 4, control: "bad" }] },
+    });
+    expect(layout.verdict).toBe("fix");
+    expect(layout.problems).toEqual([expect.stringMatching(/covers "Check answer" in quiz, so the learner cannot press it/)]);
+  });
+
+  it("says a part waiting for the voice is not shown yet", () => {
+    const layout = describeScreenLayout({ board: { width: 1000, height: 790 }, elements: [{ ...box("step2", 1000, 330), waiting: true }, box("step1", 1000, 330)] });
+    expect(layout.boxes[0]).toMatch(/^step2 \(ui\), not shown yet: it draws in when your voice reaches it: 1000×330 px/);
+    expect(layout.boxes[1]).not.toMatch(/not shown yet/);
+  });
+
+  it("ignores a malformed card measurement", () => {
+    for (const caption of [null, "bottom", { spot: 3, width: 10, height: 10 }, { spot: "bottom-left", width: 0, height: 10 }]) {
+      const layout = describeScreenLayout({ elements: [box("flow", 1000, 330)], caption });
+      expect(layout).not.toHaveProperty("caption");
+      expect(layout.verdict).toBe("fine");
+    }
+  });
 });
+

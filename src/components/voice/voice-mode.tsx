@@ -23,6 +23,9 @@ import { VoiceOptions } from "@/components/voice/voice-options";
 import { SynapseLogo } from "@/components/brand/synapse-logo";
 import { TeachingBlocks } from "@/components/workspace/teaching-blocks";
 import { CaptionCard } from "@/components/workspace/caption-card";
+import { TurnErrorToast } from "@/components/voice/turn-error-toast";
+import { describeTurnError } from "@/lib/voice/describe-turn-error";
+import { providerDisplayName } from "@/lib/providers/provider-names";
 import { HISTORY_CLEARED_EVENT, historyKeyFor, readLocalTurns } from "@/components/workspace/conversation-history";
 import { SlideViewer } from "@/components/workspace/slide-viewer";
 import { CanvasBoard } from "@/components/workspace/canvas-board";
@@ -68,6 +71,7 @@ import {
   transcribeSpeechUtterance,
   type VadHandle,
 } from "@/lib/voice/local-mic-vad";
+import { transcribeWhileSpeaking } from "@/lib/voice/transcribe-while-speaking";
 import {
   DEFAULT_SECONDS_PER_CHAR,
   DEFAULT_VOICED_SECONDS_PER_CHAR,
@@ -299,6 +303,10 @@ export function VoiceMode({
 }: VoiceModeProps) {
   const [state, setState] = useState<OrbState>("connecting");
   const [userCaption, setUserCaption] = useState("");
+  /** The learner's words recognised while they still talk; cleared when their whole utterance is transcribed. */
+  const [hearing, setHearing] = useState("");
+  /** The card, once the learner's live words opened it, stays: dropped speech must not make the board jump twice. */
+  const [heardOnce, setHeardOnce] = useState(false);
   const [aiCaption, setAiCaption] = useState("");
   const [shown, setShown] = useState("");
   /** Fast replies: the learner's model is building the screen after the talker answered. */
@@ -464,6 +472,14 @@ export function VoiceMode({
     onSessionIdChange,
     onTurnComplete,
   });
+  // Owner, 2026-12-12: "let the transcript show in real time … if I see it typed something wrong I can say it again".
+  const speechSoFar = useMemo(() => transcribeWhileSpeaking({
+    transcribe: (audio, signal) => transcribeSpeechUtterance(audio, { origin: configRef.current.origin, fetchImpl: configRef.current.fetchImpl, signal }),
+    onText: (text) => {
+      setHearing(text);
+      if (text) setHeardOnce(true);
+    },
+  }), []);
   useLayoutEffect(() => {
     configRef.current = {
       providerId,
@@ -690,6 +706,7 @@ export function VoiceMode({
       abortRef.current = controller;
 
       setSaved((current) => ({ ...current, liveSaved: false }));
+      setHearing("");
       setUserCaption(shownAs);
       setAiCaption("");
       setShown("");
@@ -1262,6 +1279,7 @@ export function VoiceMode({
           controller.signal.addEventListener("abort", stopAside, { once: true });
           const asideFeed = new SpeechFeed(unchunked ? HELPER_MAX_SPEECH_CHARS : MAX_SPEECH_CHUNK_CHARS);
           timingRef.current ??= { pieces: [], marks: [], voiced: [] };
+          setHearing("");
           setUserCaption(words);
           const speakingAside = speakFeed(asideFeed, token, ownController, () => {
             console.info("[voice-mode] the talker's first audio during the build", { ms: Math.round(performance.now() - startedAt) });
@@ -1619,6 +1637,7 @@ export function VoiceMode({
             fetchImpl: configRef.current.fetchImpl,
           });
           if (!text) {
+            setHearing("");
             building.settle();
             return;
           }
@@ -1626,6 +1645,7 @@ export function VoiceMode({
           else void runTurnRef.current(text);
         } catch (error) {
           console.warn("[voice-mode] could not hear what was said during the build; the build goes on", error);
+          setHearing("");
           building.settle();
         }
         return;
@@ -1646,9 +1666,13 @@ export function VoiceMode({
         });
         if (activeToken !== turnRef.current || controller.signal.aborted) return;
         if (text) void runTurnRef.current(text);
-        else setVoiceState("listening");
+        else {
+          setHearing("");
+          setVoiceState("listening");
+        }
       } catch (error) {
         if (controller.signal.aborted || activeToken !== turnRef.current) return;
+        setHearing("");
         setErrorMsg(
           error instanceof Error ? error.message : "Speech recognition is unavailable.",
         );
@@ -1712,6 +1736,7 @@ export function VoiceMode({
           onUtterance: (audio) => {
             void transcribeAndRun(audio);
           },
+          speechSoFar,
         });
         if (disposed) {
           await vad.destroy();
@@ -1732,11 +1757,12 @@ export function VoiceMode({
       disposed = true;
       initController.abort();
       interrupt();
+      speechSoFar.stop();
       const handle = vadRef.current;
       vadRef.current = null;
       void handle?.destroy();
     };
-  }, [canCapture, interrupt, setVoiceState, sharedMic, startVad, transcribeAndRun]);
+  }, [canCapture, interrupt, setVoiceState, sharedMic, speechSoFar, startVad, transcribeAndRun]);
 
   // Real-time microphone level meter driving "Listening to you…".
   useEffect(() => {
@@ -1872,16 +1898,19 @@ export function VoiceMode({
       heldAudioRef.current = [];
       holdingRef.current = true;
       setAiCaption("");
+      setHearing("");
       setUserCaption("");
       setErrorMsg("");
       setVoiceState("listening");
     },
     onEnd: () => {
       holdingRef.current = false;
+      speechSoFar.stop();
       const chunks = heldAudioRef.current;
       heldAudioRef.current = [];
       const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
       if (total === 0) {
+        setHearing("");
         setUserCaption("");
         setVoiceState("listening");
         return;
@@ -1896,7 +1925,9 @@ export function VoiceMode({
     },
     onCancel: () => {
       holdingRef.current = false;
+      speechSoFar.stop();
       heldAudioRef.current = [];
+      setHearing("");
       setUserCaption("");
       if (stateRef.current === "transcribing") setVoiceState("listening");
     },
@@ -1909,6 +1940,8 @@ export function VoiceMode({
     if (next) {
       void vadRef.current?.pause();
       setIsVoiceActive(false);
+      // The paused detector sends no more frames, so the words of speech cut off by the mute are cleared here.
+      if (speechSoFar.active) speechSoFar.discard();
     } else {
       void vadRef.current?.start();
     }
@@ -2024,6 +2057,7 @@ export function VoiceMode({
       words={along?.words ?? []}
       current={screen.followWords && screen.showText && along ? spokenWord : null}
       userText={userCaption ? latestTranscript(userCaption) : undefined}
+      hearing={hearing || undefined}
       listening={!userCaption && state === "listening" && isVoiceActive && (handsFree || talk.holding)}
       history={saved.liveSaved ? saved.turns.slice(0, -1) : saved.turns}
       shown={withShown ? shown : undefined}
@@ -2047,7 +2081,7 @@ export function VoiceMode({
       scrollRequest={canvasScroll}
       pointAt={pointAt}
       mascotCorner={screen.mascotCorner}
-      reply={screen.showText && (aiCaption || userCaption || shown || saved.turns.length) ? caption(true) : undefined}
+      reply={screen.showText && (aiCaption || userCaption || heardOnce || shown || saved.turns.length) ? caption(true) : undefined}
     />
   ) : !slideViewer && !shown ? null : (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -2157,8 +2191,13 @@ export function VoiceMode({
             {speechWarning && (
               <p className="max-w-sm text-center text-xs text-amber-700 dark:text-amber-300">{speechWarning}</p>
             )}
-            {state === "error" && (
-              <p className="max-w-sm text-center text-xs text-red-500">{errorMsg}</p>
+            {mounted && typeof document !== "undefined" && createPortal(
+              <TurnErrorToast
+                notice={state === "error" && errorMsg ? describeTurnError(errorMsg, providerDisplayName(providerId)) : null}
+                detail={errorMsg}
+                onClose={() => setErrorMsg("")}
+              />,
+              document.body,
             )}
             {!floatingActivity && (state === "transcribing" || state === "thinking") && (
               <p

@@ -1,6 +1,8 @@
 import { findBrokenValues } from "../widgets/find-broken-values";
 import type { NormalizedBox } from "../documents/document-types";
 import { describeLiveWidget } from "../widgets/live-widgets";
+import { measureDrawnExtent } from "../workspace/centre-drawn-content";
+import { overlapArea, placeCaptionOnBoard, type CaptionSpot } from "../workspace/pick-caption-spot";
 
 export type SceneRect = NormalizedBox;
 
@@ -59,6 +61,51 @@ function readBrokenValues(el: HTMLElement): string[] {
   }
 }
 
+/** Below this share of a box's drawing hidden, the card is not worth a word to the model. */
+const CAPTION_HIDES_SHARE = 0.05;
+/** A control at least this much under the card is covered: the learner cannot see or press it. */
+const CAPTION_COVERS_SHARE = 0.5;
+/** What the learner can press or type into inside our own boxes (a widget's frame reports its own drawing only). */
+const CONTROLS = "button, input, select, textarea, [role=button], a[href]";
+
+/** What a control says, for the model: its label, else its words, else its placeholder. */
+function controlName(control: HTMLElement) {
+  const name = control.getAttribute("aria-label") || control.textContent?.trim() || control.getAttribute("placeholder") || control.tagName.toLowerCase();
+  return name.replace(/\s+/g, " ").slice(0, 40);
+}
+
+/**
+ * Where the reply card will sit once it settles, its size, the share of each box's drawing it hides, and any control
+ * it covers (owner, 2026-12-12: the model should know when its words cover what it shows; Astra review: a small button
+ * fully hidden is a tiny share of its box). Placed as the board places it, with the board's focus, since the card
+ * itself moves a moment after the boxes do.
+ */
+function measureCaption(board: HTMLElement) {
+  const area = board.parentElement;
+  const card = area?.querySelector<HTMLElement>("[data-scene-panel=response]");
+  if (!area || !card) return undefined;
+  const focus = board.dataset.captionFocus?.split(" ").filter(Boolean) ?? [];
+  const placed = placeCaptionOnBoard(area, board, card, measureDrawnExtent, focus, card.dataset.captionSpot as CaptionSpot | undefined);
+  if (!placed) return undefined;
+  const hides = placed.drawn
+    .filter((drawn) => drawn.id && drawn.width * drawn.height > 0)
+    .map((drawn) => ({ id: drawn.id!, share: +(overlapArea(placed.rect, drawn) / (drawn.width * drawn.height)).toFixed(2) }))
+    .filter((hidden) => hidden.share >= CAPTION_HIDES_SHARE);
+  const space = area.getBoundingClientRect();
+  const covers = Array.from(board.querySelectorAll<HTMLElement>("[data-canvas-element]:not([data-waiting])")).flatMap((box) =>
+    // A box still waiting to draw in is reported as waiting; its controls are not on screen yet.
+    Array.from(box.querySelectorAll<HTMLElement>(CONTROLS)).flatMap((control) => {
+      const at = control.getBoundingClientRect();
+      const rect = { left: at.left - space.left, top: at.top - space.top, width: at.width, height: at.height };
+      const size = rect.width * rect.height;
+      return size > 0 && overlapArea(placed.rect, rect) / size >= CAPTION_COVERS_SHARE ? [{ id: box.dataset.canvasElement ?? "", control: controlName(control) }] : [];
+    })).slice(0, 5);
+  return {
+    spot: placed.spot, width: Math.round(placed.rect.width), height: Math.round(placed.rect.height),
+    ...(hides.length ? { hides } : {}), ...(covers.length ? { covers } : {}),
+  };
+}
+
 /** The model's boxes: where each sits, how much is on screen, whether its content overflows, and any overlap. */
 function measureCanvas(surface: HTMLElement, viewport: SceneRect) {
   const board = surface.querySelector<HTMLElement>("[data-canvas-board]");
@@ -85,6 +132,8 @@ function measureCanvas(surface: HTMLElement, viewport: SceneRect) {
     const contentFill = content && bodyHeight ? +Math.min(1, content.getBoundingClientRect().height / bodyHeight).toFixed(2) : undefined;
     return {
       id, kind: el.dataset.kind, bounds: box, coverage: +coverage.toFixed(4), overflowing,
+      // Laid out but not drawn until the voice reaches it (Astra review: it was reported as if on screen).
+      ...(el.hasAttribute("data-waiting") ? { waiting: true } : {}),
       ...(fitScale ? { fitScale } : {}), ...(contentFill !== undefined ? { contentFill } : {}),
       ...(Object.keys(widget).length ? { widget } : {}),
     };
@@ -93,8 +142,10 @@ function measureCanvas(surface: HTMLElement, viewport: SceneRect) {
   boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
     if (area(intersectRects(a.bounds, b.bounds)) > 1) overlaps.push([a.id, b.id]);
   }));
+  const caption = measureCaption(board);
   return {
     board: { width: board.clientWidth, height: board.clientHeight },
+    ...(caption ? { caption } : {}),
     columns: Number(board.querySelector<HTMLElement>("[data-columns]")?.dataset.columns) || undefined,
     scroll: { y: board.scrollTop, maxY: board.scrollHeight - board.clientHeight },
     elements: boxes,
