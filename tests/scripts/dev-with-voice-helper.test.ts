@@ -16,11 +16,23 @@ const sleeper = (name: string, exitAfterMs?: number) => ({
   args: ["-e", `require("fs").writeFileSync(${JSON.stringify(path.join(dir, `${name}.pid`))}, String(process.pid)); setTimeout(() => {}, ${exitAfterMs ?? 60_000});`],
 });
 
-async function startHarness(app: object, helper: object) {
+/** Like `sleeper`, but first starts a grandchild (as uv starts Python) that writes `<name>-child.pid`. */
+const sleeperWithChild = (name: string) => {
+  const grandchild = `require("fs").writeFileSync(${JSON.stringify(path.join(dir, `${name}-child.pid`))}, String(process.pid)); setTimeout(() => {}, 60000);`;
+  return {
+    name,
+    command: process.execPath,
+    args: ["-e", `require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(grandchild)}], { stdio: "ignore" }); require("fs").writeFileSync(${JSON.stringify(path.join(dir, `${name}.pid`))}, String(process.pid)); setTimeout(() => {}, 60000);`],
+  };
+};
+
+async function startHarness(app: object, helper: object, { abortAfterMs }: { abortAfterMs?: number } = {}) {
   // The children can write their pids before runTogether finishes installing the signal handlers.
   const code = `
     import(${JSON.stringify(SCRIPT_URL)}).then(async (m) => {
-      const running = m.runTogether(${JSON.stringify(app)}, ${JSON.stringify(helper)});
+      const stop = new AbortController();
+      const running = m.runTogether(${JSON.stringify(app)}, ${JSON.stringify(helper)}, { stopOn: stop.signal });
+      ${abortAfterMs === undefined ? "" : `setTimeout(() => stop.abort(), ${abortAfterMs});`}
       process.send("ready");
       process.exit(await running);
     }).catch((error) => {
@@ -57,7 +69,7 @@ describe("dev-with-voice-helper", () => {
   });
 
   afterEach(async () => {
-    for (const name of ["app", "helper"]) {
+    for (const name of ["app", "helper", "app-child", "helper-child"]) {
       const pid = Number(await fs.readFile(path.join(dir, `${name}.pid`), "utf8").catch(() => "0"));
       if (!pid || !alive(pid)) continue;
       try {
@@ -78,6 +90,13 @@ describe("dev-with-voice-helper", () => {
     await gone(helper);
     expect(await exited).toBe(0);
   }, 15_000);
+
+  it("stops the app, the voice helper and what each started when told to stop (the window was closed)", async () => {
+    const { exited } = await startHarness(sleeperWithChild("app"), sleeperWithChild("helper"), { abortAfterMs: 3000 });
+    const pids = [await pidOf("app"), await pidOf("helper"), await pidOf("app-child"), await pidOf("helper-child")];
+    for (const pid of pids) await gone(pid);
+    expect(await exited).toBe(0);
+  }, 20_000);
 
   it("stops the voice helper when the app exits", async () => {
     const { exited } = await startHarness(sleeper("app", 300), sleeper("helper"));

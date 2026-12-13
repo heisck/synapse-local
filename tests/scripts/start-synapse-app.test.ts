@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { appProcesses, appWindowOpener, browserOpener, buildIsFresh, readAppArgs } from "../../scripts/start-synapse-app.mjs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { appProcesses, appWindowOpener, browserOpener, buildIsFresh, findRunningInstance, instanceFilePath, readAppArgs } from "../../scripts/start-synapse-app.mjs";
 
 let root: string;
 const write = (relative: string, secondsAgo: number) => {
@@ -107,13 +107,18 @@ describe("browserOpener & appWindowOpener", () => {
     expect(browserOpener("http://127.0.0.1:3000", "win32")).toEqual({ command: "cmd", args: ["/c", "start", "", "http://127.0.0.1:3000"] });
   });
 
-  it("opens in standalone --app window mode when Chromium/Chrome is installed, falling back to browserOpener", () => {
+  it("opens a standalone --app window in its own profile when Chromium/Chrome is installed, falling back to browserOpener", () => {
     expect(
       appWindowOpener("http://127.0.0.1:3000", {
         platform: "linux",
         find: (cmd: string) => (cmd === "chromium" ? "/usr/bin/chromium" : null),
+        profileDir: "/cache/app-window",
       }),
-    ).toEqual({ command: "/usr/bin/chromium", args: ["--app=http://127.0.0.1:3000"] });
+    ).toEqual({
+      command: "/usr/bin/chromium",
+      args: ["--app=http://127.0.0.1:3000", "--user-data-dir=/cache/app-window", "--no-first-run", "--no-default-browser-check"],
+      ownsWindow: true,
+    });
 
     expect(
       appWindowOpener("http://127.0.0.1:3000", {
@@ -121,5 +126,48 @@ describe("browserOpener & appWindowOpener", () => {
         find: () => null,
       }),
     ).toEqual({ command: "xdg-open", args: ["http://127.0.0.1:3000"] });
+  });
+});
+
+describe("one running copy per install", () => {
+  const record = (content: string) => {
+    const file = path.join(root, "running.json");
+    fs.writeFileSync(file, content);
+    return file;
+  };
+
+  it("keeps a separate record for each install folder", () => {
+    expect(instanceFilePath("/a", "/cache")).not.toBe(instanceFilePath("/b", "/cache"));
+    expect(instanceFilePath("/a", "/cache")).toBe(instanceFilePath("/a", "/cache"));
+  });
+
+  it("finds nothing when no copy recorded itself", async () => {
+    expect(await findRunningInstance(path.join(root, "missing.json"))).toBeNull();
+  });
+
+  it("reuses a copy whose process is alive and serves Synapse", async () => {
+    const file = record(JSON.stringify({ pid: 4242, port: 3005 }));
+    const url = await findRunningInstance(file, { isAlive: (pid: number) => pid === 4242, isServing: async () => true });
+    expect(url).toBe("http://127.0.0.1:3005");
+    expect(fs.existsSync(file)).toBe(true);
+  });
+
+  it("removes the record of a copy that is gone, or whose port now serves something else", async () => {
+    const dead = record(JSON.stringify({ pid: 4242, port: 3005 }));
+    expect(await findRunningInstance(dead, { isAlive: () => false, isServing: async () => true })).toBeNull();
+    expect(fs.existsSync(dead)).toBe(false);
+    const other = record(JSON.stringify({ pid: 4242, port: 3005 }));
+    expect(await findRunningInstance(other, { isAlive: () => true, isServing: async () => false })).toBeNull();
+    expect(fs.existsSync(other)).toBe(false);
+  });
+
+  it("ignores and removes a corrupt record", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const file = record("{not json");
+    expect(await findRunningInstance(file)).toBeNull();
+    expect(fs.existsSync(file)).toBe(false);
+    const wrongShape = record(JSON.stringify({ pid: "x", port: 3005 }));
+    expect(await findRunningInstance(wrongShape, { isAlive: () => true, isServing: async () => true })).toBeNull();
+    expect(fs.existsSync(wrongShape)).toBe(false);
   });
 });

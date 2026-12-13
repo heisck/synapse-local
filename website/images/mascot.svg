@@ -1,0 +1,603 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-45 -120 690 740" width="300" height="322" class="synapse-mascot-rig" data-pose="idle" data-accessory="none" style="overflow:visible;shape-rendering:geometricPrecision"><defs><filter id="_R_9hbtb_-glow-fire" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="12" result="blur"></feGaussianBlur><feComposite in="SourceGraphic" in2="blur" operator="over"></feComposite></filter><filter id="_R_9hbtb_-glow-magic" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="8" result="blur"></feGaussianBlur><feComposite in="SourceGraphic" in2="blur" operator="over"></feComposite></filter><filter id="_R_9hbtb_-glow-lightning" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="8" result="blur"></feGaussianBlur><feComposite in="SourceGraphic" in2="blur" operator="over"></feComposite></filter><linearGradient id="_R_9hbtb_-fire-grad" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#f97316" stop-opacity="0.8"></stop><stop offset="50%" stop-color="#eab308" stop-opacity="0.9"></stop><stop offset="100%" stop-color="#fef08a" stop-opacity="0"></stop></linearGradient><linearGradient id="_R_9hbtb_-crown-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fef08a"></stop><stop offset="50%" stop-color="#f59e0b"></stop><stop offset="100%" stop-color="#b45309"></stop></linearGradient><linearGradient id="_R_9hbtb_-cape-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3b82f6"></stop><stop offset="50%" stop-color="#6366f1"></stop><stop offset="100%" stop-color="#8b5cf6"></stop></linearGradient><linearGradient id="_R_9hbtb_-book-grad" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#ffffff"></stop><stop offset="50%" stop-color="#f1f5f9"></stop><stop offset="100%" stop-color="#e2e8f0"></stop></linearGradient><linearGradient id="_R_9hbtb_-orb-1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#38bdf8"></stop><stop offset="100%" stop-color="#0284c7"></stop></linearGradient><linearGradient id="_R_9hbtb_-orb-2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f43f5e"></stop><stop offset="100%" stop-color="#be123c"></stop></linearGradient><linearGradient id="_R_9hbtb_-orb-3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#facc15"></stop><stop offset="100%" stop-color="#ca8a04"></stop></linearGradient></defs><style>
+        @keyframes mascotTalk { 0% { transform: scaleY(.35) scaleX(1.06); } 35% { transform: scaleY(.9) scaleX(.9); } 70% { transform: scaleY(.5) scaleX(1.1); } 100% { transform: scaleY(1.1) scaleX(.95); } }
+        /* ══════════════════════ CORE JOINT RIG TRANSFORM-ORIGINS ══════════════════════ */
+        .synapse-mascot-rig .joint-char    { transform-origin: 300px 575px; }
+        .synapse-mascot-rig .joint-head    { transform-origin: 300px 275px; }
+        .synapse-mascot-rig .joint-face    { transform-origin: 300px 180px; }
+        .synapse-mascot-rig .joint-arm-l   { transform-origin: 230px 317px; transform: rotate(-75deg); }
+        .synapse-mascot-rig .joint-arm-r   { transform-origin: 370px 317px; transform: rotate(75deg); }
+        .synapse-mascot-rig .joint-leg-l   { transform-origin: 267px 400px; }
+        .synapse-mascot-rig .joint-leg-r   { transform-origin: 332px 400px; }
+        .synapse-mascot-rig .joint-shadow  { transform-origin: 300px 575px; }
+        .synapse-mascot-rig .joint-hat     { transform-origin: 300px 80px; }
+        .synapse-mascot-rig .joint-cape    { transform-origin: 220px 290px; }
+
+        .synapse-mascot-rig[data-reduced-motion="true"] * {
+          animation: none !important;
+        }
+
+        /* Compact avatar crop: keep the canonical head and its pose animation,
+           while removing every other articulated body part from the SVG. */
+        .synapse-mascot-rig[data-head-only="true"] &gt; .joint-shadow,
+        .synapse-mascot-rig[data-head-only="true"] &gt; .joint-char &gt; :not(.joint-head) {
+          display: none;
+        }
+        .synapse-mascot-rig[data-head-only="true"] &gt; .joint-char {
+          animation: none !important;
+        }
+
+        /* ══════════════════════ 1. IDLE (NATURAL BREATHING &amp; BLINK) ══════════════════════ */
+        .synapse-mascot-rig[data-pose="idle"] .joint-char   { animation: animIdleChar 3.2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="idle"] .joint-head   { animation: animIdleHead 3.2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="idle"] .joint-arm-l  { animation: animIdleArmL 3.2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="idle"] .joint-arm-r  { animation: animIdleArmR 3.2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="idle"] .joint-shadow { animation: animIdleShadow 3.2s infinite ease-in-out; }
+
+        @keyframes animIdleChar {
+          0%, 100% { transform: translateY(0px) scaleY(1); }
+          50%      { transform: translateY(-7px) scaleY(1.015); }
+        }
+        @keyframes animIdleHead {
+          0%, 100% { transform: rotate(0deg); }
+          30%      { transform: rotate(2deg); }
+          70%      { transform: rotate(-2deg); }
+        }
+        @keyframes animIdleArmL {
+          0%, 100% { transform: rotate(-75deg); }
+          50%      { transform: rotate(-70deg); }
+        }
+        @keyframes animIdleArmR {
+          0%, 100% { transform: rotate(75deg); }
+          50%      { transform: rotate(70deg); }
+        }
+        @keyframes animIdleShadow {
+          0%, 100% { transform: scale(1); opacity: 0.08; }
+          50%      { transform: scale(0.94); opacity: 0.06; }
+        }
+
+        /* ══════════════════════ 2. CELEBRATE / CHEER / JUMP (CORRECT ANSWER VICTORY LEAP!) ══════════════════════ */
+        .synapse-mascot-rig[data-pose="celebrate"] .joint-char,
+        .synapse-mascot-rig[data-pose="jump"] .joint-char       { animation: animCelebrateChar 1.3s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="celebrate"] .joint-head,
+        .synapse-mascot-rig[data-pose="jump"] .joint-head       { animation: animCelebrateHead 1.3s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="celebrate"] .joint-arm-l,
+        .synapse-mascot-rig[data-pose="jump"] .joint-arm-l      { animation: animCelebrateArmL 1.3s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="celebrate"] .joint-arm-r,
+        .synapse-mascot-rig[data-pose="jump"] .joint-arm-r      { animation: animCelebrateArmR 1.3s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="celebrate"] .joint-leg-l,
+        .synapse-mascot-rig[data-pose="jump"] .joint-leg-l      { animation: animCelebrateLegL 1.3s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="celebrate"] .joint-leg-r,
+        .synapse-mascot-rig[data-pose="jump"] .joint-leg-r      { animation: animCelebrateLegR 1.3s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="celebrate"] .joint-shadow,
+        .synapse-mascot-rig[data-pose="jump"] .joint-shadow     { animation: animCelebrateShadow 1.3s infinite ease-in-out; }
+
+        @keyframes animCelebrateChar {
+          0%, 100% { transform: translateY(0) scale(1); }
+          16%      { transform: translateY(12px) scale(1.06, 0.92); }
+          46%      { transform: translateY(-56px) scale(0.96, 1.08); }
+          74%      { transform: translateY(10px) scale(1.05, 0.92); }
+          86%      { transform: translateY(-5px) scale(0.99, 1.01); }
+        }
+        @keyframes animCelebrateHead {
+          0%, 100% { transform: rotate(0deg) translateY(0); }
+          16%      { transform: rotate(-2deg) translateY(3px); }
+          46%      { transform: rotate(3deg) translateY(-5px); }
+          74%      { transform: rotate(-2deg) translateY(4px); }
+        }
+        @keyframes animCelebrateArmL {
+          0%, 100% { transform: rotate(-75deg); }
+          16%      { transform: rotate(-100deg); }
+          46%      { transform: rotate(135deg); }
+          60%      { transform: rotate(120deg); }
+          74%      { transform: rotate(130deg); }
+        }
+        @keyframes animCelebrateArmR {
+          0%, 100% { transform: rotate(75deg); }
+          16%      { transform: rotate(100deg); }
+          46%      { transform: rotate(-135deg); }
+          60%      { transform: rotate(-120deg); }
+          74%      { transform: rotate(-130deg); }
+        }
+        @keyframes animCelebrateLegL {
+          0%, 100% { transform: rotate(0deg) scaleY(1); }
+          16%      { transform: rotate(6deg) scaleY(0.9); }
+          46%      { transform: rotate(-10deg) scaleY(1.04); }
+          74%      { transform: rotate(8deg) scaleY(0.88); }
+        }
+        @keyframes animCelebrateLegR {
+          0%, 100% { transform: rotate(0deg) scaleY(1); }
+          16%      { transform: rotate(-6deg) scaleY(0.9); }
+          46%      { transform: rotate(10deg) scaleY(1.04); }
+          74%      { transform: rotate(-8deg) scaleY(0.88); }
+        }
+        @keyframes animCelebrateShadow {
+          0%, 100% { transform: scale(1); opacity: 0.08; }
+          16%      { transform: scale(1.15); opacity: 0.11; }
+          46%      { transform: scale(0.65); opacity: 0.03; }
+          74%      { transform: scale(1.18); opacity: 0.12; }
+          86%      { transform: scale(0.96); opacity: 0.07; }
+        }
+
+        /* ══════════════════════ 3. WAVE / GREET (ORGANIC WAVING GLOVE) ══════════════════════ */
+        .synapse-mascot-rig[data-pose="wave"] .joint-char   { animation: animWaveChar 2.4s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="wave"] .joint-head   { animation: animWaveHead 2.4s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="wave"] .joint-arm-l  { animation: animWaveArmL 2.4s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="wave"] .joint-arm-r  { animation: animWaveArmR 2.4s infinite ease-in-out; }
+
+        @keyframes animWaveChar {
+          0%, 100% { transform: translateY(0); }
+          50%      { transform: translateY(-6px); }
+        }
+        @keyframes animWaveHead {
+          0%, 100% { transform: rotate(-3deg); }
+          50%      { transform: rotate(3deg); }
+        }
+        @keyframes animWaveArmL {
+          0%, 100% { transform: rotate(-75deg); }
+          50%      { transform: rotate(-70deg); }
+        }
+        @keyframes animWaveArmR {
+          0%, 100% { transform: rotate(75deg); }
+          15%      { transform: rotate(-60deg); }
+          28%      { transform: rotate(-105deg); }
+          42%      { transform: rotate(-60deg); }
+          56%      { transform: rotate(-105deg); }
+          70%      { transform: rotate(-60deg); }
+          86%      { transform: rotate(75deg); }
+        }
+
+        /* ══════════════════════ 4. THINK / RAISE-EYEBROWS / EUREKA ══════════════════════ */
+        .synapse-mascot-rig[data-pose="think"] .joint-char  { animation: animThinkChar 2.8s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="think"] .joint-head  { animation: animThinkHead 2.8s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="think"] .joint-arm-l { animation: animThinkArmL 2.8s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="think"] .joint-arm-r { animation: animThinkArmR 2.8s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="think"] .joint-face  { animation: animThinkFace 2.8s infinite ease-in-out; }
+
+        @keyframes animThinkChar {
+          0%, 100% { transform: translateY(0) rotate(0deg); }
+          50%      { transform: translateY(-4px) rotate(1.5deg); }
+        }
+        @keyframes animThinkHead {
+          0%, 100% { transform: rotate(6deg); }
+          50%      { transform: rotate(9deg); }
+        }
+        @keyframes animThinkArmL {
+          0%, 100% { transform: rotate(-75deg); }
+          50%      { transform: rotate(-80deg); }
+        }
+        @keyframes animThinkArmR {
+          0%, 100% { transform: rotate(-125deg); }
+          50%      { transform: rotate(-130deg); }
+        }
+        @keyframes animThinkFace {
+          0%, 100% { transform: translate(5px, -3px); }
+          50%      { transform: translate(7px, -5px); }
+        }
+
+        /* ══════════════════════ 5. BOW / TIP-HAT / REMOVE-HAT (REAL HAND-HAT LIFT) ══════════════════════ */
+        .synapse-mascot-rig[data-pose="bow"] .joint-char  { animation: animBowChar 3.6s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="bow"] .joint-head  { animation: animBowHead 3.6s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="bow"] .joint-arm-l { animation: animBowArmL 3.6s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="bow"] .joint-arm-r { animation: animBowArmR 3.6s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="bow"] .joint-hat   { animation: animBowHat 3.6s infinite ease-in-out; }
+
+        @keyframes animBowChar {
+          0%, 100% { transform: translateY(0) rotate(0deg); }
+          30%, 65% { transform: translateY(6px) rotate(8deg); }
+          85%      { transform: translateY(-1px) rotate(-1deg); }
+        }
+        @keyframes animBowHead {
+          0%, 100% { transform: rotate(0deg) translateY(0); }
+          30%, 65% { transform: rotate(10deg) translateY(4px); }
+          85%      { transform: rotate(-1deg); }
+        }
+        @keyframes animBowArmL {
+          0%, 100% { transform: rotate(-75deg); }
+          30%, 65% { transform: rotate(-35deg); }
+        }
+        @keyframes animBowArmR {
+          0%, 100% { transform: rotate(75deg); }
+          20%      { transform: rotate(-135deg); }
+          40%, 60% { transform: rotate(-70deg) translateY(-10px); }
+          80%      { transform: rotate(-130deg); }
+          92%      { transform: rotate(75deg); }
+        }
+        @keyframes animBowHat {
+          0%, 100% { transform: translateY(0) rotate(0deg); }
+          20%      { transform: translateY(-10px) rotate(-3deg); }
+          40%, 60% { transform: translateY(-38px) rotate(-16deg) translateX(15px); }
+          80%      { transform: translateY(-8px) rotate(-2deg); }
+          90%      { transform: translateY(0) rotate(0deg); }
+        }
+
+        /* ══════════════════════ 6. FLYING / SUPERHERO (DUOLINGO FLIGHT) ══════════════════════ */
+        .synapse-mascot-rig[data-pose="flying"] .joint-char  { animation: animFlyChar 2.2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="flying"] .joint-head  { animation: animFlyHead 2.2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="flying"] .joint-arm-l { animation: animFlyArmL 2.2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="flying"] .joint-arm-r { animation: animFlyArmR 2.2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="flying"] .joint-leg-l { animation: animFlyLeg 2.2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="flying"] .joint-leg-r { animation: animFlyLeg 2.2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="flying"] .joint-cape  { animation: animFlyCape 0.7s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="flying"] .joint-shadow{ animation: animFlyShadow 2.2s infinite ease-in-out; }
+
+        @keyframes animFlyChar {
+          0%, 100% { transform: translateY(-15px) rotate(14deg) scale(0.92); }
+          50%      { transform: translateY(-30px) rotate(18deg) scale(0.92); }
+        }
+        @keyframes animFlyHead {
+          0%, 100% { transform: rotate(-8deg); }
+          50%      { transform: rotate(-12deg); }
+        }
+        @keyframes animFlyArmL {
+          0%, 100% { transform: rotate(-25deg); }
+          50%      { transform: rotate(-35deg); }
+        }
+        @keyframes animFlyArmR {
+          0%, 100% { transform: rotate(-155deg); }
+          50%      { transform: rotate(-162deg); }
+        }
+        @keyframes animFlyLeg {
+          0%, 100% { transform: rotate(-18deg); }
+          50%      { transform: rotate(-24deg); }
+        }
+        @keyframes animFlyCape {
+          0%, 100% { transform: rotate(-4deg) skewY(-3deg); }
+          50%      { transform: rotate(6deg) skewY(4deg); }
+        }
+        @keyframes animFlyShadow {
+          0%, 100% { transform: scale(0.75, 0.55) translateX(20px); opacity: 0.05; }
+          50%      { transform: scale(0.65, 0.45) translateX(30px); opacity: 0.03; }
+        }
+
+        /* ══════════════════════ 7. STUDY / READ BOOK ══════════════════════ */
+        .synapse-mascot-rig[data-pose="study"] .joint-char  { animation: animStudyChar 2.6s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="study"] .joint-head  { animation: animStudyHead 2.6s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="study"] .joint-arm-l { animation: animStudyArmL 2.6s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="study"] .joint-arm-r { animation: animStudyArmR 2.6s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="study"] .anim-study-scan { animation: animStudyScan 1.8s infinite ease-in-out; }
+
+        @keyframes animStudyChar {
+          0%, 100% { transform: translateY(0); }
+          50%      { transform: translateY(-4px); }
+        }
+        @keyframes animStudyHead {
+          0%, 100% { transform: rotate(6deg) translateY(4px); }
+          50%      { transform: rotate(10deg) translateY(6px); }
+        }
+        @keyframes animStudyArmL {
+          0%, 100% { transform: rotate(-35deg); }
+          50%      { transform: rotate(-38deg); }
+        }
+        @keyframes animStudyArmR {
+          0%, 100% { transform: rotate(35deg); }
+          50%      { transform: rotate(38deg); }
+        }
+        @keyframes animStudyScan {
+          0%, 100% { transform: translateX(-4px); }
+          50%      { transform: translateX(6px); }
+        }
+
+        /* ══════════════════════ 8. JUGGLE (CASCADE ORBS) ══════════════════════ */
+        .synapse-mascot-rig[data-pose="juggle"] .joint-char  { animation: animJuggleChar 1.2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="juggle"] .joint-arm-l { animation: animJuggleArmL 0.6s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="juggle"] .joint-arm-r { animation: animJuggleArmR 0.6s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="juggle"] .anim-juggle-1 { animation: animJuggleOrb1 1.2s infinite linear; }
+        .synapse-mascot-rig[data-pose="juggle"] .anim-juggle-2 { animation: animJuggleOrb2 1.2s infinite linear; }
+        .synapse-mascot-rig[data-pose="juggle"] .anim-juggle-3 { animation: animJuggleOrb3 1.2s infinite linear; }
+
+        @keyframes animJuggleChar {
+          0%, 100% { transform: translateY(0); }
+          50%      { transform: translateY(-5px); }
+        }
+        @keyframes animJuggleArmL {
+          0%, 100% { transform: rotate(-45deg); }
+          50%      { transform: rotate(-65deg); }
+        }
+        @keyframes animJuggleArmR {
+          0%, 100% { transform: rotate(65deg); }
+          50%      { transform: rotate(45deg); }
+        }
+        @keyframes animJuggleOrb1 {
+          0%   { transform: translate(220px, 320px); opacity: 1; }
+          25%  { transform: translate(260px, 140px); }
+          50%  { transform: translate(380px, 320px); }
+          75%  { transform: translate(340px, 140px); }
+          100% { transform: translate(220px, 320px); }
+        }
+        @keyframes animJuggleOrb2 {
+          0%   { transform: translate(380px, 320px); opacity: 1; }
+          25%  { transform: translate(340px, 140px); }
+          50%  { transform: translate(220px, 320px); }
+          75%  { transform: translate(260px, 140px); }
+          100% { transform: translate(380px, 320px); }
+        }
+        @keyframes animJuggleOrb3 {
+          0%   { transform: translate(300px, 110px); opacity: 1; }
+          33%  { transform: translate(380px, 320px); }
+          66%  { transform: translate(220px, 320px); }
+          100% { transform: translate(300px, 110px); }
+        }
+
+        /* ══════════════════════ 9. MAGIC / SPELL ══════════════════════ */
+        .synapse-mascot-rig[data-pose="magic"] .joint-char  { animation: animMagicChar 1.8s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="magic"] .joint-arm-r { animation: animMagicArmR 1.8s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="magic"] .anim-magic-swirl { animation: animMagicSwirl 2.4s infinite linear; transform-origin: 460px 170px; }
+
+        @keyframes animMagicChar {
+          0%, 100% { transform: translateY(0); }
+          50%      { transform: translateY(-6px); }
+        }
+        @keyframes animMagicArmR {
+          0%, 100% { transform: rotate(-55deg); }
+          50%      { transform: rotate(-75deg); }
+        }
+        @keyframes animMagicSwirl {
+          0%   { transform: rotate(0deg) scale(0.9); opacity: 0.7; }
+          50%  { transform: rotate(180deg) scale(1.1); opacity: 1; }
+          100% { transform: rotate(360deg) scale(0.9); opacity: 0.7; }
+        }
+
+        /* ══════════════════════ 10. FLEX / CHAMPION ══════════════════════ */
+        .synapse-mascot-rig[data-pose="flex"] .joint-char  { animation: animFlexChar 1.4s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="flex"] .joint-arm-l { animation: animFlexArmL 1.4s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="flex"] .joint-arm-r { animation: animFlexArmR 1.4s infinite ease-in-out; }
+
+        @keyframes animFlexChar {
+          0%, 100% { transform: translateY(0) scale(1); }
+          50%      { transform: translateY(-4px) scale(1.03, 0.98); }
+        }
+        @keyframes animFlexArmL {
+          0%, 100% { transform: rotate(125deg); }
+          50%      { transform: rotate(135deg); }
+        }
+        @keyframes animFlexArmR {
+          0%, 100% { transform: rotate(-125deg); }
+          50%      { transform: rotate(-135deg); }
+        }
+
+        /* ══════════════════════ 11. GUITAR / ROCKSTAR ══════════════════════ */
+        .synapse-mascot-rig[data-pose="guitar"] .joint-char   { animation: animGuitarChar 0.8s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="guitar"] .joint-head   { animation: animGuitarHead 0.4s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="guitar"] .joint-arm-l  { animation: animGuitarArmL 0.8s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="guitar"] .joint-arm-r  { animation: animGuitarArmR 0.4s infinite ease-in-out; }
+
+        @keyframes animGuitarChar {
+          0%, 100% { transform: translateY(0) rotate(-2deg); }
+          50%      { transform: translateY(-6px) rotate(2deg); }
+        }
+        @keyframes animGuitarHead {
+          0%, 100% { transform: rotate(-8deg); }
+          50%      { transform: rotate(8deg); }
+        }
+        @keyframes animGuitarArmL {
+          0%, 100% { transform: rotate(40deg); }
+          50%      { transform: rotate(50deg); }
+        }
+        @keyframes animGuitarArmR {
+          0%, 100% { transform: rotate(115deg); }
+          50%      { transform: rotate(130deg); }
+        }
+
+        /* ══════════════════════ 12. SLEEP / CLOUD ══════════════════════ */
+        .synapse-mascot-rig[data-pose="sleep"] .joint-char  { animation: animSleepChar 3.6s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="sleep"] .joint-arm-l { animation: animSleepArmL 3.6s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="sleep"] .joint-arm-r { animation: animSleepArmR 3.6s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="sleep"] .anim-sleep-zzz { animation: animSleepZzz 2.4s infinite ease-in-out; }
+
+        @keyframes animSleepChar {
+          0%, 100% { transform: translateY(0) scaleY(1); }
+          50%      { transform: translateY(-8px) scaleY(1.02); }
+        }
+        @keyframes animSleepArmL {
+          0%, 100% { transform: rotate(-75deg); }
+          50%      { transform: rotate(-70deg); }
+        }
+        @keyframes animSleepArmR {
+          0%, 100% { transform: rotate(75deg); }
+          50%      { transform: rotate(70deg); }
+        }
+        @keyframes animSleepZzz {
+          0%   { transform: translate(0, 0) scale(0.6); opacity: 0; }
+          50%  { opacity: 0.85; }
+          100% { transform: translate(25px, -35px) scale(1.1); opacity: 0; }
+        }
+
+        /* ══════════════════════ 13. HUG / LOVE ══════════════════════ */
+        .synapse-mascot-rig[data-pose="hug"] .joint-char  { animation: animHugChar 2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="hug"] .joint-arm-l { animation: animHugArmL 2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="hug"] .joint-arm-r { animation: animHugArmR 2s infinite ease-in-out; }
+
+        @keyframes animHugChar {
+          0%, 100% { transform: translateY(0); }
+          50%      { transform: translateY(-5px); }
+        }
+        @keyframes animHugArmL {
+          0%, 100% { transform: rotate(-40deg); }
+          50%      { transform: rotate(-20deg); }
+        }
+        @keyframes animHugArmR {
+          0%, 100% { transform: rotate(40deg); }
+          50%      { transform: rotate(20deg); }
+        }
+
+        /* ══════════════════════ 14. LAUGH / GIGGLE ══════════════════════ */
+        .synapse-mascot-rig[data-pose="laugh"] .joint-char  { animation: animLaughChar 0.4s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="laugh"] .joint-head  { animation: animLaughHead 0.4s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="laugh"] .joint-arm-l { animation: animLaughArmL 0.4s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="laugh"] .joint-arm-r { animation: animLaughArmR 0.4s infinite ease-in-out; }
+
+        @keyframes animLaughChar {
+          0%, 100% { transform: translateY(0) rotate(0deg); }
+          50%      { transform: translateY(-7px) rotate(-1.5deg); }
+        }
+        @keyframes animLaughHead {
+          0%, 100% { transform: rotate(-4deg); }
+          50%      { transform: rotate(4deg); }
+        }
+        @keyframes animLaughArmL {
+          0%, 100% { transform: rotate(-110deg); }
+          50%      { transform: rotate(-120deg); }
+        }
+        @keyframes animLaughArmR {
+          0%, 100% { transform: rotate(110deg); }
+          50%      { transform: rotate(120deg); }
+        }
+
+        /* ══════════════════════ 15. NOD-YES / ENCOURAGE ══════════════════════ */
+        .synapse-mascot-rig[data-pose="nod-yes"] .joint-char  { animation: animNodChar 1.2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="nod-yes"] .joint-head  { animation: animNodHead 0.6s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="nod-yes"] .joint-arm-l { animation: animNodArmL 1.2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="nod-yes"] .joint-arm-r { animation: animNodArmR 1.2s infinite ease-in-out; }
+
+        @keyframes animNodChar {
+          0%, 100% { transform: translateY(0); }
+          50%      { transform: translateY(-5px); }
+        }
+        @keyframes animNodHead {
+          0%, 100% { transform: translateY(0) rotate(0deg); }
+          50%      { transform: translateY(10px) rotate(3deg); }
+        }
+        @keyframes animNodArmL {
+          0%, 100% { transform: rotate(-60deg); }
+          50%      { transform: rotate(-50deg); }
+        }
+        @keyframes animNodArmR {
+          0%, 100% { transform: rotate(60deg); }
+          50%      { transform: rotate(50deg); }
+        }
+
+        /* ══════════════════════ 16. SHAKE-NO / SYMPATHY ══════════════════════ */
+        .synapse-mascot-rig[data-pose="shake-no"] .joint-head  { animation: animShakeHead 0.9s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="shake-no"] .joint-arm-l { animation: animShakeArmL 1.8s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="shake-no"] .joint-arm-r { animation: animShakeArmR 1.8s infinite ease-in-out; }
+
+        @keyframes animShakeHead {
+          0%, 100% { transform: rotate(0deg); }
+          25%      { transform: rotate(-8deg); }
+          75%      { transform: rotate(8deg); }
+        }
+        @keyframes animShakeArmL {
+          0%, 100% { transform: rotate(-45deg); }
+          50%      { transform: rotate(-55deg); }
+        }
+        @keyframes animShakeArmR {
+          0%, 100% { transform: rotate(45deg); }
+          50%      { transform: rotate(55deg); }
+        }
+
+        /* ══════════════════════ 17. DANCE / PARTY ══════════════════════ */
+        .synapse-mascot-rig[data-pose="dance"] .joint-char  { animation: animDanceChar 0.9s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="dance"] .joint-head  { animation: animDanceHead 0.9s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="dance"] .joint-arm-l { animation: animDanceArmL 0.9s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="dance"] .joint-arm-r { animation: animDanceArmR 0.9s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="dance"] .joint-leg-l { animation: animDanceLegL 0.9s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="dance"] .joint-leg-r { animation: animDanceLegR 0.9s infinite ease-in-out; }
+
+        @keyframes animDanceChar {
+          0%, 100% { transform: translateX(-6px) rotate(-2deg); }
+          50%      { transform: translateX(6px) rotate(2deg); }
+        }
+        @keyframes animDanceHead {
+          0%, 100% { transform: rotate(-4deg); }
+          50%      { transform: rotate(4deg); }
+        }
+        @keyframes animDanceArmL {
+          0%, 100% { transform: rotate(-130deg); }
+          50%      { transform: rotate(-45deg); }
+        }
+        @keyframes animDanceArmR {
+          0%, 100% { transform: rotate(45deg); }
+          50%      { transform: rotate(130deg); }
+        }
+        @keyframes animDanceLegL {
+          0%, 100% { transform: rotate(-4deg); }
+          50%      { transform: rotate(4deg); }
+        }
+        @keyframes animDanceLegR {
+          0%, 100% { transform: rotate(-4deg); }
+          50%      { transform: rotate(4deg); }
+        }
+
+        /* ══════════════════════ 18. HIGHFIVE &amp; CLAP ══════════════════════ */
+        .synapse-mascot-rig[data-pose="highfive"] .joint-char  { animation: animHighfiveChar 1.2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="highfive"] .joint-arm-l { animation: animHighfiveArmL 1.2s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="highfive"] .joint-arm-r { animation: animHighfiveArmR 1.2s infinite ease-in-out; }
+
+        @keyframes animHighfiveChar {
+          0%, 100% { transform: translateY(0) rotate(0deg); }
+          50%      { transform: translateY(-4px) rotate(2deg); }
+        }
+        @keyframes animHighfiveArmL {
+          0%, 100% { transform: rotate(-75deg); }
+          50%      { transform: rotate(-65deg); }
+        }
+        @keyframes animHighfiveArmR {
+          0%, 100% { transform: rotate(-115deg); }
+          50%      { transform: rotate(-125deg); }
+        }
+
+        /* ══════════════════════ 19. WALK / STROLL ══════════════════════ */
+        .synapse-mascot-rig[data-pose="walk"] .joint-char  { animation: animWalkChar 0.9s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="walk"] .joint-head  { animation: animWalkHead 0.9s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="walk"] .joint-arm-l { animation: animWalkArmL 0.9s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="walk"] .joint-arm-r { animation: animWalkArmR 0.9s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="walk"] .joint-leg-l { animation: animWalkLegL 0.9s infinite ease-in-out; }
+        .synapse-mascot-rig[data-pose="walk"] .joint-leg-r { animation: animWalkLegR 0.9s infinite ease-in-out; }
+
+        @keyframes animWalkChar {
+          0%, 50%, 100% { transform: translateY(0); }
+          25%, 75%      { transform: translateY(-7px); }
+        }
+        @keyframes animWalkHead {
+          0%, 50%, 100% { transform: rotate(0deg); }
+          25%           { transform: rotate(-2.5deg); }
+          75%           { transform: rotate(2.5deg); }
+        }
+        @keyframes animWalkArmL {
+          0%, 100% { transform: rotate(-50deg); }
+          50%      { transform: rotate(-100deg); }
+        }
+        @keyframes animWalkArmR {
+          0%, 100% { transform: rotate(100deg); }
+          50%      { transform: rotate(50deg); }
+        }
+        @keyframes animWalkLegL {
+          0%, 100% { transform: rotate(16deg) scaleY(1); }
+          25%      { transform: rotate(2deg) scaleY(0.88); }
+          50%      { transform: rotate(-16deg) scaleY(1); }
+          75%      { transform: rotate(0deg) scaleY(0.92); }
+        }
+        @keyframes animWalkLegR {
+          0%, 100% { transform: rotate(-16deg) scaleY(1); }
+          25%      { transform: rotate(0deg) scaleY(0.92); }
+          50%      { transform: rotate(16deg) scaleY(1); }
+          75%      { transform: rotate(-2deg) scaleY(0.88); }
+        }
+
+        /* ══════════════════════ NATURAL EYE BLINK (ALL POSES) ══════════════════════ */
+        .synapse-mascot-rig .anim-mascot-lid { animation: animNaturalBlink 4.2s infinite ease-in-out; transform-origin: 300px 180px; }
+        @keyframes animNaturalBlink {
+          0%, 94%, 98%, 100% { transform: scaleY(1); }
+          96%                { transform: scaleY(0.08); }
+        }
+
+        /* ══════════════════════ FLIGHT TRAVERSAL AROUND SCREEN ══════════════════════ */
+        .synapse-mascot-flying-active {
+          animation: animFlySwoopScreen 8s infinite ease-in-out;
+        }
+        @keyframes animFlySwoopScreen {
+          0%   { transform: translate(-35px, 15px) scale(0.92) rotate(-3deg); }
+          25%  { transform: translate(35px, -20px) scale(1.04) rotate(5deg); }
+          50%  { transform: translate(10px, 20px) scale(0.96) rotate(-2deg); }
+          75%  { transform: translate(-30px, -10px) scale(1.02) rotate(3deg); }
+          100% { transform: translate(-35px, 15px) scale(0.92) rotate(-3deg); }
+        }
+
+        /* ══════════════════════ REDUCED MOTION OVERRIDE ══════════════════════ */
+        @media (prefers-reduced-motion: reduce) {
+          .synapse-mascot-rig * {
+            animation: none !important;
+            transition: none !important;
+          }
+        }
+      </style><g class="joint-shadow"><ellipse cx="300" cy="575" rx="140" ry="12" fill="#000000" opacity="0.08"></ellipse></g><g class="joint-char"><g class="joint-leg-l"><polygon points="250,400 285,400 255,535 225,535" fill="#2d3b54"></polygon><rect x="222" y="520" width="36" height="15" rx="4" fill="#1e283b"></rect><path d="M 215,565 C 215,540 270,540 270,565 Z" fill="#4c6185"></path><rect x="210" y="565" width="65" height="12" rx="5" fill="#eaedf2"></rect><line x1="230" y1="547" x2="255" y2="547" stroke="#eaedf2" stroke-width="3" stroke-linecap="round"></line><line x1="228" y1="555" x2="257" y2="555" stroke="#eaedf2" stroke-width="3" stroke-linecap="round"></line></g><g class="joint-leg-r"><polygon points="315,400 350,400 375,535 345,535" fill="#2d3b54"></polygon><rect x="342" y="520" width="36" height="15" rx="4" fill="#1e283b"></rect><path d="M 330,565 C 330,540 385,540 385,565 Z" fill="#4c6185"></path><rect x="325" y="565" width="65" height="12" rx="5" fill="#eaedf2"></rect><line x1="345" y1="547" x2="370" y2="547" stroke="#eaedf2" stroke-width="3" stroke-linecap="round"></line><line x1="343" y1="555" x2="372" y2="555" stroke="#eaedf2" stroke-width="3" stroke-linecap="round"></line></g><g><rect x="220" y="270" width="160" height="155" rx="30" fill="#4c6185"></rect><rect x="220" y="410" width="160" height="20" rx="10" fill="#3b4b6b"></rect><path d="M 275,290 L 275,340" fill="none" stroke="#2d3b54" stroke-width="4" stroke-linecap="round"></path><path d="M 325,290 L 325,340" fill="none" stroke="#2d3b54" stroke-width="4" stroke-linecap="round"></path></g><g class="joint-arm-l"><rect x="90" y="295" width="160" height="45" rx="20" fill="#4c6185"></rect><ellipse cx="75" cy="317" rx="22" ry="16" fill="#eaedf2"></ellipse><ellipse cx="85" cy="305" rx="10" ry="7" fill="#eaedf2" transform="rotate(-30 85 305)"></ellipse><rect x="90" y="292" width="15" height="51" rx="4" fill="#3b4b6b"></rect></g><g class="joint-arm-r"><rect x="350" y="295" width="160" height="45" rx="20" fill="#4c6185"></rect><ellipse cx="525" cy="317" rx="22" ry="16" fill="#eaedf2"></ellipse><ellipse cx="515" cy="305" rx="10" ry="7" fill="#eaedf2" transform="rotate(30 515 305)"></ellipse><rect x="495" y="292" width="15" height="51" rx="4" fill="#3b4b6b"></rect></g><g class="joint-head"><path d="M 230,275 Q 300,320 370,275 L 370,305 Q 300,350 230,305 Z" fill="#2d3b54" opacity="0.8"></path><g fill="#2b3e73" data-silhouette="true"><circle cx="260" cy="80" r="67"></circle><circle cx="340" cy="80" r="67"></circle><circle cx="180" cy="120" r="67"></circle><circle cx="420" cy="120" r="67"></circle><circle cx="170" cy="190" r="62"></circle><circle cx="430" cy="190" r="62"></circle><circle cx="210" cy="245" r="62"></circle><circle cx="390" cy="245" r="62"></circle><circle cx="300" cy="260" r="57"></circle><circle cx="300" cy="160" r="102"></circle></g><g fill="#d5dce6"><circle cx="260" cy="80" r="55"></circle><circle cx="340" cy="80" r="55"></circle><circle cx="180" cy="120" r="55"></circle><circle cx="420" cy="120" r="55"></circle><circle cx="170" cy="190" r="50"></circle><circle cx="430" cy="190" r="50"></circle><circle cx="210" cy="245" r="50"></circle><circle cx="390" cy="245" r="50"></circle><circle cx="300" cy="260" r="45"></circle><circle cx="300" cy="160" r="90"></circle></g><g fill="none" stroke="#a3b5c9" stroke-linecap="round"><path d="M 300,85 Q 295,115 300,135" stroke-width="5" opacity="0.6"></path><path d="M 230,120 A 30,30 0 0,1 255,95" stroke-width="4" opacity="0.5"></path><path d="M 370,120 A 30,30 0 0,0 345,95" stroke-width="4" opacity="0.5"></path><path d="M 195,170 A 30,30 0 0,1 215,205" stroke-width="4" opacity="0.5"></path><path d="M 405,170 A 30,30 0 0,0 385,205" stroke-width="4" opacity="0.5"></path></g><g class="joint-face"><ellipse cx="235" cy="205" rx="16" ry="10" fill="#a3b5c9" opacity="0.6"></ellipse><ellipse cx="365" cy="205" rx="16" ry="10" fill="#a3b5c9" opacity="0.6"></ellipse><g class="anim-mascot-lid"><ellipse cx="260" cy="180" rx="15" ry="15" fill="#1a1f2c" data-eye="L"></ellipse><circle cx="265" cy="174" r="5" fill="#ffffff"></circle><circle cx="256" cy="184" r="2.5" fill="#ffffff"></circle><ellipse cx="340" cy="180" rx="15" ry="15" fill="#1a1f2c" data-eye="R"></ellipse><circle cx="345" cy="174" r="5" fill="#ffffff"></circle><circle cx="336" cy="184" r="2.5" fill="#ffffff"></circle></g><g fill="none" stroke="#2b3e73" stroke-width="4" stroke-linecap="round"><path d="M 245,145 Q 255,135 270,140"></path><path d="M 330,140 Q 345,135 355,145"></path></g><path d="M 297,192 Q 300,197 303,192" fill="none" stroke="#94a6bb" stroke-width="3" stroke-linecap="round"></path><path d="M 283,212 Q 300,225 317,212" fill="none" stroke="#2b3e73" stroke-width="4" stroke-linecap="round"></path></g></g></g></svg>

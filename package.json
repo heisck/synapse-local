@@ -2,7 +2,7 @@
   "name": "synapse-local",
   "version": "0.1.0-beta.1",
   "description": "Local-first AI voice tutor, interactive visual canvas, and adaptive study workspace powered by your own AI CLI.",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "author": "heisck <kelvinkwabenaparkingston@gmail.com>",
   "homepage": "https://github.com/heisck/synapse-local#readme",
   "repository": {
@@ -50,6 +50,7 @@
     "src/",
     "public/celebrations/",
     "scripts/",
+    "desktop/icons/",
     "voice-helper/voice-helper.py",
     "doc-helper/doc_helper.py",
     "doc-helper/pptx_reader.py",

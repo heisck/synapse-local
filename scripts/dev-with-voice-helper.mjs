@@ -15,8 +15,9 @@ const log = (message) => console.log(`[dev] ${message}`);
 /**
  * Runs `app` and `helper` ({ name, command, args }) side by side. Each child leads its own process group,
  * so stopping it also stops what it started (uv starts Python). Resolves with the app's exit code.
+ * `stopOn` (an AbortSignal) stops both the same way Ctrl+C does, and the exit code is then 0.
  */
-export function runTogether(app, helper, { stopSignals = ["SIGINT", "SIGTERM", "SIGHUP"] } = {}) {
+export function runTogether(app, helper, { stopSignals = ["SIGINT", "SIGTERM", "SIGHUP"], stopOn } = {}) {
   const groups = process.platform !== "win32";
   const running = new Set();
   const started = [];
@@ -37,7 +38,11 @@ export function runTogether(app, helper, { stopSignals = ["SIGINT", "SIGTERM", "
     if (!child.pid) return;
     try {
       if (groups) process.kill(-child.pid, signal);
-      else if (child.exitCode === null && child.signalCode === null) child.kill(signal);
+      // Windows has no process groups: end the whole tree, or uv's Python outlives uv and keeps the helper port.
+      else if (child.exitCode === null && child.signalCode === null) {
+        const ended = spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+        if (ended.status !== 0) child.kill(signal);
+      }
     } catch (error) {
       if (error.code !== "ESRCH") log(`could not stop process ${child.pid}: ${error.message}`);
     }
@@ -58,6 +63,10 @@ export function runTogether(app, helper, { stopSignals = ["SIGINT", "SIGTERM", "
       // Anything still alive after 5 s is stopped for good.
       setTimeout(() => started.forEach((child) => kill(child, "SIGKILL")), 5000).unref();
     };
+    stopOn?.addEventListener("abort", () => {
+      interrupted = true;
+      stopAll();
+    }, { once: true });
     for (const signal of stopSignals) {
       process.on(signal, () => {
         interrupted = true;

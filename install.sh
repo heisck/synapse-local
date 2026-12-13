@@ -70,28 +70,8 @@ launcher="$bin_dir/synapse-local"
 chmod 755 "$launcher"
 say "added command: $launcher"
 
-if [ "$(uname -s)" = "Darwin" ]; then
-  app_file="$HOME/Applications/Synapse Local.command"
-  mkdir -p "$HOME/Applications"
-  printf '#!/usr/bin/env bash\nexec %q\n' "$launcher" > "$app_file"
-  chmod 755 "$app_file"
-  say "added $app_file: double-click it to launch Synapse Local."
-else
-  apps_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-  mkdir -p "$apps_dir"
-  exec_path="$(printf '%s' "$launcher" | sed -e 's/\\/\\\\\\\\/g' -e 's/["`$]/\\\\&/g' -e 's/%/%%/g')"
-  cat > "$apps_dir/synapse-local.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Synapse Local
-Comment=Local-first AI voice tutor and interactive study workspace
-Exec="$exec_path"
-Terminal=false
-Categories=Education;
-EOF
-  say "added Synapse Local to your applications menu."
-  case "$launcher" in *%*) say "note: path $launcher holds %, so run synapse-local from a terminal if your desktop launcher ignores it." ;; esac
-fi
+# App menu entry (Linux .desktop, macOS ~/Applications/Synapse Local.app); the same code runs on every launch.
+PATH="$path_dirs:$PATH" node "$here/scripts/add-synapse-to-app-menu.mjs" || say "could not add Synapse Local to your app menu; run synapse-local from a terminal."
 
 case ":$PATH:" in
   *":$bin_dir:"*) ;;

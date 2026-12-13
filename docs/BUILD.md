@@ -18,6 +18,7 @@ Rules: [AGENTS.md](../AGENTS.md). Read that first.
 | [phase-6-rust-engine-and-packaging](phases/phase-6-rust-engine-and-packaging/) | Rust only where benchmarks prove it pays; installers | [layer 5](build_layers/layer-5-tech-stack-and-summary.md) | Done; what is left: [one list](phases/phase-6-rust-engine-and-packaging/HANDOFF.md#left-to-do-the-one-list-for-the-whole-project) |
 | [phase-7-voice-screen-sync](phases/phase-7-voice-screen-sync/) | Voice and screen in step, sticky Slides switch, clearer speech | Owner test 2026-12-11 | Done |
 | [phase-8-no-silence-between-parts](phases/phase-8-no-silence-between-parts/) | No silence between lesson parts; boxes that fill their space; the model sees its own screen in detail | Owner asks 2026-12-11 | Current |
+| [phase-9-app-launcher-and-project-site](phases/phase-9-app-launcher-and-project-site/) | App menu entry on first run, one server per install, AGPL licence, project site | Owner asks 2026-12-12 | Current |
 
 A phase's chunks are written when it starts, using what the previous phase learnt.
 

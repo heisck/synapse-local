@@ -78,11 +78,8 @@ if (-not $userPath -or -not ($userPath.Split(';') -contains $here)) {
   Say "added $here to your User PATH (open a new terminal to run \`synapse-local\` anywhere)."
 }
 
-$programs = [Environment]::GetFolderPath("Programs")
-$shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $programs "Synapse Local.lnk"))
-$shortcut.TargetPath = $launcher
-$shortcut.WorkingDirectory = $here
-$shortcut.Description = "Local-first AI voice tutor and interactive study workspace"
-$shortcut.Save()
-Say "added Synapse Local to the Start Menu."
+# Start Menu and Desktop shortcuts; the same code runs on every launch.
+$env:Path = ($pathDirs -join ';') + ';' + $env:Path
+node (Join-Path $here "scripts\add-synapse-to-app-menu.mjs")
+if ($LASTEXITCODE -ne 0) { Say "could not add Synapse Local to the Start Menu; run synapse-local from a terminal." }
 Say "done! Launch from the Start Menu or run: synapse-local   (update with: synapse-local update | check with: synapse-local doctor)"

@@ -8,6 +8,7 @@
  *   synapse-local setup [options]    Install uv, local TTS/STT/OCR models, and choose an AI CLI
  *   synapse-local update             Update to the latest version in one command
  *   synapse-local doctor             Check Node, uv, OCR models, provider CLIs, and ports
+ *   synapse-local remove-shortcuts   Remove the app menu, Start Menu and Desktop entries
  *   synapse-local --port <n>         Launch on a specific localhost port
  *   synapse-local --browser          Open in a normal browser tab instead of standalone app window
  *   synapse-local --no-open          Start server without opening a window
@@ -17,7 +18,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isSetupCompleted, runSetup } from "../scripts/setup-synapse.mjs";
+import { addSynapseToAppMenu, removeSynapseFromAppMenu, restoreTerminalPath } from "../scripts/add-synapse-to-app-menu.mjs";
+import { defaultCacheDir, isSetupCompleted, runSetup } from "../scripts/setup-synapse.mjs";
 import { checkForUpdateNotice, runUpdate } from "../scripts/update-synapse.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -32,6 +34,7 @@ export function helpText(version = pkg.version) {
     "  synapse-local setup [options]       Install uv, TTS/STT/OCR models, and an AI CLI",
     "  synapse-local update                Update Synapse Local to the latest version",
     "  synapse-local doctor                Diagnose local setup and dependencies",
+    "  synapse-local remove-shortcuts      Remove Synapse Local from your app menu",
     "",
     "Launch options:",
     "  --port, -p <number>                 Port to serve on (default: first free from 3000)",
@@ -69,6 +72,12 @@ async function main(argv) {
     return await runUpdate(repoRoot);
   }
 
+  if (cmd === "remove-shortcuts") {
+    const removed = removeSynapseFromAppMenu();
+    console.log(removed.length ? removed.map((entry) => `[synapse-local] removed ${entry}`).join("\n") : "[synapse-local] no app menu entries to remove.");
+    return 0;
+  }
+
   if (cmd === "doctor") {
     const res = spawnSync(process.execPath, [path.join(repoRoot, "scripts", "check-synapse-setup.mjs"), ...rest], {
       cwd: repoRoot,
@@ -82,18 +91,36 @@ async function main(argv) {
     if (notice) console.log(`[synapse-local] ${notice}`);
   });
 
+  const fromAppMenu = argv.includes("--from-app-menu");
   const skipSetup = argv.includes("--skip-setup");
-  const appArgs = argv.filter((a) => a !== "--skip-setup");
+  const appArgs = argv.filter((a) => a !== "--skip-setup" && a !== "--from-app-menu");
+
+  // A menu launch gets the desktop's thin PATH; add back the folders a terminal launch saved (uv, the AI CLIs).
+  if (fromAppMenu) restoreTerminalPath();
 
   // On very first run after `npm install -g`, guide the user through full local runtime setup automatically.
+  // Setup asks questions, so a menu launch (no terminal to answer in) leaves it to `synapse-local setup`.
   if (!skipSetup && !isSetupCompleted()) {
-    console.log("[synapse-local] First-time launch detected — preparing local voice, OCR, and AI CLI setup...");
-    await runSetup([], repoRoot);
+    if (fromAppMenu) console.warn("[synapse-local] setup has not finished; run `synapse-local setup` in a terminal. Starting anyway.");
+    else {
+      console.log("[synapse-local] First-time launch detected — preparing local voice, OCR, and AI CLI setup...");
+      await runSetup([], repoRoot);
+    }
   }
 
+  addSynapseToAppMenu({ version: pkg.version, fromAppMenu });
+
+  // A menu launch has no terminal, so the app's output goes to a log file the user can read.
+  let stdio = "inherit";
+  if (fromAppMenu) {
+    const logFile = path.join(defaultCacheDir(), "app.log");
+    fs.mkdirSync(path.dirname(logFile), { recursive: true });
+    const fd = fs.openSync(logFile, "w");
+    stdio = ["ignore", fd, fd];
+  }
   const res = spawnSync(process.execPath, [path.join(repoRoot, "scripts", "start-synapse-app.mjs"), ...appArgs], {
     cwd: repoRoot,
-    stdio: "inherit",
+    stdio,
   });
   return res.status ?? 0;
 }

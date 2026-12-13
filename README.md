@@ -1,8 +1,10 @@
 # Synapse Local
 
-> **Public Beta (`v0.1.0-beta.1`)** — This is our first public beta release. Core voice lessons, Plan Mode trails, local TTS/STT/OCR, and one-command setup work today, and we're actively polishing cross-OS edge cases and streaming speed. Issues and feedback are very welcome!
+> **Public Beta (`v0.1.0-beta.2`)** — This is our public beta. Core voice lessons, Plan Mode trails, local TTS/STT/OCR, and one-command setup work today, and we're actively polishing cross-OS edge cases and streaming speed. Issues and feedback are very welcome!
 
 **A free, open-source, local-first AI voice tutor and interactive study workspace.**
+
+Website: **[heisck.github.io/synapse-local](https://heisck.github.io/synapse-local/)**
 
 Synapse Local turns your PDFs, PowerPoint decks (`.pptx`), and slide images into live voice lessons, visual diagrams, animated walkthroughs, and Duolingo-style study trails with interactive practice drills and exams — all running locally on your machine using **your own unmodified AI CLI** (Gemini CLI, Claude Code, Codex, or Antigravity).
 
@@ -51,7 +53,8 @@ On the very first launch, `synapse-local` automatically runs full local setup:
 2. Downloads the local OCR & layout ONNX models (`~39 MB`) into `~/.cache/synapse-local/ocr-models/`.
 3. Pre-warms the local speech & document runtimes (**Pocket TTS**, **Kokoro-82M**, **Parakeet STT**, **PyPDFium2**, **ONNX Runtime**).
 4. Checks for an installed AI CLI — if none is found, asks whether you want to install **Gemini CLI** *(recommended if you don't have a paid subscription — free Google login)*, **OpenAI Codex CLI**, or **Claude Code**.
-5. Launches the app in a clean standalone desktop-style GUI window.
+5. Adds **Synapse Local** to your app menu (Linux app menu, macOS `~/Applications`, Windows Start Menu and Desktop) for your user, so next time you can open it like any other app. Closing its window stops the local server. Set `SYNAPSE_NO_APP_MENU=1` to skip this, or run `synapse-local remove-shortcuts` to remove the entries.
+6. Launches the app in a clean standalone desktop-style GUI window.
 
 ### Option 2 — One-Line Shell Installer (macOS, Linux, Windows)
 
@@ -112,6 +115,7 @@ npm install -g github:heisck/synapse-local
 | `synapse-local` | Launches Synapse Local in a standalone GUI window (runs first-time setup automatically) |
 | `synapse-local setup` | Runs full runtime setup (`--yes`, `--cli gemini\|codex\|claude\|skip`, `--skip-models`) |
 | `synapse-local update` | Updates Synapse Local to the latest version and rebuilds cleanly |
+| `synapse-local remove-shortcuts` | Removes the app menu, Start Menu and Desktop entries |
 | `synapse-local doctor` | Checks Node.js, packages, `uv`, installed AI CLIs, writable storage, and free ports |
 | `synapse-local --port 3100` | Runs on a specific localhost port |
 | `synapse-local --browser` | Opens in a regular browser tab instead of standalone app window |
@@ -188,16 +192,19 @@ Synapse Local runs your **own, unmodified official CLI binary**, signed in by yo
 ## FAQ
 
 ### What is Synapse Local?
-Synapse Local is a free, open-source (MIT) AI voice tutor that runs on your own computer. You give it a PDF, a PowerPoint deck or slide images, and it teaches the material out loud while drawing diagrams, equations and code, then builds a study trail of lessons, practice drills and exams.
+Synapse Local is a free, open-source (AGPL-3.0) AI voice tutor that runs on your own computer. You give it a PDF, a PowerPoint deck or slide images, and it teaches the material out loud while drawing diagrams, equations and code, then builds a study trail of lessons, practice drills and exams.
 
 ### Is Synapse Local free?
-Yes. Synapse Local itself is free and MIT-licensed. The lessons are written by an AI CLI you already use, so that CLI's own plan and limits apply. Gemini CLI has a free personal Google login tier.
+Yes. Synapse Local itself is free and open source under the AGPL-3.0. The lessons are written by an AI CLI you already use, so that CLI's own plan and limits apply. Gemini CLI has a free personal Google login tier.
 
 ### Do I need an API key?
 No. Synapse Local drives the official Gemini CLI, Claude Code, Codex or Antigravity CLI that you sign into yourself. It never reads, stores or forwards their login tokens.
 
 ### What stays on my computer?
 Speech (text-to-speech and speech-to-text), OCR, document parsing, your progress and saved lessons all run and stay on your machine, and there is no Synapse server. The text of what you study is sent to your AI provider through your own CLI, the same as when you use that CLI directly. Finished lessons replay offline without any AI calls.
+
+### Can I build a product on Synapse Local?
+Yes, if your product is open source too. The AGPL-3.0 requires anyone who ships Synapse Local, or runs a changed copy as a service, to share their full source code under the same licence with their users. Closed, paid platforms built on it are not allowed without a separate licence from the author.
 
 ### Which operating systems does it support?
 macOS, Linux and Windows. Install it with `npm install -g synapse-local@beta`, the one-line installer, or a desktop installer from [GitHub Releases](https://github.com/heisck/synapse-local/releases).
@@ -231,4 +238,6 @@ Architecture & phase history live in [docs/BUILD.md](docs/BUILD.md) and [docs/TE
 
 ## License
 
-[MIT](LICENSE)
+Copyright (C) 2026 heisck. Licensed under the [GNU AGPL-3.0](LICENSE). You can use, study, change and share Synapse Local for free. If you build a product or a hosted service on it, paid or not, you must publish that product's full source code under the same licence, including to the people who use it over a network. For a different licence, open an issue.
+
+Versions up to and including `0.1.0-beta.1` were released under MIT and keep that licence.
