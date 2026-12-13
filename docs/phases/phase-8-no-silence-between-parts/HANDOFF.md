@@ -4,6 +4,8 @@
 
 **Current chunk:** 4, the sweep.
 
+**Beta release (2026-12-13):** The launcher test now waits for signal handlers. CI and release workflows use Node 24 actions with Node 22 for the app. The sweep is unchanged.
+
 **Next step:**
 1. Live check of decisions 23 to 25: ask to go section by section and wait, then ask for an earlier diagram back; watch that the card stays put while captions change.
 2. Dark text on a dark background on the owner's 10,000 balance board (screencast 6:05): find whether the builder's colours or our box theme caused it.

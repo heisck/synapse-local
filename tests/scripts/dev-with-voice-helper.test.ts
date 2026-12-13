@@ -16,9 +16,23 @@ const sleeper = (name: string, exitAfterMs?: number) => ({
   args: ["-e", `require("fs").writeFileSync(${JSON.stringify(path.join(dir, `${name}.pid`))}, String(process.pid)); setTimeout(() => {}, ${exitAfterMs ?? 60_000});`],
 });
 
-function startHarness(app: object, helper: object) {
-  const code = `import(${JSON.stringify(SCRIPT_URL)}).then(async (m) => { const code = await m.runTogether(${JSON.stringify(app)}, ${JSON.stringify(helper)}); require("fs").writeFileSync(${JSON.stringify(path.join(dir, "done"))}, String(code)); process.exit(0); });`;
-  return spawn(process.execPath, ["-e", code], { stdio: "ignore" });
+async function startHarness(app: object, helper: object) {
+  // The children can write their pids before runTogether finishes installing the signal handlers.
+  const code = `
+    import(${JSON.stringify(SCRIPT_URL)}).then(async (m) => {
+      const running = m.runTogether(${JSON.stringify(app)}, ${JSON.stringify(helper)});
+      process.send("ready");
+      require("fs").writeFileSync(${JSON.stringify(path.join(dir, "done"))}, String(await running));
+      process.exit(0);
+    });
+  `;
+  const harness = spawn(process.execPath, ["-e", code], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
+  await new Promise<void>((resolve, reject) => {
+    harness.once("message", () => resolve());
+    harness.once("error", reject);
+    harness.once("exit", (code, signal) => reject(new Error(`Harness exited before ready (${signal ?? code})`)));
+  });
+  return harness;
 }
 
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -45,16 +59,17 @@ afterEach(async () => {
 describe("dev-with-voice-helper", () => {
   it.skipIf(process.platform === "win32")("stops both the app and the voice helper on Ctrl+C", async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-dev-"));
-    const harness = startHarness(sleeper("app"), sleeper("helper"));
+    const harness = await startHarness(sleeper("app"), sleeper("helper"));
     const [app, helper] = [await pidOf("app"), await pidOf("helper")];
     harness.kill("SIGINT");
     await gone(app);
     await gone(helper);
+    expect(await waitFor(() => fs.readFile(path.join(dir, "done"), "utf8"))).toBe("0");
   }, 15_000);
 
   it("stops the voice helper when the app exits", async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-dev-"));
-    startHarness(sleeper("app", 300), sleeper("helper"));
+    await startHarness(sleeper("app", 300), sleeper("helper"));
     const helper = await pidOf("helper");
     await gone(helper);
     expect(await waitFor(() => fs.readFile(path.join(dir, "done"), "utf8"))).toBe("0");
@@ -62,7 +77,7 @@ describe("dev-with-voice-helper", () => {
 
   it("keeps the app running when the voice helper stops on its own", async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-dev-"));
-    const harness = startHarness(sleeper("app"), sleeper("helper", 200));
+    const harness = await startHarness(sleeper("app"), sleeper("helper", 200));
     const [app, helper] = [await pidOf("app"), await pidOf("helper")];
     await gone(helper);
     await new Promise((r) => setTimeout(r, 300));
@@ -77,7 +92,7 @@ describe("dev-with-voice-helper", () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-dev-"));
     // This app ignores the first SIGINT, so only the second Ctrl+C (SIGKILL to its group) stops it.
     const stubborn = { ...sleeper("app"), args: ["-e", `process.on("SIGINT", () => {}); require("fs").writeFileSync(${JSON.stringify(path.join(dir, "app.pid"))}, String(process.pid)); setTimeout(() => {}, 60_000);`] };
-    const harness = startHarness(stubborn, sleeper("helper"));
+    const harness = await startHarness(stubborn, sleeper("helper"));
     const [app, helper] = [await pidOf("app"), await pidOf("helper")];
     harness.kill("SIGINT");
     await gone(helper);
@@ -88,7 +103,7 @@ describe("dev-with-voice-helper", () => {
 
   it("finishes instead of hanging when the app cannot start", async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-dev-"));
-    startHarness({ name: "app", command: path.join(dir, "missing-program"), args: [] }, sleeper("helper"));
+    await startHarness({ name: "app", command: path.join(dir, "missing-program"), args: [] }, sleeper("helper"));
     expect(await waitFor(() => fs.readFile(path.join(dir, "done"), "utf8"))).toBe("1");
   }, 15_000);
 });
