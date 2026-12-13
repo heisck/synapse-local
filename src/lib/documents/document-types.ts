@@ -42,6 +42,10 @@ export interface PageAnalysis {
   lines: DocumentLine[];
   elements: DocumentElement[];
   rawText: string;
+  /** True when the page has raster images, dense vector paths (>25), or diagram/chart elements. */
+  hasDiagram?: boolean;
+  /** Number of vector drawing paths found on a PDF page (used to spot vector flowcharts/diagrams). */
+  vectorPathCount?: number;
   timingsMs: Record<string, number>;
   rssMb: number;
   peakMb: number;

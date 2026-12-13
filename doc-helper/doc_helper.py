@@ -24,12 +24,16 @@ import json
 import os
 import queue
 import re
-import resource
 import sys
 import threading
 import time
 from pathlib import Path
 from typing import Any
+
+try:
+    import resource
+except ImportError:  # Windows does not ship Unix's `resource` module.
+    resource = None  # type: ignore[assignment]
 
 import numpy as np
 import onnxruntime as ort
@@ -82,7 +86,10 @@ def log(msg: str) -> None:
 
 
 def memory_mb() -> tuple[float, float]:
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+    peak = 0.0
+    if resource is not None:
+        raw_peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        peak = raw_peak / (1024.0 * 1024.0) if sys.platform == "darwin" else raw_peak / 1024.0
     rss = peak
     try:
         for line in Path("/proc/self/status").read_text(encoding="utf-8").splitlines():
@@ -96,11 +103,13 @@ def memory_mb() -> tuple[float, float]:
 
 def resolve_models_dir() -> Path:
     here = Path(__file__).resolve().parent
+    cache_home = Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache"))
     candidates = []
     if env := os.environ.get("SYNAPSE_OCR_MODELS_DIR"):
         candidates.append(Path(env))
     candidates.extend([
         here / "models",
+        cache_home / "synapse-local" / "ocr-models",
         here.parents[1] / "synapse" / "public" / "helpers",
     ])
     for cand in candidates:
@@ -109,7 +118,7 @@ def resolve_models_dir() -> Path:
         if (tiny / "det.onnx").is_file() and (tiny / "rec.onnx").is_file() and (tiny / "dict.txt").is_file() and lab.is_file():
             return cand
     raise FileNotFoundError(
-        "[DocHelper] OCR/labeller ONNX models not found. Set SYNAPSE_OCR_MODELS_DIR or place models in doc-helper/models/."
+        "[DocHelper] OCR/labeller ONNX models not found. Run `synapse-local setup` or set SYNAPSE_OCR_MODELS_DIR."
     )
 
 
@@ -492,10 +501,10 @@ def _render_pdf_page(page: Any, max_side: int) -> Image.Image:
     return _on_white(img)
 
 
-def _extract_pdf_structure(page: Any) -> tuple[list[dict[str, Any]], list[dict[str, float]], tuple[float, float]]:
+def _extract_pdf_structure(page: Any) -> tuple[list[dict[str, Any]], list[dict[str, float]], tuple[float, float], int]:
     w, h = page.get_size()
     if w <= 0 or h <= 0:
-        return [], [], (0.0, 0.0)
+        return [], [], (0.0, 0.0), 0
     tp = page.get_textpage()
     lines: list[dict[str, Any]] = []
     try:
@@ -514,13 +523,16 @@ def _extract_pdf_structure(page: Any) -> tuple[list[dict[str, Any]], list[dict[s
         tp.close()
 
     images: list[dict[str, float]] = []
+    vector_paths = 0
     for obj in page.get_objects():
         if obj.type == raw.FPDF_PAGEOBJ_IMAGE:
             l, b, r, t = obj.get_bounds()
             pos = _norm_box(l, h - t, r, h - b, w, h)
             if pos and pos["width"] > 0.02 and pos["height"] > 0.02:
                 images.append(pos)
-    return lines, _merge_overlapping_boxes(images), (float(w), float(h))
+        elif obj.type == raw.FPDF_PAGEOBJ_PATH:
+            vector_paths += 1
+    return lines, _merge_overlapping_boxes(images), (float(w), float(h)), vector_paths
 
 
 class ActiveDocumentCache:
@@ -667,6 +679,7 @@ class DocHelperService:
         path = str(req.get("filePath") or "")
         page_num = int(req.get("page") or 1)
         neural_label = bool(req.get("neuralLabel", False))
+        skip_labeller = bool(req.get("skipLabeller", False))
         kind, doc = self._docs.open(path)
         timings: dict[str, int] = {}
 
@@ -675,6 +688,7 @@ class DocHelperService:
         image_boxes: list[dict[str, float]] = []
         tables: list[dict[str, Any]] = []
         neural_parts: list[dict[str, Any]] | None = None
+        vector_paths = 0
         page_size = {"width": 0, "height": 0}
         mode = "digital-fast"
 
@@ -685,7 +699,7 @@ class DocHelperService:
                 page = doc[page_num - 1]
                 try:
                     ts = time.perf_counter()
-                    native_lines, image_boxes, (pw, ph) = _extract_pdf_structure(page)
+                    native_lines, image_boxes, (pw, ph), vector_paths = _extract_pdf_structure(page)
                     page_size = {"width": round(pw), "height": round(ph)}
                     timings["nativeMs"] = round((time.perf_counter() - ts) * 1000)
 
@@ -743,7 +757,7 @@ class DocHelperService:
                             to = time.perf_counter()
                             ocr_lines = self._engine.read_image(img, cancel, known_lines=native_lines or None)
                             timings["ocrMs"] = round((time.perf_counter() - to) * 1000)
-                            if not cancel.is_set():
+                            if not cancel.is_set() and not skip_labeller:
                                 tl = time.perf_counter()
                                 neural_parts = self._engine.label_image(img, cancel)
                                 timings["labelMs"] = round((time.perf_counter() - tl) * 1000)
@@ -799,7 +813,7 @@ class DocHelperService:
                     to = time.perf_counter()
                     ocr_lines = self._engine.read_image(img, cancel)
                     timings["ocrMs"] = round((time.perf_counter() - to) * 1000)
-                    if not cancel.is_set():
+                    if not cancel.is_set() and not skip_labeller:
                         tl = time.perf_counter()
                         neural_parts = self._engine.label_image(img, cancel)
                         timings["labelMs"] = round((time.perf_counter() - tl) * 1000)
@@ -812,6 +826,12 @@ class DocHelperService:
             elements = build_elements(native_lines, ocr_lines, image_boxes, tables=tables, neural_parts=neural_parts)
             all_lines = sorted(native_lines + ocr_lines, key=lambda l: (round(l["position"]["y"], 2), l["position"]["x"]))
             raw_text = "\n".join(l["text"] for l in all_lines)
+            has_diagram = (
+                bool(image_boxes)
+                or vector_paths > 25
+                or any(e["type"] in ("diagram", "picture", "chart") for e in elements)
+                or (mode in ("scan-neural", "image-neural") and len(raw_text) < 120)
+            )
             timings["totalMs"] = round((time.perf_counter() - t0) * 1000)
             rss, peak = memory_mb()
             log(f"page={page_num} mode={mode} lines={len(all_lines)} elements={len(elements)} totalMs={timings['totalMs']} rssMb={rss}")
@@ -824,6 +844,8 @@ class DocHelperService:
                 "lines": [{"text": l["text"], "position": l["position"]} for l in all_lines],
                 "elements": elements,
                 "rawText": raw_text,
+                "hasDiagram": has_diagram,
+                "vectorPathCount": vector_paths,
                 "timingsMs": timings,
                 "rssMb": rss,
                 "peakMb": peak,
@@ -901,4 +923,8 @@ def _serve_stdio() -> int:
 
 
 if __name__ == "__main__":
+    if "--prefetch" in sys.argv[1:]:
+        models_dir = resolve_models_dir()
+        log(f"document/OCR runtime ready (models: {models_dir})")
+        raise SystemExit(0)
     raise SystemExit(_serve_stdio())

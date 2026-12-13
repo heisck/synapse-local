@@ -228,11 +228,14 @@ export class DocHelperClient {
   async processPage(
     filePath: string,
     page: number,
-    options: { neuralLabel?: boolean; signal?: AbortSignal } = {},
+    options: { neuralLabel?: boolean; skipLabeller?: boolean; signal?: AbortSignal } = {},
   ): Promise<PageAnalysis> {
-    const { neuralLabel = false, signal } = options;
+    const { neuralLabel = false, skipLabeller = false, signal } = options;
     const res = await this.runSerialized(() =>
-      this.request({ cmd: "process_page", filePath, page, neuralLabel }, signal),
+      this.request(
+        { cmd: "process_page", filePath, page, neuralLabel, ...(skipLabeller ? { skipLabeller: true } : {}) },
+        signal,
+      ),
     );
     return res as unknown as PageAnalysis;
   }

@@ -2,7 +2,7 @@ import { MEDIUM_BY_CONTENT } from "@/lib/tools/teaching-prompt";
 import { describe, expect, it, vi } from "vitest";
 import type { PageAnalysis } from "@/lib/documents/document-types";
 import { WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
-import { WORKSPACE_TOOLS, type PartPlan, type ToolRole, type WorkspaceUiCommand, buildTalkerSystemPrompt, describeBoard, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool, findVideoUrls, KEEP_TEACHING_PARTS_PER_REPLY, SLIDES_HIDDEN_NOTE, cutForModel } from "@/lib/tools/workspace-tools";
+import { WORKSPACE_TOOLS, type PartPlan, type ToolRole, type WorkspaceUiCommand, buildTalkerSystemPrompt, describeBoard, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool, findVideoUrls, KEEP_TEACHING_PARTS_PER_REPLY, SLIDES_HIDDEN_NOTE, cutForModel, toolAllowedForRole } from "@/lib/tools/workspace-tools";
 import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 
@@ -1285,7 +1285,7 @@ describe("talker prompt", () => {
 describe("describeToolsForGenericCaller", () => {
   it("gives a model that only has call_mcp_tool every tool of its turn with arguments and description, including the ui spec format", () => {
     const text = describeToolsForGenericCaller();
-    for (const tool of WORKSPACE_TOOLS.filter((each) => each.name !== "build_parts" && each.name !== "show_part")) expect(text).toContain(`- ${tool.name}(`);
+    for (const tool of WORKSPACE_TOOLS.filter((each) => !["build_parts", "show_part", "show_earlier_boxes"].includes(each.name))) expect(text).toContain(`- ${tool.name}(`);
     expect(text).toContain('{"$bindState":"/path"}');
     expect(text).toContain("A lab (slider, live page and live code)");
     expect(text).toContain("call_mcp_tool on synapse_workspace");
@@ -1547,6 +1547,60 @@ describe("build_parts and show_part: the voice plans, the builder builds (phase 
     expect(listed("voice")).toContain("show_part");
     expect(listed("voice")).not.toContain("put_elements");
     expect(listed()).not.toContain("build_parts");
+  });
+
+  describe("show_earlier_boxes: an earlier box comes back as it was (owner's screencast, 2026-12-12)", () => {
+    function boardWithEarlierBox(session: WorkspaceSessionStore) {
+      const box = (id: string, title: string, hidden: boolean) => ({ id, kind: "text" as const, title, content: `${title} as the learner first saw it`, cell: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 }, hidden });
+      session.applyCommand("s1", { type: "set_canvas", canvas: { grid: { columns: 2, rows: 2 }, elements: [box("debit_left", "Debit is left", true), box("shelves", "Credit shelves", false)] } }, "builder");
+    }
+
+    it("shows a hidden box again with its own words, hides the one on screen, and starts no build", async () => {
+      const session = new WorkspaceSessionStore();
+      boardWithEarlierBox(session);
+      const sent: string[] = [];
+      session.subscribe("s1", (cmd) => sent.push(cmd.type));
+      const out = await executeWorkspaceTool("show_earlier_boxes", { ids: ["debit_left"] }, roleDeps(session, "voice"));
+      expect(out.ok).toBe(true);
+      expect(sent).toEqual(["set_canvas"]);
+      const shown = session.getState("s1").canvas!.elements;
+      expect(shown.find((e) => e.id === "debit_left")).toMatchObject({ content: "Debit is left as the learner first saw it" });
+      expect(shown.find((e) => e.id === "debit_left")?.hidden).toBeFalsy();
+      expect(shown.find((e) => e.id === "shelves")?.hidden).toBe(true);
+      expect(String(out.result.onScreen)).toContain("Debit is left as the learner first saw it");
+      expect(out.result.hidden).toEqual(["shelves"]);
+    });
+
+    it("keeps a box on screen beside it when asked", async () => {
+      const session = new WorkspaceSessionStore();
+      boardWithEarlierBox(session);
+      await executeWorkspaceTool("show_earlier_boxes", { ids: ["debit_left"], keep: ["shelves"] }, roleDeps(session, "voice"));
+      expect(session.getState("s1").canvas!.elements.every((e) => !e.hidden)).toBe(true);
+    });
+
+    it("refuses an id that is not on the board, naming the hidden boxes it can bring back and changing nothing", async () => {
+      const session = new WorkspaceSessionStore();
+      boardWithEarlierBox(session);
+      const before = session.getState("s1").canvas;
+      const out = await executeWorkspaceTool("show_earlier_boxes", { ids: ["debit_lft"] }, roleDeps(session, "voice"));
+      expect(out.ok).toBe(false);
+      expect(String(out.result.error)).toContain("debit_lft");
+      expect(String(out.result.error)).toContain("bring back: debit_left");
+      expect(session.getState("s1").canvas).toBe(before);
+    });
+
+    it("refuses an empty or oversized list of ids", async () => {
+      const session = new WorkspaceSessionStore();
+      for (const ids of [[], "debit_left", ["a", "b", "c", "d", "e"]]) {
+        expect((await executeWorkspaceTool("show_earlier_boxes", { ids }, roleDeps(session, "voice"))).ok).toBe(false);
+      }
+    });
+
+    it("is the voice's alone: the builder and a single model bring boxes back with put_elements", () => {
+      expect(toolAllowedForRole("show_earlier_boxes", "voice")).toBe(true);
+      expect(toolAllowedForRole("show_earlier_boxes", "builder")).toBe(false);
+      expect(toolAllowedForRole("show_earlier_boxes", undefined)).toBe(false);
+    });
   });
 });
 

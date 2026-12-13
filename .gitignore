@@ -22,3 +22,7 @@ browser-tests/shots/out/
 .vitest-attachments/
 # Failure screenshots from npm run test:browser
 browser-tests/**/__screenshots__/
+
+# Electron desktop build output
+/desktop/node_modules/
+/desktop/dist/

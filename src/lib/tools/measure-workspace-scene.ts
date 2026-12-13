@@ -124,7 +124,8 @@ function measureCanvas(surface: HTMLElement, viewport: SceneRect) {
       ...Array.from(el.querySelectorAll<HTMLVideoElement>("video[data-canvas-media]")).filter((video) => video.error || video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE).map((video) => `Video could not load: ${video.currentSrc || video.src}`),
     ].filter(Boolean);
     const brokenValues = readBrokenValues(el);
-    const widget = { ...describeLiveWidget(id), ...(errors.length ? { errors } : {}), ...(brokenValues.length ? { brokenValues } : {}) };
+    const liveWidgetId = el.dataset.widgetLiveId || id;
+    const widget = { ...describeLiveWidget(liveWidgetId), ...(errors.length ? { errors } : {}), ...(brokenValues.length ? { brokenValues } : {}) };
     // How large the content is drawn, and how much of the box's height it uses (an empty-looking box is a wasted box).
     const fitScale = Number(body?.dataset.fitScale) || undefined;
     const content = body?.querySelector<HTMLElement>("[data-canvas-content]");
@@ -164,8 +165,8 @@ export const MEDIA_WAIT_MS = 4000;
  * Waits (up to `timeoutMs`) until every picture and video file on the canvas has loaded or failed, so the measurement
  * can tell the model about a dead link in the same turn instead of reporting it as still loading.
  */
-export async function waitForCanvasMedia(timeoutMs = MEDIA_WAIT_MS): Promise<void> {
-  const media = Array.from(document.querySelectorAll<HTMLImageElement | HTMLVideoElement>("[data-canvas-board] [data-canvas-media]"));
+export async function waitForCanvasMedia(timeoutMs = MEDIA_WAIT_MS, root: ParentNode = document): Promise<void> {
+  const media = Array.from(root.querySelectorAll<HTMLImageElement | HTMLVideoElement>("[data-canvas-board] [data-canvas-media]"));
   const pending = media.filter((item) => (item instanceof HTMLImageElement ? !item.complete : item.readyState < HTMLMediaElement.HAVE_METADATA && !item.error));
   if (!pending.length) return;
   const settled = pending.map((item) => new Promise<void>((resolve) => {
@@ -176,8 +177,8 @@ export async function waitForCanvasMedia(timeoutMs = MEDIA_WAIT_MS): Promise<voi
   clearTimeout(timer);
 }
 
-export function measureWorkspaceScene(targetId?: string) {
-  const surface = document.querySelector<HTMLElement>("[data-voice-surface]");
+export function measureWorkspaceScene(targetId?: string, surfaceRoot?: HTMLElement | null) {
+  const surface = surfaceRoot ?? document.querySelector<HTMLElement>("[data-voice-surface]");
   if (!surface) return { status: "workspace_closed" as const };
   const view = window.visualViewport;
   const viewport = rect(view?.offsetLeft ?? 0, view?.offsetTop ?? 0, view?.width ?? innerWidth, view?.height ?? innerHeight);

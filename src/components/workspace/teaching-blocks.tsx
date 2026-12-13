@@ -46,7 +46,7 @@ export function InlineText({ text }: { text: string }) {
     if (link) return <a key={index} href={link[2]} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-2">{link[1]}</a>;
     if (part.startsWith("\\(")) return <span key={index} dangerouslySetInnerHTML={{ __html: mathHtml(part.slice(2, -2), false) }} />;
     if (part.length > 2 && part.startsWith("$") && part.endsWith("$")) return <span key={index} dangerouslySetInnerHTML={{ __html: mathHtml(part.slice(1, -1), false) }} />;
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return <strong key={index}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) return <strong key={index}><InlineText text={part.slice(2, -2)} /></strong>;
     return part;
   })}</>;
 }

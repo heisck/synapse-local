@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { appProcesses, browserOpener, buildIsFresh, readAppArgs } from "../../scripts/start-synapse-app.mjs";
+import { appProcesses, appWindowOpener, browserOpener, buildIsFresh, readAppArgs } from "../../scripts/start-synapse-app.mjs";
 
 let root: string;
 const write = (relative: string, secondsAgo: number) => {
@@ -66,13 +66,13 @@ describe("buildIsFresh", () => {
 });
 
 describe("readAppArgs", () => {
-  it("opens the browser on a free port by default", () => {
-    expect(readAppArgs([])).toEqual({ port: undefined, open: true });
+  it("opens the standalone app window on a free port by default", () => {
+    expect(readAppArgs([])).toEqual({ port: undefined, open: true, browserTab: false });
   });
 
-  it("reads --port and --no-open", () => {
-    expect(readAppArgs(["--port", "4100", "--no-open"])).toEqual({ port: 4100, open: false });
-    expect(readAppArgs(["-p", "4200"])).toEqual({ port: 4200, open: true });
+  it("reads --port, --browser, and --no-open", () => {
+    expect(readAppArgs(["--port", "4100", "--no-open"])).toEqual({ port: 4100, open: false, browserTab: false });
+    expect(readAppArgs(["-p", "4200", "--browser"])).toEqual({ port: 4200, open: true, browserTab: true });
   });
 
   it("refuses an unknown option or a port that is not a number", () => {
@@ -100,10 +100,26 @@ describe("appProcesses", () => {
   });
 });
 
-describe("browserOpener", () => {
+describe("browserOpener & appWindowOpener", () => {
   it("uses each platform's own opener", () => {
     expect(browserOpener("http://127.0.0.1:3000", "linux")).toEqual({ command: "xdg-open", args: ["http://127.0.0.1:3000"] });
     expect(browserOpener("http://127.0.0.1:3000", "darwin")).toEqual({ command: "open", args: ["http://127.0.0.1:3000"] });
     expect(browserOpener("http://127.0.0.1:3000", "win32")).toEqual({ command: "cmd", args: ["/c", "start", "", "http://127.0.0.1:3000"] });
+  });
+
+  it("opens in standalone --app window mode when Chromium/Chrome is installed, falling back to browserOpener", () => {
+    expect(
+      appWindowOpener("http://127.0.0.1:3000", {
+        platform: "linux",
+        find: (cmd: string) => (cmd === "chromium" ? "/usr/bin/chromium" : null),
+      }),
+    ).toEqual({ command: "/usr/bin/chromium", args: ["--app=http://127.0.0.1:3000"] });
+
+    expect(
+      appWindowOpener("http://127.0.0.1:3000", {
+        platform: "linux",
+        find: () => null,
+      }),
+    ).toEqual({ command: "xdg-open", args: ["http://127.0.0.1:3000"] });
   });
 });

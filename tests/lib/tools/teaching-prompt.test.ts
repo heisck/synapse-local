@@ -28,6 +28,19 @@ describe("buildVoicePrompt (phase 8 decision 11)", () => {
     expect(prompt).toContain("Put in keep the boxes on screen that the new parts build on");
   });
 
+  it("brings an earlier box back with show_earlier_boxes instead of planning it again (owner's screencast, 2026-12-12)", () => {
+    expect(prompt).toContain("call show_earlier_boxes with its id; it comes back exactly as it was");
+    expect(prompt).toContain("never plan it again");
+  });
+
+  it("lets the learner set the pace: when asked to wait after each section, it hands over and ends the reply (owner's screencast, 2026-12-12)", () => {
+    for (const p of [prompt, buildTeachingPrompt({ quizAfterTopic: false })]) {
+      expect(p).toContain("when they ask you to wait after each slide or section");
+      expect(p).toContain("call no keep_teaching, say one short line that hands over");
+      expect(p).toContain("Only when the learner has asked you to wait for them after each part");
+    }
+  });
+
   it("has the voice explain a slide in two or three sentences before planning it, so its speech covers writing the plan", () => {
     expect(prompt).toContain("explain its idea in two or three sentences");
     expect(prompt).toContain("your voice plays them while you write the plan, so the learner never waits in silence; then plan its parts with build_parts");

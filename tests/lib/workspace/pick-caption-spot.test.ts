@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAPTION_MAX_WIDTH_PX, CAPTION_MIN_WIDTH_PX, CAPTION_ROOM_PX, FOCUS_WEIGHT, captionSizes, captionSpotPosition, pickCaptionSpot } from "@/lib/workspace/pick-caption-spot";
+import { CAPTION_MAX_WIDTH_PX, CAPTION_MIN_WIDTH_PX, CAPTION_ROOM_PX, FOCUS_WEIGHT, captionSizes, captionSpotPosition, describeBoardForCaption, pickCaptionSpot, planCaptionSize } from "@/lib/workspace/pick-caption-spot";
 
 const board = { width: 1300, height: 700 };
 const card = { width: 600, height: 120 };
@@ -175,5 +175,53 @@ describe("the card's width (owner, 2026-12-12: the card covered the box above a 
     const sizes = captionSizes(short, { width: CAPTION_MAX_WIDTH_PX, height: 120, textHeight: 100 });
     expect(sizes.every((size, index) => index === 0 || size.height <= 300 * 0.45)).toBe(true);
     expect(sizes.length).toBeLessThan(captionSizes(screen, ownCard).length);
+  });
+});
+
+describe("a card that does not hop (owner's screencast, 2026-12-12: the transcript box kept moving while words came)", () => {
+  // The owner's "Cash account" board: one widget fills the board; it draws a title, two headings and a line at the bottom.
+  const board = { width: 1400, height: 860 };
+  const frame = { left: 10, top: 10, width: 1380, height: 840, frame: true };
+  const title = { left: 520, top: 100, width: 360, height: 50 };
+  const headings = { left: 330, top: 160, width: 740, height: 50 };
+  const line = { left: 450, top: 780, width: 500, height: 30 };
+  const drawn = [title, headings, line, frame];
+
+  it("plans every caption at three lines, so a short one and a long one get the same place", () => {
+    const short = planCaptionSize({ width: CAPTION_MAX_WIDTH_PX, height: 70 }, 28, 28);
+    const long = planCaptionSize({ width: CAPTION_MAX_WIDTH_PX, height: 126 }, 84, 28);
+    expect(short).toEqual(long);
+    const first = pickCaptionSpot(board, short, drawn, undefined, [], captionSizes(board, short));
+    expect(pickCaptionSpot(board, long, drawn, first.spot, [], captionSizes(board, long))).toEqual(first);
+    // A card already taller than three lines (the learner's long words) is placed at its own height.
+    expect(planCaptionSize({ width: 600, height: 200 }, 160, 20)).toEqual({ width: 600, height: 200, textHeight: 160 });
+    // No line height read (a test DOM): the card's own size.
+    expect(planCaptionSize({ width: 600, height: 70 }, 28, Number.NaN)).toEqual({ width: 600, height: 70, textHeight: 28 });
+  });
+
+  it("stays at full width over a box's empty part instead of narrowing to cover less of it", () => {
+    const sized = { width: CAPTION_MAX_WIDTH_PX, height: 110, textHeight: 84 };
+    expect(pickCaptionSpot(board, sized, [frame], undefined, [], captionSizes(board, sized))).toEqual({ spot: "bottom-centre", nudge: 0 });
+  });
+
+  it("holds its spot while only its words change, even when another spot is now clearer", () => {
+    const card = { width: 600, height: 120 };
+    const lowFrame = { left: 300, top: 500, width: 800, height: 360, frame: true };
+    expect(pickCaptionSpot(board, card, [lowFrame], "bottom-centre").spot).not.toBe("bottom-centre");
+    expect(pickCaptionSpot(board, card, [lowFrame], "bottom-centre", [], [card], true).spot).toBe("bottom-centre");
+  });
+
+  it("still moves a held card whose words grew over the model's drawing", () => {
+    const card = { width: 600, height: 200 };
+    const low = { left: 300, top: 690, width: 800, height: 40 };
+    expect(pickCaptionSpot(board, card, [low], "bottom-centre", [], [card], true).spot).not.toBe("bottom-centre");
+  });
+
+  it("describes the board the same until a box or the mascot moves", () => {
+    const mascot = { left: 0, top: 790, width: 60, height: 60 };
+    const key = describeBoardForCaption(board, drawn, [mascot]);
+    expect(describeBoardForCaption(board, drawn.map((rect) => ({ ...rect })), [mascot])).toBe(key);
+    expect(describeBoardForCaption(board, [{ ...title, top: 120 }, headings, line, frame], [mascot])).not.toBe(key);
+    expect(describeBoardForCaption(board, drawn, [{ ...mascot, left: 1340 }])).not.toBe(key);
   });
 });

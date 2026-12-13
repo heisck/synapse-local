@@ -151,6 +151,18 @@ export function promisedToGoOn(text: string): boolean {
   const last = sentences[sentences.length - 1] ?? "";
   return !askedTheLearner(last) && /^(?:(?:now|next|so|okay|ok|alright|first),?\s+)?(?:I['’]ll|I will|I['’]m going to|let['’]s|let me|we['’]ll|we will|we['’]re going to)\s+(?:now\s+|first\s+)?(?:start|begin|go|walk|take|look|show|turn|move|continue|cover|explain|teach|open|read)\b/i.test(last);
 }
+/**
+ * True when the reply's last words hand the lead to the learner ("Tell me when you want the next part.", "I'll wait for
+ * you."), so the lesson waits for them. The owner asked to go section by section and wait for "continue"; the model said
+ * "Take your time with this. Tell me when you want the next step" and the lesson went straight on, because a statement
+ * ending keeps a lesson going (owner's screencast, 2026-12-12). The prompt allows such a line only when the learner set
+ * that pace, so taking it at its word is safe.
+ */
+export function handedOverToTheLearner(text: string): boolean {
+  const sentences = text.trim().split(/(?<=[.!?…])\s+/);
+  const last = sentences.slice(-2).join(" ");
+  return /\b(?:(?:tell|let) me(?: know)? when|when(?:ever)? you(?:['’]re| are) ready|I['’]ll wait|I will wait|(?:I['’]m|I am) waiting|say (?:next|continue|go on|go ahead) when|take your time)\b/i.test(last);
+}
 /** What one reply of a turn did, for deciding whether the lesson goes on by itself (decision 48). */
 export interface LessonReplyFacts {
   /** The reply was asked to go on with the lesson (a kept-going turn or a chained reply). */
@@ -198,11 +210,11 @@ export type LessonStep =
  */
 export function nextLessonStep(reply: LessonReplyFacts): LessonStep {
   const said = reply.text.trim().length > 0;
-  const open = !reply.keepGoing && !reply.endRequested && !reply.replyEnded && said && !askedTheLearner(reply.text) && !reply.deckDone;
+  const open = !reply.keepGoing && !reply.endRequested && !reply.replyEnded && said && !askedTheLearner(reply.text) && !handedOverToTheLearner(reply.text) && !reply.deckDone;
   const endedOnStatement = open && reply.taught && (reply.keptGoing || reply.lessonOpen);
   const stalledTurns = reply.taught ? 0 : reply.stalledTurns;
   const stalled = open && !reply.taught && reply.lessonOpen && (reply.keptGoing || promisedToGoOn(reply.text)) && stalledTurns < 1;
-  if (reply.keepGoing && askedTheLearner(reply.textAfterKeepTeaching)) return { next: "wait-for-answer" };
+  if (reply.keepGoing && (askedTheLearner(reply.textAfterKeepTeaching) || handedOverToTheLearner(reply.textAfterKeepTeaching))) return { next: "wait-for-answer" };
   if (!reply.keepGoing && !endedOnStatement && !stalled) return { next: "none" };
   if (reply.keptGoingTurns >= reply.limit) return { next: "limit" };
   return { next: "go-on", stalled, endedOnStatement };

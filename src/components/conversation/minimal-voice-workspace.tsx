@@ -8,11 +8,13 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { AudioLines, Bot, Check, ChevronDown, FileUp, FolderOpen, Mic, RotateCcw, RotateCw, TerminalSquare, Volume2 } from "lucide-react";
+import { AudioLines, Bot, Check, ChevronDown, FileUp, FolderOpen, Mic, RotateCcw, RotateCw, Route, TerminalSquare, Volume2 } from "lucide-react";
 import { ThemeSwitch } from "@/components/brand/theme-switch";
 import { ControlLabel, ControlSection, SidePanel, SidePanelToggle, useSidePanel } from "@/components/workspace/side-controls-panel";
 import { SynapseLogo } from "@/components/brand/synapse-logo";
 import { SynapseMascot } from "@/components/mascot/synapse-mascot";
+import { PlanMode } from "@/components/plan/plan-mode";
+import { SPLIT_HALF_CLASS, SplitButton } from "@/components/ui/split-button";
 import { VoiceMode } from "@/components/voice/voice-mode";
 import { WorkstationRail } from "@/components/workspace/workstation-rail";
 import { FadeScrollArea } from "@/components/workspace/fade-scroll-area";
@@ -289,6 +291,9 @@ export function MinimalVoiceWorkspace() {
   const [previewingVoice, setPreviewingVoice] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [voiceModeOpen, setVoiceModeOpen] = useState(false);
+  // Clicking the mascot flips the main button between voice mode and plan mode (owner, 2026-12-12).
+  const [heroMode, setHeroMode] = useState<"voice" | "plan">("voice");
+  const [planModeOpen, setPlanModeOpen] = useState(false);
   const [workstations, setWorkstations] = useState<WorkstationRecord[]>([]);
   const [activeWorkstationId, setActiveWorkstationId] = useState<string | null>(null);
   // The workstation picked in the menu during this visit; until then, the one last active.
@@ -296,6 +301,7 @@ export function MinimalVoiceWorkspace() {
   const [railOpen, setRailOpen] = useState(false);
   // While voice mode is open, the rail hosts its model label and options (portalled into this element).
   const [voiceNavigationSlot, setVoiceNavigationSlot] = useState<HTMLElement | null>(null);
+  const [planNavigationSlot, setPlanNavigationSlot] = useState<HTMLElement | null>(null);
   const [workstationNotice, setWorkstationNotice] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const panel = useSidePanel();
@@ -675,19 +681,32 @@ export function MinimalVoiceWorkspace() {
         workstations={workstations}
         selectedId={selectedId}
         expanded={railOpen}
-        hideWhenCollapsed={voiceModeOpen}
+        hideWhenCollapsed={voiceModeOpen || planModeOpen}
         onExpandedChange={setRailOpen}
         onSelect={(id) => {
           const target = workstations.find((w) => w.id === id);
+          if (planModeOpen) {
+            setPlanModeOpen(false);
+            setRailOpen(false);
+            if (target && target.id !== activeWorkstationId) void openWorkstation(target);
+            return;
+          }
           if (target) void openWorkstation(target);
         }}
         onCreate={() => {
           setVoiceModeOpen(false);
+          setPlanModeOpen(false);
           setCreating(true);
           setCreateError(null);
         }}
         footer={(expanded) => <ThemeSwitch vertical={!expanded} />}
-        extra={voiceModeOpen ? <div ref={setVoiceNavigationSlot} /> : undefined}
+        extra={
+          voiceModeOpen ? (
+            <div ref={setVoiceNavigationSlot} />
+          ) : planModeOpen ? (
+            <div ref={setPlanNavigationSlot} />
+          ) : undefined
+        }
         onTogglePin={(w) => void updateWorkstation(w.id, { pinned: !w.pinned })}
         onRename={(w, name) => void updateWorkstation(w.id, { name })}
         onClearHistory={(w) => {
@@ -864,26 +883,24 @@ export function MinimalVoiceWorkspace() {
                     aria-label="CLI command"
                     className={cn(FIELD_CLASS, "font-mono text-xs")}
                   />
-                  {/* One split button: two halves and a full-height line between them (owner, 2026-12-12). */}
-                  <div role="group" aria-label="CLI command actions" className="flex shrink-0 items-stretch overflow-hidden rounded-xl border border-border bg-secondary">
+                  <SplitButton label="CLI command actions">
                     <button
                       type="button"
                       onClick={() => void saveCommand(commandInput)}
                       disabled={savingCommand}
-                      className="px-3 text-xs font-medium text-secondary-foreground transition-colors hover:bg-accent disabled:opacity-50"
+                      className={cn(SPLIT_HALF_CLASS, "px-3 text-xs text-secondary-foreground")}
                     >
                       Save
                     </button>
-                    <span aria-hidden className="w-px self-stretch bg-border" />
                     <button
                       type="button"
                       onClick={() => void saveCommand(null)}
                       disabled={savingCommand}
-                      className="px-3 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+                      className={cn(SPLIT_HALF_CLASS, "px-3 text-xs text-muted-foreground hover:text-foreground")}
                     >
                       Reset
                     </button>
-                  </div>
+                  </SplitButton>
                 </div>
                 {commandNotice && (
                   <p className="text-xs text-muted-foreground">{commandNotice}</p>
@@ -939,7 +956,16 @@ export function MinimalVoiceWorkspace() {
             data-shrunk={creating}
             className={cn("transition-[transform,margin] duration-300 ease-out motion-reduce:transition-none", creating && "-my-11 scale-[0.7]")}
           >
-            <SynapseMascot pose="idle" size={300} label="Synapse mascot" />
+            <button
+              type="button"
+              onClick={() => setHeroMode((mode) => (mode === "voice" ? "plan" : "voice"))}
+              disabled={creating}
+              aria-label={heroMode === "voice" ? "Switch to plan mode" : "Switch to voice mode"}
+              title={creating ? undefined : heroMode === "voice" ? "Switch to plan mode" : "Switch to voice mode"}
+              className="block rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 enabled:cursor-pointer"
+            >
+              <SynapseMascot pose="idle" size={300} label="Synapse mascot" />
+            </button>
           </div>
           {creating && (
             <form
@@ -971,15 +997,17 @@ export function MinimalVoiceWorkspace() {
                 if (!newName.trim()) setNewName(file.name.replace(/\.[^.]+$/, "").slice(0, 80));
               }} />
               {createError && <p role="alert" className="text-xs text-amber-600 dark:text-amber-300">{createError}</p>}
-              <div className="flex justify-center gap-2 pt-1">
-                <button type="button" onClick={() => setCreating(false)} disabled={createBusy}
-                  className="rounded-full border border-border/80 px-5 py-2.5 text-sm text-muted-foreground transition-colors hover:text-foreground">
-                  Cancel
-                </button>
-                <button type="submit" disabled={createBusy || !newFile}
-                  className="rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50">
-                  {createBusy ? "Saving…" : "Create workstation"}
-                </button>
+              <div className="flex justify-center pt-1">
+                <SplitButton label="New workstation actions">
+                  <button type="submit" disabled={createBusy || !newFile}
+                    className={cn(SPLIT_HALF_CLASS, "px-5 py-2.5 text-sm text-secondary-foreground")}>
+                    {createBusy ? "Saving…" : "Create"}
+                  </button>
+                  <button type="button" onClick={() => setCreating(false)} disabled={createBusy}
+                    className={cn(SPLIT_HALF_CLASS, "px-5 py-2.5 text-sm text-muted-foreground hover:text-foreground")}>
+                    Cancel
+                  </button>
+                </SplitButton>
               </div>
             </form>
           )}
@@ -987,6 +1015,20 @@ export function MinimalVoiceWorkspace() {
 
         {!creating && (
         <div className="flex flex-wrap items-center justify-center gap-3">
+          {heroMode === "plan" ? (
+            <button
+              type="button"
+              onClick={async () => {
+                stopPreview();
+                if (selectedWorkstation && selectedWorkstation.id !== activeWorkstationId && !(await openWorkstation(selectedWorkstation))) return;
+                setPlanModeOpen(true);
+              }}
+              className="inline-flex min-h-[3.25rem] items-center gap-2.5 rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-[0.985]"
+            >
+              <Route className="h-4 w-4" />
+              Plan mode
+            </button>
+          ) : (
           <button
             type="button"
             onClick={async () => {
@@ -1002,8 +1044,9 @@ export function MinimalVoiceWorkspace() {
             <Mic className="h-4 w-4" />
             {selectedWorkstation && activeSessionId ? "Resume voice" : "Voice mode"}
           </button>
+          )}
 
-          {activeSessionId && !selectedWorkstation && (
+          {heroMode === "voice" && activeSessionId && !selectedWorkstation && (
             <button
               type="button"
               onClick={() =>
@@ -1061,6 +1104,22 @@ export function MinimalVoiceWorkspace() {
             setVoiceModeOpen(false);
             void checkHelper();
           }}
+        />
+      )}
+      {planModeOpen && (
+        <PlanMode
+          key={(activeWorkstation ?? selectedWorkstation)?.id ?? "no-document"}
+          title={selectedWorkstation?.name}
+          workstation={activeWorkstation ?? selectedWorkstation ?? null}
+          providerId={providerId}
+          model={model.trim()}
+          navigationSlot={planNavigationSlot}
+          onOpenNavigation={() => setRailOpen(true)}
+          onSwitchToVoice={() => {
+            setPlanModeOpen(false);
+            setVoiceModeOpen(true);
+          }}
+          onClose={() => setPlanModeOpen(false)}
         />
       )}
     </main>

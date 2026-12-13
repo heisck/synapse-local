@@ -10,12 +10,16 @@ export interface DrawnExtent { left: number; top: number; right: number; bottom:
 /**
  * Where `root`'s content is really drawn, in viewport px: the union of its text, its pictures and controls, and any
  * element with a visible box (a card's border or background). Wrappers that only lay out others are not counted, so
- * a full-width row of three small cards measures as the cards. Content hidden or faded out by a scene still counts: it keeps its
- * place, so a scene appearing does not move the rest. Null when nothing is drawn.
+ * a full-width row of three small cards measures as the cards.
+ *
+ * When `ignoreHidden` is false (default, used for layout centering), content hidden or faded out by a scene still
+ * counts so revealing a later scene never shifts earlier ones. When `ignoreHidden` is true (used for floating caption
+ * placement), `.synapse-scene-off` / `visibility: hidden` / `opacity: 0` elements are skipped so captions can use the
+ * genuinely empty space on screen.
  *
  * Self-contained (widget pages run its source text), DOM only, and capped at `limit` elements.
  */
-export function measureDrawnExtent(root: Element, limit = 800): DrawnExtent | null {
+export function measureDrawnExtent(root: Element, limit = 800, ignoreHidden = false): DrawnExtent | null {
   const DRAWN_WHOLE = /^(IMG|SVG|CANVAS|VIDEO|INPUT|BUTTON|SELECT|TEXTAREA|IFRAME|PROGRESS|METER|svg)$/;
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, seen = 0;
   const add = (rect: { left: number; top: number; right: number; bottom: number; width: number; height: number }) => {
@@ -43,9 +47,8 @@ export function measureDrawnExtent(root: Element, limit = 800): DrawnExtent | nu
     const el = node as Element;
     if (/^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(el.tagName)) return;
     const look = getComputedStyle(el);
-    // Hidden by a scene (visibility or opacity) still holds its place, so it counts: Haiku's arch_split hides the back
-    // half of a centred row until scene 2, and centring only the front half pushed the row off the right.
     if (look.display === "none") return;
+    if (ignoreHidden && (el.classList.contains("synapse-scene-off") || look.visibility === "hidden" || parseFloat(look.opacity) < 0.05)) return;
     if (DRAWN_WHOLE.test(el.tagName)) { add(el.getBoundingClientRect()); return; }
     if (el !== root && visibleBox(look)) { add(el.getBoundingClientRect()); return; }
     for (const child of Array.from(el.childNodes)) walk(child);

@@ -51,7 +51,7 @@ export function measureWidgetNeed(frame: HTMLElement, natural: number, viewHeigh
  * that leaves its page (its runtime says "leaving", or the frame loads a second time) is no longer trusted: its
  * messages are ignored and the frame is reset to the widget's own HTML. A second escape stops the widget for good.
  */
-export function WidgetFrame({ id, html, onSend, onNeed }: { id: string; html: string; onSend?: (id: string, text: string) => void; onNeed?: (id: string, need: BoxNeed) => void }) {
+export function WidgetFrame({ id, html, onSend, onNeed, onError }: { id: string; html: string; onSend?: (id: string, text: string) => void; onNeed?: (id: string, need: BoxNeed) => void; onError?: (id: string, message: string) => void }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   // Errors belong to one document: a corrected widget starts clean.
   const [errorLog, setErrorLog] = useState<{ doc: string; list: string[] }>({ doc: "", list: [] });
@@ -67,6 +67,8 @@ export function WidgetFrame({ id, html, onSend, onNeed }: { id: string; html: st
   useEffect(() => { sendRef.current = onSend; }, [onSend]);
   const needRef = useRef(onNeed);
   useEffect(() => { needRef.current = onNeed; }, [onNeed]);
+  const errorRef = useRef(onError);
+  useEffect(() => { errorRef.current = onError; }, [onError]);
 
   // A layout effect: attached before the frame's first load can fire, so the load count is right.
   useLayoutEffect(() => {
@@ -75,7 +77,10 @@ export function WidgetFrame({ id, html, onSend, onNeed }: { id: string; html: st
     let ready = false, left = false, loads = 0;
     const queued: Array<{ name: string; args: unknown }> = [];
     const post = (name: string, args: unknown) => frame.contentWindow?.postMessage({ synapseWidget: 1, type: "command", name, args }, "*");
-    const addError = (message: string) => setErrorLog((prev) => ({ doc: srcDoc, list: [...(prev.doc === srcDoc ? prev.list : []), message].slice(-MAX_SHOWN_ERRORS) }));
+    const addError = (message: string) => {
+      setErrorLog((prev) => ({ doc: srcDoc, list: [...(prev.doc === srcDoc ? prev.list : []), message].slice(-MAX_SHOWN_ERRORS) }));
+      errorRef.current?.(id, message);
+    };
     let readyTimer: ReturnType<typeof setTimeout> | undefined;
     const live: LiveWidget = {
       commands: [],

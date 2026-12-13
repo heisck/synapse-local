@@ -249,6 +249,34 @@ describe("MinimalVoiceWorkspace", () => {
         records = records.filter((w) => w.id !== one[1]);
         return Response.json({ removed: true });
       }
+      if (url.startsWith("/api/plan/")) {
+        return Response.json({
+          workstation: records[0],
+          map: {
+            version: 1,
+            fingerprint: "f".repeat(64),
+            workstationId: "ws-a",
+            title: "Cardiac deck",
+            pageCount: 12,
+            mappedThroughPage: 12,
+            status: "ready",
+            updatedAt: "2026-12-12T00:00:00Z",
+            skippedPages: [],
+            sections: [
+              {
+                id: "sec-1",
+                title: "Heart Basics",
+                summary: "Chambers",
+                nodes: [
+                  { id: "node-1", index: 1, sectionId: "sec-1", kind: "lesson", title: "Chambers", goal: "Learn heart chambers", pages: [1, 2], concepts: ["Atria"], hasDiagram: false, estimatedMinutes: 4 },
+                ],
+              },
+            ],
+          },
+          progress: { version: 1, fingerprint: "f".repeat(64), xp: 0, streak: 0, completedNodes: {}, conceptStats: {}, celebrationCursor: { lesson: 0, activity: 0, milestone: 0 }, updatedAt: "2026-12-12T00:00:00Z" },
+          cachedNodeIds: [],
+        });
+      }
       throw new Error("offline");
     }));
 
@@ -262,6 +290,29 @@ describe("MinimalVoiceWorkspace", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(calls.filter((call) => call.method === "PATCH")).toEqual([]);
     expect(screen.getByRole("button", { name: "Voice mode" })).toBeTruthy();
+
+    // Clicking the mascot flips the main button to Plan mode, which opens the full-bleed trail and hides the collapsed navbar.
+    fireEvent.click(screen.getByRole("button", { name: "Switch to plan mode" }));
+    expect(screen.queryByRole("button", { name: "Voice mode" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Plan mode" }));
+    const plan = await screen.findByRole("dialog", { name: "Plan mode" });
+    expect(screen.getByTestId("workstation-rail").hasAttribute("inert")).toBe(true);
+    expect(await within(plan).findByTestId("trail-node-1")).toBeTruthy();
+    // Clicking the mascot head on the trail opens the nav rail, and clicking the workstation returns to the mascot landing screen.
+    fireEvent.click(within(plan).getByRole("button", { name: "Open workstations" }));
+    const expandedRail = screen.getByTestId("workstation-rail");
+    expect(expandedRail.getAttribute("data-expanded")).toBe("true");
+    fireEvent.click(within(expandedRail).getByRole("button", { name: /^Cardiac deck/ }));
+    expect(screen.queryByRole("dialog", { name: "Plan mode" })).toBeNull();
+    expect(screen.getByTestId("workstation-rail").hasAttribute("inert")).toBe(false);
+    // Reopening Plan mode and pressing Escape also exits cleanly.
+    fireEvent.click(screen.getByRole("button", { name: "Plan mode" }));
+    expect(await screen.findByRole("dialog", { name: "Plan mode" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Plan mode" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Switch to voice mode" }));
+    expect(screen.getByRole("button", { name: "Voice mode" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Plan mode" })).toBeNull();
     expect(screen.queryByText(/uv run voice-helper/)).toBeNull();
     expect(screen.getByRole("region", { name: "Model and voice" })).toBeTruthy();
 
@@ -284,7 +335,11 @@ describe("MinimalVoiceWorkspace", () => {
     fireEvent.change(screen.getByLabelText("Workstation name"), { target: { value: "Neuro" } });
     fireEvent.change(screen.getByLabelText("Document"), { target: { files: [new File(["%PDF-1.4"], "neuro lecture.pdf", { type: "application/pdf" })] } });
     expect(screen.getByText("neuro lecture.pdf")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Create workstation" }));
+    // Create | Cancel is one split button, Create first.
+    const createActions = screen.getByRole("group", { name: "New workstation actions" });
+    expect(within(createActions).getAllByRole("button").map((b) => b.textContent)).toEqual(["Create", "Cancel"]);
+    expect(screen.getByRole("button", { name: "Switch to plan mode" })).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
     expect(await screen.findByRole("heading", { name: "Neuro" })).toBeTruthy();
     expect(calls).toContainEqual(expect.objectContaining({ url: "/api/workstations/upload?fileName=neuro+lecture.pdf&name=Neuro", method: "POST" }));
     expect(screen.getByTestId("hero-mascot").getAttribute("data-shrunk")).toBe("false");
@@ -295,7 +350,7 @@ describe("MinimalVoiceWorkspace", () => {
     window.localStorage.setItem("synapse-local:history:ws-b", "[]");
     fireEvent.click(within(rail).getByRole("button", { name: "Actions for Cardiac deck" }));
     fireEvent.click(within(rail).getByRole("menuitem", { name: /Clear history/ }));
-    fireEvent.click(within(rail).getByRole("menuitem", { name: /Clear all history/ }));
+    fireEvent.click(within(rail).getByRole("menuitem", { name: "Accept" }));
     expect(window.localStorage.getItem("synapse-local:history:ws-a")).toBeNull();
     expect(window.localStorage.getItem("synapse-local:history:ws-b")).toBe("[]");
     expect(screen.getByText(/History of Cardiac deck cleared. The model.s context and your layout are kept/)).toBeTruthy();
@@ -310,7 +365,7 @@ describe("MinimalVoiceWorkspace", () => {
 
     fireEvent.click(within(rail).getByRole("button", { name: "Actions for Cardiac deck" }));
     fireEvent.click(within(rail).getByRole("menuitem", { name: /Remove workstation/ }));
-    fireEvent.click(within(rail).getByRole("menuitem", { name: /Remove\? Your file is kept/ }));
+    fireEvent.click(within(rail).getByRole("menuitem", { name: "Accept" }));
     await waitFor(() => expect(calls).toContainEqual({ url: "/api/workstations/ws-a", method: "DELETE", body: undefined }));
   });
 

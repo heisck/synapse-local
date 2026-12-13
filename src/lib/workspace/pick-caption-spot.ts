@@ -137,7 +137,9 @@ function nudgeClear(at: Rect, fromBottom: boolean, blocked: readonly Rect[]): nu
  * least drawing wins, and covering only the page picture beats covering anything the model drew. Among spots that hide
  * nothing, one outside every box frame beats one over a box's empty part; ties go to the wider card, then the earlier spot in ORDER, and a narrower card must hide
  * NARROW_GAIN of its area less. Keeps `current` at the card's present width unless another place hides at least
- * MOVE_GAIN of the card's area less. `width` is returned only for a size narrower than the widest.
+ * MOVE_GAIN of the card's area less. `width` is returned only for a size narrower than the widest. `hold` (the board did
+ * not change, only the card's words did) keeps `current` unless the card there now covers the model's drawing and
+ * another spot does not.
  */
 export function pickCaptionSpot(
   board: { width: number; height: number },
@@ -146,6 +148,7 @@ export function pickCaptionSpot(
   current?: CaptionSpot,
   blocked: readonly Rect[] = [],
   sizes: readonly { width: number; height: number }[] = [card],
+  hold = false,
 ): CaptionPlace {
   const places: (CaptionPlace & { hidden: number; tier: number; height: number; width: number })[] = [];
   for (const size of sizes) {
@@ -164,7 +167,10 @@ export function pickCaptionSpot(
       }
       // Outside every box, then over a box's empty part, then only the page, then the model's drawing (tier 0 to 3).
       const tier = model > 1 ? 3 : page > 1 ? 2 : framed > 1 ? 1 : 0;
-      const hidden = tier === 3 ? model + PAGE_COST * page : tier === 2 ? page : framed;
+      // Over a box's empty part the card hides nothing drawn, so what counts is the share of the card over frames, not
+      // its area: by area a narrower card always won, and the card's width and spot followed each caption's length
+      // (owner's screencast, 2026-12-12: "the transcript box was hopping around").
+      const hidden = tier === 3 ? model + PAGE_COST * page : tier === 2 ? page : (framed / (size.width * size.height)) * card.width * card.height;
       const shift = tier === 0 ? shiftToFreeSpan(moved, board, drawn, blocked) : 0;
       places.push({ spot, nudge, width: size.width, height: size.height, tier, hidden, ...(shift ? { shift } : {}) });
     }
@@ -181,7 +187,9 @@ export function pickCaptionSpot(
   }
   const kept = places.find((place) => place.spot === current && Math.abs(place.width - card.width) < 1);
   const keepable = kept && kept !== best && kept.tier === best.tier;
-  const chosen = keepable && kept.hidden - best.hidden < MOVE_GAIN * card.width * card.height ? kept : best;
+  // Holding (only the card's words changed): it stays unless its words now cover the model's drawing and some spot does not.
+  const held = hold && kept && (kept.tier < 3 || best.tier === 3);
+  const chosen = held || (keepable && kept.hidden - best.hidden < MOVE_GAIN * card.width * card.height) ? kept! : best;
   const widest = sizes[0]?.width ?? card.width;
   return { spot: chosen.spot, nudge: chosen.nudge, ...(sizes.length > 1 && chosen.width < widest ? { width: chosen.width } : {}), ...(chosen.shift ? { shift: chosen.shift } : {}) };
 }
@@ -198,21 +206,50 @@ export function placeCaptionOnBoard(
   measure: (root: Element) => Edges | null,
   focus: readonly string[] = [],
   current?: CaptionSpot,
-): (CaptionPlace & { drawn: DrawnRect[]; rect: Rect }) | null {
+): (CaptionPlace & { drawn: DrawnRect[]; rect: Rect; boardKey: string }) | null {
   const space = area.getBoundingClientRect();
   if (!space.width || !space.height) return null;
   const mascot = document.querySelector("[data-testid=corner-mascot]")?.getBoundingClientRect();
   const blocked = mascot && mascot.width ? [{ left: mascot.left - space.left, top: mascot.top - space.top, width: mascot.width, height: mascot.height }] : [];
-  const own = { width: card.offsetWidth, height: card.offsetHeight };
   const words = card.querySelector<HTMLElement>("[data-caption-words]");
+  const lineHeight = words ? parseFloat(getComputedStyle(words.querySelector("p:not(.sr-only)") ?? words).lineHeight) : NaN;
+  const own = planCaptionSize({ width: card.offsetWidth, height: card.offsetHeight }, words?.offsetHeight ?? 0, lineHeight);
   const fixed = Boolean(card.querySelector("[data-caption-card][data-open], [data-caption-shown]"));
-  const sizes = fixed || !words ? [own] : captionSizes(space, { ...own, textHeight: words.offsetHeight });
   const drawn = measureBoardDrawing(board, space, measure, focus);
-  const place = pickCaptionSpot(space, own, drawn, current, blocked, sizes);
+  const boardKey = describeBoardForCaption(space, drawn, blocked);
+  // The board is as it was when the card was last placed, so only the card's own words changed: it keeps its spot and
+  // width (owner's screencast, 2026-12-12: each new caption moved and resized the card). The board stores the key.
+  const hold = current !== undefined && card.dataset.captionBoard === boardKey;
+  const sizes = hold || fixed || !words ? [own] : captionSizes(space, own);
+  const place = pickCaptionSpot(space, own, drawn, current, blocked, sizes, hold);
   const size = sizes.find((each) => each.width === (place.width ?? sizes[0].width)) ?? own;
   const at = captionSpotPosition(place.spot, space, size);
   const top = at.top + (place.spot.startsWith("bottom") ? -place.nudge : place.nudge);
-  return { ...place, drawn, rect: { left: at.left + (place.shift ?? 0), top, width: size.width, height: size.height } };
+  // Held at the narrowed width it already has: keep saying that width, or the card would spring back to full width.
+  const width = hold && card.dataset.captionWidth && card.dataset.captionWidth !== "full" ? Number(card.dataset.captionWidth) : place.width;
+  return { ...place, ...(width ? { width } : {}), drawn, boardKey, rect: { left: at.left + (place.shift ?? 0), top, width: size.width, height: size.height } };
+}
+
+/** Lines of words the card is placed for: a caption shows up to about three (CAPTION_MAX_WORDS). */
+export const CAPTION_PLANNED_LINES = 3;
+
+/**
+ * The card's size to place: as tall as it is with CAPTION_PLANNED_LINES of words, or taller when it already is. Placed
+ * at its present height, a one-line caption sat where a three-line one then covered the drawing, and the card jumped
+ * as each sentence grew (owner's screencast, 2026-12-12). `textHeight` is the words' share of `card.height`.
+ */
+export function planCaptionSize(card: { width: number; height: number }, textHeight: number, lineHeight: number): { width: number; height: number; textHeight: number } {
+  const planned = Number.isFinite(lineHeight) && lineHeight > 0 ? Math.max(textHeight, Math.ceil(lineHeight * CAPTION_PLANNED_LINES)) : textHeight;
+  return { width: card.width, height: card.height - textHeight + planned, textHeight: planned };
+}
+
+/**
+ * What the card is placed against, as text: the board's size, each drawn rect and the mascot, to the pixel. The same
+ * text means the board has not changed since the card was last placed.
+ */
+export function describeBoardForCaption(space: { width: number; height: number }, drawn: readonly DrawnRect[], blocked: readonly Rect[]): string {
+  const rect = (r: Rect) => [r.left, r.top, r.width, r.height].map(Math.round).join(",");
+  return [`${Math.round(space.width)}x${Math.round(space.height)}`, ...drawn.map((r) => `${r.id ?? ""}${r.frame ? "f" : r.page ? "p" : ""}${r.weight ?? ""}:${rect(r)}`), ...blocked.map((r) => `m:${rect(r)}`)].join(" ");
 }
 
 type Edges = { left: number; top: number; right: number; bottom: number };

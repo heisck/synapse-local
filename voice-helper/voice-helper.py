@@ -47,7 +47,6 @@ import inspect
 import io
 import json
 import re
-import resource
 import sys
 import threading
 import time
@@ -56,6 +55,11 @@ from collections.abc import Callable, Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
+
+try:
+    import resource
+except ImportError:  # Windows does not ship Unix's `resource` module.
+    resource = None  # type: ignore[assignment]
 
 VERSION = 1
 DEFAULT_PORT = 18230
@@ -106,8 +110,12 @@ def log(message: str) -> None:
 
 
 def memory_mb() -> tuple[int, int]:
-    """Current RSS and peak RSS in MiB (Linux /proc fallback to ru_maxrss)."""
-    peak_mb = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024)
+    """Current RSS and peak RSS in MiB (cross-platform: Linux, macOS, Windows)."""
+    peak_mb = 0
+    if resource is not None:
+        raw_peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        # macOS reports ru_maxrss in bytes; Linux reports KiB.
+        peak_mb = int(raw_peak // (1024 * 1024) if sys.platform == "darwin" else raw_peak // 1024)
     rss_mb = peak_mb
     try:
         for line in Path("/proc/self/status").read_text(encoding="utf-8").splitlines():
@@ -651,6 +659,8 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"Any onnx-asr model name, '{PHONON_MODEL}' (run: {PHONON_INSTALL}), "
                              "or 'none' to run speech only.")
     parser.add_argument("--stt-threads", type=int, default=4)
+    parser.add_argument("--prefetch", action="store_true",
+                        help="Download and warm up local TTS and STT models, then exit.")
     args = parser.parse_args(argv)
 
     origins = args.origin or list(DEFAULT_ORIGINS)
@@ -661,6 +671,9 @@ def main(argv: list[str] | None = None) -> int:
         transcribe = load_phonon_transcriber(args.stt_threads, args.tts_threads)
     else:
         transcribe = load_transcriber(args.stt_model, args.stt_threads)
+    if args.prefetch:
+        log("all local TTS and STT models are cached and ready.")
+        return 0
     health = {
         "status": "ok",
         "name": "synapse-voice-helper",

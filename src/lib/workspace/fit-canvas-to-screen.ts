@@ -378,8 +378,10 @@ export function widgetFitScript(limits: { min: number; max: number } = FIT_SCALE
     const next = drawn ? centringShiftX({ left: 0, right: innerWidth }, { left: drawn.left - movedX, right: drawn.right - movedX }) : 0;
     // Content past the bottom (a page that scrolls) gives no slack, so it is not moved.
     const nextY = drawn ? centringShiftX({ left: 0, right: innerHeight }, { left: drawn.top - movedY, right: drawn.bottom - movedY }) : 0;
-    // Where it draws once moved, so the board can float the caption where it hides least (the board cannot look inside).
-    const extent = drawn ? [drawn.left - movedX + next, drawn.top - movedY + nextY, drawn.right - movedX + next, drawn.bottom - movedY + nextY].map(Math.round) : null;
+    // Where *visible* content draws once moved (ignoring hidden .synapse-scene-off future scenes), so the board can
+    // float Voice Mode's caption in the genuinely empty space instead of covering the active scene.
+    const visible = measureDrawnExtent(body, 800, true) || drawn;
+    const extent = visible ? [visible.left - movedX + next, visible.top - movedY + nextY, visible.right - movedX + next, visible.bottom - movedY + nextY].map(Math.round) : null;
     if (extent && extent.join() !== lastExtent) { lastExtent = extent.join(); parent.postMessage({ synapseWidget: 1, type: "drawn", left: extent[0], top: extent[1], right: extent[2], bottom: extent[3] }, "*"); }
     if (next === shiftX && nextY === shiftY) return;
     shiftX = next;
@@ -401,7 +403,7 @@ export function widgetFitScript(limits: { min: number; max: number } = FIT_SCALE
   addEventListener("load", () => {
     settle();
     new ResizeObserver(settle).observe(document.body);
-    new MutationObserver(settleSoon).observe(document.body, { childList: true, subtree: true, characterData: true });
+    new MutationObserver(settleSoon).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["class", "style"] });
     addEventListener("resize", settle);
   });
 })();`;

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { WorkstationRail, groupWorkstations } from "@/components/workspace/workstation-rail";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
@@ -96,8 +96,18 @@ describe("WorkstationRail", () => {
     open();
     fireEvent.click(screen.getByRole("menuitem", { name: /Clear history/ }));
     expect(h.onClearHistory).not.toHaveBeenCalled(); // asks once more: it cannot be undone
-    fireEvent.click(screen.getByRole("menuitem", { name: /Clear all history\? This cannot be undone/ }));
+    // The row asks in place, Accept | Cancel, so the menu keeps its size; Cancel brings the row back.
+    const confirm = screen.getByRole("group", { name: "Clear all history? This cannot be undone" });
+    expect(screen.getByText("You sure?")).toBeTruthy();
+    expect(document.activeElement).toBe(within(confirm).getByRole("menuitem", { name: "Cancel" }));
+    fireEvent.click(within(confirm).getByRole("menuitem", { name: "Cancel" }));
+    expect(screen.queryByRole("group", { name: /Clear all history/ })).toBeNull();
+    expect(screen.getByRole("menu")).toBeTruthy();
+    expect(h.onClearHistory).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("menuitem", { name: /Clear history/ }));
+    fireEvent.click(within(screen.getByRole("group", { name: /Clear all history/ })).getByRole("menuitem", { name: "Accept" }));
     expect(h.onClearHistory).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).toBeNull();
     open();
     fireEvent.click(screen.getByRole("menuitem", { name: /Forget model context/ }));
     expect(h.onForgetContext).toHaveBeenCalledTimes(1);
@@ -139,7 +149,7 @@ describe("WorkstationRail", () => {
     expect(h.onExpandedChange).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Actions for deck" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Remove workstation/ }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Remove\? Your file is kept/ }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Remove workstation? Your file is kept" })).getByRole("menuitem", { name: "Accept" }));
     expect(h.onRemove).toHaveBeenCalledWith(expect.objectContaining({ id: "deck" }));
   });
 

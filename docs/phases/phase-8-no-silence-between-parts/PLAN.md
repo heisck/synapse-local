@@ -86,6 +86,9 @@ The owner also asked (same day) for better spatial awareness and attention to de
     - Holding the builder's layout until the cue: no failure seen, and it is a large change.
     - Resetting the builder session each plan: needs a latency and cache measurement first.
     - `SLIDE_SIDE_MAX_SHARE` 0.7 to 0.55: an owner call, since the owner set the demo at about 60%.
+23. **The reply card is placed for a full caption and holds its spot while only its words change (owner's screencast, 2026-12-12: "the transcript box was hopping around").** Three causes, each fixed: the card was placed at its current height, so a caption that grew to three lines no longer fit its spot and jumped; it was placed again whenever its own size changed and its spot reset each reply; and over a box's empty frame part it scored the area covered, so a narrower card always "won" and the width changed caption by caption. Now `planCaptionSize` places the card as if it held three lines (`CAPTION_PLANNED_LINES`, the caption window's 36 words), `describeBoardForCaption` keys the board (size, drawn rects, mascot) and while that key is unchanged the card keeps its spot and width unless it would cover the model's drawing, the spot carries over between replies, and a frame part costs its share of the card, not its area.
+24. **The voice brings an earlier box back with `show_earlier_boxes` (owner's screencast, 2026-12-12).** Asked "go back to the earlier diagram", the voice said the boards are kept, then planned it again, so the builder drew it from scratch with new words. Hidden boxes stay on the board and `[Now:]` lists them, but the voice had no tool to show one. `show_earlier_boxes {ids, keep?}` unhides 1 to 4 hidden boxes as they were and hides the rest except `keep` and the slide; its `set_canvas` is held for speech like any voice board change. It refuses an unknown id with the list it can bring back, and returns `onScreen` plus scene cues for a widget (it restarts at scene 1). Voice only: a single model brings a box back with `put_elements {id, hidden: false}`.
+25. **A hand-over line makes the lesson wait (owner's screencast, 2026-12-12).** The owner asked to go section by section and wait for "continue"; the model said "Tell me when you want the next step" and went straight on, because a lesson reply ending on a statement goes on (decision 48). The prompts now allow one short hand-over line, and no keep_teaching, only when the learner set that pace; `handedOverToTheLearner` hears such a line in the last two sentences ("tell me when", "let me know when", "when you're ready", "I'll wait", "take your time") and `nextLessonStep` then waits, with or without keep_teaching. Since the prompt bans the line otherwise, taking it at its word is safe.
 
 ## Code map
 
@@ -109,6 +112,8 @@ The owner also asked (same day) for better spatial awareness and attention to de
 | `src/lib/workspace/pick-caption-spot.ts`, `src/lib/tools/measure-workspace-scene.ts`, `src/lib/workspace/describe-screen-layout.ts` | Card widths, clear spots, and what the card hides and covers in the screen report |
 | `src/lib/voice/transcribe-while-speaking.ts`, `src/lib/voice/local-mic-vad.ts`, `src/components/workspace/caption-card.tsx` | Live learner words and the card's order |
 | `voice-helper/voice-helper.py`, `scripts/dev-with-voice-helper.mjs` | Opt-in Phonon-2 (`SYNAPSE_STT_MODEL`) |
+| `src/components/workspace/canvas-board.tsx`, `src/lib/workspace/pick-caption-spot.ts` | The card planned at three lines, held while the board is unchanged (decision 23) |
+| `src/lib/tools/workspace-tools.ts`, `src/lib/tools/teaching-prompt.ts`, `src/components/voice/voice-mode.tsx` | `show_earlier_boxes`; the learner's own pace (decisions 24, 25) |
 
 ## Chunks
 

@@ -69,6 +69,25 @@ describe("the reply card floats where it hides least of what the boxes draw (own
     expect(overlap(card().getBoundingClientRect(), mascot)).toBe(0);
   });
 
+  it("keeps its spot and width while the caption grows from one line to three (owner's screencast, 2026-12-12)", async () => {
+    const canvas = canvasOf([
+      { id: "frame", title: "Cash account", content: "Debit is the left side.", column: 1, row: 1 },
+      { id: "other", title: "Shelves", content: "Credit is the right side.", column: 2, row: 1 },
+    ], 2, 1);
+    const Captioned = ({ words }: { words: string }) => (
+      <div style={{ width: 1200, height: 700, display: "flex", flexDirection: "column" }}>
+        <CanvasBoard canvas={canvas} slide={null} reply={<div data-caption-words=""><p style={{ lineHeight: "24px", margin: 0 }}>{words}</p></div>} />
+      </div>
+    );
+    const screen = await render(<Captioned words="Debit is left." />);
+    const card = () => screen.container.querySelector<HTMLElement>("[aria-label=Reply]")!;
+    const where = () => { const box = card().getBoundingClientRect(); return { spot: card().dataset.captionSpot, left: Math.round(box.left), width: Math.round(box.width) }; };
+    const short = await settled(where);
+    await screen.rerender(<Captioned words={Array.from({ length: 30 }, () => "debit").join(" ")} />);
+    const long = await settled(where);
+    expect(long).toEqual(short);
+  });
+
   describe("on a full board it keeps off the box being taught (eval p5l, 2026-12-11)", () => {
     const page = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#eee"/></svg>');
     // A letterboxed page in a wide panel, as the slide viewer draws it (a plain <img>, as there).

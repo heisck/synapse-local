@@ -167,6 +167,7 @@ export function CanvasBoard({
   // stays on it, and the card keeps off it (FOCUS_WEIGHT).
   const focusRef = useRef<readonly string[]>([]);
   const placeRef = useRef<(() => void) | undefined>(undefined);
+  const lastSpotRef = useRef<CaptionSpot | undefined>(undefined);
   useEffect(() => {
     if (!pointAt?.ids.length) return;
     focusRef.current = pointAt.ids;
@@ -177,7 +178,9 @@ export function CanvasBoard({
   useLayoutEffect(() => {
     const board = boardRef.current, card = replyRef.current, area = board?.parentElement;
     if (!hasReply || !board || !card || !area || typeof ResizeObserver === "undefined") return;
-    let spot: CaptionSpot | undefined;
+    // The spot carries over from the last reply's card: each reply starting afresh moved the card for every new
+    // reply (owner's screencast, 2026-12-12).
+    let spot: CaptionSpot | undefined = lastSpotRef.current;
     // Boxes land, fit, centre and scroll over many frames: look again a moment after things settle.
     let queued = 0;
     const soon = () => { if (!queued) queued = window.setTimeout(() => { queued = 0; place(); }, 250); };
@@ -190,6 +193,8 @@ export function CanvasBoard({
       if (!placed) return;
       const next: CaptionPlace = { spot: placed.spot, nudge: placed.nudge, ...(placed.width ? { width: placed.width } : {}), ...(placed.shift ? { shift: placed.shift } : {}) };
       spot = next.spot;
+      lastSpotRef.current = next.spot;
+      card.dataset.captionBoard = placed.boardKey;
       setReplyPlace((was) => (was.spot === next.spot && was.nudge === next.nudge && was.width === next.width && was.shift === next.shift ? was : next));
     };
     place();

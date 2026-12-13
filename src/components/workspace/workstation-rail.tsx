@@ -6,6 +6,29 @@ import { SynapseLogo } from "@/components/brand/synapse-logo";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 import { cn } from "@/lib/utils";
 import { FadeScrollArea } from "@/components/workspace/fade-scroll-area";
+import { SPLIT_HALF_CLASS, SplitButton } from "@/components/ui/split-button";
+
+/**
+ * A menu row asking once more, at the row's own height so the menu does not grow: a short question and
+ * Accept | Cancel as one split button. Focus lands on Cancel, so a second Enter is safe.
+ */
+function ConfirmRow({ label, destructive = false, onAccept, onCancel }: { label: string; destructive?: boolean; onAccept: () => void; onCancel: () => void }) {
+  return (
+    <div className="flex min-h-9 w-full items-center justify-between gap-2 rounded-lg py-1 pl-2.5 pr-1">
+      <span className="whitespace-nowrap text-xs text-muted-foreground">You sure?</span>
+      <SplitButton label={label} className="rounded-lg">
+        <button type="button" role="menuitem" onClick={onAccept}
+          className={cn(SPLIT_HALF_CLASS, "px-2.5 py-1 text-xs", destructive ? "text-destructive hover:bg-destructive/10" : "text-secondary-foreground")}>
+          Accept
+        </button>
+        <button type="button" role="menuitem" autoFocus onClick={onCancel}
+          className={cn(SPLIT_HALF_CLASS, "px-2.5 py-1 text-xs text-muted-foreground hover:text-foreground")}>
+          Cancel
+        </button>
+      </SplitButton>
+    </div>
+  );
+}
 
 export const RAIL_COLLAPSED_PX = 72;
 export const RAIL_EXPANDED_PX = 300;
@@ -291,31 +314,31 @@ export function WorkstationRail({
                                   <item.icon className="h-4 w-4 text-muted-foreground" /> {item.label}
                                 </button>
                               ))}
-                              {/* Clearing history cannot be undone, so it asks once more, like Remove. */}
+                              {/* Clearing history and removing cannot be undone, so the row itself turns into Accept | Cancel. */}
+                              {confirming === "clear" ? (
+                                <ConfirmRow label="Clear all history? This cannot be undone" onAccept={() => { onClearHistory(w); closeMenu(); }} onCancel={() => setConfirming(null)} />
+                              ) : (
                               <button
                                 type="button"
                                 role="menuitem"
-                                onClick={() => {
-                                  if (confirming !== "clear") return setConfirming("clear");
-                                  onClearHistory(w);
-                                  closeMenu();
-                                }}
+                                onClick={() => setConfirming("clear")}
                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-accent/60"
                               >
-                                <Eraser className="h-4 w-4 text-muted-foreground" /> {confirming === "clear" ? "Clear all history? This cannot be undone" : "Clear history"}
+                                <Eraser className="h-4 w-4 text-muted-foreground" /> Clear history
                               </button>
+                              )}
+                              {confirming === "remove" ? (
+                                <ConfirmRow label="Remove workstation? Your file is kept" destructive onAccept={() => { onRemove(w); closeMenu(); }} onCancel={() => setConfirming(null)} />
+                              ) : (
                               <button
                                 type="button"
                                 role="menuitem"
-                                onClick={() => {
-                                  if (confirming !== "remove") return setConfirming("remove");
-                                  onRemove(w);
-                                  closeMenu();
-                                }}
+                                onClick={() => setConfirming("remove")}
                                 className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-destructive hover:bg-destructive/10"
                               >
-                                <Trash2 className="h-4 w-4" /> {confirming === "remove" ? "Remove? Your file is kept" : "Remove workstation"}
+                                <Trash2 className="h-4 w-4" /> Remove workstation
                               </button>
+                              )}
                             </div>
                           )}
                         </div>

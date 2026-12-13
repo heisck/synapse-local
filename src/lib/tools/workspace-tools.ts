@@ -35,6 +35,9 @@ import { describeScreenLayout } from "../workspace/describe-screen-layout";
 import { checkWidgetHtml } from "../widgets/check-widget-html";
 import { CANVAS_GAP_PX, columnsThatFit, packUsedRows } from "../workspace/fit-canvas-to-screen";
 
+/** At most this many earlier boxes come back at once: about one screen. */
+export const SHOW_EARLIER_MAX = 4;
+
 export type WorkspaceLayoutOption = VoiceLayout | "visual-only";
 
 export interface WorkspaceUiState {
@@ -127,7 +130,8 @@ export const PARTS_LIMITS = { parts: 6, titleChars: 80, showsAdvisedChars: 600, 
 const BUILDER_ONLY_TOOLS: ReadonlySet<string> = new Set(["put_elements", "arrange_elements", "remove_elements", "find_images", "find_videos"]);
 /** What the builder may call: it builds boxes and looks at the board and the page, and nothing the learner would see move. */
 const BUILDER_TOOLS: ReadonlySet<string> = new Set(["get_workspace_state", "get_page_index", "perceive_page", "put_elements", "find_images", "find_videos"]);
-const PARTS_TOOLS: ReadonlySet<string> = new Set(["build_parts", "show_part"]);
+/** The voice's board tools; a single model writes boxes itself (put_elements with hidden false brings one back). */
+const PARTS_TOOLS: ReadonlySet<string> = new Set(["build_parts", "show_part", "show_earlier_boxes"]);
 
 /** Whether `role` may call `toolName`: the voice cannot write boxes, the builder cannot move the lesson, and only the voice plans parts. */
 export function toolAllowedForRole(toolName: string, role: ToolRole | undefined): boolean {
@@ -432,6 +436,20 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
       type: "object",
       properties: { id: { type: "string", description: "A part id from build_parts." } },
       required: ["id"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "show_earlier_boxes",
+    description:
+      "Bring back boxes shown earlier and hidden since (those [Now:] lists as hidden), exactly as they were, at once and timed to your voice: when the learner asks to go back to an earlier diagram, or you return to it. Never plan an earlier box again to bring it back. Other boxes on screen hide, except those in keep; the slide stays.",
+    parameters: {
+      type: "object",
+      properties: {
+        ids: { type: "array", minItems: 1, maxItems: SHOW_EARLIER_MAX, items: { type: "string" }, description: "Ids of hidden boxes to show again." },
+        keep: { type: "array", items: { type: "string" }, description: "Ids of boxes on screen to keep beside them." },
+      },
+      required: ["ids"],
       additionalProperties: false,
     },
   },
@@ -816,6 +834,50 @@ async function showPartCall(args: Record<string, unknown>, deps: ToolExecutionDe
   };
 }
 
+/**
+ * show_earlier_boxes: hidden boxes come back as they were, with no builder (owner's screencast, 2026-12-12: asked to
+ * bring back an earlier diagram, the voice planned it again and the builder drew it from scratch, with new words).
+ * The voice's board change is held until its speech gets here, like any other.
+ */
+function showEarlierBoxesCall(args: Record<string, unknown>, deps: ToolExecutionDeps): ToolExecutionResult {
+  const fail = (error: string): ToolExecutionResult => {
+    console.warn("[WorkspaceTools] show_earlier_boxes refused", { error });
+    return { ok: false, result: { error } };
+  };
+  const { ids, keep = [] } = args;
+  if (!Array.isArray(ids) || !ids.length || ids.length > SHOW_EARLIER_MAX || ids.some((id) => typeof id !== "string")) return fail(`ids must be a list of 1 to ${SHOW_EARLIER_MAX} box ids.`);
+  if (!Array.isArray(keep) || keep.some((id) => typeof id !== "string")) return fail("keep must be a list of box ids on screen.");
+  const canvas = deps.getUiState().canvas ?? EMPTY_CANVAS;
+  const byId = new Map(canvas.elements.map((element) => [element.id, element]));
+  const wanted = [...new Set(ids as string[])];
+  const missing = wanted.filter((id) => !byId.has(id));
+  if (missing.length) {
+    const hidden = canvas.elements.filter((element) => element.hidden && element.kind !== "slide").map((element) => element.id);
+    return fail(`Not on the board, so it cannot come back: ${missing.map((id) => id.slice(0, 40)).join(", ")}. Hidden boxes you can bring back: ${hidden.join(", ") || "none"}. A box that is gone must be planned again with build_parts.`);
+  }
+  if (wanted.some((id) => byId.get(id)!.kind === "slide")) return fail("The slide is not a box to bring back: turn to a page with show_page.");
+  const cleared = hideBoxesExcept(canvas, new Set([...(keep as string[]), ...wanted]));
+  const shown = putCanvasElements(cleared.canvas, wanted.map((id) => ({ id, hidden: false })));
+  if (!shown.ok) return fail(shown.error);
+  const room = makeRoomOnScreen(shown.canvas, new Set(wanted));
+  deps.applyCommand({ type: "set_canvas", canvas: room.canvas });
+  const boxes = wanted.map((id) => room.canvas.elements.find((element) => element.id === id)!);
+  console.info("[WorkspaceTools] earlier boxes shown again", { ids: wanted, hidden: [...cleared.hidden, ...room.hidden] });
+  return {
+    ok: true,
+    result: {
+      shown: `${wanted.join(", ")} ${wanted.length === 1 ? "comes" : "come"} back as your voice reaches this point, as ${wanted.length === 1 ? "it was" : "they were"}. Talk about it again from what the learner asked.`,
+      onScreen: boxes.map((box) => `${box.id}: ${describeBoxAsText(box, BOX_TEXT_CHARS.state)}`),
+      ...(cleared.hidden.length || room.hidden.length ? { hidden: [...cleared.hidden, ...room.hidden] } : {}),
+      // A demonstration starts again at its first scene.
+      ...Object.fromEntries(boxes.filter((box) => box.kind === "widget").flatMap((box) => {
+        const controls = showPartControls(box.content);
+        return controls.scenes || controls.commands ? [[box.id, controls]] : [];
+      })),
+    },
+  };
+}
+
 function showPartControls(html: string): { scenes?: string; commands?: string[] } {
   const { scenes, commands } = describeWidgetScene(html, 1, 0);
   return {
@@ -881,6 +943,7 @@ export async function executeWorkspaceTool(
 
   if (toolName === "build_parts") return planPartsCall(args, deps);
   if (toolName === "show_part") return showPartCall(args, deps);
+  if (toolName === "show_earlier_boxes") return showEarlierBoxesCall(args, deps);
   if (toolName === "put_elements" || toolName === "arrange_elements" || toolName === "remove_elements") {
     const mended = toolName === "put_elements" && deps.correctImageUrl ? correctImageUrls(args.elements, deps.correctImageUrl) : { items: args.elements, ids: [] };
     if (mended.ids.length) {

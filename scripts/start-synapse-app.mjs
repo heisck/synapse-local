@@ -8,6 +8,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { findOnPath } from "./check-synapse-setup.mjs";
 import { findFreePort, hasUv, runTogether, voiceHelperFor } from "./dev-with-voice-helper.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -43,17 +44,18 @@ export function buildIsFresh(root = repoRoot) {
   return SOURCES.every((source) => newestChange(root, source) <= built);
 }
 
-/** Reads `--port <n>` and `--no-open`; anything else is refused so a typo is not silently ignored. */
+/** Reads `--port <n>`, `--no-open`, and `--browser`; anything else is refused so a typo is not silently ignored. */
 export function readAppArgs(argv) {
-  const options = { port: undefined, open: true };
+  const options = { port: undefined, open: true, browserTab: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--no-open") options.open = false;
+    else if (argv[i] === "--browser") options.browserTab = true;
     else if ((argv[i] === "--port" || argv[i] === "-p") && /^\d+$/.test(argv[i + 1] ?? "")) {
       const port = Number(argv[++i]);
       // 0 would let Next pick a port the helper and the browser never hear of.
       if (port < 1 || port > 65535) throw new Error(`Port ${port} is out of range. Use a port from 1 to 65535.`);
       options.port = port;
-    } else throw new Error(`Unknown option ${argv[i]}. Use --port <number> or --no-open.`);
+    } else throw new Error(`Unknown option ${argv[i]}. Use --port <number>, --browser, or --no-open.`);
   }
   return options;
 }
@@ -70,6 +72,47 @@ export function browserOpener(url, platform = process.platform) {
   if (platform === "darwin") return { command: "open", args: [url] };
   if (platform === "win32") return { command: "cmd", args: ["/c", "start", "", url] };
   return { command: "xdg-open", args: [url] };
+}
+
+/**
+ * Opens Synapse Local in a clean standalone app window (`--app=<url>`) via an installed Chromium-family
+ * browser when available, falling back smoothly to the user's default browser.
+ */
+export function appWindowOpener(url, { platform = process.platform, find = (cmd) => findOnPath(cmd, { platform }) } = {}) {
+  if (platform === "darwin") {
+    const macBrowsers = [
+      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+      "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+      "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    ];
+    for (const bin of macBrowsers) {
+      if (fs.existsSync(bin)) return { command: bin, args: [`--app=${url}`] };
+    }
+    return browserOpener(url, platform);
+  }
+
+  if (platform === "win32") {
+    const roots = [process.env.PROGRAMFILES, process.env["PROGRAMFILES(X86)"], process.env.LOCALAPPDATA].filter(Boolean);
+    const rels = [
+      path.join("Google", "Chrome", "Application", "chrome.exe"),
+      path.join("Microsoft", "Edge", "Application", "msedge.exe"),
+      path.join("BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+    ];
+    for (const root of roots) {
+      for (const rel of rels) {
+        const full = path.join(root, rel);
+        if (fs.existsSync(full)) return { command: full, args: [`--app=${url}`] };
+      }
+    }
+    return browserOpener(url, platform);
+  }
+
+  for (const bin of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "brave-browser", "microsoft-edge"]) {
+    const found = find(bin);
+    if (found) return { command: found, args: [`--app=${url}`] };
+  }
+  return browserOpener(url, platform);
 }
 
 async function waitUntilServing(url, ms = 60_000) {
@@ -113,9 +156,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (options.open) {
     waitUntilServing(url).then((serving) => {
       if (!serving) return log(`the app did not answer within a minute; open ${url} yourself once it is up.`);
-      const { command, args } = browserOpener(url);
+      const { command, args } = options.browserTab ? browserOpener(url) : appWindowOpener(url);
       const opener = spawn(command, args, { stdio: "ignore", detached: true });
-      opener.on("error", (error) => console.warn(`[app] could not open the browser (${error.message}); open ${url} yourself.`));
+      opener.on("error", (error) => console.warn(`[app] could not open the GUI (${error.message}); open ${url} yourself.`));
       opener.unref();
     });
   }

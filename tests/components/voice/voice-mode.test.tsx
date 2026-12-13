@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { KEEP_TEACHING_PAUSE_MS, MAX_KEPT_GOING_TURNS, VoiceMode, askedTheLearner, nextLessonStep, promisedToGoOn, type LessonReplyFacts } from "@/components/voice/voice-mode";
+import { KEEP_TEACHING_PAUSE_MS, MAX_KEPT_GOING_TURNS, VoiceMode, askedTheLearner, handedOverToTheLearner, nextLessonStep, promisedToGoOn, type LessonReplyFacts } from "@/components/voice/voice-mode";
 import { FRAMED_SPEECH_TYPE } from "@/lib/speech/pocket-tts-client";
 import { CURTAIN_DELAY_MS, CURTAIN_RETRY_LINGER_MS } from "@/components/workspace/use-build-curtain";
 import type { StartLocalMicVadOptions, VadHandle } from "@/lib/voice/local-mic-vad";
@@ -1524,6 +1524,19 @@ describe("VoiceMode", () => {
       it("tells a talk-only lesson reply to move on once, then stops", () => {
         expect(nextLessonStep(reply({ taught: false }))).toEqual({ next: "go-on", stalled: true, endedOnStatement: false });
         expect(nextLessonStep(reply({ taught: false, stalledTurns: 1 }))).toEqual({ next: "none" });
+      });
+      it("waits when the reply hands the lead to the learner, after keep_teaching or not (owner's screencast, 2026-12-12)", () => {
+        const handOver = "Credit is the right side. Take your time with this. Tell me when you want the next step.";
+        expect(nextLessonStep(reply({ text: handOver }))).toEqual({ next: "none" });
+        expect(nextLessonStep(reply({ keepGoing: true, text: handOver, textAfterKeepTeaching: "Tell me when you want the next part." }))).toEqual({ next: "wait-for-answer" });
+      });
+      it("hears a hand-over in the last two sentences only, not a passing 'when you're ready' earlier on", () => {
+        for (const said of ["Let me know when you want to continue.", "I'll wait for you to say continue.", "Whenever you're ready, we'll do the next section.", "Say next when you want the next one…", "Take your time. That is section one done."]) {
+          expect(handedOverToTheLearner(said)).toBe(true);
+        }
+        for (const said of ["When you're ready to pay, the till adds a debit. Then the cash account grows. The parser reads tokens.", "The tell-tale sign is a debit on the left.", "Next we look at credits.", ""]) {
+          expect(handedOverToTheLearner(said)).toBe(false);
+        }
       });
       it("holds at the limit of turns in a row", () => {
         expect(nextLessonStep(reply({ keepGoing: true, keptGoingTurns: 12 }))).toEqual({ next: "limit" });

@@ -11,6 +11,17 @@ const THEME_ICONS: Record<AppTheme, { icon: typeof Sun; label: string }> = {
   system: { icon: Monitor, label: "Match the system theme" },
 };
 
+/**
+ * Vertical pill corners per slot. The track is w-11 (44px) with a 1px border and 4px padding, so a cap concentric with
+ * its round end has a 17px radius. The top slot rounds its top that way and the bottom slot its bottom, so the pill
+ * follows the track's curve with no gap at the end; the other end shares the 26px slot height (17 + 9). Owner, 2026-12-12.
+ */
+const VERTICAL_PILL_RADIUS: Record<AppTheme, string> = {
+  light: "17px 17px 13px 13px / 17px 17px 9px 9px",
+  dark: "13px",
+  system: "13px 13px 17px 17px / 9px 9px 17px 17px",
+};
+
 /** Synapse's three-way theme switch, icons only. Vertical in the collapsed rail. */
 export function ThemeSwitch({ vertical = false }: { vertical?: boolean }) {
   const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "system" as const);
@@ -23,9 +34,10 @@ export function ThemeSwitch({ vertical = false }: { vertical?: boolean }) {
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute left-1 top-1 rounded-full bg-primary shadow-sm transition-transform duration-300 ease-out motion-reduce:transition-none"
+        data-testid="theme-pill"
+        className="pointer-events-none absolute left-1 top-1 rounded-full bg-primary shadow-sm transition-[transform,border-radius] duration-300 ease-out motion-reduce:transition-none"
         style={vertical
-          ? { width: "calc(100% - 0.5rem)", height: "calc((100% - 0.5rem) / 3)", transform: `translateY(${index * 100}%)` }
+          ? { width: "calc(100% - 0.5rem)", height: "calc((100% - 0.5rem) / 3)", transform: `translateY(${index * 100}%)`, borderRadius: VERTICAL_PILL_RADIUS[theme] }
           : { height: "calc(100% - 0.5rem)", width: "calc((100% - 0.5rem) / 3)", transform: `translateX(${index * 100}%)` }}
       />
       {APP_THEMES.map((value) => {

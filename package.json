@@ -1,7 +1,53 @@
 {
   "name": "synapse-local",
   "version": "0.1.0",
-  "private": true,
+  "description": "Local-first AI voice tutor, interactive visual canvas, and adaptive study workspace powered by your own AI CLI.",
+  "license": "MIT",
+  "author": "heisck <kelvinkwabenaparkingston@gmail.com>",
+  "homepage": "https://github.com/heisck/synapse-local#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/heisck/synapse-local.git"
+  },
+  "bugs": {
+    "url": "https://github.com/heisck/synapse-local/issues"
+  },
+  "keywords": [
+    "synapse",
+    "ai-tutor",
+    "voice-tutor",
+    "local-first",
+    "study",
+    "education",
+    "tts",
+    "stt",
+    "gemini-cli",
+    "claude-code",
+    "codex"
+  ],
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "bin": {
+    "synapse-local": "bin/synapse-local.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "public/celebrations/",
+    "scripts/",
+    "voice-helper/voice-helper.py",
+    "doc-helper/doc_helper.py",
+    "doc-helper/pptx_reader.py",
+    "next.config.ts",
+    "postcss.config.mjs",
+    "tsconfig.json",
+    "components.json",
+    "install.sh",
+    "install.ps1",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "postinstall": "node scripts/copy-vad-assets.mjs",
     "predev": "node scripts/copy-vad-assets.mjs",
@@ -11,7 +57,11 @@
     "build": "next build",
     "start": "next start",
     "app": "node scripts/start-synapse-app.mjs",
+    "setup": "node scripts/setup-synapse.mjs",
+    "update": "node scripts/update-synapse.mjs",
     "doctor": "node scripts/check-synapse-setup.mjs",
+    "desktop:dev": "npm --prefix desktop run dev",
+    "desktop:build": "npm run build && npm --prefix desktop run dist",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -25,11 +75,16 @@
     "@json-render/core": "^0.23.2",
     "@json-render/react": "^0.23.2",
     "@ricky0123/vad-web": "^0.0.30",
+    "@tailwindcss/postcss": "4.3.2",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
     "@xyflow/react": "^13.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framer-motion": "^12.42.2",
     "katex": "^0.17.0",
+    "lottie-web": "^5.13.0",
     "lucide-react": "^0.525.0",
     "next": "^16.4.6",
     "onnxruntime-web": "^1.27.0",
@@ -40,22 +95,18 @@
     "sharp": "^0.35.6",
     "shiki": "^4.6.1",
     "tailwind-merge": "^3.6.0",
+    "tailwindcss": "4.3.2",
+    "typescript": "^5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "4.3.2",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.2",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
     "@vitest/browser-playwright": "^4.1.10",
     "eslint": "^9",
     "eslint-config-next": "^16.4.6",
     "jsdom": "^30.0.1",
     "playwright": "^1.61.1",
-    "tailwindcss": "4.3.2",
-    "typescript": "^5",
     "vite": "8.1.4",
     "vitest": "4.1.10",
     "vitest-browser-react": "^2.3.0"
