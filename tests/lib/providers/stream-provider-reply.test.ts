@@ -137,7 +137,7 @@ describe("streamProviderReply provider checks", () => {
     await collect(streamProviderReply({ providerId: "gemini-cli", model: "flash", prompt: "hi" }, settingsPath));
 
     expect(streamGeminiCliReplyMock).toHaveBeenCalledWith(
-      expect.objectContaining({ command: "gemini", model: "flash", workingDirectory: expect.stringMatching(/provider-workdir[\/]gemini-cli[\/]plain$/) }),
+      expect.objectContaining({ command: "gemini", model: "flash", workingDirectory: expect.stringMatching(/provider-workdir[\\/]gemini-cli[\\/]plain$/) }),
     );
     expect(streamClaudeCodeReplyMock).not.toHaveBeenCalled();
   });
