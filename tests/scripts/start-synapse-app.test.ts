@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { appProcesses, appWindowOpener, browserOpener, buildIsFresh, findRunningInstance, instanceFilePath, readAppArgs } from "../../scripts/start-synapse-app.mjs";
+import { appProcesses, appWindowOpener, browserOpener, buildIsFresh, findRunningInstance, instanceFilePath, isSynapseLocalPage, readAppArgs } from "../../scripts/start-synapse-app.mjs";
 
 let root: string;
 const write = (relative: string, secondsAgo: number) => {
@@ -169,5 +169,16 @@ describe("one running copy per install", () => {
     const wrongShape = record(JSON.stringify({ pid: "x", port: 3005 }));
     expect(await findRunningInstance(wrongShape, { isAlive: () => true, isServing: async () => true })).toBeNull();
     expect(fs.existsSync(wrongShape)).toBe(false);
+  });
+});
+
+describe("isSynapseLocalPage", () => {
+  it("knows the Synapse Local page by its application-name tag", () => {
+    expect(isSynapseLocalPage('<head><meta name="application-name" content="Synapse Local"/><title>Synapse</title>')).toBe(true);
+  });
+
+  it("does not take another page that mentions Synapse for this app", () => {
+    expect(isSynapseLocalPage("<title>Synapse is running</title><p>Matrix Synapse homeserver</p>")).toBe(false);
+    expect(isSynapseLocalPage('<meta name="application-name" content="Synapse">')).toBe(false);
   });
 });

@@ -12,12 +12,15 @@
    - Windows: a Start Menu `.lnk`, plus a Desktop `.lnk` added once, made through PowerShell `WScript.Shell`.
 2. **The entry runs `node bin/synapse-local.mjs --from-app-menu`.** A menu launch has no terminal PATH, so the first terminal run saves its PATH folders in `~/.config/synapse-local/app-menu.json`. `restoreTerminalPath` puts them back, and then the provider CLIs are found.
    - Output goes to `~/.cache/synapse-local/app.log`.
-   - `SYNAPSE_NO_APP_MENU=1` turns the entry off, and `synapse-local remove-shortcuts` removes it.
+   - `SYNAPSE_NO_APP_MENU=1` turns the entry off. `synapse-local remove-shortcuts` removes it and records that in the state file, so later launches leave it off until `synapse-local add-shortcuts`.
+   - The entry runs the `node` found on PATH when that is the same file as the running one (`stableNodePath`), so a Homebrew upgrade that deletes the old versioned folder does not break it.
+   - Only absolute PATH folders are saved, and the latest terminal's folders replace the older ones.
    - `npx` runs never add one, because their folder is temporary.
-3. **One server per install.** `~/.cache/synapse-local/running-<hash>.json` holds the pid and port. A second launch opens a window on the running server instead of starting another one.
+3. **One server per install.** `~/.cache/synapse-local/running-<hash>.json` holds the pid and port. A second launch opens a window on the running server instead of starting another one. The running copy is recognised by its `application-name` meta tag ("Synapse Local"), not by any page that says "Synapse".
 4. **The app window owns the server's life.** The window opens in its own Chromium profile (`app-window` under the cache), so closing it ends the opener process.
    - If the opener ends after `HANDOFF_MS` (3 s), the window was closed and the server stops.
    - If it ends sooner, the window joined a browser that was already open. The server then keeps running until the terminal stops it.
+   - Known gap: on macOS, Chrome usually keeps running after its last window closes, so closing the window may not stop the server there. The fix is a page heartbeat with an idle stop; it needs a Mac to verify.
 5. **Windows stops the whole process tree** with `taskkill /T /F`, because killing `npm.cmd` alone leaves Next.js running.
 6. **Licence: GNU AGPL-3.0-only from 0.1.0-beta.2.** The owner wants to stop closed paid platforms built on Synapse Local, while open-source products stay fine. AGPL is open source (OSI) and makes anyone who runs a changed version as a network service publish its full source. A closed paid product on it is therefore not possible without a separate licence from the author.
    - A strict "no commercial use" licence such as PolyForm Noncommercial would not be open source. It was not chosen.

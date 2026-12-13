@@ -369,4 +369,47 @@ describe("PlanMode inline mascot voice ask & full-screen AI answer switch", () =
     fireEvent.keyDown(window, { key: "ArrowDown" });
     expect(await screen.findByTestId("plan-ai-answer-stage")).toBeTruthy();
   });
+
+  it("switches between the answer and the lesson with ArrowUp while the answer is still streaming", async () => {
+    installMockAudioContext();
+    mockTranscribe.mockResolvedValue("Explain the multiplier.");
+    const progress = createEmptyProgress(FINGERPRINT);
+    const encoder = new TextEncoder();
+    // The answer sends its first words and then stays open, as a slow model does.
+    const openStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(`event: text\ndata: ${JSON.stringify({ text: "The multiplier is the target entry divided by the pivot." })}\n\n`));
+      },
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/plan/ws-voice-ask") {
+          return new Response(JSON.stringify({ workstation: WORKSTATION, map: MAP, progress, cachedNodeIds: ["lesson-1"] }), { status: 200 });
+        }
+        if (url === "/api/plan/ws-voice-ask/nodes/lesson-1") {
+          return new Response(JSON.stringify({ content: CACHED_LESSON, cached: true }), { status: 200 });
+        }
+        if (url === "/api/plan/ws-voice-ask/ask") {
+          return new Response(openStream, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+        }
+        return new Response("{}", { status: 404 });
+      }),
+    );
+
+    render(<PlanMode title={WORKSTATION.name} workstation={WORKSTATION} providerId="claude-code" model="sonnet" onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByTestId("trail-node-1"));
+    expect(await screen.findByText(/stays fixed while rows below are updated/i)).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: " ", code: "Space" });
+    expect(await screen.findByTestId("plan-voice-ask-pill")).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Enter" });
+    expect(await screen.findByText(/target entry divided by the pivot/i)).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: "ArrowUp" });
+    await waitFor(() => expect(screen.queryByTestId("plan-ai-answer-stage")).toBeNull());
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    expect(await screen.findByTestId("plan-ai-answer-stage")).toBeTruthy();
+  });
 });

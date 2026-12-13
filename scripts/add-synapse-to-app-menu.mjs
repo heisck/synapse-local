@@ -33,8 +33,31 @@ export function appMenuStatePath(env = process.env, home = os.homedir()) {
   return path.join(config, "synapse-local", "app-menu.json");
 }
 
+/**
+ * The node a menu entry should run. `process.execPath` is the resolved real file, which for Homebrew or a
+ * versioned install is a folder that the next upgrade deletes. A `node` on PATH that is the same file (such as
+ * /opt/homebrew/bin/node) keeps working after an upgrade, so it is preferred.
+ */
+export function stableNodePath({ execPath = process.execPath, pathEnv = process.env.PATH, platform = process.platform } = {}) {
+  const real = (file) => {
+    try {
+      return fs.realpathSync(file);
+    } catch {
+      return null;
+    }
+  };
+  const target = real(execPath);
+  const name = platform === "win32" ? "node.exe" : "node";
+  for (const folder of (pathEnv ?? "").split(path.delimiter)) {
+    if (!path.isAbsolute(folder)) continue;
+    const candidate = path.join(folder, name);
+    if (candidate !== execPath && target && real(candidate) === target) return candidate;
+  }
+  return execPath;
+}
+
 /** What a menu entry starts, from this install. */
-export function launchTarget({ node = process.execPath, root = repoRoot } = {}) {
+export function launchTarget({ node = stableNodePath(), root = repoRoot } = {}) {
   return {
     node,
     bin: path.join(root, "bin", "synapse-local.mjs"),
@@ -199,6 +222,15 @@ function writeIfChanged(file, content, mode) {
   if (mode) fs.chmodSync(file, mode);
 }
 
+/** The absolute folders of a PATH, in order, without repeats: what a terminal launch saves for menu launches. */
+export function absolutePathFolders(pathValue, delimiter = path.delimiter) {
+  return mergePathFolders(
+    (pathValue ?? "").split(delimiter).filter((folder) => path.isAbsolute(folder)).join(delimiter),
+    "",
+    delimiter,
+  );
+}
+
 /** PATH folders, in order, without repeats or blanks. */
 export function mergePathFolders(first, second, delimiter = path.delimiter) {
   const seen = new Set();
@@ -228,7 +260,11 @@ function installLinux(target, locations) {
   return [locations.desktopEntry];
 }
 
+/** Versions before 0.1.0-beta.2 put a `.command` launcher here; the app bundle replaces it. */
+const legacyMacLauncher = (appBundle) => path.join(path.dirname(appBundle), `${APP_NAME}.command`);
+
 function installMac(target, locations, version) {
+  fs.rmSync(legacyMacLauncher(locations.appBundle), { force: true });
   const contents = path.join(locations.appBundle, "Contents");
   writeIfChanged(path.join(contents, "Info.plist"), macInfoPlist(version));
   writeIfChanged(path.join(contents, "MacOS", "synapse-local"), macLaunchScript(target), 0o755);
@@ -267,7 +303,9 @@ function windowsDesktopFolder() {
  * Adds or refreshes this install's app menu entries and saves the terminal's PATH folders. Never throws:
  * a menu entry is a convenience, so a failure is logged and Synapse starts anyway.
  * @param {{ platform?: string, env?: Record<string, string | undefined>, home?: string,
- *   target?: ReturnType<typeof launchTarget>, version?: string, fromAppMenu?: boolean, windowsDesktop?: string }} [options]
+ *   target?: ReturnType<typeof launchTarget>, version?: string, fromAppMenu?: boolean, windowsDesktop?: string,
+ *   addAgain?: boolean }} [options]
+ *   `addAgain` (from `synapse-local add-shortcuts`) undoes `remove-shortcuts`; without it a removal stays.
  */
 export function addSynapseToAppMenu({
   platform = process.platform,
@@ -277,14 +315,18 @@ export function addSynapseToAppMenu({
   version = "0.0.0",
   fromAppMenu = false,
   windowsDesktop,
+  addAgain = false,
 } = {}) {
   const reason = skipReason({ root: target.root, env, platform });
   if (reason) return { added: [], skipped: reason };
   const statePath = appMenuStatePath(env, home);
   try {
-    const state = readState(statePath);
+    const saved = readState(statePath);
+    if (saved.removed && !addAgain) return { added: [], skipped: "removed by synapse-local remove-shortcuts" };
+    // Adding again starts clean, so every entry (and the Windows Desktop shortcut) is written once more.
+    const state = addAgain ? {} : saved;
     // A menu launch's own PATH is the thin desktop one: keep the saved terminal PATH as it is.
-    const terminalPath = fromAppMenu ? state.terminalPath : mergePathFolders(env.PATH, state.terminalPath);
+    const terminalPath = fromAppMenu ? saved.terminalPath : absolutePathFolders(env.PATH);
     const pointsAt = { node: target.node, bin: target.bin, version: platform === "darwin" ? version : undefined };
     const unchanged = JSON.stringify(state.pointsAt) === JSON.stringify(pointsAt) && state.platform === platform;
 
@@ -299,7 +341,7 @@ export function addSynapseToAppMenu({
       for (const entry of added) log(`added ${APP_NAME} to your apps: ${entry}`);
     }
     const next = { platform, pointsAt, terminalPath, offeredDesktopShortcut: state.offeredDesktopShortcut || platform === "win32" };
-    if (JSON.stringify(next) !== JSON.stringify(state)) {
+    if (JSON.stringify(next) !== JSON.stringify(saved)) {
       fs.mkdirSync(path.dirname(statePath), { recursive: true });
       fs.writeFileSync(statePath, `${JSON.stringify(next, null, 2)}\n`);
     }
@@ -311,18 +353,24 @@ export function addSynapseToAppMenu({
 }
 
 /**
- * Takes away every app menu entry this module writes, and its state. Returns the paths removed.
+ * Takes away every app menu entry this module writes and records the removal, so later launches leave them off
+ * until `synapse-local add-shortcuts`. Returns the paths removed.
  * @param {{ platform?: string, env?: Record<string, string | undefined>, home?: string }} [options]
  */
 export function removeSynapseFromAppMenu({ platform = process.platform, env = process.env, home = os.homedir() } = {}) {
   const locations = appMenuLocations(platform, { env, home, windowsDesktop: platform === "win32" ? windowsDesktopFolder() : undefined });
+  const entries = Object.values(locations);
+  if (locations.appBundle) entries.push(legacyMacLauncher(locations.appBundle));
   const removed = [];
-  for (const entry of [...Object.values(locations), appMenuStatePath(env, home)]) {
+  for (const entry of entries) {
     if (fs.existsSync(entry)) {
       fs.rmSync(entry, { recursive: true, force: true });
       removed.push(entry);
     }
   }
+  const statePath = appMenuStatePath(env, home);
+  fs.mkdirSync(path.dirname(statePath), { recursive: true });
+  fs.writeFileSync(statePath, `${JSON.stringify({ ...readState(statePath), removed: true }, null, 2)}\n`);
   return removed;
 }
 

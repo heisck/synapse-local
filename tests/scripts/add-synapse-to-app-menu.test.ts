@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  absolutePathFolders,
   addSynapseToAppMenu,
   appMenuLocations,
   appMenuStatePath,
@@ -16,6 +17,7 @@ import {
   restoreTerminalPath,
   shellQuote,
   skipReason,
+  stableNodePath,
   windowsShortcutEnv,
 } from "../../scripts/add-synapse-to-app-menu.mjs";
 
@@ -110,6 +112,11 @@ describe("PATH folders", () => {
     expect(mergePathFolders(undefined, "/c", ":")).toBe("/c");
   });
 
+  it("keeps only absolute folders when saving a terminal PATH", () => {
+    expect(absolutePathFolders("/a:bin:./venv::/b:/a", ":")).toBe("/a:/b");
+    expect(absolutePathFolders(undefined, ":")).toBe("");
+  });
+
   it("adds the saved terminal folders after the menu launch's own", () => {
     const statePath = appMenuStatePath({ XDG_CONFIG_HOME: home }, home);
     fs.mkdirSync(path.dirname(statePath), { recursive: true });
@@ -179,19 +186,42 @@ describe("addSynapseToAppMenu on Linux", () => {
     expect(fs.existsSync(appMenuStatePath(env, home))).toBe(false);
   });
 
-  it("removes the entry and its state on remove-shortcuts", () => {
+  it("removes the entry on remove-shortcuts and leaves it off on later launches", () => {
     add();
     const removed = removeSynapseFromAppMenu({ platform: "linux", env, home });
-    expect(removed).toEqual([entryFile(), appMenuStatePath(env, home)]);
+    expect(removed).toEqual([entryFile()]);
     expect(fs.existsSync(entryFile())).toBe(false);
+    const later = add();
+    expect(later.added).toEqual([]);
+    expect(later.skipped).toMatch(/remove-shortcuts/);
+    expect(fs.existsSync(entryFile())).toBe(false);
+  });
+
+  it("adds the entry again on add-shortcuts after a removal", () => {
+    add();
+    removeSynapseFromAppMenu({ platform: "linux", env, home });
+    expect(add({ addAgain: true }).added).toEqual([entryFile()]);
+    expect(state().removed).toBeUndefined();
+    expect(add().added).toEqual([]);
+  });
+
+  it("replaces the saved terminal PATH with the latest terminal's absolute folders", () => {
+    add();
+    env.PATH = ["/opt/bin", "relative/bin", "/usr/bin"].join(path.delimiter);
+    add();
+    expect(state().terminalPath).toBe(["/opt/bin", "/usr/bin"].join(path.delimiter));
   });
 });
 
 describe.skipIf(process.platform === "win32")("addSynapseToAppMenu on macOS", () => {
-  it("builds a runnable app bundle in ~/Applications and rewrites it when the version changes", () => {
+  it("builds a runnable app bundle in ~/Applications, drops the old .command launcher, and rewrites it when the version changes", () => {
     const realIcon = launchTarget().iconPng;
+    const legacy = path.join(home, "Applications", "Synapse Local.command");
+    fs.mkdirSync(path.dirname(legacy), { recursive: true });
+    fs.writeFileSync(legacy, "#!/bin/sh\n");
     const result = addSynapseToAppMenu({ platform: "darwin", env, home, target: target({ iconPng: realIcon }), version: "1.0.0" });
     const bundle = path.join(home, "Applications", "Synapse Local.app");
+    expect(fs.existsSync(legacy)).toBe(false);
     expect(result.added).toEqual([bundle]);
     const script = path.join(bundle, "Contents", "MacOS", "synapse-local");
     expect(fs.statSync(script).mode & 0o111).toBeTruthy();
@@ -214,4 +244,27 @@ describe.runIf(process.platform === "win32")("addSynapseToAppMenu on Windows", (
     addSynapseToAppMenu({ platform: "win32", env: winEnv, home, target: launchTarget({ node: process.execPath, root: path.join(home, "moved") }), windowsDesktop: desktop });
     expect(fs.existsSync(desktopShortcut)).toBe(false);
   }, 60_000);
+});
+
+describe.skipIf(process.platform === "win32")("stableNodePath", () => {
+  it("prefers a node on PATH that links to the running binary, so an upgrade does not break the entry", () => {
+    const real = path.join(home, "Cellar", "node", "22.1.0", "bin");
+    const link = path.join(home, "homebrew", "bin");
+    fs.mkdirSync(real, { recursive: true });
+    fs.mkdirSync(link, { recursive: true });
+    fs.writeFileSync(path.join(real, "node"), "");
+    fs.symlinkSync(path.join(real, "node"), path.join(link, "node"));
+    const pathEnv = ["relative/bin", link, real].join(path.delimiter);
+    expect(stableNodePath({ execPath: path.join(real, "node"), pathEnv, platform: "linux" })).toBe(path.join(link, "node"));
+  });
+
+  it("keeps the running binary when no node on PATH is the same file", () => {
+    const other = path.join(home, "other");
+    fs.mkdirSync(other, { recursive: true });
+    fs.writeFileSync(path.join(other, "node"), "");
+    const execPath = path.join(home, "node-real");
+    fs.writeFileSync(execPath, "");
+    expect(stableNodePath({ execPath, pathEnv: other, platform: "linux" })).toBe(execPath);
+    expect(stableNodePath({ execPath, pathEnv: undefined, platform: "linux" })).toBe(execPath);
+  });
 });

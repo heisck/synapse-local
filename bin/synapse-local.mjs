@@ -9,6 +9,7 @@
  *   synapse-local update             Update to the latest version in one command
  *   synapse-local doctor             Check Node, uv, OCR models, provider CLIs, and ports
  *   synapse-local remove-shortcuts   Remove the app menu, Start Menu and Desktop entries
+ *   synapse-local add-shortcuts      Add them again after remove-shortcuts
  *   synapse-local --port <n>         Launch on a specific localhost port
  *   synapse-local --browser          Open in a normal browser tab instead of standalone app window
  *   synapse-local --no-open          Start server without opening a window
@@ -35,6 +36,7 @@ export function helpText(version = pkg.version) {
     "  synapse-local update                Update Synapse Local to the latest version",
     "  synapse-local doctor                Diagnose local setup and dependencies",
     "  synapse-local remove-shortcuts      Remove Synapse Local from your app menu",
+    "  synapse-local add-shortcuts         Add it to your app menu again",
     "",
     "Launch options:",
     "  --port, -p <number>                 Port to serve on (default: first free from 3000)",
@@ -75,7 +77,14 @@ async function main(argv) {
   if (cmd === "remove-shortcuts") {
     const removed = removeSynapseFromAppMenu();
     console.log(removed.length ? removed.map((entry) => `[synapse-local] removed ${entry}`).join("\n") : "[synapse-local] no app menu entries to remove.");
+    console.log("[synapse-local] they stay off; run synapse-local add-shortcuts to add them again.");
     return 0;
+  }
+
+  if (cmd === "add-shortcuts") {
+    const result = addSynapseToAppMenu({ version: pkg.version, addAgain: true });
+    if (result.skipped) console.log(`[synapse-local] not added (${result.skipped}).`);
+    return result.skipped ? 1 : 0;
   }
 
   if (cmd === "doctor") {
@@ -115,7 +124,8 @@ async function main(argv) {
   if (fromAppMenu) {
     const logFile = path.join(defaultCacheDir(), "app.log");
     fs.mkdirSync(path.dirname(logFile), { recursive: true });
-    const fd = fs.openSync(logFile, "w");
+    // Append: a second menu launch may only hand over to a copy that is still writing here.
+    const fd = fs.openSync(logFile, "a");
     stdio = ["ignore", fd, fd];
   }
   const res = spawnSync(process.execPath, [path.join(repoRoot, "scripts", "start-synapse-app.mjs"), ...appArgs], {

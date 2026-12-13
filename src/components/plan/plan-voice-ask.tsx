@@ -459,19 +459,29 @@ export function usePlanVoiceAsk({
     const captured = stopMicResources();
     if (!captured || captured.chunks.length === 0) return;
 
+    // Transcribing ends when the words are back, not when the answer finishes streaming: while it is on,
+    // Up/Down cannot switch between the answer and the lesson.
     setTranscribing(true);
+    let transcript: string;
     try {
       const pcm16k = resampleTo16k(captured.chunks, captured.sampleRate);
-      const transcript = await transcribeSpeechUtterance(pcm16k);
-      if (!transcript.trim()) {
-        setAiError("Didn't catch any speech. Try speaking a bit closer to the mic.");
-        return;
-      }
-      await askModel(transcript);
+      transcript = await transcribeSpeechUtterance(pcm16k);
     } catch (err) {
+      console.error("[PlanVoiceAsk] transcription failed", err);
       setAiError(err instanceof Error ? err.message : "Local Parakeet STT failed. Is the voice helper running?");
+      return;
     } finally {
       setTranscribing(false);
+    }
+    if (!transcript.trim()) {
+      setAiError("Didn't catch any speech. Try speaking a bit closer to the mic.");
+      return;
+    }
+    try {
+      await askModel(transcript);
+    } catch (err) {
+      console.error("[PlanVoiceAsk] answer failed", err);
+      setAiError(err instanceof Error ? err.message : "Failed to answer question.");
     }
   }, [recording, transcribing, stopMicResources, askModel]);
 

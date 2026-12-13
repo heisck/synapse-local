@@ -53,7 +53,7 @@ On the very first launch, `synapse-local` automatically runs full local setup:
 2. Downloads the local OCR & layout ONNX models (`~39 MB`) into `~/.cache/synapse-local/ocr-models/`.
 3. Pre-warms the local speech & document runtimes (**Pocket TTS**, **Kokoro-82M**, **Parakeet STT**, **PyPDFium2**, **ONNX Runtime**).
 4. Checks for an installed AI CLI — if none is found, asks whether you want to install **Gemini CLI** *(recommended if you don't have a paid subscription — free Google login)*, **OpenAI Codex CLI**, or **Claude Code**.
-5. Adds **Synapse Local** to your app menu (Linux app menu, macOS `~/Applications`, Windows Start Menu and Desktop) for your user, so next time you can open it like any other app. Closing its window stops the local server. Set `SYNAPSE_NO_APP_MENU=1` to skip this, or run `synapse-local remove-shortcuts` to remove the entries.
+5. Adds **Synapse Local** to your app menu (Linux app menu, macOS `~/Applications`, Windows Start Menu and Desktop) for your user, so next time you can open it like any other app. Closing its window stops the local server. Set `SYNAPSE_NO_APP_MENU=1` to skip this, or run `synapse-local remove-shortcuts` to remove the entries (they stay off until `synapse-local add-shortcuts`).
 6. Launches the app in a clean standalone desktop-style GUI window.
 
 ### Option 2 — One-Line Shell Installer (macOS, Linux, Windows)
@@ -115,7 +115,8 @@ npm install -g github:heisck/synapse-local
 | `synapse-local` | Launches Synapse Local in a standalone GUI window (runs first-time setup automatically) |
 | `synapse-local setup` | Runs full runtime setup (`--yes`, `--cli gemini\|codex\|claude\|skip`, `--skip-models`) |
 | `synapse-local update` | Updates Synapse Local to the latest version and rebuilds cleanly |
-| `synapse-local remove-shortcuts` | Removes the app menu, Start Menu and Desktop entries |
+| `synapse-local remove-shortcuts` | Removes the app menu, Start Menu and Desktop entries, and keeps them off |
+| `synapse-local add-shortcuts` | Adds the app menu entries again |
 | `synapse-local doctor` | Checks Node.js, packages, `uv`, installed AI CLIs, writable storage, and free ports |
 | `synapse-local --port 3100` | Runs on a specific localhost port |
 | `synapse-local --browser` | Opens in a regular browser tab instead of standalone app window |

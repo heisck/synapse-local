@@ -5,6 +5,8 @@ import { THEME_BOOT_SCRIPT } from "@/lib/theme/app-theme";
 
 export const metadata: Metadata = {
   title: "Synapse",
+  // Also how a launcher tells this app apart from anything else on a port (scripts/start-synapse-app.mjs).
+  applicationName: "Synapse Local",
   description: "Local-first voice learning workspace",
 };
 

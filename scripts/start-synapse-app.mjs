@@ -144,11 +144,16 @@ const processIsAlive = (pid) => {
   }
 };
 
-/** True when `url` answers with the Synapse page, not just anything on that port. */
+/** True for the Synapse Local page: its `application-name` meta tag, not any page that says "Synapse". */
+export function isSynapseLocalPage(html) {
+  return /<meta\s+name="application-name"\s+content="Synapse Local"/.test(html);
+}
+
+/** True when `url` answers with the Synapse Local page, not just anything on that port. */
 async function servesSynapse(url) {
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
-    return response.ok && (await response.text()).includes("Synapse");
+    return response.ok && isSynapseLocalPage(await response.text());
   } catch {
     return false;
   }
