@@ -1,5 +1,7 @@
 # Synapse Local
 
+> **Public Beta (`v0.1.0-beta.1`)** — This is our first public beta release. Core voice lessons, Plan Mode trails, local TTS/STT/OCR, and one-command setup work today, and we're actively polishing cross-OS edge cases and streaming speed. Issues and feedback are very welcome!
+
 **A free, open-source, local-first AI voice tutor and interactive study workspace.**
 
 Synapse Local turns your PDFs, PowerPoint decks (`.pptx`), and slide images into live voice lessons, visual diagrams, animated walkthroughs, and Duolingo-style study trails with interactive practice drills and exams — all running locally on your machine using **your own unmodified AI CLI** (Gemini CLI, Claude Code, Codex, or Antigravity).

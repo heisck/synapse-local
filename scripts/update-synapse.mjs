@@ -14,19 +14,34 @@ const PACKAGE_NAME = "synapse-local";
 const GITHUB_REPO = "heisck/synapse-local";
 const CHECK_TTL_MS = 24 * 60 * 60 * 1000;
 
-/** Returns 1 if a > b, -1 if a < b, 0 if equal (strips leading "v" and pre-release tags). */
+/** Returns 1 if a > b, -1 if a < b, 0 if equal (handles prerelease suffixes like `0.1.0-beta.2` > `0.1.0-beta.1` and `0.1.0` > `0.1.0-beta.1`). */
 export function compareSemver(a, b) {
-  const parse = (v) =>
-    String(v ?? "0.0.0")
-      .trim()
-      .replace(/^v/i, "")
-      .replace(/-.*$/, "")
-      .split(".")
-      .map((n) => Number.parseInt(n, 10) || 0);
-  const pa = parse(a);
-  const pb = parse(b);
+  const split = (v) => {
+    const clean = String(v ?? "0.0.0").trim().replace(/^v/i, "");
+    const dash = clean.indexOf("-");
+    const core = (dash >= 0 ? clean.slice(0, dash) : clean).split(".").map((n) => Number.parseInt(n, 10) || 0);
+    const pre = dash >= 0 ? clean.slice(dash + 1).split(".") : [];
+    return { core, pre };
+  };
+  const pa = split(a);
+  const pb = split(b);
   for (let i = 0; i < 3; i++) {
-    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0) ? 1 : -1;
+    if ((pa.core[i] ?? 0) !== (pb.core[i] ?? 0)) return (pa.core[i] ?? 0) > (pb.core[i] ?? 0) ? 1 : -1;
+  }
+  if (pa.pre.length === 0 && pb.pre.length === 0) return 0;
+  if (pa.pre.length === 0) return 1;
+  if (pb.pre.length === 0) return -1;
+  const len = Math.max(pa.pre.length, pb.pre.length);
+  for (let i = 0; i < len; i++) {
+    const xa = pa.pre[i];
+    const xb = pb.pre[i];
+    if (xa === xb) continue;
+    if (xa === undefined) return -1;
+    if (xb === undefined) return 1;
+    const na = /^\d+$/.test(xa) ? Number(xa) : null;
+    const nb = /^\d+$/.test(xb) ? Number(xb) : null;
+    if (na !== null && nb !== null) return na > nb ? 1 : -1;
+    return xa > xb ? 1 : -1;
   }
   return 0;
 }

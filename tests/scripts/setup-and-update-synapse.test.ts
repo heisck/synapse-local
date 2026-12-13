@@ -62,6 +62,8 @@ describe("synapse-local CLI, setup, and update helpers", () => {
     expect(compareSemver("0.2.0", "0.1.0")).toBe(1);
     expect(compareSemver("v1.0.0", "1.0.0")).toBe(0);
     expect(compareSemver("0.1.0", "0.1.1")).toBe(-1);
+    expect(compareSemver("0.1.0", "0.1.0-beta.1")).toBe(1);
+    expect(compareSemver("0.1.0-beta.2", "0.1.0-beta.1")).toBe(1);
 
     const cachePath = path.join(makeTempDir(), "update-check.json");
     let fetchCalls = 0;

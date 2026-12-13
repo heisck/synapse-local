@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - "v*.*.*"
+      - "v*.*.*-*"
 
 permissions:
   contents: write
@@ -45,7 +46,11 @@ jobs:
             echo "NPM_TOKEN secret is not set; skipping npm publish (GitHub Release + npm i -g github:heisck/synapse-local still work)."
             exit 0
           fi
-          npm publish --access public
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
+            npm publish --access public --tag beta
+          else
+            npm publish --access public
+          fi
 
   build-desktop:
     name: Build Desktop (${{ matrix.os }})
@@ -68,6 +73,8 @@ jobs:
       - name: Upload desktop installers to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
           files: |
             desktop/dist/*.AppImage
             desktop/dist/*.deb

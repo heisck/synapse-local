@@ -1,6 +1,6 @@
 {
   "name": "synapse-local",
-  "version": "0.1.0",
+  "version": "0.1.0-beta.1",
   "description": "Local-first AI voice tutor, interactive visual canvas, and adaptive study workspace powered by your own AI CLI.",
   "license": "MIT",
   "author": "heisck <kelvinkwabenaparkingston@gmail.com>",
