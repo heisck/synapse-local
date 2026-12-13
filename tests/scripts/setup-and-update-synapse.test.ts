@@ -58,6 +58,13 @@ describe("synapse-local CLI, setup, and update helpers", () => {
     }
   });
 
+  it("orders matching prerelease prefixes by length only after comparing shared identifiers", () => {
+    expect(compareSemver("0.1.0-beta", "0.1.0-beta.1")).toBe(-1);
+    expect(compareSemver("0.1.0-beta.1.2", "0.1.0-beta")).toBe(1);
+    expect(compareSemver("0.1.0-beta.1", "0.1.0-beta.1")).toBe(0);
+    expect(compareSemver("0.1.0-beta.2", "0.1.0-beta.1.1")).toBe(1);
+  });
+
   it("compares semver versions accurately and caches update notices", async () => {
     expect(compareSemver("0.2.0", "0.1.0")).toBe(1);
     expect(compareSemver("v1.0.0", "1.0.0")).toBe(0);

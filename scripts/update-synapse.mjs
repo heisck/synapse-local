@@ -31,19 +31,18 @@ export function compareSemver(a, b) {
   if (pa.pre.length === 0 && pb.pre.length === 0) return 0;
   if (pa.pre.length === 0) return 1;
   if (pb.pre.length === 0) return -1;
-  const len = Math.max(pa.pre.length, pb.pre.length);
-  for (let i = 0; i < len; i++) {
+  const sharedLength = Math.min(pa.pre.length, pb.pre.length);
+  for (let i = 0; i < sharedLength; i++) {
     const xa = pa.pre[i];
     const xb = pb.pre[i];
     if (xa === xb) continue;
-    if (xa === undefined) return -1;
-    if (xb === undefined) return 1;
     const na = /^\d+$/.test(xa) ? Number(xa) : null;
     const nb = /^\d+$/.test(xb) ? Number(xb) : null;
     if (na !== null && nb !== null) return na > nb ? 1 : -1;
     return xa > xb ? 1 : -1;
   }
-  return 0;
+  // When the shared identifiers match, beta sorts before beta.1.
+  return Math.sign(pa.pre.length - pb.pre.length);
 }
 
 function updateCachePath() {
