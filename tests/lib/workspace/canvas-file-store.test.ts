@@ -33,7 +33,9 @@ describe("CanvasFileStore", () => {
     const names = await fs.readdir(dir);
     expect(names).toHaveLength(1);
     expect(names[0]).not.toContain("secret");
-    expect((await fs.stat(path.join(dir, names[0]))).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") {
+      expect((await fs.stat(path.join(dir, names[0]))).mode & 0o777).toBe(0o600);
+    }
     expect(await new CanvasFileStore(dir).load("ws-secret-name")).toEqual(canvas("a"));
   });
 

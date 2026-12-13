@@ -158,7 +158,9 @@ describe("provider tool adapters and off-voice filtering", () => {
     expect(await antigravityWorkspaceDirectory("ws-test", servers)).toBe(dir);
     vi.unstubAllEnvs();
     expect(dir.startsWith(path.join(cacheHome, "synapse-local", "provider-workdir"))).toBe(true);
-    expect((await fs.stat(path.join(dir, ".agents"))).mode & 0o777).toBe(0o700);
+    if (process.platform !== "win32") {
+      expect((await fs.stat(path.join(dir, ".agents"))).mode & 0o777).toBe(0o700);
+    }
     const config = JSON.parse(await fs.readFile(path.join(dir, ".agents", "mcp_config.json"), "utf8"));
     await fs.rm(cacheHome, { recursive: true, force: true });
     expect(config.mcpServers.synapse_workspace.env.SYNAPSE_TOOL_TOKEN_FILE).toBeTruthy();

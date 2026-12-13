@@ -34,7 +34,8 @@ describe("POST /api/workstations/upload", () => {
     expect(res.status).toBe(201);
     const { workstation } = (await res.json()) as { workstation: { name: string; active: boolean; filePath: string } };
     expect(workstation).toMatchObject({ name: "Cardiac physiology", active: true });
-    expect(workstation.filePath.startsWith(path.join(dir, "documents"))).toBe(true);
+    const expectedDocsDir = await fs.realpath(path.join(dir, "documents"));
+    expect((await fs.realpath(workstation.filePath)).startsWith(expectedDocsDir)).toBe(true);
   });
 
   it("uses the name the learner typed when there is one", async () => {

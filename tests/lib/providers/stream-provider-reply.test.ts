@@ -31,7 +31,7 @@ const { ProviderReplyError } = await import("@/lib/providers/provider-reply-stre
 const ALIASES = { source: "aliases", models: [{ id: "haiku", label: "Haiku" }, { id: "sonnet", label: "Sonnet" }] };
 const CLI_LIST = { source: "cli", models: [{ id: "a", label: "A" }] };
 const ANTIGRAVITY_MODEL = "gemini-3.8-flash-low";
-const WORKDIR_PATTERN = /synapse-local[\/]provider-workdir$/;
+const WORKDIR_PATTERN = /synapse-local[\\/]provider-workdir$/;
 
 let dir: string;
 let settingsPath: string;
@@ -292,7 +292,7 @@ describe("streamProviderReply with the live workspace view", () => {
       { providerId: "gemini-cli", model: "flash", prompt: "Scroll down", workspaceTools: true, workspaceSessionKey: "gem-a", workspaceView: view }, settingsPath));
 
     const request = streamGeminiCliReplyMock.mock.calls[0][0];
-    expect(request.workingDirectory).toMatch(/gemini-cli[\/]workspace-[0-9a-f]{32}$/);
+    expect(request.workingDirectory).toMatch(/gemini-cli[\\/]workspace-[0-9a-f]{32}$/);
     const settings = JSON.parse(await readFile(path.join(request.workingDirectory, ".gemini", "settings.json"), "utf8"));
     expect(Object.keys(settings.mcpServers)).toEqual(["synapse_workspace"]);
     expect(settings.mcpServers.synapse_workspace).toMatchObject({ trust: true, env: { SYNAPSE_WORKSPACE_SESSION: "gem-a" } });
