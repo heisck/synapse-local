@@ -1,0 +1,5 @@
+# Enforce LF line endings across OSes so shebang scripts (#!/usr/bin/env node,
+# #!/usr/bin/env bash) and Vite/Vitest module transforms work identically on Windows.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
