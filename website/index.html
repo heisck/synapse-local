@@ -118,8 +118,8 @@
   .cmd { display: inline-flex; align-items: center; gap: 4px; height: 48px; padding: 0 6px 0 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; font-size: 15px; max-width: 100%; }
   .cmd code { white-space: nowrap; overflow-x: auto; }
   .cmd code::before { content: "$ "; color: #8a978e; }
-  .copy { height: 36px; min-width: 64px; padding: 0 14px; border: 0; border-radius: 999px; background: #e9efea; color: var(--fg); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
-  .copy:hover { background: #dde6df; }
+  .copy { height: 36px; min-width: 64px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--primary); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .copy:hover { background: #eaf5ed; }
   @media (pointer: coarse) { .copy { height: 44px; } .cmd { height: 56px; } }
 
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; padding: 0 22px; border-radius: 999px; font-weight: 600; font-size: 16px; text-decoration: none; }
@@ -128,8 +128,8 @@
   .btn svg { width: 20px; height: 20px; }
   @media (pointer: coarse) { .btn { height: 56px; } }
 
-  .shot { margin: 56px auto 0; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 1px 2px rgb(16 26 19 / 0.06), 0 24px 48px -24px rgb(16 26 19 / 0.22); }
-  .hero .shot { max-width: 1040px; margin-bottom: 0; }
+  .shot { margin: 56px auto 0; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+  .hero .shot { max-width: 1040px; margin-bottom: 0; box-shadow: 0 1px 2px rgb(16 26 19 / 0.06), 0 24px 48px -24px rgb(16 26 19 / 0.22); }
   .caption { font-size: 15px; color: var(--muted); margin: 14px 0 0; }
 
   /* Sections */
@@ -144,8 +144,10 @@
   .feature .shot { margin: 0; }
   .feature p { color: var(--muted); margin: 14px 0 0; }
   @media (min-width: 900px) {
-    .feature { grid-template-columns: 5fr 7fr; gap: 64px; }
+    .feature { grid-template-columns: 4fr 8fr; gap: 56px; }
     .feature.flip > :first-child { order: 2; }
+    .feature.flip { grid-template-columns: 8fr 4fr; }
+    .feature.flip > :last-child { order: 1; }
   }
 
   .facts { display: grid; gap: 0; margin-top: 40px; border-top: 1px solid var(--line); }
@@ -156,15 +158,19 @@
     .fact { border-bottom: 0; border-top: 1px solid var(--line); }
   }
 
-  .install { display: grid; gap: 16px; margin-top: 40px; }
-  @media (min-width: 900px) { .install { grid-template-columns: repeat(3, 1fr); } }
-  .option { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; min-width: 0; }
+  .install { display: grid; gap: 40px; margin-top: 40px; align-items: start; }
+  @media (min-width: 900px) { .install { grid-template-columns: 5fr 7fr; gap: 56px; } }
+  .option { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; min-width: 0; }
   .option p { color: var(--muted); margin: 0 0 16px; font-size: 16px; }
-  .option .os { margin: 0 0 6px; font-size: 14px; font-weight: 500; color: var(--fg); }
-  .option pre + .os { margin-top: 14px; }
-  .option pre { margin: 0; background: #f2f5f3; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; font-size: 13.5px; line-height: 1.55; overflow-x: auto; }
-  .option a.more { margin-top: auto; font-weight: 600; color: var(--primary); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
-  .option a.more:hover { text-decoration: underline; }
+  .others { min-width: 0; }
+  .others h3 { margin-bottom: 14px; }
+  .os { margin: 0 0 8px; font-size: 15px; font-weight: 500; }
+  pre + .os { margin-top: 20px; }
+  pre { margin: 0; background: #eef3ef; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .option pre { background: #f2f5f3; font-size: 14px; }
+  @media (max-width: 560px) { .option { padding: 20px; } }
+  .more { font-weight: 600; color: var(--primary); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+  .more:hover { text-decoration: underline; }
   .works-with { margin: 28px 0 0; color: var(--muted); }
   .works-with strong { color: var(--fg); font-weight: 600; }
 
@@ -204,6 +210,7 @@
     </a>
     <nav aria-label="Main">
       <a class="nav-secondary" href="#features">Features</a>
+      <a class="nav-secondary" href="#privacy">Privacy</a>
       <a class="nav-secondary" href="#install">Install</a>
       <a class="nav-secondary" href="#faq">FAQ</a>
       <a href="https://github.com/heisck/synapse-local">GitHub</a>
@@ -219,7 +226,7 @@
       <p class="lead">Give it a lecture deck and it talks you through every slide, draws as it explains, and quizzes you until it sticks. It runs on your computer with the AI CLI you already use. No API key and no Synapse account.</p>
       <div class="actions">
         <div class="cmd">
-          <code id="npm-cmd">npm install -g synapse-local@beta</code>
+          <code id="npm-cmd">npm i -g synapse-local@beta</code>
           <button class="copy" type="button" data-copy="npm-cmd" aria-label="Copy install command">Copy</button>
         </div>
         <a class="btn btn-primary" href="https://github.com/heisck/synapse-local">
@@ -300,21 +307,17 @@
       <div class="install">
         <div class="option">
           <h3>npm</h3>
-          <p>Needs Node.js 20.9 or newer.</p>
+          <p>Needs Node.js 20.9 or newer. Works the same on every OS.</p>
           <pre><code>npm install -g synapse-local@beta
 synapse-local</code></pre>
         </div>
-        <div class="option">
-          <h3>Installer script</h3>
-          <p>Also adds Synapse Local to your app menu.</p>
-          <p class="os">macOS and Linux</p>
+        <div class="others">
+          <h3>Other ways</h3>
+          <p class="os">Installer script, macOS and Linux</p>
           <pre><code>curl -fsSL https://raw.githubusercontent.com/heisck/synapse-local/main/install.sh | bash</code></pre>
-          <p class="os">Windows PowerShell</p>
+          <p class="os">Installer script, Windows PowerShell</p>
           <pre><code>irm https://raw.githubusercontent.com/heisck/synapse-local/main/install.ps1 | iex</code></pre>
-        </div>
-        <div class="option">
-          <h3>Desktop installer</h3>
-          <p>AppImage, deb, dmg and exe builds for each release. They are not code-signed yet.</p>
+          <p class="os">Desktop installers (AppImage, deb, dmg, exe), not code-signed yet</p>
           <a class="more" href="https://github.com/heisck/synapse-local/releases">Download from GitHub Releases</a>
         </div>
       </div>
@@ -325,7 +328,7 @@ synapse-local</code></pre>
   <section id="faq" aria-labelledby="faq-title">
     <div class="wrap">
       <p class="eyebrow">FAQ</p>
-      <h2 id="faq-title">Questions</h2>
+      <h2 id="faq-title">Common questions</h2>
       <div class="faq">
         <details>
           <summary>What is Synapse Local?</summary>
@@ -371,12 +374,17 @@ synapse-local</code></pre>
 <script>
   document.querySelectorAll("[data-copy]").forEach((button) => {
     button.addEventListener("click", async () => {
-      const text = document.getElementById(button.dataset.copy).textContent;
+      const code = document.getElementById(button.dataset.copy);
       try {
-        await navigator.clipboard.writeText(text);
+        await navigator.clipboard.writeText(code.textContent);
         button.textContent = "Copied";
       } catch {
-        button.textContent = "Select and copy";
+        // No clipboard access (an http page or a blocked permission): select the command instead.
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+        button.textContent = "Selected";
       }
       setTimeout(() => { button.textContent = "Copy"; }, 1600);
     });
