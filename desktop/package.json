@@ -3,6 +3,9 @@
   "version": "0.1.0-beta.1",
   "private": true,
   "description": "Native desktop wrapper for Synapse Local (Linux AppImage/deb, macOS DMG, Windows EXE)",
+  "author": "heisck <kelvinkwabenaparkingston@gmail.com>",
+  "homepage": "https://github.com/heisck/synapse-local",
+  "desktopName": "synapse-local.desktop",
   "main": "main.cjs",
   "scripts": {
     "dev": "electron .",
