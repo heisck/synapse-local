@@ -34,7 +34,7 @@ describe("nodeIsNewEnough", () => {
 });
 
 describe("findOnPath", () => {
-  it("finds a runnable file and skips one that cannot run", () => {
+  it.skipIf(process.platform === "win32")("finds a runnable file and skips one that cannot run", () => {
     const bin = path.join(dir, "bin");
     fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, "claude"), "#!/bin/sh\n", { mode: 0o755 });
@@ -57,7 +57,7 @@ describe("canWriteUnder", () => {
     expect(canWriteUnder(path.join(dir, "not", "made", "yet"))).toBe(true);
   });
 
-  it.skipIf(process.getuid?.() === 0)("is false under a folder that cannot be written", () => {
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("is false under a folder that cannot be written", () => {
     fs.chmodSync(dir, 0o500);
     expect(canWriteUnder(path.join(dir, "store"))).toBe(false);
   });

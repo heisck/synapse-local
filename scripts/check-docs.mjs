@@ -9,7 +9,7 @@
 // so beside the text: `<!-- not-code: startFastTurn; chunk 15, not built yet -->`. Those names are exempt in that doc.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // docs/build-guide quotes outside APIs (the Claude Agent SDK), not this repo's code. A PROGRESS.md is a dated log: it
@@ -106,7 +106,7 @@ export function findDocProblems(docs, { codeNames, fileExists, readFile }) {
       try { decoded = decodeURIComponent(target); } catch { /* keep it as written */ }
       if (isCodePath) decoded = decoded.replace(/:~?\d+(?:[-,]\d+)*\+?$/, ""); // `src/x.ts:12`
       const [file, anchor] = decoded.split("#", 2);
-      const destination = file ? join(isCodePath ? "" : dirname(path), file.split("?")[0]).replace(/\/$/, "") : path;
+      const destination = file ? posix.join(isCodePath ? "" : posix.dirname(path), file.split("?")[0]).replace(/\/$/, "") : path;
       if (!fileExists(destination)) problems.push({ path, line, problem: `links to ${target}, which does not exist` });
       else if (anchor && destination.endsWith(".md") && !headingAnchors(readFile(destination)).has(anchor.toLowerCase())) {
         problems.push({ path, line, problem: `links to ${target}, but that heading does not exist` });
