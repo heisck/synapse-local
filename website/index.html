@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synapse Local: free, open-source AI voice tutor for your PDFs and slides</title>
+<meta name="description" content="Synapse Local is a free, open-source AI voice tutor that runs on your computer. It teaches your PDFs and PowerPoint slides out loud, draws as it explains, and builds a study trail with practice and exams. Works with your own Gemini CLI, Claude Code, Codex or Antigravity.">
+<link rel="canonical" href="https://heisck.github.io/synapse-local/">
+<meta name="theme-color" content="#f5f8f5">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="images/apple-touch-icon.png">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Synapse Local">
+<meta property="og:title" content="Synapse Local: a voice tutor for your own slides and PDFs">
+<meta property="og:description" content="Free and open source. Runs on your computer with the AI CLI you already use. Talks you through your material, draws as it explains, and quizzes you until it sticks.">
+<meta property="og:url" content="https://heisck.github.io/synapse-local/">
+<meta property="og:image" content="https://heisck.github.io/synapse-local/images/social-card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Synapse Local study trail built from a lecture deck">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Synapse Local: a voice tutor for your own slides and PDFs">
+<meta name="twitter:description" content="Free, open-source, runs on your computer with the AI CLI you already use.">
+<meta name="twitter:image" content="https://heisck.github.io/synapse-local/images/social-card.jpg">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "Synapse Local",
+      "alternateName": "synapse-local",
+      "description": "A free, open-source, local-first AI voice tutor. It turns PDFs, PowerPoint decks and slide images into live voice lessons, drawn explanations and a study trail with practice drills and exams, using the AI CLI you already sign into.",
+      "applicationCategory": "EducationalApplication",
+      "operatingSystem": "macOS, Linux, Windows",
+      "license": "https://opensource.org/licenses/MIT",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "url": "https://heisck.github.io/synapse-local/",
+      "downloadUrl": "https://www.npmjs.com/package/synapse-local",
+      "installUrl": "https://github.com/heisck/synapse-local#quick-start-one-command",
+      "codeRepository": "https://github.com/heisck/synapse-local",
+      "image": "https://heisck.github.io/synapse-local/images/social-card.jpg",
+      "screenshot": [
+        "https://heisck.github.io/synapse-local/images/plan-trail.webp",
+        "https://heisck.github.io/synapse-local/images/voice-mode-light.webp",
+        "https://heisck.github.io/synapse-local/images/plan-lesson.webp",
+        "https://heisck.github.io/synapse-local/images/plan-quiz.webp"
+      ],
+      "sameAs": [
+        "https://github.com/heisck/synapse-local",
+        "https://www.npmjs.com/package/synapse-local"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        { "@type": "Question", "name": "What is Synapse Local?", "acceptedAnswer": { "@type": "Answer", "text": "Synapse Local is a free, open-source (MIT) AI voice tutor that runs on your own computer. You give it a PDF, a PowerPoint deck or slide images, and it teaches the material out loud while drawing diagrams, equations and code, then builds a study trail of lessons, practice drills and exams." } },
+        { "@type": "Question", "name": "Is Synapse Local free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Synapse Local itself is free and MIT-licensed. The lessons are written by an AI CLI you already use, so that CLI's own plan and limits apply. Gemini CLI has a free personal Google login tier." } },
+        { "@type": "Question", "name": "Do I need an API key?", "acceptedAnswer": { "@type": "Answer", "text": "No. Synapse Local drives the official Gemini CLI, Claude Code, Codex or Antigravity CLI that you sign into yourself. It never reads, stores or forwards their login tokens." } },
+        { "@type": "Question", "name": "What stays on my computer?", "acceptedAnswer": { "@type": "Answer", "text": "Speech, OCR, document parsing, your progress and saved lessons all run and stay on your machine, and there is no Synapse server. The text of what you study is sent to your AI provider through your own CLI, the same as when you use that CLI directly. Finished lessons replay offline without any AI calls." } },
+        { "@type": "Question", "name": "Which operating systems does it support?", "acceptedAnswer": { "@type": "Answer", "text": "macOS, Linux and Windows. Install it with npm install -g synapse-local@beta, the one-line installer, or a desktop installer from GitHub Releases." } },
+        { "@type": "Question", "name": "How is it different from NotebookLM or a chatbot?", "acceptedAnswer": { "@type": "Answer", "text": "Synapse Local runs on your machine with your own AI CLI, speaks and draws at the same time in a live two-way voice conversation you can interrupt, and turns a whole slide deck into a step-by-step trail with graded practice." } }
+      ]
+    }
+  ]
+}
+</script>
+
+<style>
+  :root {
+    --bg: #f5f8f5;
+    --surface: #ffffff;
+    --fg: #121a14;
+    --muted: #4a574e;
+    --line: #dde5df;
+    --primary: #067a29;
+    --primary-hover: #05661f;
+    --radius: 14px;
+    --max: 1120px;
+    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--fg);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-size: 17px; line-height: 1.6; }
+  a { color: inherit; }
+  img { display: block; max-width: 100%; height: auto; }
+  code, pre { font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 6px; }
+
+  /* Top bar */
+  .top { position: sticky; top: 0; z-index: 10; background: rgb(245 248 245 / 0.94); border-bottom: 1px solid var(--line); }
+  .top .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; text-decoration: none; min-height: 44px; }
+  .brand img { width: 32px; height: 32px; }
+  .top nav { display: flex; align-items: center; gap: 4px; }
+  .top nav a { text-decoration: none; color: var(--muted); font-size: 15px; font-weight: 500; padding: 0 12px; min-height: 44px; display: inline-flex; align-items: center; border-radius: 999px; }
+  .top nav a:hover { color: var(--fg); background: #e9efea; }
+  .top nav .nav-secondary { display: none; }
+  @media (min-width: 720px) { .top nav .nav-secondary { display: inline-flex; } }
+
+  /* Hero */
+  .hero { padding: 72px 0 0; text-align: center; }
+  .beta { display: inline-block; font-size: 14px; font-weight: 500; color: var(--primary); border: 1px solid #b9d9c2; background: #eaf5ed; border-radius: 999px; padding: 4px 12px; margin-bottom: 20px; }
+  h1 { font-size: clamp(38px, 6.4vw, 64px); line-height: 1.05; letter-spacing: -0.035em; font-weight: 700; margin: 0 auto; max-width: 15ch; }
+  .lead { font-size: clamp(18px, 2.2vw, 21px); color: var(--muted); max-width: 40rem; margin: 22px auto 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 32px; }
+
+  .cmd { display: inline-flex; align-items: center; gap: 4px; height: 48px; padding: 0 6px 0 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; font-size: 15px; max-width: 100%; }
+  .cmd code { white-space: nowrap; overflow-x: auto; }
+  .cmd code::before { content: "$ "; color: #8a978e; }
+  .copy { height: 36px; min-width: 64px; padding: 0 14px; border: 0; border-radius: 999px; background: #e9efea; color: var(--fg); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+  .copy:hover { background: #dde6df; }
+  @media (pointer: coarse) { .copy { height: 44px; } .cmd { height: 56px; } }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; padding: 0 22px; border-radius: 999px; font-weight: 600; font-size: 16px; text-decoration: none; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn svg { width: 20px; height: 20px; }
+  @media (pointer: coarse) { .btn { height: 56px; } }
+
+  .shot { margin: 56px auto 0; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--surface); box-shadow: 0 1px 2px rgb(16 26 19 / 0.06), 0 24px 48px -24px rgb(16 26 19 / 0.22); }
+  .hero .shot { max-width: 1040px; margin-bottom: 0; }
+  .caption { font-size: 15px; color: var(--muted); margin: 14px 0 0; }
+
+  /* Sections */
+  section { padding: 104px 0 0; }
+  .eyebrow { font-size: 14px; font-weight: 600; color: var(--primary); margin: 0 0 10px; }
+  h2 { font-size: clamp(28px, 3.6vw, 40px); line-height: 1.12; letter-spacing: -0.025em; margin: 0; font-weight: 700; }
+  h3 { font-size: 19px; line-height: 1.3; margin: 0 0 6px; font-weight: 600; }
+  .section-lead { color: var(--muted); max-width: 40rem; margin: 14px 0 0; }
+
+  .feature { display: grid; gap: 32px; align-items: center; }
+  .feature + .feature { margin-top: 88px; }
+  .feature .shot { margin: 0; }
+  .feature p { color: var(--muted); margin: 14px 0 0; }
+  @media (min-width: 900px) {
+    .feature { grid-template-columns: 5fr 7fr; gap: 64px; }
+    .feature.flip > :first-child { order: 2; }
+  }
+
+  .facts { display: grid; gap: 0; margin-top: 40px; border-top: 1px solid var(--line); }
+  .fact { padding: 24px 0; border-bottom: 1px solid var(--line); }
+  .fact p { color: var(--muted); margin: 0; }
+  @media (min-width: 900px) {
+    .facts { grid-template-columns: repeat(3, 1fr); column-gap: 48px; border-top: 0; }
+    .fact { border-bottom: 0; border-top: 1px solid var(--line); }
+  }
+
+  .install { display: grid; gap: 16px; margin-top: 40px; }
+  @media (min-width: 900px) { .install { grid-template-columns: repeat(3, 1fr); } }
+  .option { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; min-width: 0; }
+  .option p { color: var(--muted); margin: 0 0 16px; font-size: 16px; }
+  .option .os { margin: 0 0 6px; font-size: 14px; font-weight: 500; color: var(--fg); }
+  .option pre + .os { margin-top: 14px; }
+  .option pre { margin: 0; background: #f2f5f3; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; font-size: 13.5px; line-height: 1.55; overflow-x: auto; }
+  .option a.more { margin-top: auto; font-weight: 600; color: var(--primary); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+  .option a.more:hover { text-decoration: underline; }
+  .works-with { margin: 28px 0 0; color: var(--muted); }
+  .works-with strong { color: var(--fg); font-weight: 600; }
+
+  .faq { margin-top: 32px; border-top: 1px solid var(--line); max-width: 52rem; }
+  .faq details { border-bottom: 1px solid var(--line); }
+  .faq summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 64px; font-weight: 600; font-size: 18px; }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: "+"; font-weight: 400; font-size: 24px; color: var(--muted); transition: transform 150ms ease; }
+  .faq details[open] summary::after { transform: rotate(45deg); }
+  .faq details p { color: var(--muted); margin: 0 0 22px; max-width: 46rem; }
+  .faq code { font-size: 15px; background: #e9efea; padding: 1px 6px; border-radius: 6px; }
+
+  footer { margin-top: 120px; border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: 15px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; align-items: center; }
+  footer nav { display: flex; gap: 4px 20px; flex-wrap: wrap; }
+  footer a { text-decoration: none; min-height: 44px; min-width: 44px; justify-content: center; display: inline-flex; align-items: center; }
+  footer a:hover { color: var(--fg); text-decoration: underline; }
+
+  @media (max-width: 560px) {
+    body { font-size: 16px; }
+    .hero { padding-top: 48px; }
+    .actions { flex-direction: column; align-items: stretch; }
+    .cmd { justify-content: space-between; font-size: 13.5px; padding-left: 14px; }
+    section { padding-top: 80px; }
+    .feature + .feature { margin-top: 64px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./" aria-label="Synapse Local home">
+      <img src="images/icon.svg" alt="" width="32" height="32">
+      Synapse Local
+    </a>
+    <nav aria-label="Main">
+      <a class="nav-secondary" href="#features">Features</a>
+      <a class="nav-secondary" href="#install">Install</a>
+      <a class="nav-secondary" href="#faq">FAQ</a>
+      <a href="https://github.com/heisck/synapse-local">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="wrap">
+      <span class="beta">Public beta, free and open source</span>
+      <h1>A voice tutor for your own slides and PDFs</h1>
+      <p class="lead">Give it a lecture deck and it talks you through every slide, draws as it explains, and quizzes you until it sticks. It runs on your computer with the AI CLI you already use. No API key and no Synapse account.</p>
+      <div class="actions">
+        <div class="cmd">
+          <code id="npm-cmd">npm install -g synapse-local@beta</code>
+          <button class="copy" type="button" data-copy="npm-cmd" aria-label="Copy install command">Copy</button>
+        </div>
+        <a class="btn btn-primary" href="https://github.com/heisck/synapse-local">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          View on GitHub
+        </a>
+      </div>
+      <figure class="shot">
+        <img src="images/plan-trail.webp" width="1600" height="1000" alt="Plan Mode: a lecture deck turned into a winding trail of lessons, practice drills and exams" fetchpriority="high">
+      </figure>
+      <p class="caption">Plan Mode turns a whole deck into a trail of lessons, practice and exams.</p>
+    </div>
+  </div>
+
+  <section id="features" aria-label="Features">
+    <div class="wrap">
+      <div class="feature">
+        <div>
+          <p class="eyebrow">Voice mode</p>
+          <h2>Ask out loud, interrupt any time</h2>
+          <p>Talk to it like a tutor sitting next to you. It answers in a natural voice while it works, and you can cut in mid-sentence. Speech recognition and the voice run on your own machine.</p>
+        </div>
+        <figure class="shot">
+          <img src="images/voice-mode-light.webp" width="1600" height="1000" alt="Voice mode: the Synapse Local mascot listening, with a hold-to-talk control" loading="lazy">
+        </figure>
+      </div>
+
+      <div class="feature flip">
+        <div>
+          <p class="eyebrow">Lessons</p>
+          <h2>It draws while it explains</h2>
+          <p>Each slide becomes a lesson on a full-screen canvas: diagrams, charts, tables, equations, code and small interactive widgets, with a short reading strip underneath. Finished lessons are saved and replay offline.</p>
+        </div>
+        <figure class="shot">
+          <img src="images/plan-lesson.webp" width="1600" height="1000" alt="A lesson canvas with a labelled diagram and a reading strip at the bottom" loading="lazy">
+        </figure>
+      </div>
+
+      <div class="feature">
+        <div>
+          <p class="eyebrow">Practice</p>
+          <h2>Practice built from your material</h2>
+          <p>Multiple choice, true or false, number answers, matching, ordering and spot the error, all grounded in your slides. Get one wrong and the card flips to show your answer, the right one and why.</p>
+        </div>
+        <figure class="shot">
+          <img src="images/plan-quiz.webp" width="1600" height="1000" alt="A practice question generated from the lecture slides" loading="lazy">
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="privacy" aria-labelledby="privacy-title">
+    <div class="wrap">
+      <p class="eyebrow">Privacy</p>
+      <h2 id="privacy-title">What stays on your computer</h2>
+      <div class="facts">
+        <div class="fact">
+          <h3>Voice, OCR and files</h3>
+          <p>Speech to text, text to speech, slide reading and OCR run locally. Your files are never uploaded to a Synapse server, because there isn't one.</p>
+        </div>
+        <div class="fact">
+          <h3>Your own AI account</h3>
+          <p>Lessons are written by the AI CLI you sign into yourself. The text you study goes to that provider, exactly as when you use the CLI directly. No API keys, no relay.</p>
+        </div>
+        <div class="fact">
+          <h3>Login tokens left alone</h3>
+          <p>Synapse Local never reads, copies or forwards your CLI's login files or tokens. The CLI signs itself in, on your machine, for you only.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install" aria-labelledby="install-title">
+    <div class="wrap">
+      <p class="eyebrow">Install</p>
+      <h2 id="install-title">One command on macOS, Linux or Windows</h2>
+      <p class="section-lead">The first run downloads the local voice and OCR models and helps you set up an AI CLI. Then run <code>synapse-local</code> to open the app.</p>
+      <div class="install">
+        <div class="option">
+          <h3>npm</h3>
+          <p>Needs Node.js 20.9 or newer.</p>
+          <pre><code>npm install -g synapse-local@beta
+synapse-local</code></pre>
+        </div>
+        <div class="option">
+          <h3>Installer script</h3>
+          <p>Also adds Synapse Local to your app menu.</p>
+          <p class="os">macOS and Linux</p>
+          <pre><code>curl -fsSL https://raw.githubusercontent.com/heisck/synapse-local/main/install.sh | bash</code></pre>
+          <p class="os">Windows PowerShell</p>
+          <pre><code>irm https://raw.githubusercontent.com/heisck/synapse-local/main/install.ps1 | iex</code></pre>
+        </div>
+        <div class="option">
+          <h3>Desktop installer</h3>
+          <p>AppImage, deb, dmg and exe builds for each release. They are not code-signed yet.</p>
+          <a class="more" href="https://github.com/heisck/synapse-local/releases">Download from GitHub Releases</a>
+        </div>
+      </div>
+      <p class="works-with">Works with your <strong>Gemini CLI</strong> (free tier with a personal Google login), <strong>Claude Code</strong>, <strong>Codex</strong> or <strong>Antigravity</strong>.</p>
+    </div>
+  </section>
+
+  <section id="faq" aria-labelledby="faq-title">
+    <div class="wrap">
+      <p class="eyebrow">FAQ</p>
+      <h2 id="faq-title">Questions</h2>
+      <div class="faq">
+        <details>
+          <summary>What is Synapse Local?</summary>
+          <p>A free, open-source (MIT) AI voice tutor that runs on your own computer. You give it a PDF, a PowerPoint deck or slide images, and it teaches the material out loud while drawing diagrams, equations and code, then builds a study trail of lessons, practice drills and exams.</p>
+        </details>
+        <details>
+          <summary>Is it free?</summary>
+          <p>Yes. Synapse Local is free and MIT-licensed. The lessons are written by an AI CLI you already use, so that CLI's own plan and limits apply. Gemini CLI has a free personal Google login tier.</p>
+        </details>
+        <details>
+          <summary>Do I need an API key?</summary>
+          <p>No. Synapse Local drives the official Gemini CLI, Claude Code, Codex or Antigravity CLI that you sign into yourself. It never reads, stores or forwards their login tokens.</p>
+        </details>
+        <details>
+          <summary>What stays on my computer?</summary>
+          <p>Speech, OCR, document parsing, your progress and saved lessons all run and stay on your machine. The text of what you study is sent to your AI provider through your own CLI. Finished lessons replay offline without any AI calls.</p>
+        </details>
+        <details>
+          <summary>Which operating systems does it support?</summary>
+          <p>macOS, Linux and Windows. Install it with <code>npm install -g synapse-local@beta</code>, the installer script, or a desktop installer from GitHub Releases.</p>
+        </details>
+        <details>
+          <summary>How is it different from NotebookLM or a chatbot?</summary>
+          <p>It runs on your machine with your own AI CLI, speaks and draws at the same time in a live voice conversation you can interrupt, and turns a whole slide deck into a step-by-step trail with graded practice.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Synapse Local is MIT licensed.</span>
+    <nav aria-label="Project links">
+      <a href="https://github.com/heisck/synapse-local">GitHub</a>
+      <a href="https://www.npmjs.com/package/synapse-local">npm</a>
+      <a href="https://github.com/heisck/synapse-local/releases">Releases</a>
+      <a href="https://github.com/heisck/synapse-local/issues">Report an issue</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+  document.querySelectorAll("[data-copy]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const text = document.getElementById(button.dataset.copy).textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Select and copy";
+      }
+      setTimeout(() => { button.textContent = "Copy"; }, 1600);
+    });
+  });
+</script>
+</body>
+</html>
