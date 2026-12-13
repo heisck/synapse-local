@@ -33,11 +33,11 @@ Synapse Local turns your PDFs, PowerPoint decks (`.pptx`), and slide images into
 Requires [Node.js 20.9+](https://nodejs.org/).
 
 ```bash
-# Install directly from GitHub today:
-npm install -g github:heisck/synapse-local
+# Install the public beta from npm
+npm install -g synapse-local@beta
 
-# Or from npm once published:
-npm install -g synapse-local
+# Or install directly from GitHub
+npm install -g github:heisck/synapse-local
 ```
 
 Then start Synapse Local from any terminal:
@@ -96,7 +96,7 @@ synapse-local update
 Or via npm:
 
 ```bash
-npm install -g synapse-local@latest
+npm install -g synapse-local@beta
 # or from GitHub:
 npm install -g github:heisck/synapse-local
 ```
