@@ -185,6 +185,28 @@ Synapse Local runs your **own, unmodified official CLI binary**, signed in by yo
 
 ---
 
+## FAQ
+
+### What is Synapse Local?
+Synapse Local is a free, open-source (MIT) AI voice tutor that runs on your own computer. You give it a PDF, a PowerPoint deck or slide images, and it teaches the material out loud while drawing diagrams, equations and code, then builds a study trail of lessons, practice drills and exams.
+
+### Is Synapse Local free?
+Yes. Synapse Local itself is free and MIT-licensed. The lessons are written by an AI CLI you already use, so that CLI's own plan and limits apply. Gemini CLI has a free personal Google login tier.
+
+### Do I need an API key?
+No. Synapse Local drives the official Gemini CLI, Claude Code, Codex or Antigravity CLI that you sign into yourself. It never reads, stores or forwards their login tokens.
+
+### What stays on my computer?
+Speech (text-to-speech and speech-to-text), OCR, document parsing, your progress and saved lessons all run and stay on your machine, and there is no Synapse server. The text of what you study is sent to your AI provider through your own CLI, the same as when you use that CLI directly. Finished lessons replay offline without any AI calls.
+
+### Which operating systems does it support?
+macOS, Linux and Windows. Install it with `npm install -g synapse-local@beta`, the one-line installer, or a desktop installer from [GitHub Releases](https://github.com/heisck/synapse-local/releases).
+
+### How is it different from NotebookLM or a chatbot?
+Synapse Local runs on your machine with your own AI CLI, speaks and draws at the same time in a live two-way voice conversation you can interrupt, and turns a whole slide deck into a step-by-step trail with graded practice.
+
+---
+
 ## Development
 
 ```bash
