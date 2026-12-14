@@ -195,6 +195,28 @@ export function splitSpeechUnits(block: string, targetUnitChars = 160): string[]
   return groupSpeakableSentences(trimmed, Math.floor(targetUnitChars));
 }
 
+/** A fresh timing mark at each sentence lets a listener think before the next explanation starts. */
+export function lessonSpeechUnits(block: string): string[] {
+  const units: string[] = [];
+  let start = 0;
+  for (const match of block.matchAll(/[.!?]+["')\]]*\s+/g)) {
+    const end = match.index + match[0].length;
+    if (SENTENCE_GOES_ON.test(block.slice(start, end).trim())) continue;
+    units.push(...splitSpeechUnits(block.slice(start, end)));
+    start = end;
+  }
+  units.push(...splitSpeechUnits(block.slice(start)));
+  // The helper accepts at most 64 timing marks, even for a list of very short sentences.
+  return units.length > 64 ? splitSpeechUnits(block) : units;
+}
+
+export function lessonBreathSeconds(previous: string, pace: "slow" | "gentle" | "original"): number {
+  if (pace === "original") return 0;
+  if (/\?["')\]]*$/.test(previous)) return pace === "slow" ? 1.8 : 1.25;
+  if (/[.!]["')\]]*$/.test(previous)) return pace === "slow" ? 0.65 : 0.38;
+  return 0;
+}
+
 /**
  * Turns a reply (or reply segment) into ordered, speakable chunks of at most `maxChunkChars`.
  * Code blocks, display maths, and Markdown tables are omitted from speech.

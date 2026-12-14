@@ -14,6 +14,7 @@
 #   "kokoro>=0.9.4",
 #   "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
 #   "numpy>=2",
+#   "av==17.1.0",  # FFmpeg atempo, including its native libraries on supported desktops
 # ]
 #
 # [tool.uv.sources]
@@ -97,6 +98,40 @@ KOKORO_CHUNK_TARGET_CHARS = 180
 
 FRAMED_CONTENT_TYPE = "application/x-synapse-speech"
 MAX_UNITS = 64
+
+
+def change_tempo(chunks: Iterator[bytes], tempo: float) -> Iterator[bytes]:
+    """Stretch each spoken unit without lowering pitch. Flush the filter before the next word timing mark."""
+    from fractions import Fraction
+
+    import av
+
+    graph = av.filter.Graph()
+    source = graph.add_abuffer(
+        sample_rate=TTS_SAMPLE_RATE, format="s16", layout="mono", time_base=Fraction(1, TTS_SAMPLE_RATE)
+    )
+    graph.link_nodes(source, graph.add("atempo", str(tempo)), graph.add("abuffersink"))
+    graph.configure()
+
+    def drain() -> Iterator[bytes]:
+        while True:
+            try:
+                output = graph.pull()
+            except (av.error.BlockingIOError, av.error.EOFError):
+                return
+            # Planes can include alignment padding after the last sample.
+            yield bytes(output.planes[0])[:output.samples * 2]
+
+    for chunk in chunks:
+        if not chunk:
+            continue
+        audio = av.AudioFrame(format="s16", layout="mono", samples=len(chunk) // 2)
+        audio.planes[0].update(chunk)
+        audio.sample_rate = TTS_SAMPLE_RATE
+        graph.push(audio)
+        yield from drain()
+    graph.push(None)
+    yield from drain()
 
 
 def frame(kind: bytes, payload: bytes) -> bytes:
@@ -300,6 +335,11 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": f"Unknown engine {engine!r}.", "engines": list(ENGINES)})
             return
 
+        pace = request.get("pace", "original")
+        if pace not in ("original", "gentle", "slow"):
+            self._json(400, {"error": "Unknown speech pace."})
+            return
+
         text = request.get("input")
         default_voice = DEFAULT_VOICE if engine == "pocket-tts" else DEFAULT_KOKORO_VOICE
         voice = request.get("voice", default_voice)
@@ -340,7 +380,8 @@ class Handler(BaseHTTPRequestHandler):
                     yield frame(b"M", index.to_bytes(4, "big"))
                 inner = speak(part, voice, stop, engine)
                 try:
-                    for chunk in inner:
+                    audio = inner if pace == "original" else change_tempo(inner, 0.86 if pace == "gentle" else 0.76)
+                    for chunk in audio:
                         if chunk:
                             yield frame(b"A", chunk) if units else chunk
                 finally:
@@ -376,7 +417,7 @@ class Handler(BaseHTTPRequestHandler):
         elapsed = time.perf_counter() - started
         rss_mb, peak_mb = memory_mb()
         log(
-            f"spoke engine={engine} chars={len(text)} units={len(units) if units else 0} voice={voice} "
+            f"spoke engine={engine} pace={pace} chars={len(text)} units={len(units) if units else 0} voice={voice} "
             f"first={first_ms or 0:.0f}ms audio={seconds:.2f}s took={elapsed:.2f}s "
             f"speed={seconds / max(elapsed, 1e-6):.2f}x rss={rss_mb}MB peak={peak_mb}MB"
         )
@@ -407,7 +448,12 @@ class Handler(BaseHTTPRequestHandler):
             f"transcribed audio={len(pcm) / 2 / STT_SAMPLE_RATE:.2f}s "
             f"took={time.perf_counter() - started:.2f}s chars={len(text)}"
         )
-        self._json(200, {"text": text})
+        try:
+            self._json(200, {"text": text})
+        except (BrokenPipeError, ConnectionResetError):
+            # Releasing push-to-talk cancels the partial transcript and asks for the whole utterance.
+            self.close_connection = True
+            log("the page cancelled the transcript before delivery")
 
 
 def build_server(

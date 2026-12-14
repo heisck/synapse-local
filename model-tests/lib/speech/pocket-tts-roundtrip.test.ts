@@ -103,7 +103,7 @@ describe.skipIf(!hasUv())("Pocket TTS helper live round trip", () => {
     });
   });
 
-  it("synthesizes split reply chunks with Pocket TTS and transcribes them back clearly", async () => {
+  it.each(["original", "gentle", "slow"] as const)("round trips Pocket TTS at %s pace through the local recognizer", async (pace) => {
     const chunks = splitReplyIntoSpeechChunks(
       "Osmosis moves water across a membrane.\n```py\nprint('skip')\n```\nCheck **slide 21**!",
     );
@@ -111,6 +111,7 @@ describe.skipIf(!hasUv())("Pocket TTS helper live round trip", () => {
 
     const startedAt = Date.now();
     const stream = await helperSpeechStream(chunks[0], {
+      pace,
       fetchImpl: withOrigin(ORIGIN),
       baseUrl,
       origin: ORIGIN,
@@ -131,7 +132,7 @@ describe.skipIf(!hasUv())("Pocket TTS helper live round trip", () => {
       baseUrl,
       origin: ORIGIN,
     });
-    console.info("[model-test] Pocket TTS round trip", { ttsDurationMs, audioSeconds: +(samples.length / sampleRate).toFixed(2), heard });
+    console.info("[model-test] Pocket TTS round trip", { pace, ttsDurationMs, audioSeconds: +(samples.length / sampleRate).toFixed(2), heard });
 
     const lower = heard.toLowerCase();
     expect(lower).toContain("osmosis");

@@ -157,6 +157,7 @@ describe("MinimalVoiceWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Preview voice" }));
     await waitFor(() => expect(speechRequests).toHaveLength(1));
     expect(speechRequests[0].voice).toBe("eponine");
+    expect(speechRequests[0]).toMatchObject({ pace: "gentle" });
 
     fireEvent.click(voiceTrigger);
     const voiceListbox = screen.getByRole("listbox");
@@ -198,11 +199,13 @@ describe("MinimalVoiceWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.getByText("Saved (2.1.325).")).toBeTruthy());
 
-    // Without mediaDevices in jsdom, Voice mode shows the graceful unsupported dialog and closes cleanly.
+    // Without mediaDevices, the learner can still listen and type.
     fireEvent.click(screen.getByRole("button", { name: "Voice mode" }));
-    await waitFor(() => expect(screen.getByRole("dialog", { name: "Voice mode unavailable" })).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Voice mode unavailable" })).toBeNull());
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Voice conversation mode" })).toBeTruthy());
+    expect(screen.getByRole("button", { name: "Type a message" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Hold to talk" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "End" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Voice conversation mode" })).toBeNull());
 
     // Remount (simulating page refresh) restores model, speech engine, and voice from localStorage.
     const stored = JSON.parse(window.localStorage.getItem("synapse-local:workspace") ?? "{}");

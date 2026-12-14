@@ -3,11 +3,31 @@ import {
   MAX_SPEECH_CHUNK_CHARS,
   SpeechFeed,
   lastSentenceEnd,
+  lessonBreathSeconds,
+  lessonSpeechUnits,
   splitForScreen,
   splitReplyIntoSpeechChunks,
   splitSpeechUnits,
   toSpeakableText,
 } from "@/lib/speech/split-reply-into-speech-chunks";
+
+describe("lesson pacing", () => {
+  it("marks whole sentences without breaking a decimal or a title", () => {
+    expect(lessonSpeechUnits("Dr. Green paid 2.50. Who goes next? Ama does.")).toEqual([
+      "Dr. Green paid 2.50.", "Who goes next?", "Ama does.",
+    ]);
+    expect(lessonSpeechUnits("")).toEqual([]);
+    expect(lessonSpeechUnits("Go. ".repeat(200)).length).toBeLessThanOrEqual(64);
+  });
+
+  it("leaves more thinking time after a question and preserves the original pace on request", () => {
+    expect(lessonBreathSeconds("Next?", "gentle")).toBeGreaterThan(1);
+    expect(lessonBreathSeconds("Next?", "slow")).toBeGreaterThan(lessonBreathSeconds("Next?", "gentle"));
+    expect(lessonBreathSeconds("First.", "gentle")).toBeGreaterThan(0);
+    expect(lessonBreathSeconds("First,", "gentle")).toBe(0);
+    expect(lessonBreathSeconds("Next?", "original")).toBe(0);
+  });
+});
 
 describe("lastSentenceEnd", () => {
   it.each([

@@ -113,6 +113,8 @@ describe("VoiceMode lesson pacing", () => {
       await speak();
       // The speech never ends here, so only a chained request can be the second one.
       await waitFor(() => expect(prompts).toHaveLength(2));
+      expect(prompts[0]).toContain("transcribed from audio");
+      expect(prompts[1]).not.toContain("transcribed from audio");
       expect(prompts[1]).toContain(KEPT);
       expect(bodies[0].workspaceView).toBeDefined();
       expect(bodies[1].workspaceView).toBeUndefined();
@@ -248,6 +250,9 @@ describe("VoiceMode lesson pacing", () => {
         expect(nextLessonStep(reply({ taught: false, stalledTurns: 1 }))).toEqual({ next: "none" });
       });
       it("waits when the reply hands the lead to the learner, after keep_teaching or not (owner's screencast, 2026-12-12)", () => {
+        const question = "So who gets bread first? Tell me your answer and the reason.";
+        expect(nextLessonStep(reply({ text: question }))).toEqual({ next: "none" });
+        expect(handedOverToTheLearner("Tell me your answer. The answer is Ama.")).toBe(false);
         const handOver = "Credit is the right side. Take your time with this. Tell me when you want the next step.";
         expect(nextLessonStep(reply({ text: handOver }))).toEqual({ next: "none" });
         expect(nextLessonStep(reply({ keepGoing: true, text: handOver, textAfterKeepTeaching: "Tell me when you want the next part." }))).toEqual({ next: "wait-for-answer" });

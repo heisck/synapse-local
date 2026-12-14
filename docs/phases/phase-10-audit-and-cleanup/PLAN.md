@@ -46,6 +46,8 @@ Reports B, C, E, F, G and H are in the session scratchpad. The findings that mat
 10. **An interrupted trail build resumes; it is never marked failed.** `map.json` stays `building` with `mappedThroughPage`, and the next Plan open carries on from the next window, rebuilding the units from the saved trail. While the deck is still being mapped the last section is open, so its trailing practice and exam are left out until it closes. That keeps every level id stable, so saved progress and cached levels never land on a different level. One failed window call is retried once.
 11. **knip guards dead code.** It is a dev dependency, `npm run check:unused` runs it as a gate and in CI. `knip.json` lists the files started at run time (the MCP tool server, `scripts/*.mjs`, the e2e scripts, board shots, the site script) as entries, and ignores two dependencies used outside imports: `onnxruntime-web` (its wasm is copied by `copy-vad-assets.mjs`) and `postcss` (loads `postcss.config.mjs`; installed by `@tailwindcss/postcss` and Next).
 
+12. **Listening lessons** (owner follow-up, 2026-12-14). Use the local voice helper's PyAV 17.1.0 atempo filter to slow speech without shifting pitch. Gentle is the default at 0.86×, Slow is 0.76× and Original keeps the old delivery. The browser adds breathing room between marked sentences, freezes the lesson clock on pause, and keeps at most ten seconds of heard speech plus one boundary buffer in memory. Replay uses a second clock and makes no provider call. Explain again starts a new turn from the sentence reached on the first clock. Allow typed turns and a one-tap lesson when mic access fails.
+
 ## Chunks
 
 <!-- not-code: refuseCrossSiteRequest searchCommons parseJsonStreamLine postNode layoutDependency; removed in chunk 1, helpers not built yet, and a motion prop -->
@@ -139,6 +141,11 @@ Each chunk follows the AGENTS §4 loop: smallest change, tests, gates, then a PR
 ### 10. Phase review
 One `opus` agent runs `code-review` (high) and `security-review` over the phase range. Fix every real finding.
 - **Done when** every real finding is fixed with a regression test and every gate passes. Done 2026-12-14.
+
+### 11. Listening through a real lesson
+- **Goal** Follow a document by ear, interrupt and recover after losing the thread.
+- **Files** Voice mode, controls and options, speech queue and helper, teaching prompt, slide timing, widget sizing and their tests.
+- **Done when** A real deck plays through the last exercise, answers work without a mic, and pause, replay and a simpler explanation work from the lesson. Run the standard gates, replay, browser and the Pocket TTS round trip.
 
 ## Not in this phase
 

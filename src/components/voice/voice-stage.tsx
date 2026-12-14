@@ -17,7 +17,8 @@ import {
   type ReactNode,
 } from "react";
 import { LayoutGroup, motion } from "framer-motion";
-import { Mic, MicOff, PhoneOff, X } from "lucide-react";
+import { ArrowUp, Keyboard, Mic, MicOff, Pause, PhoneOff, Play, RotateCcw, X } from "lucide-react";
+import type { PlaybackState } from "@/lib/speech/pocket-tts-client";
 import { SynapseMascot } from "@/components/mascot/synapse-mascot";
 import type { MascotCorner, VoiceLayout, VoiceScreenPrefs } from "@/lib/voice/voice-screen";
 import { cn } from "@/lib/utils";
@@ -50,8 +51,8 @@ function visualClasses(layout: VoiceLayout, large: boolean): string {
 const CORNER_CLASSES: Record<MascotCorner, string> = {
   "top-left": "left-0 top-0",
   "top-right": "right-0 top-0",
-  "bottom-left": "bottom-0 left-0",
-  "bottom-right": "bottom-0 right-0",
+  "bottom-left": "bottom-16 left-0 sm:bottom-0",
+  "bottom-right": "bottom-16 right-0 sm:bottom-0",
 };
 
 /** Which corner a point is nearest to, inside `box`. */
@@ -135,7 +136,7 @@ export function VoiceStage({
   visual: ReactNode | null;
   /** Clicking the mascot opens the workstation navigation. */
   onMascotClick?: () => void;
-  /** The model's boxes fill the screen; the reply is inside them, and the controls float on top. */
+  /** The model's boxes fill the screen. Auto-hidden controls float over them when revealed. */
   canvas?: boolean;
   words: ReactNode;
   orb: ReactNode;
@@ -144,19 +145,20 @@ export function VoiceStage({
   notices?: ReactNode;
   onMascotCornerChange?: (corner: MascotCorner) => void;
 }) {
+  const floating = canvas && !prefs.showControls;
   const controlBar = (
     <div
       className={cn(
         "flex w-full shrink-0 items-center justify-center gap-4",
-        canvas ? "pointer-events-none absolute inset-x-0 bottom-0 z-40 pb-2" : "mt-6 pb-4",
+        floating ? "pointer-events-none absolute inset-x-0 bottom-0 z-40 pb-2" : canvas ? "pt-3" : "mt-6 pb-4",
       )}
     >
       <div
         className={cn(
-          "flex items-center justify-center gap-3 transition-opacity duration-300",
+          "flex max-w-full flex-wrap items-center justify-center gap-1.5 transition-opacity duration-300 sm:gap-3",
           // Tabbing onto a hidden button shows the controls again.
           controlsVisible ? "opacity-100" : "pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100",
-          canvas && controlsVisible && "pointer-events-auto rounded-full bg-background/80 p-1.5 shadow-lg backdrop-blur",
+          floating && controlsVisible && "pointer-events-auto rounded-full bg-background/80 p-1.5 shadow-lg backdrop-blur",
         )}
         data-scene-panel={controlsVisible ? "controls" : undefined}
         data-testid="voice-controls"
@@ -306,7 +308,8 @@ export function VoiceShell({
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusInside = () => {
       const target =
-        shellRef.current?.querySelector<HTMLElement>("[data-voice-talk]:not([disabled])") ?? closeRef.current;
+        shellRef.current?.querySelector<HTMLElement>("[data-voice-talk]:not([disabled])") ??
+        shellRef.current?.querySelector<HTMLElement>("[data-voice-action]") ?? closeRef.current;
       target?.focus();
     };
     focusInside();
@@ -426,18 +429,93 @@ export function VoiceControls({
   talkHandlers,
   onToggleMute,
   onEnd,
+  lesson,
 }: {
   muted: boolean;
   handsFree?: boolean;
   holding?: boolean;
   talkHandlers?: HTMLAttributes<HTMLButtonElement>;
-  onToggleMute: () => void;
+  onToggleMute?: () => void;
   onEnd: () => void;
+  lesson?: {
+    startLabel?: string;
+    onStart: () => void;
+    onAsk: (text: string) => void;
+    onExplain: () => void;
+    speaking: boolean;
+    playback: PlaybackState;
+    onPlayback: (action: "pause" | "resume" | "replayRecent") => void;
+  };
 }) {
+  const [typing, setTyping] = useState(false);
+  const [draft, setDraft] = useState("");
+  const keyboard = useRef<HTMLButtonElement>(null);
+  const backToControls = () => {
+    setTyping(false);
+    requestAnimationFrame(() => keyboard.current?.focus());
+  };
   const circle =
-    "flex h-12 w-12 select-none items-center justify-center rounded-full bg-foreground/15 text-foreground transition-colors hover:bg-foreground/25";
+    "flex size-11 shrink-0 select-none items-center justify-center rounded-full bg-foreground/15 text-foreground transition-colors hover:bg-foreground/25 sm:size-12";
+  const paused = lesson?.playback === "paused";
+  const replaying = lesson?.playback === "replaying";
+  const playLabel = replaying ? "Return to lesson" : paused ? "Resume lesson" : "Pause lesson";
+  if (typing && lesson) {
+    return (
+      <form className="flex w-[min(26rem,76vw)] items-center gap-1.5" onSubmit={(event) => {
+        event.preventDefault();
+        if (!draft.trim()) return;
+        lesson.onAsk(draft.trim());
+        setDraft("");
+        backToControls();
+      }}>
+        <button type="button" aria-label="Cancel typing" onClick={backToControls} className={circle}><X size={18} /></button>
+        <input autoFocus aria-label="Message to tutor" placeholder="Ask or answer…" maxLength={4000}
+          className="h-11 min-w-0 flex-1 rounded-full border border-border bg-background px-4 text-base"
+          value={draft} onChange={event => setDraft(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              backToControls();
+            }
+          }} />
+        <button type="submit" disabled={!draft.trim()} aria-label="Send message" className={cn(circle, "bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40")}>
+          <ArrowUp size={20} />
+        </button>
+      </form>
+    );
+  }
   return (
     <>
+      {lesson && (
+        <>
+          {lesson.startLabel && !replaying && !paused && (
+            <button type="button" data-voice-action="" onClick={lesson.onStart}
+              className={cn(circle, "w-auto gap-1.5 bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 sm:w-auto sm:px-5")}>
+              <Play size={16} fill="currentColor" />{lesson.startLabel}
+            </button>
+          )}
+          {(lesson.speaking || paused || replaying) && (
+            <button type="button" aria-label={playLabel} title={playLabel} className={cn(circle, "sm:w-auto sm:gap-2 sm:px-4 sm:text-sm", (paused || replaying) && "bg-primary text-primary-foreground hover:bg-primary/90")}
+              onClick={() => lesson.onPlayback(paused || replaying ? "resume" : "pause")}>
+              {paused || replaying ? <Play size={20} /> : <Pause size={20} />}
+              <span className="hidden sm:inline">{replaying ? "Back to lesson" : paused ? "Resume" : "Pause"}</span>
+            </button>
+          )}
+          {(lesson.playback === "ready" || paused) && (
+            <button type="button" aria-label="Replay last 10 seconds" title="Replay last 10 seconds" className={cn(circle, "relative")}
+              onClick={() => lesson.onPlayback("replayRecent")}>
+              <RotateCcw size={26} strokeWidth={1.6} /><span className="absolute text-[10px] font-semibold">10</span>
+            </button>
+          )}
+          {paused && (
+            <button type="button" onClick={lesson.onExplain} className={cn(circle, "w-auto px-3 text-sm font-medium sm:w-auto sm:px-4")}>
+              Explain again
+            </button>
+          )}
+          <button type="button" ref={keyboard} data-voice-action="" aria-label="Type a message" title="Type a message" className={cn(circle, "sm:w-auto sm:gap-2 sm:px-4 sm:text-sm")}
+            onClick={() => setTyping(true)}><Keyboard size={21} /><span className="hidden sm:inline">Type</span></button>
+        </>
+      )}
       {!handsFree && talkHandlers && (
         <button
           type="button"
@@ -457,7 +535,7 @@ export function VoiceControls({
           <Mic className="h-5 w-5" />
         </button>
       )}
-      <button
+      {onToggleMute && <button
         type="button"
         onClick={onToggleMute}
         aria-label={muted ? "Unmute microphone" : "Mute microphone"}
@@ -466,7 +544,7 @@ export function VoiceControls({
         className={cn(circle, muted && "bg-red-500/20 text-red-500 hover:bg-red-500/30")}
       >
         <MicOff className="h-5 w-5" />
-      </button>
+      </button>}
       <button type="button" onClick={onEnd} aria-label="End" title="End session" className={circle}>
         <PhoneOff className="h-5 w-5" />
       </button>

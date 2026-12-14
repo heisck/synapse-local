@@ -6,6 +6,7 @@ import { FRAMED_SPEECH_TYPE } from "@/lib/speech/pocket-tts-client";
 import type { StartLocalMicVadOptions, VadHandle } from "@/lib/voice/local-mic-vad";
 import { makeFakeAudioContext, makeFakeMediaStream, speechFrame } from "../../support/fake-audio-output";
 import { sseStream } from "../../support/server-sent-event-streams";
+import { PHYSIOLOGY_WORKSTATION } from "../../support/workspace-fixtures";
 
 /** A spoken turn: the mic, speech to text, the streamed reply, read-along speech, barge-in and mute. */
 
@@ -241,7 +242,25 @@ describe("VoiceMode", () => {
     expect(screen.queryByText("half a question")).toBeNull();
   });
 
-  it("shows a clear error message when microphone permission is denied", async () => {
+  it("can teach the open page and take typed answers when microphone permission is denied", async () => {
+    vi.stubGlobal("AudioContext", makeFakeAudioContext());
+    const prompts: string[] = [];
+    const speech: string[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      if (input === "/api/conversation/stream") {
+        prompts.push(JSON.parse(String(init?.body)).prompt);
+        return new Response(sseStream([
+          { event: "text", data: { text: "Which one goes first?" } },
+          { event: "done", data: { sessionId: "lesson" } },
+        ]));
+      }
+      if (String(input).endsWith("/speech")) {
+        speech.push(JSON.parse(String(init?.body)).pace);
+        return new Response(new Uint8Array(4800));
+      }
+      return new Response("{}", { status: 404 });
+    };
+    const done = vi.fn();
     render(
       <VoiceMode
         providerId="claude-code"
@@ -254,11 +273,104 @@ describe("VoiceMode", () => {
           throw new Error("Permission denied");
         }}
         startVad={vi.fn()}
-        fetchImpl={vi.fn() as unknown as typeof fetch}
+        fetchImpl={fetchImpl}
+        activeWorkstation={{ ...PHYSIOLOGY_WORKSTATION, currentPage: 3 }}
+        onTurnComplete={done}
       />,
     );
 
     await waitFor(() => expect(screen.getByText("Permission denied")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: "Hold to talk" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mute microphone" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Teach me" }));
+    await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+    expect(prompts[0]).toContain("page 3");
+    fireEvent.click(screen.getByRole("button", { name: "Type a message" }));
+    const field = screen.getByRole("textbox", { name: "Message to tutor" });
+    fireEvent.change(field, { target: { value: "   " } });
+    fireEvent.submit(field.closest("form")!);
+    expect(prompts).toHaveLength(1);
+    fireEvent.change(field, { target: { value: "  I lost my place  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(done).toHaveBeenCalledTimes(2));
+    expect(prompts[1]).toMatch(/^I lost my place/);
+    expect(speech).toEqual(["gentle", "gentle"]);
+  });
+
+  it("lets the learner retry a stalled slide from the last words without making automatic requests", async () => {
+    let clock = 0;
+    vi.stubGlobal("AudioContext", makeFakeAudioContext({ currentTime: () => clock }));
+    const turns: { prompt: string; signal?: AbortSignal | null }[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      if (input === "/api/conversation/stream") {
+        turns.push({ prompt: JSON.parse(String(init?.body)).prompt, signal: init?.signal });
+        return new Response(sseStream([
+          { event: "text", data: { text: "Ama goes first.\n" } },
+          { event: "hang", data: {} },
+        ], init?.signal));
+      }
+      if (String(input).endsWith("/v1/audio/speech")) {
+        return new Response(new Uint8Array(48000), { headers: { "Content-Type": "audio/pcm", "X-Sample-Rate": "24000" } });
+      }
+      return Response.json({ canvas: { grid: { columns: 1, rows: 1 }, elements: [] } });
+    };
+    render(<VoiceMode providerId="claude-code" model="haiku" voice="eponine"
+      origin="http://localhost:3000" helperProbe={{ status: "ready", version: 1, stt: true }}
+      activeWorkstation={PHYSIOLOGY_WORKSTATION} fetchImpl={fetchImpl} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Teach me" }));
+    await screen.findByRole("button", { name: "Replay last 10 seconds" });
+    clock = 6;
+    await screen.findByText("Preparing the next part…");
+    expect(screen.queryByText("Try again")).toBeNull();
+    clock = 18;
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(turns).toHaveLength(1);
+    fireEvent.click(retry);
+    await waitFor(() => expect(turns).toHaveLength(2));
+    expect(turns[0].signal?.aborted).toBe(true);
+    expect(turns[1].prompt).toContain("Ama goes first.");
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
+  it("asks for a simpler explanation of the paused sentence, leaving out speech queued ahead", async () => {
+    let clock = 0;
+    const Audio = makeFakeAudioContext({ currentTime: () => clock });
+    vi.stubGlobal("AudioContext", class extends Audio {
+      suspend = vi.fn(async () => { this.state = "suspended"; });
+    });
+    const prompts: string[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      if (input === "/api/conversation/stream") {
+        prompts.push(JSON.parse(String(init?.body)).prompt);
+        return new Response(sseStream([
+          { event: "text", data: { text: "Ama arrives first. Yaw arrives later." } },
+          { event: "hang", data: {} },
+        ], init?.signal));
+      }
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const index of [0, 1]) {
+            controller.enqueue(speechFrame(0x4d, new Uint8Array([0, 0, 0, index])));
+            controller.enqueue(speechFrame(0x41, new Uint8Array(48000)));
+          }
+          controller.close();
+        },
+      });
+      return new Response(body, { headers: { "Content-Type": FRAMED_SPEECH_TYPE, "X-Sample-Rate": "24000" } });
+    };
+    render(<VoiceMode providerId="claude-code" model="haiku" voice="eponine"
+      origin="http://localhost:3000" helperProbe={{ status: "ready", version: 1, stt: true }}
+      fetchImpl={fetchImpl} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Type a message" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Teach me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    const pause = await screen.findByRole("button", { name: "Pause lesson" });
+    clock = 0.5;
+    fireEvent.click(pause);
+    fireEvent.click(await screen.findByRole("button", { name: "Explain again" }));
+    await waitFor(() => expect(prompts).toHaveLength(2));
+    expect(prompts[1]).toContain("Ama arrives first.");
+    expect(prompts[1]).not.toContain("Yaw");
   });
 
   it("plays framed TTS with unit marks for ReadAlongText and handles SSE error events", async () => {
@@ -493,6 +605,7 @@ describe("VoiceMode", () => {
         input: "First sentence. Second sentence.",
         voice: "af_heart",
         engine: "kokoro-unchunked",
+        pace: "gentle",
       },
     ]);
   });

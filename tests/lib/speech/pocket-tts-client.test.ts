@@ -65,12 +65,17 @@ class FakeContext {
     FakeContext.last = this;
   }
   createBuffer(_channels: number, length: number, sampleRate: number) {
-    return { duration: length / sampleRate, getChannelData: () => new Float32Array(length) };
+    return { sampleRate, duration: length / sampleRate, getChannelData: () => new Float32Array(length) };
   }
   createBufferSource() {
     return new FakeSource(this);
   }
+  suspend() {
+    this.state = "suspended";
+    return Promise.resolve();
+  }
   resume() {
+    this.state = "running";
     return Promise.resolve();
   }
   close() {
@@ -247,6 +252,83 @@ describe("PCM and framed speech decoding", () => {
 });
 
 describe("PcmQueue and speech requests", () => {
+  it("includes sentence pauses in the lesson clock without adding to an existing wait", () => {
+    const queue = new PcmQueue();
+    const samples = new Float32Array(24000);
+    queue.enqueue(samples, 24000);
+    queue.enqueue(samples, 24000, 0.5);
+    const lesson = FakeContext.last!;
+    expect(lesson.started[1].startedAt).toBeCloseTo(1.52);
+    lesson.currentTime = 6;
+    queue.enqueue(samples, 24000, 0.5);
+    expect(lesson.started[2].startedAt).toBeCloseTo(6.02);
+  });
+
+  it("preserves breaths on replay and stops both clocks if interrupted", async () => {
+    const queue = new PcmQueue(vi.fn());
+    queue.enqueue(new Float32Array(24000), 24000);
+    queue.enqueue(new Float32Array(24000), 24000, 0.5);
+    const lesson = FakeContext.last!;
+    lesson.started.forEach(source => source.onended?.());
+    const replay = queue.replayRecent();
+    await vi.waitFor(() => expect(FakeContext.last).not.toBe(lesson));
+    const repeat = FakeContext.last!;
+    expect(repeat.started[1].startedAt).toBeCloseTo(1.52);
+    queue.stop();
+    await replay;
+    expect(repeat.started.every(source => source.stopped)).toBe(true);
+    expect(queue.isPaused).toBe(false);
+    queue.enqueue(new Float32Array(24000), 24000);
+    expect(lesson.state).toBe("running");
+  });
+
+  it("holds the lesson clock through incoming chunks and a long pause without timing out", async () => {
+    vi.useFakeTimers();
+    try {
+      const queue = new PcmQueue();
+      queue.enqueue(new Float32Array(24000), 24000);
+      const context = FakeContext.last!;
+      const done = vi.fn();
+      const drained = queue.drained().then(done);
+      await queue.pause();
+      queue.enqueue(new Float32Array(24000), 24000);
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(context.state).toBe("suspended");
+      expect(done).not.toHaveBeenCalled();
+      expect(queue.remainingSeconds).toBeCloseTo(2.02);
+      await queue.resume();
+      expect(context.state).toBe("running");
+      context.currentTime = 3;
+      await vi.advanceTimersByTimeAsync(50);
+      await drained;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("replays only the last ten seconds heard, then returns to the paused lesson", async () => {
+    const changed = vi.fn();
+    const queue = new PcmQueue(changed);
+    for (let i = 0; i < 4; i++) queue.enqueue(new Float32Array(4 * 24000), 24000);
+    const lesson = FakeContext.last!;
+    lesson.currentTime = 12.02;
+    lesson.started.slice(0, 3).forEach(source => source.onended?.());
+    await queue.pause();
+    const replay = queue.replayRecent();
+    await vi.waitFor(() => expect(FakeContext.last).not.toBe(lesson));
+    const repeat = FakeContext.last!;
+    expect(repeat.started.map(source => source.buffer?.duration)).toEqual([2, 4, 4]);
+    repeat.currentTime = 11;
+    await replay;
+    expect(lesson.state).toBe("suspended");
+    expect(queue.remainingSeconds).toBeCloseTo(4);
+    expect(changed).toHaveBeenLastCalledWith("paused");
+    queue.stop();
+    expect(changed).toHaveBeenLastCalledWith("empty");
+    await queue.replayRecent();
+    expect(FakeContext.last).toBe(repeat);
+  });
+
   it("plays chunks back to back on one gapless timeline and drains when the clock passes the end", async () => {
     const queue = new PcmQueue();
     for (let i = 0; i < 4; i++) queue.enqueue(new Float32Array(12_000), 24_000);

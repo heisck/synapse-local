@@ -25,6 +25,15 @@ describe("replyStyleOf / prefsForReplyStyle", () => {
 });
 
 describe("VoiceOptions", () => {
+  it("starts at Gentle and lets the learner slow down or restore the original delivery", () => {
+    const h = setup();
+    expect(screen.getByRole("menuitemradio", { name: "Gentle" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Slow" }));
+    expect(h.onChange).toHaveBeenCalledWith({ pace: "slow" });
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Original" }));
+    expect(h.onChange).toHaveBeenCalledWith({ pace: "original" });
+  });
+
   it("groups the options under Screen, Conversation and How replies are made", () => {
     setup();
     expect(within(screen.getByRole("group", { name: "Screen" })).getAllByRole("menuitemcheckbox").map((b) => b.textContent))

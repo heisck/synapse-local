@@ -55,11 +55,14 @@ import {
   helperSpeechStream,
   helperStartCommand,
   type HelperProbe,
+  type PlaybackState,
   type SpeechEngineId,
 } from "@/lib/speech/pocket-tts-client";
 import {
   MAX_SPEECH_CHUNK_CHARS,
   SpeechFeed,
+  lessonBreathSeconds,
+  lessonSpeechUnits,
   splitSpeechUnits,
 } from "@/lib/speech/split-reply-into-speech-chunks";
 import { BARGE_IN } from "@/lib/voice/barge-in";
@@ -162,6 +165,7 @@ export function promisedToGoOn(text: string): boolean {
  */
 export function handedOverToTheLearner(text: string): boolean {
   const sentences = text.trim().split(/(?<=[.!?…])\s+/);
+  if (/^(?:please )?(?:tell|give|send|show) me your (?:answer|guess|reasoning|prediction)\b/i.test(sentences.at(-1) ?? "")) return true;
   const last = sentences.slice(-2).join(" ");
   return /\b(?:(?:tell|let) me(?: know)? when|when(?:ever)? you(?:['’]re| are) ready|I['’]ll wait|I will wait|(?:I['’]m|I am) waiting|say (?:next|continue|go on|go ahead) when|take your time)\b/i.test(last);
 }
@@ -348,6 +352,9 @@ export function VoiceMode({
     window.addEventListener(HISTORY_CLEARED_EVENT, onCleared);
     return () => window.removeEventListener(HISTORY_CLEARED_EVENT, onCleared);
   }, [historyKey]);
+  const [micError, setMicError] = useState("");
+  const [playback, setPlayback] = useState<PlaybackState>("empty");
+  const [lessonWait, setLessonWait] = useState<"brief" | "long" | null>(null);
   const [muted, setMuted] = useState(false);
   const [handsFree, setHandsFree] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -393,7 +400,9 @@ export function VoiceMode({
   useEffect(() => () => clearTimeout(pointTimerRef.current), []);
   const canvasActive = isCanvasActive(canvas);
   // The curtain covers only a board with boxes; over an empty one the pill still says a build is on its way (review).
-  const floatingActivity = curtainUp && canvasActive ? null : building
+  const waiting = playback === "ready" && state === "speaking" ? lessonWait : null;
+  const floatingActivity = waiting ? (waiting === "long" ? "Still waiting for the tutor" : "Preparing the next part…")
+    : curtainUp && canvasActive ? null : building
     ? "Putting it on screen…"
     : canvasActive && (state === "transcribing" || state === "thinking") ? STATE_LABEL[state] : null;
 
@@ -406,7 +415,7 @@ export function VoiceMode({
   // Slides the learner turned off leave the board, and the boxes take their room (phase 7).
   const boardCanvas = useMemo(() => (screen.hideSlides ? syncSlideElement(canvas, false) : canvas), [canvas, screen.hideSlides]);
   // With boxes on screen the controls always auto-hide, so they never sit over content until reached for.
-  const controlsAwake = useControlsAwake(screen.showControls && !canvasActive, canvasActive);
+  const controlsAwake = useControlsAwake(screen.showControls, canvasActive);
 
   // The canvas lives on the server (it survives reloads and restarts); read it when the session opens.
   // The app remounts voice mode per workstation, so a session change never shows the old canvas.
@@ -443,6 +452,7 @@ export function VoiceMode({
     () => true,
   );
 
+  const micAvailable = canCapture && !micError && !(helperProbe.status === "ready" && !helperProbe.stt);
   const menuRef = useRef<HTMLDivElement>(null);
   const turnRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -543,6 +553,7 @@ export function VoiceMode({
   const setVoiceState = useCallback((next: OrbState) => {
     if (stateRef.current === "speaking" && next !== "speaking") {
       tutorStoppedAtRef.current = performance.now();
+      setLessonWait(null);
     }
     stateRef.current = next;
     setState(next);
@@ -591,7 +602,7 @@ export function VoiceMode({
       onFirstAudio: () => void,
       onChunkScheduled?: (upTo: number, endsAt: number) => void,
     ): Promise<void> => {
-      const queue = (queueRef.current ??= new PcmQueue());
+      const queue = (queueRef.current ??= new PcmQueue(setPlayback));
       const timing = timingRef.current;
       let started = false;
 
@@ -614,7 +625,8 @@ export function VoiceMode({
         speechInFlightRef.current += 1;
         try {
           const upTo = feed.takenUpTo;
-          const units = unchunked ? [] : splitSpeechUnits(text);
+          const pace = readVoiceScreen().pace;
+          const units = unchunked ? [] : pace === "original" ? splitSpeechUnits(text) : lessonSpeechUnits(text);
           const pieces = unchunked ? [text] : units;
           if (!timing || pieces.length === 0) {
             onChunkScheduled?.(upTo, queue.scheduledEnd);
@@ -630,6 +642,7 @@ export function VoiceMode({
           const skips = feed.skips;
           const stream = await helperSpeechStream(text, {
             engine: activeEngine,
+            pace,
             voice: activeVoice,
             origin: activeOrigin,
             fetchImpl: activeFetch,
@@ -656,10 +669,13 @@ export function VoiceMode({
             if (feed.skips !== skips) break;
             // Quiet before this chunk's first sound is the voice waiting for words; quiet after it is synthesis too slow.
             const quietS = started ? Math.max(0, queue.currentTime - queue.scheduledEnd) : 0;
+            if (quietS >= 3) setLessonWait(null);
             if (audioS === 0) waitedS = quietS;
             else dryS += quietS;
+            const unitStart = marked.next >= 0 ? marked.next : audioS === 0 ? first : -1;
             audioS += chunk.length / stream.sampleRate;
-            queue.enqueue(chunk, stream.sampleRate);
+            const breath = unitStart > 0 ? lessonBreathSeconds(timing.pieces[unitStart - 1], pace) : 0;
+            queue.enqueue(chunk, stream.sampleRate, breath);
             const at = queue.scheduledEnd - chunk.length / stream.sampleRate;
             if (marked.next >= 0) {
               const previous = timing.marks[current];
@@ -706,7 +722,7 @@ export function VoiceMode({
   const runTurn = useCallback(
     /** shownAs: what the learner sees for this turn, when the model gets more (a box event's "Not spoken" note). */
     /** builderTask: the prompt for the learner's model when the talker already answered (chunk 34). */
-    async (userText: string, shownAs: string = userText, keptGoing = false, builderTask?: string) => {
+    async (userText: string, shownAs: string = userText, keptGoing = false, builderTask?: string, fromMic = false) => {
       const {
         providerId: activeProvider,
         model: activeModel,
@@ -788,6 +804,11 @@ export function VoiceMode({
       const armDeadline = () => {
         clearTimeout(deadline);
         deadline = setTimeout(() => {
+          // keep_teaching can be waiting on an intentionally frozen audio clock.
+          if (queueRef.current?.isPaused) {
+            armDeadline();
+            return;
+          }
           timedOut = true;
           controller.abort();
         }, TURN_DEADLINE_MS);
@@ -873,6 +894,10 @@ export function VoiceMode({
 
       try {
         const activeWs = configRef.current.activeWorkstation;
+        // Recognition can turn a course term into a homophone. Only the speaking model needs this context.
+        const question = fromMic && activeWs
+          ? userText + `\n\n(Not spoken: transcribed from audio. The learner is studying ${JSON.stringify(activeWs.name)}, page ${viewerPageRef.current}. Interpret their question in that subject. Prefer a same-sounding term from the document title or slide over an unrelated dictionary meaning, even if an earlier answer used the wrong spelling. If still ambiguous, ask briefly.)`
+          : userText;
         partsMode = Boolean(activeWs) && readVoiceScreen().partsMode;
         // The voice's conversation for this turn's reply style, fixed for the turn: a Codex thread gets its tools only
         // when it starts, so a session started in one style is never resumed in the other (phase 8 review). A style
@@ -1092,7 +1117,7 @@ export function VoiceMode({
                     if (answer.ok) console.info("[Parts] the voice was running out of words; show_part told it to talk on", { id, at });
                     else if (answer.status !== 409) console.warn("[Parts] could not end show_part's wait", { id, status: answer.status });
                   }).catch((error: unknown) => console.warn("[Parts] could not end show_part's wait", { id, error }));
-                }, undefined, waitLead());
+                }, undefined, pickKeepTeachingLead(replyTimesRef.current.seconds, "box"));
               } else if (cmd.type === "show_part") {
                 // The server answers show_part once the part is built (or after its timeout): release it as the voice gets there.
                 showCalled.add(cmd.id);
@@ -1461,7 +1486,7 @@ export function VoiceMode({
           if (talkerModel && !builderTask) {
             const talkerSession = talkerSessionRef.current ?? readStoredTalkerSession(talkerKey);
             const brief = await streamReply({
-              providerId: activeProvider, model: talkerModel, prompt: userText, role: "talker", quizAfterTopic,
+              providerId: activeProvider, model: talkerModel, prompt: question, role: "talker", quizAfterTopic,
               ...(talkerSession ? { sessionId: talkerSession } : {}), ...workspaceFieldsNow(),
             }, (id) => {
               talkerSessionRef.current = id;
@@ -1492,7 +1517,7 @@ export function VoiceMode({
               }
             }
           } else {
-            let prompt = (builderTask ?? userText) + heardMeanwhile() + measured;
+            let prompt = (builderTask ?? question) + heardMeanwhile() + measured;
             // The first reply sends the view the learner sees; a chained one sends none, like the builder: the voice may
             // not have reached a slide change or zoom the last reply made, and the page's view would undo it on the
             // server (the Slides switch reaches the server by itself).
@@ -1657,6 +1682,7 @@ export function VoiceMode({
 
   const transcribeAndRun = useCallback(
     async (audio: Float32Array) => {
+      const askFromMic = (text: string) => void runTurnRef.current(text, text, false, undefined, true);
       // Chunk 34: words heard while the next part is built go to the talker; the build is not stopped.
       const building = asideRef.current;
       if (building?.quiet()) {
@@ -1671,7 +1697,7 @@ export function VoiceMode({
             return;
           }
           if (asideRef.current === building) building.ask(text);
-          else void runTurnRef.current(text);
+          else askFromMic(text);
         } catch (error) {
           console.warn("[voice-mode] could not hear what was said during the build; the build goes on", error);
           live.setHearing("");
@@ -1694,7 +1720,7 @@ export function VoiceMode({
           signal: controller.signal,
         });
         if (activeToken !== turnRef.current || controller.signal.aborted) return;
-        if (text) void runTurnRef.current(text);
+        if (text) askFromMic(text);
         else {
           live.setHearing("");
           setVoiceState("listening");
@@ -1717,7 +1743,10 @@ export function VoiceMode({
   useEffect(() => {
     const initController = new AbortController();
     let disposed = false;
-    if (!canCapture) return;
+    if (!canCapture) {
+      if (stateRef.current === "connecting") setVoiceState("listening");
+      return;
+    }
 
     void (async () => {
       try {
@@ -1774,12 +1803,13 @@ export function VoiceMode({
         }
         vadRef.current = vad;
         if (mutedRef.current) await vad.pause();
-        setVoiceState("listening");
+        // Permission can settle after the learner has already started a lesson with a tap.
+        if (!disposed && stateRef.current === "connecting") setVoiceState("listening");
       } catch (error) {
         if (disposed) return;
         console.warn("[voice-mode] Silero VAD failed to start:", error);
-        setErrorMsg(describeMicError(error));
-        setVoiceState("error");
+        setMicError(describeMicError(error));
+        if (stateRef.current === "connecting") setVoiceState("listening");
       }
     })();
 
@@ -1793,6 +1823,18 @@ export function VoiceMode({
       void handle?.destroy();
     };
   }, [canCapture, interrupt, setVoiceState, sharedMic, speechSoFar, startVad, transcribeAndRun]);
+
+  // A provider can stall between slides while the turn still says "speaking". Measure silence on the
+  // playback clock, so a learner taking a break never triggers a retry or loses their place.
+  useEffect(() => {
+    if (!activeWorkstation || state !== "speaking" || playback !== "ready") return;
+    const timer = setInterval(() => {
+      const queue = queueRef.current;
+      const gap = queue?.scheduledEnd ? queue.currentTime - queue.scheduledEnd : 0;
+      setLessonWait(gap >= 15 ? "long" : gap >= 3 ? "brief" : null);
+    }, 500);
+    return () => clearInterval(timer);
+  }, [activeWorkstation, state, playback]);
 
   // Read-along word highlight loop while speaking.
   const following = screen.followWords && screen.showText && state === "speaking" && along !== null;
@@ -1859,7 +1901,7 @@ export function VoiceMode({
   }, [menuOpen]);
 
   const talk = usePushToTalk({
-    enabled: !handsFree && !muted && canCapture && state !== "connecting",
+    enabled: !handsFree && !muted && micAvailable && state !== "connecting",
     onStart: () => {
       if (stateRef.current !== "listening") interrupt();
       heldAudioRef.current = [];
@@ -2006,7 +2048,7 @@ export function VoiceMode({
       handsFree={handsFree}
       hasDocument={Boolean(activeWorkstation)}
       onToggleSlides={toggleSlides}
-      onToggleHandsFree={() => {
+      onToggleHandsFree={!micAvailable ? undefined : () => {
         setHandsFree((prev) => !prev);
         setMenuOpen(false);
       }}
@@ -2059,32 +2101,23 @@ export function VoiceMode({
   const portal = (node: ReactNode) =>
     !mounted || typeof document === "undefined" ? null : createPortal(node, document.body);
 
-  if (!canCapture) {
-    return portal(
-      <VoiceShell
-        label="Voice mode unavailable"
-        closeLabel="Close voice mode"
-        onClose={onClose}
-      >
-        <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
-          <div className="max-w-md space-y-4">
-            <p className="text-lg font-semibold">Voice mode isn&apos;t available in this browser.</p>
-            <p className="text-sm text-muted-foreground">
-              This browser cannot capture microphone audio. Chrome, Edge, or Safari on desktop or
-              mobile all work.
-            </p>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground"
-            >
-              Close
-            </button>
-          </div>
-        </div>
-      </VoiceShell>,
-    );
-  }
+  const idle = TUTOR_IDLE_STATES.has(state) || state === "connecting";
+  const paused = playback === "paused" || playback === "replaying";
+  const hasTurn = Boolean(userCaption || hasReplyText);
+  const startLabel = activeWorkstation && idle && !talk.holding && !(handsFree && isVoiceActive)
+    ? !hasTurn ? "Teach me" : viewerPage < activeWorkstation.pageCount ? "Continue" : undefined
+    : undefined;
+  const askByText = (text: string, shownAs = text) => {
+    interrupt();
+    void runTurnRef.current(text, shownAs);
+  };
+  // The provider may already be writing the next slide. Anchor recovery to what actually played.
+  const lastHeard = () => {
+    const timing = timingRef.current;
+    const now = queueRef.current?.currentTime ?? 0;
+    const index = timing?.marks.findLastIndex(mark => !!mark && mark.start <= now) ?? -1;
+    return timing?.pieces.slice(Math.max(0, index - 1), index + 1).join(" ");
+  };
 
   return portal(
     <VoiceShell
@@ -2140,6 +2173,12 @@ export function VoiceMode({
         onMascotCornerChange={(mascotCorner) => saveVoiceScreen({ mascotCorner })}
         notices={
           <>
+            {(!canCapture || micError) && !hasTurn && (
+              <div className="max-w-md text-center text-xs text-muted-foreground" role="status">
+                <p className="text-sm font-medium text-foreground">Listen and type with the microphone off.</p>
+                {micError && <p>{micError}</p>}
+              </div>
+            )}
             {helperProbe.status === "unreachable" && (
               <div className="max-w-md rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-center text-xs text-amber-800 dark:text-amber-300">
                 <p>Voice helper offline. Start it for Parakeet STT and Pocket TTS:</p>
@@ -2182,18 +2221,43 @@ export function VoiceMode({
             {/* While the curtain is up the one mascot is in it, big; it moves back to its corner when the board shows. */}
             {!(canvasActive && curtainUp) && <VoiceMascot state={state} small={Boolean(shown || canvasActive || (viewerVisible && activeWorkstation))} />}
             <p className="sr-only" aria-live="polite">
-              {STATE_LABEL[state]}
+              {playback === "replaying" ? "Replaying" : paused ? "Paused" : state === "listening" && !micAvailable ? "Ready for a message" : STATE_LABEL[state]}
             </p>
           </>
         }
-        controlsVisible={controlsAwake || muted || talk.holding}
+        controlsVisible={controlsAwake || muted || talk.holding || paused || (idle && !micAvailable)}
         controls={
           <VoiceControls
             muted={muted}
             handsFree={handsFree}
             holding={talk.holding}
-            talkHandlers={talk.handlers}
-            onToggleMute={toggleMute}
+            talkHandlers={micAvailable ? talk.handlers : undefined}
+            onToggleMute={micAvailable ? toggleMute : undefined}
+            lesson={{
+              startLabel,
+              onStart: () => askByText(
+                hasTurn
+                  ? "Continue the lesson from where we left off. Keep the same example and pace."
+                  : `Teach me by ear from page ${viewerPage} through page ${activeWorkstation?.pageCount}. I'm a complete beginner. Put me inside the example. Walk me through one small change at a time and explain why it happens. Keep teaching without waiting for me. Work through any questions aloud yourself, except an exercise on the very last page. Let me try that one and wait for my answer.`,
+                hasTurn ? "Continue" : `Teach me from page ${viewerPage}`,
+              ),
+              onAsk: askByText,
+              onExplain: () => {
+                const topic = lastHeard();
+                askByText(
+                  `I lost my place${activeWorkstation ? ` on page ${viewerPage}` : ""}. ${topic ? `I was hearing “${topic}”. ` : ""}Stay here. In two short sentences, explain just that step in simpler words. Keep exactly the same people and objects. Ask one easy question about it and wait for my answer.`,
+                  "Explain that again",
+                );
+              },
+              speaking: state === "speaking",
+              playback,
+              onPlayback: (action) => {
+                void queueRef.current?.[action]().catch((error: unknown) => {
+                  console.warn("[Speech] playback control failed", { action, error });
+                  setSpeechWarning("Couldn’t change playback. Try again.");
+                });
+              },
+            }}
             onEnd={onClose}
           />
         }
@@ -2218,6 +2282,15 @@ export function VoiceMode({
         >
           <span className="h-2 w-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" aria-hidden />
           {floatingActivity}
+          {waiting === "long" && (
+            <button type="button" className="pointer-events-auto min-h-9 shrink-0 px-2 font-medium text-foreground underline"
+              onClick={() => askByText(
+                `The audio stopped after “${lastHeard() ?? ""}”. Continue from there on page ${viewerPage}. Say the next step in plain words before building anything on screen.`,
+                "Continue from where the audio stopped",
+              )}>
+              Try again
+            </button>
+          )}
         </p>,
         document.body,
       )}

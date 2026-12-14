@@ -10,7 +10,7 @@ describe("buildVoicePrompt (phase 8 decision 11)", () => {
   const tutor = buildTeachingPrompt({ quizAfterTopic: false });
 
   it("keeps every teaching rule the one-model tutor has, word for word", () => {
-    for (const heading of ["HOW TO EXPLAIN.", "CONNECTED LEARNING.", "EXPLAIN BY SHOWING.", "SOLVING A PROBLEM WITH THE LEARNER."]) {
+    for (const heading of ["HOW TO EXPLAIN.", "TEACH BY EAR.", "CONNECTED LEARNING.", "EXPLAIN BY SHOWING.", "SOLVING A PROBLEM WITH THE LEARNER."]) {
       const section = sectionLine(tutor, heading);
       expect(section, heading).toBeDefined();
       expect(voice).toContain(section);

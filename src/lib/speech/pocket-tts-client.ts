@@ -40,6 +40,7 @@ export const SPEECH_ENGINES: ReadonlyArray<{
 ];
 
 export const DEFAULT_SPEECH_ENGINE: SpeechEngineId = "pocket-tts";
+export type SpeechPace = "slow" | "gentle" | "original";
 
 export const HELPER_VOICES = [
   "eponine", "alba", "marius", "javert", "jean", "fantine", "cosette", "azelma",
@@ -382,11 +383,20 @@ function audioContextCtor(): AudioContextCtor | null {
   return w.AudioContext ?? w.webkitAudioContext ?? null;
 }
 
+export type PlaybackState = "empty" | "ready" | "paused" | "replaying";
+const REPLAY_SECONDS = 10;
+
 /** Schedules streamed float PCM chunks sequentially on one Web Audio timeline and stops immediately on barge-in. */
 export class PcmQueue {
   private context: AudioContext | null = null;
   private readonly sources = new Set<AudioBufferSourceNode>();
   private nextStart = 0;
+  private paused = false;
+  private replay: PcmQueue | null = null;
+  private readonly heard: { buffer: AudioBuffer; at: number }[] = [];
+
+  // Only the lesson player needs a replay window. Voice previews and the replay itself need none.
+  constructor(private readonly onPlayback?: (state: PlaybackState) => void) {}
 
   private audio(): AudioContext | null {
     if (!this.context || this.context.state === "closed") {
@@ -399,7 +409,7 @@ export class PcmQueue {
         return null;
       }
     }
-    if (this.context.state === "suspended") {
+    if (!this.paused && this.context.state === "suspended") {
       void this.context.resume().catch((error: unknown) => {
         console.warn("[PcmQueue] the audio context would not resume:", error);
       });
@@ -415,6 +425,10 @@ export class PcmQueue {
     return this.sources.size > 0;
   }
 
+  get isPaused(): boolean {
+    return this.paused;
+  }
+
   get remainingSeconds(): number {
     const context = this.context;
     return context ? Math.max(0, this.nextStart - context.currentTime) : 0;
@@ -428,7 +442,7 @@ export class PcmQueue {
     return this.nextStart;
   }
 
-  enqueue(samples: Float32Array, sampleRate: number): boolean {
+  enqueue(samples: Float32Array, sampleRate: number, breathSeconds = 0): boolean {
     if (samples.length === 0) return true;
     const context = this.audio();
     if (!context) return false;
@@ -437,20 +451,80 @@ export class PcmQueue {
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.connect(context.destination);
-    const startAt = Math.max(context.currentTime + 0.02, this.nextStart);
+    // A synthesis delay already gave the learner time to think. Only fill the missing part of the pause.
+    const startAt = Math.max(context.currentTime + 0.02, this.nextStart ? this.nextStart + breathSeconds : 0);
     source.start(startAt);
     this.nextStart = startAt + buffer.duration;
     this.sources.add(source);
     source.onended = () => {
       this.sources.delete(source);
+      if (!this.onPlayback) return;
+      this.heard.push({ buffer, at: startAt });
+      const cutoff = startAt + buffer.duration - REPLAY_SECONDS;
+      while (this.heard[0].at + this.heard[0].buffer.duration <= cutoff) {
+        this.heard.shift();
+      }
+      if (this.heard.length === 1 && !this.paused) this.onPlayback("ready");
     };
     return true;
   }
 
+  // The caption and slide timers read this same clock. Incoming audio stays scheduled while it is frozen.
+  async pause(): Promise<void> {
+    if (!this.context || this.paused) return;
+    this.paused = true;
+    this.onPlayback?.("paused");
+    try {
+      await this.context.suspend();
+    } catch (error) {
+      this.paused = false;
+      this.onPlayback?.(this.heard.length ? "ready" : "empty");
+      throw error;
+    }
+  }
+
+  async resume(): Promise<void> {
+    this.replay?.close();
+    this.replay = null;
+    if (!this.paused || !this.context) return;
+    await this.context.resume();
+    this.paused = false;
+    this.onPlayback?.(this.heard.length ? "ready" : "empty");
+  }
+
+  /** Play completed buffers on a separate clock, leaving the lesson at the exact word we paused on. */
+  async replayRecent(): Promise<void> {
+    if (!this.heard.length || this.replay) return;
+    const wasPaused = this.paused;
+    const repeat = this.replay = new PcmQueue();
+    try {
+      await this.pause();
+      if (repeat !== this.replay) return;
+      this.onPlayback?.("replaying");
+      const last = this.heard.at(-1)!;
+      const cutoff = last.at + last.buffer.duration - REPLAY_SECONDS;
+      let previousEnd = this.heard[0].at;
+      for (const { buffer, at } of this.heard) {
+        const skip = Math.max(0, Math.round((cutoff - at) * buffer.sampleRate));
+        repeat.enqueue(buffer.getChannelData(0).subarray(skip), buffer.sampleRate, at - previousEnd);
+        previousEnd = at + buffer.duration;
+      }
+      await repeat.drained();
+    } finally {
+      repeat.close();
+      if (repeat === this.replay) {
+        this.replay = null;
+        if (wasPaused) this.onPlayback?.("paused");
+        else await this.resume();
+      }
+    }
+  }
+
   async drained(signal?: AbortSignal): Promise<void> {
-    const deadline = Date.now() + (this.remainingSeconds + DRAIN_SLACK_SECONDS) * 1000;
-    while (!signal?.aborted && this.playing && this.remainingSeconds > 0) {
-      if (Date.now() > deadline) {
+    let deadline = Date.now() + (this.remainingSeconds + DRAIN_SLACK_SECONDS) * 1000;
+    while (!signal?.aborted && (this.paused || (this.playing && this.remainingSeconds > 0))) {
+      if (this.paused) deadline = Date.now() + (this.remainingSeconds + DRAIN_SLACK_SECONDS) * 1000;
+      else if (Date.now() > deadline) {
         console.warn("[PcmQueue] playback never finished; the audio context is", this.context?.state);
         this.stop();
         return;
@@ -460,6 +534,11 @@ export class PcmQueue {
   }
 
   stop(): void {
+    this.replay?.close();
+    this.replay = null;
+    this.paused = false;
+    this.heard.length = 0;
+    this.onPlayback?.("empty");
     this.nextStart = 0;
     for (const source of this.sources) {
       try {
@@ -512,6 +591,7 @@ function encodeWav(samples: Float32Array, sampleRate: number): Blob {
 
 interface HelperSpeechOptions {
   engine?: SpeechEngineId;
+  pace?: SpeechPace;
   voice?: string;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
@@ -550,6 +630,7 @@ export async function helperSpeechStream(text: string, options: HelperSpeechOpti
         input,
         voice: options.voice ?? defaultVoiceForEngine(options.engine ?? DEFAULT_SPEECH_ENGINE),
         ...(options.engine ? { engine: options.engine } : {}),
+        ...(options.pace ? { pace: options.pace } : {}),
         ...(units ? { units } : {}),
       }),
       signal: options.signal ? AbortSignal.any([options.signal, headers.signal]) : headers.signal,

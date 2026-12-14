@@ -75,7 +75,12 @@ describe("VoiceMode build curtain", () => {
     window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ fastReplies: true }));
     window.localStorage.setItem("synapse-local-talker-session:ws-1:claude-code", "talker-0");
     const { spokenTexts, turnBodies } = await runFastReplyTurn();
-    expect(turnBodies[0]).toMatchObject({ role: "talker", model: "haiku", prompt: "What is a register?", sessionId: "talker-0" });
+    expect(turnBodies[0]).toMatchObject({
+      role: "talker",
+      model: "haiku",
+      prompt: expect.stringMatching(/^What is a register\?\n\n.*transcribed from audio.*"Computing", page 1/),
+      sessionId: "talker-0",
+    });
     expect(turnBodies[1].role).toBeUndefined();
     expect(turnBodies[1].model).toBe("sonnet");
     expect(String(turnBodies[1].prompt)).toContain("[Its brief for you: Draw the processor.]");

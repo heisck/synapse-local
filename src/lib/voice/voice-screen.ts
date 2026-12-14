@@ -3,6 +3,8 @@
  * observed through `useSyncExternalStore`. Ported from Synapse (`voiceScreen.ts`).
  */
 
+import type { SpeechPace } from "@/lib/speech/pocket-tts-client";
+
 export type VoiceLayout = "visual-top" | "text-top" | "visual-left" | "visual-right";
 export type VisualSize = "balanced" | "large";
 export type MascotCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
@@ -13,6 +15,7 @@ export const MASCOT_CORNERS: readonly MascotCorner[] = ["top-left", "top-right",
 export const VISUAL_WIDTH_RANGE = { min: 20, max: 90 } as const;
 
 export interface VoiceScreenPrefs {
+  pace: SpeechPace;
   layout: VoiceLayout;
   size: VisualSize;
   showText: boolean;
@@ -48,6 +51,7 @@ const VOICE_LAYOUTS: readonly VoiceLayout[] = [
 const VISUAL_SIZES: readonly VisualSize[] = ["balanced", "large"];
 
 export const DEFAULT_VOICE_SCREEN: VoiceScreenPrefs = {
+  pace: "gentle",
   layout: "visual-top",
   size: "balanced",
   showText: true,
@@ -79,6 +83,7 @@ function parse(raw: string | null): VoiceScreenPrefs {
   try {
     const saved = JSON.parse(raw) as Partial<Record<keyof VoiceScreenPrefs, unknown>>;
     return {
+      pace: saved.pace === "slow" || saved.pace === "original" ? saved.pace : DEFAULT_VOICE_SCREEN.pace,
       layout: VOICE_LAYOUTS.includes(saved.layout as VoiceLayout)
         ? (saved.layout as VoiceLayout)
         : DEFAULT_VOICE_SCREEN.layout,

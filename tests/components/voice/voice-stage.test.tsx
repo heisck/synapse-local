@@ -14,6 +14,12 @@ import {
 import { DEFAULT_VOICE_SCREEN } from "@/lib/voice/voice-screen";
 
 describe("VoiceStage", () => {
+  it("reserves room below the board for the controls when auto-hide is off", () => {
+    render(<VoiceStage prefs={DEFAULT_VOICE_SCREEN} canvas visual={<div>Slide</div>} words={null}
+      orb={null} controls={<button>Pause</button>} controlsVisible />);
+    expect(screen.getByTestId("voice-controls").parentElement!.className).not.toContain("absolute");
+  });
+
   it("switches between centered mascot and visual layout with compact mascot", () => {
     const { container, rerender } = render(
       <VoiceStage
@@ -177,7 +183,7 @@ describe("VoiceStage slide width and mascot corner", () => {
 describe("VoiceStage canvas mode and mascot navigation", () => {
   it("fills the screen with the boxes, floats the controls above them and keeps the mascot on top", () => {
     const { container } = render(
-      <VoiceStage prefs={DEFAULT_VOICE_SCREEN} canvas visual={<div data-testid="board">boxes</div>} words={<p>words</p>}
+      <VoiceStage prefs={{ ...DEFAULT_VOICE_SCREEN, showControls: false }} canvas visual={<div data-testid="board">boxes</div>} words={<p>words</p>}
         orb={<VoiceMascot state="listening" small />} controls={<button type="button">End</button>} controlsVisible={false} />,
     );
     expect(container.querySelector('[data-layout="canvas"]')).not.toBeNull();

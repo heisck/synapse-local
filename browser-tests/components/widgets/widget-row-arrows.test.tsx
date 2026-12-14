@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { render } from "vitest-browser-react";
 import type { Spec } from "@json-render/core";
 import { CatalogueBox } from "@/components/widgets/catalogue-box";
+import { buildWidgetDocument } from "@/lib/widgets/build-widget-document";
 // Haiku's ui spec in eval (2026-12-11): three cards in a Row with a "→" heading between each.
 import haikuFlow from "../../../replay-tests/spec-corpus/claude-code-haiku-final-compiler_flow-36f531.json";
 
@@ -33,4 +34,32 @@ describe("arrows in a ui-spec row point at the next card", () => {
     expect(arrows.length).toBeGreaterThan(0);
     for (const a of arrows) expect(a).toEqual({ below: false, rotate: "none" });
   });
+});
+
+it("keeps both ends of a centred queue visible in the narrow box beside a slide", async () => {
+  const frame = document.createElement("iframe");
+  frame.width = "335";
+  frame.height = "620";
+  frame.srcdoc = buildWidgetDocument(`
+    <div style="display:flex;flex-direction:column;align-items:center">
+      <div data-scene="1" style="display:flex;gap:14px;font-size:24px">
+        <div style="width:170px">Menu</div>→<div style="width:170px">Ticket</div>→<div style="width:170px">Poster</div>
+      </div>
+    </div>`);
+  const loaded = new Promise<void>(resolve => { frame.onload = () => resolve(); });
+  document.body.append(frame);
+  try {
+    await loaded;
+    await new Promise(resolve => setTimeout(resolve, 300));
+    const labels = frame.contentDocument!.querySelectorAll<HTMLElement>("[data-scene] > div");
+    expect(labels.length).toBe(3);
+    for (const label of labels) {
+      const rect = label.getBoundingClientRect();
+      expect(rect.left).toBeGreaterThanOrEqual(-1);
+      expect(rect.right).toBeLessThanOrEqual(frame.clientWidth + 1);
+      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth + 1);
+    }
+  } finally {
+    frame.remove();
+  }
 });

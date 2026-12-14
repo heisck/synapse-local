@@ -31,6 +31,15 @@ describe("voice-screen prefs", () => {
     expect(readVoiceScreen()).toEqual(DEFAULT_VOICE_SCREEN);
     unsubscribe();
   });
+
+  it("remembers the selected pace and defaults to gentle for older or invalid settings", () => {
+    saveVoiceScreen({ pace: "slow" });
+    expect(readVoiceScreen().pace).toBe("slow");
+    for (const prefs of [{}, { pace: "unknown" }]) {
+      window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify(prefs));
+      expect(readVoiceScreen().pace).toBe("gentle");
+    }
+  });
 });
 
 describe("voice-screen offer a quiz after each topic", () => {

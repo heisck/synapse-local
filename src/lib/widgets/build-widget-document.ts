@@ -68,6 +68,8 @@ a{color:var(--primary)}
 pre,code{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}pre{background:var(--muted);border-radius:8px;padding:10px 12px;overflow:auto;margin:0}
 .status{background:var(--muted);border-radius:8px;padding:6px 10px;font-size:.9em}
 input[type=range]{width:100%}label{display:block;font-size:.9em;color:var(--muted-foreground)}
+/* Centred flex scenes can otherwise grow wider than the slide's neighbouring box and clip both ends. */
+:where(div[data-scene]){max-width:100%}
 [data-scene]{transition:opacity .45s ease}.synapse-scene-off{opacity:0!important;pointer-events:none}
 .synapse-scene-off,.synapse-scene-off *{animation:none!important}
 .scenes{display:grid}.scenes>[data-scene]{grid-area:1/1}

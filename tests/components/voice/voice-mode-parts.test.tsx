@@ -305,7 +305,7 @@ describe("VoiceMode: talk while building (phase 8 decision 11)", () => {
     codexVoice()!.reply.end();
   });
 
-  it("answers keep_teaching earlier once the model has been slow to speak again after it (p12h: Haiku took 8 s, the lead was 4 s)", async () => {
+  it("gives the first slide a head start and adjusts the next lead to the measured reply time", async () => {
     speech.bytes = 24000 * 2 * 10;
     const info = vi.spyOn(console, "info");
     const realNow = performance.now.bind(performance);
@@ -317,16 +317,16 @@ describe("VoiceMode: talk while building (phase 8 decision 11)", () => {
     await t.send(t.voice, "text", { text: "A compiler reads your code in stages, and the first stage is the lexer" });
     await t.send(t.voice, "tool", { type: "keep_teaching", requestId: "kt-1" });
     await waitFor(() => expect(t.spoken).toHaveLength(2));
-    clock.now = 16.5;
+    clock.now = 8.5;
     await waitFor(() => expect(caughtUp("kt-1")).toBe(true));
-    // The model takes 9 s to speak again: the next lead is 9 s plus the 1 s margin.
+    // The model takes 9 s to speak again. The next lead includes two seconds for speech synthesis.
     shift.ms += 9000;
     await t.send(t.voice, "text", { text: "Next comes the parser, which builds a tree" });
-    expect(info).toHaveBeenCalledWith("[voice-mode] keep_teaching: the model spoke again", expect.objectContaining({ providerId: "claude-code", seconds: 9, nextLeadS: 10 }));
+    expect(info).toHaveBeenCalledWith("[voice-mode] keep_teaching: the model spoke again", expect.objectContaining({ providerId: "claude-code", seconds: 9, nextLeadS: 11 }));
     await t.send(t.voice, "tool", { type: "keep_teaching", requestId: "kt-2" });
     await waitFor(() => expect(t.spoken).toHaveLength(3));
-    // The voice now ends at 30 s: answered at 20 s, not at 26 s.
-    clock.now = 19.5;
+    // The voice now ends just after 30 s. The second answer is due just after 19 s.
+    clock.now = 18.5;
     await tick();
     expect(caughtUp("kt-2")).toBe(false);
     clock.now = 20.5;

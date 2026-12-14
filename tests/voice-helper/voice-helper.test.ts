@@ -48,6 +48,14 @@ def post(name, base, path, body, kind="application/json"):
         shown = data.decode() if res.headers["Content-Type"] == "application/json" else data.hex()
         print(name, res.status, shown)
     except urllib.error.HTTPError as e: print(name, e.code, json.loads(e.read())["error"])
+def cancelled(*args): raise BrokenPipeError()
+partial = object.__new__(vh.Handler)
+partial.transcribe = transcribe
+partial._content_type = lambda: "audio/wav"
+partial._body = lambda limit: wav()
+partial._json = cancelled
+partial._transcription()
+assert partial.close_connection
 srv, base = serve(transcribe)
 post("speech", base, "/v1/audio/speech", json.dumps({"input": "hi"}).encode())
 post("units", base, "/v1/audio/speech", json.dumps({"input": "a b", "units": ["a", "b"]}).encode())
@@ -56,6 +64,7 @@ post("not-json", base, "/v1/audio/speech", b"{oops")
 post("huge-body", base, "/v1/audio/speech", b" " * (32 * 1024 + 1))
 post("long-input", base, "/v1/audio/speech", json.dumps({"input": "a" * 6001}).encode())
 post("bad-engine", base, "/v1/audio/speech", json.dumps({"input": "hi", "engine": "x"}).encode())
+post("bad-pace", base, "/v1/audio/speech", json.dumps({"input": "hi", "pace": []}).encode())
 post("bad-voice", base, "/v1/audio/speech", json.dumps({"input": "hi", "voice": "x"}).encode())
 post("bad-units", base, "/v1/audio/speech", json.dumps({"input": "hi", "units": []}).encode())
 post("wav", base, "/v1/audio/transcriptions", wav(), "audio/wav")
@@ -91,6 +100,7 @@ describe.skipIf(!hasPython)("voice-helper.py request handler", () => {
       "huge-body 413 The body is larger than 32768 bytes.",
       "long-input 413 `input` is longer than 6000 characters.",
       "bad-engine 400 Unknown engine 'x'.",
+      "bad-pace 400 Unknown speech pace.",
       "bad-voice 400 Unknown voice 'x' for pocket-tts.",
       "bad-units 400 `units` must be 1 to 64 non-empty texts.",
       'wav 200 {"text": "heard 16 bytes"}',

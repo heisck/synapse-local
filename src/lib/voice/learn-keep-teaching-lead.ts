@@ -11,8 +11,10 @@ export const MIN_KEEP_TEACHING_LEAD_S = 4;
 export const MAX_KEEP_TEACHING_LEAD_S = 15;
 /** Enough reply times to follow a model that slows down, few enough that one stall is outvoted by the median. */
 const KEPT_REPLY_TIMES = 5;
-/** Covers the first words' speech synthesis (1 to 3.6 s per chunk in the p8l eval) on top of the model's time. */
-const MARGIN_S = 1;
+// A cold slide transition needed 11.8 s for the page tools, reply and first audio in the bakery lesson.
+// Waiting for one box within the same slide needs no page reads.
+const FIRST_SLIDE_LEAD_S = 12;
+const MARGIN_S = 2;
 
 /** The latest reply times in seconds, with this one added; a time that is not a finite, non-negative number is ignored. */
 export function addReplyTime(recent: readonly number[], seconds: number): number[] {
@@ -20,9 +22,9 @@ export function addReplyTime(recent: readonly number[], seconds: number): number
   return [...recent, seconds].slice(-KEPT_REPLY_TIMES);
 }
 
-/** The lead in seconds for the next answer, from the model's recent reply times (none yet: the minimum). */
-export function pickKeepTeachingLead(recent: readonly number[]): number {
-  if (!recent.length) return MIN_KEEP_TEACHING_LEAD_S;
+/** The lead in seconds for the next answer, from the model's recent reply times. */
+export function pickKeepTeachingLead(recent: readonly number[], kind: "slide" | "box" = "slide"): number {
+  if (!recent.length) return kind === "slide" ? FIRST_SLIDE_LEAD_S : MIN_KEEP_TEACHING_LEAD_S;
   const sorted = [...recent].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   const median = sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;

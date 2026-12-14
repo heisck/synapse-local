@@ -367,6 +367,7 @@ export function MinimalVoiceWorkspace() {
       try {
         const stream = await helperSpeechStream(VOICE_PREVIEW_SAMPLE, {
           engine: speechEngine,
+          pace: readVoiceScreen().pace,
           voice: targetVoice,
           origin,
           signal: controller.signal,

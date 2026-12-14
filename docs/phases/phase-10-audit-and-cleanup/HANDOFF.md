@@ -1,8 +1,8 @@
 # phase-10 handoff
 
-**Current:** all 10 chunks are done, the phase review included (10 findings fixed, plus a proxy redirect 500 found by a real `next start`). Every gate passes. Nothing is committed; the owner has not asked for a commit.
+**Current** Chunks 1–10 and their phase review are complete. Chunk 11 adds listening lessons after that review. Its changes are unstaged on top of the existing staged work. Nothing is committed.
 
-**Next step:** the owner reviews and commits. Then this folder moves to `docs/history/phases/` once the lists below are cleared or moved to BUILD's "Left to do".
+**Next step** Review the listening changes and test the voice on physical speakers and a microphone. Investigate intermittent provider delays between slides. Move this folder to `docs/history/phases/` once the lists below are cleared or moved to BUILD's "Left to do".
 
 **Check before release (needs the owner's machine or sign-in):**
 - Run one Claude Code model test with the new `--disallowedTools`, and one Gemini CLI turn (now a one-shot warm-runner turn).

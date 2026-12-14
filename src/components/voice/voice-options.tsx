@@ -74,13 +74,25 @@ export function VoiceOptions({
   /** The Slides switch only makes sense with a document open. */
   hasDocument: boolean;
   onToggleSlides: () => void;
-  onToggleHandsFree: () => void;
+  onToggleHandsFree?: () => void;
   onChange: (patch: Partial<VoiceScreenPrefs>) => void;
 }) {
   const replyStyle = replyStyleOf(prefs);
   const chosen = REPLY_STYLES.find((option) => option.style === replyStyle)!;
   return (
     <div className="flex flex-col gap-2">
+      <Group label="Speaking pace">
+        <div className="mx-2 flex rounded-lg bg-muted p-1">
+          {(["slow", "gentle", "original"] as const).map(pace => (
+            <button key={pace} type="button" role="menuitemradio" aria-checked={prefs.pace === pace}
+              onClick={() => onChange({ pace })}
+              className={cn("flex-1 rounded-md py-1.5 text-xs font-medium", prefs.pace === pace && "bg-background text-foreground shadow-sm")}>
+              {{ slow: "Slow", gentle: "Gentle", original: "Original" }[pace]}
+            </button>
+          ))}
+        </div>
+        <p className="px-2.5 pt-1 text-xs text-muted-foreground">Applies to the next speech the tutor prepares.</p>
+      </Group>
       <Group label="Screen">
         {hasDocument && <SwitchRow label="Slides" hint="Show the document beside the boxes" on={!prefs.hideSlides} onToggle={onToggleSlides} testId="slides-toggle" />}
         <SwitchRow label="Show reply text" hint="Live spoken caption" on={prefs.showText} onToggle={() => onChange({ showText: !prefs.showText })} />
@@ -88,7 +100,7 @@ export function VoiceOptions({
         <SwitchRow label="Auto-hide controls" hint="Fade the buttons when idle" on={!prefs.showControls} onToggle={() => onChange({ showControls: !prefs.showControls })} />
       </Group>
       <Group label="Conversation">
-        <SwitchRow label="Hands-free" hint="Automatic turn-taking" on={handsFree} onToggle={onToggleHandsFree} />
+        {onToggleHandsFree && <SwitchRow label="Hands-free" hint="Automatic turn-taking" on={handsFree} onToggle={onToggleHandsFree} />}
         <SwitchRow label="Offer a quiz after each topic" hint="Luna asks first; the quiz plays itself" on={prefs.offerQuiz} onToggle={() => onChange({ offerQuiz: !prefs.offerQuiz })} />
       </Group>
       <Group label="How replies are made">
