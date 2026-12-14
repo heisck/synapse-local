@@ -6,7 +6,7 @@
  * `holdMs` instead of firing on a single VAD frame.
  */
 
-export interface BargeInOptions {
+interface BargeInOptions {
   /** Speech probability that counts as someone talking over the assistant. */
   threshold: number;
   /** Below this, the run of speech is over and has to start again. */
@@ -17,7 +17,7 @@ export interface BargeInOptions {
 
 export const BARGE_IN: BargeInOptions = { threshold: 0.7, releaseBelow: 0.3, holdMs: 300 };
 
-export interface BargeInDetector {
+interface BargeInDetector {
   /** Returns true once per held speech run while `listening` is true. */
   frame(probability: number, now: number, listening: boolean): boolean;
 }

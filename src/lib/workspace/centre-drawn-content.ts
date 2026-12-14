@@ -5,7 +5,7 @@
  * is drawn and shifted sideways, so a model's own layout, clicks and scenes keep working.
  */
 
-export interface DrawnExtent { left: number; top: number; right: number; bottom: number }
+interface DrawnExtent { left: number; top: number; right: number; bottom: number }
 
 /**
  * Where `root`'s content is really drawn, in viewport px: the union of its text, its pictures and controls, and any

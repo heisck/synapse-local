@@ -92,6 +92,12 @@ describe("checkWidgetSpec", () => {
     if (result.ok) expect((result.spec.elements.b as { on?: unknown }).on).toBeDefined();
   });
 
+  it("refuses a spec nested deeper than its limit with a clear error, instead of running out of stack", () => {
+    const deep = JSON.parse("[".repeat(6000) + "]".repeat(6000)) as unknown;
+    const check = checkWidgetSpec({ root: "a", elements: { a: { type: "Text", props: { text: "hi", extra: deep } } } });
+    expect(check).toEqual({ ok: false, error: `The ui spec nests more than ${WIDGET_LIMITS.depth} levels deep; flatten it.` });
+  });
+
   it("refuses an unknown action", () => {
     expect(failure({ root: "b", elements: { b: { type: "Button", props: { label: "Go" }, on: { press: { action: "launchRocket" } } } } })).toContain('unknown action "launchRocket"');
   });

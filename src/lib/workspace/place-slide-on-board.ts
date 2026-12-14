@@ -28,7 +28,7 @@ export const SLIDE_BOX_CHROME_PX = 16;
  * MIN_COLUMN_PX each. 0.7, as lecture recordings lay out a slide beside a narrow panel: a 16:9 page beside one short
  * box on a 1400×700 board is then as big as it would be stacked, with no band left and right of it.
  */
-export const SLIDE_SIDE_MAX_SHARE = 0.7;
+const SLIDE_SIDE_MAX_SHARE = 0.7;
 /**
  * A stacked page with its rows to itself gives up to this share of its width so the reply card has a free corner
  * beside it (owner, 2026-12-12: the card covered the box above a centred slide with ~100 px empty on each side; "move
@@ -36,7 +36,7 @@ export const SLIDE_SIDE_MAX_SHARE = 0.7;
  */
 export const SLIDE_SHRINK_FOR_CAPTION = 0.8;
 
-export interface BoxSize {
+interface BoxSize {
   width: number;
   height: number;
 }
@@ -52,7 +52,7 @@ export function hugSlideBox(space: BoxSize, aspect: number): BoxSize {
   return { width, height: Math.min(space.height, slideBoxHeightAtWidth(width, aspect)) };
 }
 
-export interface FittedBoardInput {
+interface FittedBoardInput {
   /** The shown boxes' cells, as the model placed them. */
   cells: ReadonlyMap<string, GridCell>;
   columns: number;
@@ -69,7 +69,7 @@ export interface FittedBoardInput {
   captionShown?: boolean;
 }
 
-export interface FittedBoard {
+interface FittedBoard {
   cells: Map<string, GridCell>;
   rows: number;
   rowHeights: number[];

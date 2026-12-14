@@ -1,4 +1,4 @@
-export type UrlCheck = { ok: true; url: string } | { ok: false; error: string };
+type UrlCheck = { ok: true; url: string } | { ok: false; error: string };
 
 const PRIVATE_SUFFIXES = [".localhost", ".local", ".internal", ".lan", ".home.arpa", ".localdomain", ".intranet", ".corp"];
 
@@ -36,7 +36,7 @@ export function parseYouTubeId(raw: string): string | null {
   return candidate && YOUTUBE_ID.test(candidate) ? candidate : null;
 }
 
-export type VideoSource = { kind: "youtube"; id: string } | { kind: "file"; url: string };
+type VideoSource = { kind: "youtube"; id: string } | { kind: "file"; url: string };
 
 /** A video is a YouTube link (embedded privately) or a direct https .mp4/.webm/.ogv/.ogg file. */
 export function readVideoSource(raw: unknown): { ok: true; source: VideoSource } | { ok: false; error: string } {

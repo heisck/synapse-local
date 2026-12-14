@@ -50,7 +50,14 @@ else
 fi
 
 say "running full runtime setup (uv, TTS/STT/OCR models, AI CLI, GUI build)..."
-node scripts/setup-synapse.mjs "$@"
+# Under `curl … | bash` stdin is the script itself; ask the provider question on the terminal instead. Test that the
+# terminal opens: /dev/tty passes -r and -w even with no controlling terminal (Docker, CI, ssh without -t), and the
+# redirect would then fail and stop the install.
+if (exec </dev/tty) 2>/dev/null; then
+  node scripts/setup-synapse.mjs "$@" </dev/tty
+else
+  node scripts/setup-synapse.mjs "$@"
+fi
 
 # Keep node and uv on PATH even when launched from a desktop menu (where nvm/uv shell init may not run).
 path_dirs="$(dirname "$(command -v node)")"

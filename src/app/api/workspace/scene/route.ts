@@ -1,9 +1,6 @@
-import { refuseCrossSiteRequest } from "@/lib/http/find-cross-site-request-problem";
 import { getSharedWorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
 
 export async function POST(request: Request) {
-  const refusal = refuseCrossSiteRequest(request, "WorkspaceScene");
-  if (refusal) return refusal;
   const raw = await request.text();
   if (raw.length > 65536) return new Response(null, { status: 413 });
   let body;

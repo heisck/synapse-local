@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type HTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-export type ScrollFade = "none" | "top" | "bottom" | "both";
+type ScrollFade = "none" | "top" | "bottom" | "both";
 
 /** Which edges hide content: a fade shows there instead of a scrollbar. One pixel of slack for rounding. */
 export function scrollFadeFor(scrollTop: number, clientHeight: number, scrollHeight: number): ScrollFade {

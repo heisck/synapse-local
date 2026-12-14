@@ -8,8 +8,6 @@
  * chunks gaplessly on one Web Audio timeline (`PcmQueue`).
  */
 
-import type { SpeechFeed } from "./split-reply-into-speech-chunks";
-
 export const DEFAULT_VOICE_HELPER_PORT = 18230;
 
 /**
@@ -24,8 +22,7 @@ export function voiceHelperPortFrom(value: string | undefined): number {
 
 export const VOICE_HELPER_PORT = voiceHelperPortFrom(process.env.NEXT_PUBLIC_SYNAPSE_VOICE_HELPER_PORT);
 export const VOICE_HELPER_BASE = `http://127.0.0.1:${VOICE_HELPER_PORT}`;
-export const VOICE_HELPER_VERSION = 1;
-export const HELPER_SAMPLE_RATE = 24_000;
+const HELPER_SAMPLE_RATE = 24_000;
 export const HELPER_STT_SAMPLE_RATE = 16_000;
 export const HELPER_MAX_SPEECH_CHARS = 6_000;
 export const FRAMED_SPEECH_TYPE = "application/x-synapse-speech";
@@ -59,7 +56,7 @@ export const KOKORO_VOICES = [
 ] as const;
 export const DEFAULT_KOKORO_VOICE = "af_heart";
 
-export function isKokoroEngine(engine?: SpeechEngineId): boolean {
+function isKokoroEngine(engine?: SpeechEngineId): boolean {
   return engine === "kokoro-chunked" || engine === "kokoro-unchunked";
 }
 
@@ -76,10 +73,6 @@ const SPEECH_TIMEOUT_MS = 60_000;
 const TRANSCRIBE_TIMEOUT_MS = 30_000;
 const MAX_FRAME_BYTES = 4 * 1024 * 1024;
 const DRAIN_SLACK_SECONDS = 2;
-
-export function isHelperVoice(voice: string): voice is (typeof HELPER_VOICES)[number] {
-  return (HELPER_VOICES as readonly string[]).includes(voice);
-}
 
 /** Command the user runs in a terminal to start the local Pocket TTS helper for this origin. */
 export function helperStartCommand(origin = "http://localhost:3000"): string {
@@ -114,10 +107,6 @@ function unreachableError(origin?: string): VoiceHelperError {
 function withTimeout(ms: number, signal?: AbortSignal): AbortSignal {
   const timeout = AbortSignal.timeout(ms);
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
-}
-
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
 }
 
 export async function probeVoiceHelper(
@@ -306,8 +295,60 @@ export function pcm16ToFloat32(bytes: Uint8Array): Float32Array {
 
 /** Streams float chunks from a raw PCM response body, carrying any odd byte across network chunks. */
 export async function* readPcm16(body: ReadableStream<Uint8Array>): AsyncGenerator<Float32Array> {
-  const reader = body.getReader();
   let carry: Uint8Array | null = null;
+  for await (const value of readSpeechBody(body)) {
+    let bytes = value;
+    if (carry) {
+      bytes = new Uint8Array(carry.length + value.length);
+      bytes.set(carry);
+      bytes.set(value, carry.length);
+      carry = null;
+    }
+    const even = bytes.length & ~1;
+    if (even < bytes.length) carry = bytes.slice(even);
+    if (even > 0) yield pcm16ToFloat32(bytes.subarray(0, even));
+  }
+}
+
+/** Reads framed speech (`M` unit marks and `A` PCM audio frames) from the voice helper. */
+export async function* readSpeechFrames(
+  body: ReadableStream<Uint8Array>,
+  onUnit?: (unit: number) => void,
+): AsyncGenerator<Float32Array> {
+  let buffer = new Uint8Array(0);
+  for await (const value of readSpeechBody(body)) {
+    const joined = new Uint8Array(buffer.length + value.length);
+    joined.set(buffer);
+    joined.set(value, buffer.length);
+    buffer = joined;
+    let at = 0;
+    while (buffer.length - at >= 5) {
+      const kind = buffer[at];
+      const length = new DataView(buffer.buffer, buffer.byteOffset + at + 1, 4).getUint32(0);
+      if (length > MAX_FRAME_BYTES || (kind !== 0x4d && kind !== 0x41)) {
+        throw new Error(`The voice helper sent a broken speech frame (kind ${kind}, ${length} bytes).`);
+      }
+      if (buffer.length - at - 5 < length) break;
+      const payload = buffer.subarray(at + 5, at + 5 + length);
+      at += 5 + length;
+      if (kind === 0x4d) {
+        if (length !== 4) throw new Error("The voice helper sent a broken unit mark.");
+        onUnit?.(new DataView(payload.buffer, payload.byteOffset, 4).getUint32(0));
+      } else if (length >= 2) {
+        yield pcm16ToFloat32(payload.slice(0, length & ~1));
+      }
+    }
+    buffer = buffer.slice(at);
+  }
+  if (buffer.length > 0) throw new Error("The voice helper stream ended in the middle of a frame.");
+}
+
+/**
+ * The non-empty byte chunks of a speech body. Stopped before its end (the learner talked over it, chunk 34), the body
+ * is cancelled, so the helper stops making audio nobody will hear and is free for the next words at once.
+ */
+async function* readSpeechBody(body: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Array> {
+  const reader = body.getReader();
   let ended = false;
   try {
     for (;;) {
@@ -320,79 +361,12 @@ export async function* readPcm16(body: ReadableStream<Uint8Array>): AsyncGenerat
         ended = true;
         return;
       }
-      if (!value || value.length === 0) continue;
-      let bytes = value;
-      if (carry) {
-        bytes = new Uint8Array(carry.length + value.length);
-        bytes.set(carry);
-        bytes.set(value, carry.length);
-        carry = null;
-      }
-      const even = bytes.length & ~1;
-      if (even < bytes.length) carry = bytes.slice(even);
-      if (even > 0) yield pcm16ToFloat32(bytes.subarray(0, even));
+      if (value && value.length > 0) yield value;
     }
   } finally {
-    await stopReading(reader, ended);
+    if (!ended) await reader.cancel().catch((error: unknown) => console.warn("[VoiceHelper] could not cancel dropped speech", error));
+    reader.releaseLock();
   }
-}
-
-/** Reads framed speech (`M` unit marks and `A` PCM audio frames) from the voice helper. */
-export async function* readSpeechFrames(
-  body: ReadableStream<Uint8Array>,
-  onUnit?: (unit: number) => void,
-): AsyncGenerator<Float32Array> {
-  const reader = body.getReader();
-  let buffer = new Uint8Array(0);
-  let ended = false;
-  try {
-    for (;;) {
-      // A failed read (the request was stopped) leaves nothing to cancel.
-      const { done, value } = await reader.read().catch((error: unknown) => {
-        ended = true;
-        throw error;
-      });
-      if (done) {
-        ended = true;
-        break;
-      }
-      if (!value || value.length === 0) continue;
-      const joined = new Uint8Array(buffer.length + value.length);
-      joined.set(buffer);
-      joined.set(value, buffer.length);
-      buffer = joined;
-      let at = 0;
-      while (buffer.length - at >= 5) {
-        const kind = buffer[at];
-        const length = new DataView(buffer.buffer, buffer.byteOffset + at + 1, 4).getUint32(0);
-        if (length > MAX_FRAME_BYTES || (kind !== 0x4d && kind !== 0x41)) {
-          throw new Error(`The voice helper sent a broken speech frame (kind ${kind}, ${length} bytes).`);
-        }
-        if (buffer.length - at - 5 < length) break;
-        const payload = buffer.subarray(at + 5, at + 5 + length);
-        at += 5 + length;
-        if (kind === 0x4d) {
-          if (length !== 4) throw new Error("The voice helper sent a broken unit mark.");
-          onUnit?.(new DataView(payload.buffer, payload.byteOffset, 4).getUint32(0));
-        } else if (length >= 2) {
-          yield pcm16ToFloat32(payload.slice(0, length & ~1));
-        }
-      }
-      buffer = buffer.slice(at);
-    }
-    if (buffer.length > 0) throw new Error("The voice helper stream ended in the middle of a frame.");
-  } finally {
-    await stopReading(reader, ended);
-  }
-}
-
-/**
- * Lets go of a speech body. Stopped before its end (the learner talked over it, chunk 34), the body is cancelled, so
- * the helper stops making audio nobody will hear and is free for the next words at once.
- */
-async function stopReading(reader: ReadableStreamDefaultReader<Uint8Array>, ended: boolean): Promise<void> {
-  if (!ended) await reader.cancel().catch((error: unknown) => console.warn("[VoiceHelper] could not cancel dropped speech", error));
-  reader.releaseLock();
 }
 
 export function sampleRateOf(response: Response, fallback: number): number {
@@ -508,7 +482,7 @@ export class PcmQueue {
   }
 }
 
-export function encodeWav(samples: Float32Array, sampleRate: number): Blob {
+function encodeWav(samples: Float32Array, sampleRate: number): Blob {
   const header = new ArrayBuffer(44);
   const view = new DataView(header);
   const write = (offset: number, value: string) => {
@@ -536,7 +510,7 @@ export function encodeWav(samples: Float32Array, sampleRate: number): Blob {
   return new Blob([header, pcm], { type: "audio/wav" });
 }
 
-export interface HelperSpeechOptions {
+interface HelperSpeechOptions {
   engine?: SpeechEngineId;
   voice?: string;
   signal?: AbortSignal;
@@ -595,23 +569,6 @@ export async function helperSpeechStream(text: string, options: HelperSpeechOpti
   };
 }
 
-/** Collects an entire `SpeechStream` into one Float32Array buffer. */
-export async function collectSpeech(stream: SpeechStream): Promise<{ samples: Float32Array; sampleRate: number }> {
-  const parts: Float32Array[] = [];
-  let length = 0;
-  for await (const chunk of stream.chunks) {
-    parts.push(chunk);
-    length += chunk.length;
-  }
-  const samples = new Float32Array(length);
-  let offset = 0;
-  for (const part of parts) {
-    samples.set(part, offset);
-    offset += part.length;
-  }
-  return { samples, sampleRate: stream.sampleRate };
-}
-
 /** Transcribes a 16 kHz mono Float32Array utterance via the local helper's Parakeet endpoint. */
 export async function helperTranscribe(
   audio: Float32Array,
@@ -633,105 +590,4 @@ export async function helperTranscribe(
   if (!response.ok) throw await refusal(response);
   const payload = (await response.json().catch(() => ({}))) as { text?: unknown };
   return typeof payload.text === "string" ? payload.text.trim() : "";
-}
-
-export interface SpeakChunksOptions {
-  voice?: string;
-  signal?: AbortSignal;
-  queue?: PcmQueue;
-  fetchImpl?: typeof fetch;
-  baseUrl?: string;
-  origin?: string;
-  onFirstAudio?: () => void;
-}
-
-export interface SpeakChunksResult {
-  chunksSpoken: number;
-  stopped: boolean;
-}
-
-async function playChunkSource(
-  nextChunk: () => Promise<string | null>,
-  options: SpeakChunksOptions = {},
-): Promise<SpeakChunksResult> {
-  const queue = options.queue ?? new PcmQueue();
-  if (!queue.available) {
-    throw new VoiceHelperError("This browser cannot play streamed audio.", "HELPER_FAILED");
-  }
-
-  let chunksSpoken = 0;
-  let started = false;
-  const { signal } = options;
-
-  try {
-    for (;;) {
-      if (signal?.aborted) {
-        queue.stop();
-        return { chunksSpoken, stopped: true };
-      }
-      const text = await nextChunk();
-      if (text === null) break;
-      if (!text.trim()) continue;
-
-      const stream = await helperSpeechStream(text, {
-        voice: options.voice,
-        signal,
-        fetchImpl: options.fetchImpl,
-        baseUrl: options.baseUrl,
-        origin: options.origin,
-      });
-
-      for await (const samples of stream.chunks) {
-        if (signal?.aborted) {
-          queue.stop();
-          return { chunksSpoken, stopped: true };
-        }
-        queue.enqueue(samples, stream.sampleRate);
-        if (!started) {
-          started = true;
-          options.onFirstAudio?.();
-        }
-      }
-      chunksSpoken += 1;
-    }
-
-    await queue.drained(signal);
-    if (signal?.aborted) {
-      queue.stop();
-      return { chunksSpoken, stopped: true };
-    }
-    return { chunksSpoken, stopped: false };
-  } catch (error) {
-    if (signal?.aborted && isAbortError(error)) {
-      queue.stop();
-      return { chunksSpoken, stopped: true };
-    }
-    queue.stop();
-    throw error;
-  }
-}
-
-/** Speaks a fixed list of text chunks in order through Pocket TTS onto one `PcmQueue`. */
-export function speakChunksWithPocketTts(
-  chunks: readonly string[],
-  options: SpeakChunksOptions = {},
-): Promise<SpeakChunksResult> {
-  let index = 0;
-  return playChunkSource(async () => (index < chunks.length ? chunks[index++] : null), options);
-}
-
-/** Speaks a streaming `SpeechFeed` in order as sentences arrive, stopping immediately if `signal` aborts. */
-export function speakSpeechFeedWithPocketTts(
-  feed: SpeechFeed,
-  options: SpeakChunksOptions = {},
-): Promise<SpeakChunksResult> {
-  return playChunkSource(async () => {
-    for (;;) {
-      if (options.signal?.aborted) return null;
-      const next = feed.take();
-      if (next) return next;
-      if (feed.done) return null;
-      await feed.next(options.signal);
-    }
-  }, options);
 }

@@ -6,7 +6,7 @@ import type { NormalizedBox, PageAnalysis } from "@/lib/documents/document-types
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 import { cn } from "@/lib/utils";
 
-export interface SlideViewerProps {
+interface SlideViewerProps {
   workstation: WorkstationRecord;
   page: number;
   scrollRequest?: { edge: "top" | "bottom" };

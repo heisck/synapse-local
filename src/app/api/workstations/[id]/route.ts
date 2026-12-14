@@ -1,11 +1,8 @@
-import { refuseCrossSiteRequest } from "@/lib/http/find-cross-site-request-problem";
 import { getSharedWorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
 import { getSharedPageScheduler } from "@/lib/workstations/page-scheduler";
 import { getSharedWorkstationStore, parseWorkstationSettings } from "@/lib/workstations/workstation-store";
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
-  const refused = refuseCrossSiteRequest(request, "WorkstationDetailRoute");
-  if (refused) return refused;
 
   const { id } = await context.params;
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -32,17 +29,13 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ id: string }> }) {
-  const refused = refuseCrossSiteRequest(request, "WorkstationDetailRoute");
-  if (refused) return refused;
 
   const { id } = await context.params;
   const store = getSharedWorkstationStore();
   const existing = await store.getById(id);
   if (!existing) return Response.json({ error: "Workstation not found." }, { status: 404 });
 
-  if (existing.active) {
-    getSharedPageScheduler().syncActiveWorkstation(null);
-  }
+  getSharedPageScheduler().cancelWorkFor(id);
   getSharedWorkspaceSessionStore().deleteSession(id);
   await store.remove(id);
   return Response.json({ removed: true, id });

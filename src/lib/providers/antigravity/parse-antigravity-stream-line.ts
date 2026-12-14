@@ -1,4 +1,4 @@
-import type { ProviderCliStreamLine } from "../run-streaming-provider-cli";
+import { type ProviderCliStreamLine, parseJsonStreamLine } from "../provider-reply-stream-types";
 import { describeArgShape } from "../../tools/describe-arg-shape";
 
 /**
@@ -21,12 +21,7 @@ interface RawAntigravityEvent {
 export function parseAntigravityStreamLine(line: string): ProviderCliStreamLine | null {
   if (!line.trim()) return null;
 
-  let event: RawAntigravityEvent | null;
-  try {
-    event = JSON.parse(line);
-  } catch (error) {
-    throw new SyntaxError(`Antigravity stream line is not JSON: ${JSON.stringify(line.slice(0, 120))}`, { cause: error });
-  }
+  const event = parseJsonStreamLine<RawAntigravityEvent | null>(line, "Antigravity");
 
   if (event?.event === "init" && typeof event.conversation_id === "string") {
     return { kind: "session-started", sessionId: event.conversation_id };

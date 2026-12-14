@@ -3,6 +3,8 @@ import { KEEP_TEACHING_PROMPT } from "@/lib/tools/lesson-pacing";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VoiceMode } from "@/components/voice/voice-mode";
+import { makeFakeAudioContext } from "../../support/fake-audio-output";
+import { liveReply } from "../../support/server-sent-event-streams";
 import type { StartLocalMicVadOptions } from "@/lib/voice/local-mic-vad";
 import { saveVoiceScreen } from "@/lib/voice/voice-screen";
 
@@ -15,57 +17,12 @@ const played = { count: 0 };
 /** Bytes of 24 kHz 16-bit audio each spoken chunk lasts: 4800 is 0.1 s. */
 const speech = { bytes: 4800 };
 
-function makeFakeAudioContext() {
-  return class FakeAudioContext {
-    state = "running";
-    get currentTime() { return clock.now; }
-    destination = {};
-    createBuffer(_ch: number, len: number, sampleRate: number) {
-      const data = new Float32Array(len);
-      return { duration: len / sampleRate, getChannelData: () => data };
-    }
-    createBufferSource() {
-      const source = {
-        buffer: null as unknown,
-        connect: vi.fn(),
-        start: vi.fn(() => { played.count += 1; setTimeout(() => source.onended?.(), 5); }),
-        stop: vi.fn(),
-        onended: null as (() => void) | null,
-      };
-      return source;
-    }
-    resume = vi.fn(async () => {});
-    close = vi.fn(async () => {});
-  };
-}
-
-const encoder = new TextEncoder();
-const sse = (event: string, data: unknown) => encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-
-/** A provider reply the test writes event by event, as a model still building. */
-function liveReply(signal?: AbortSignal | null) {
-  let controller!: ReadableStreamDefaultController<Uint8Array>;
-  const state = { aborted: false };
-  const stream = new ReadableStream<Uint8Array>({ start(c) { controller = c; } });
-  signal?.addEventListener("abort", () => {
-    state.aborted = true;
-    try { controller.error(new DOMException("Aborted", "AbortError")); } catch { /* closed */ }
-  }, { once: true });
-  return {
-    stream,
-    state,
-    send: (event: string, data: unknown) => controller.enqueue(sse(event, data)),
-    end: () => controller.close(),
-  };
-}
-
-
 const box = (id: string, content: string, column = 1) => ({ id, kind: "text", title: id, content, cell: { column, row: 1, columnSpan: 1, rowSpan: 1 } });
 const board = (...elements: ReturnType<typeof box>[]) => ({ grid: { columns: Math.max(1, elements.length), rows: 1 }, elements });
 const part = (id: string) => ({ id, title: id, shows: `the ${id} stage` });
 
 async function startPartsTurn() {
-  vi.stubGlobal("AudioContext", makeFakeAudioContext());
+  vi.stubGlobal("AudioContext", makeFakeAudioContext({ currentTime: () => clock.now, played }));
   clock.now = 0;
   saveVoiceScreen({ partsMode: true, showText: true });
   let vadOptions: StartLocalMicVadOptions | undefined;
@@ -139,7 +96,6 @@ describe("VoiceMode: talk while building (phase 8 decision 11)", () => {
     vi.unstubAllGlobals();
     window.localStorage.clear();
   });
-
 
   it("keeps a part the builder made unseen, in its cell, until the voice reaches its show_part", async () => {
     const t = await startPartsTurn();

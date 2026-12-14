@@ -1,7 +1,7 @@
 import type { ProviderId } from "../providers/detect-installed-provider-clis";
 import { streamProviderReply } from "../providers/stream-provider-reply";
 
-export interface PlanModelJsonRequest {
+interface PlanModelJsonRequest {
   providerId: ProviderId;
   model: string;
   systemPrompt: string;
@@ -15,7 +15,7 @@ export interface PlanModelJsonRequest {
  * Extracts the outermost JSON object or array from a model's response text,
  * tolerating markdown code fences (` ```json ... ``` `) or brief leading/trailing commentary.
  */
-export function extractJsonPayload(raw: string): string {
+function extractJsonPayload(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) throw new Error("Model returned an empty response.");
 

@@ -5,7 +5,7 @@
  * words fit on one line again. Circles (about as wide as tall) are left round.
  * Self-contained: widget pages run its source text (`squareWrappedPillsScript`).
  */
-export function squareWrappedPills(root: Element): void {
+function squareWrappedPills(root: Element): void {
   const all = root.getElementsByTagName("*");
   if (all.length > 600) return;
   for (const el of Array.from(all) as HTMLElement[]) {

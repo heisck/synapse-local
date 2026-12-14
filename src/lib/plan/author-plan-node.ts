@@ -12,15 +12,15 @@ import {
   type CoursePlanMap,
   type GeneratedNodeContent,
   type PlanActivityItem,
-  type PlanBeatVisual,
-  type PlanMemoryAnchor,
+  type PlanVisual,
   type PlanProgress,
-  type PlanTeachingBeat,
   type PlanTrailNode,
   type TableFillCell,
   type WalkthroughStep,
 } from "./plan-types";
 import { runPlanModelJson } from "./run-plan-model-json";
+import { isRecord } from "../is-record";
+import { seededShuffle } from "../seeded-shuffle";
 
 /**
  * The owner's adaptive, interactive tutor pedagogy embedded into every Plan Mode authoring call:
@@ -109,11 +109,8 @@ export function targetExamQuestionCount(node: PlanTrailNode): number {
   return Math.max(15, Math.min(30, Math.round(12 + signal * 0.45)));
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
 
-function sanitizeVisual(raw: unknown): PlanBeatVisual {
+function sanitizeVisual(raw: unknown): PlanVisual {
   if (!isRecord(raw)) return { kind: "none" };
   const kind = raw.kind;
 
@@ -202,19 +199,10 @@ export function shuffleChoiceOptions(
   if (options.length < 2 || options.some((opt) => POSITIONAL_OPTION_REF.test(opt))) {
     return { options: [...options], correctIndex };
   }
-  const indexed = options.map((text, origIdx) => ({ text, origIdx }));
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  for (let i = indexed.length - 1; i > 0; i--) {
-    h ^= h << 13;
-    h ^= h >>> 17;
-    h ^= h << 5;
-    const j = Math.abs(h) % (i + 1);
-    [indexed[i], indexed[j]] = [indexed[j], indexed[i]];
-  }
+  const indexed = seededShuffle(
+    options.map((text, origIdx) => ({ text, origIdx })),
+    seed,
+  );
   const newCorrectIndex = indexed.findIndex((entry) => entry.origIdx === correctIndex);
   return {
     options: indexed.map((entry) => entry.text),
@@ -222,7 +210,7 @@ export function shuffleChoiceOptions(
   };
 }
 
-export interface McqLengthBiasIssue {
+interface McqLengthBiasIssue {
   id: string;
   correctLen: number;
   avgDistractorLen: number;
@@ -261,11 +249,6 @@ export function summarizeTaughtNodes(taughtNodes: readonly GeneratedNodeContent[
       for (const screen of taught.screens.slice(0, 6)) {
         const exp = formatPlanText(screen.explanation).replace(/\s+/g, " ").trim();
         if (exp) lines.push(`- ${screen.title}: ${exp.slice(0, 320)}`);
-      }
-    } else if (taught.beats.length > 0) {
-      for (const beat of taught.beats.slice(0, 6)) {
-        const exp = formatPlanText(beat.explanation).replace(/\s+/g, " ").trim();
-        if (exp) lines.push(`- ${beat.title}: ${exp.slice(0, 320)}`);
       }
     }
     if (taught.summaryTakeaways.length > 0) {
@@ -353,18 +336,6 @@ export function sanitizeActivityItem(raw: unknown, fallbackId: string, fallbackC
       isRevision,
       ...visualProp,
     };
-  }
-
-  if (raw.type === "word-cloze") {
-    const prompt = formatPlanText(String(raw.prompt ?? "").trim());
-    const fullWord = String(raw.fullWord ?? "").trim();
-    const missingPart = String(raw.missingPart ?? "").trim();
-    const maskedDisplay = String(raw.maskedDisplay ?? "").trim();
-    if (!prompt || !fullWord || !missingPart || !maskedDisplay) return null;
-    // Enforce single-word cloze only (never open sentences).
-    if (/\s/.test(missingPart) || missingPart.length > 10) return null;
-    const hint = formatPlanText(String(raw.hint ?? `${missingPart.length} missing letter${missingPart.length === 1 ? "" : "s"}`).trim());
-    return { id, type: "word-cloze", concept, prompt, fullWord, maskedDisplay, missingPart, hint, explanation, isRevision, ...visualProp };
   }
 
   if (raw.type === "matching") {
@@ -494,36 +465,10 @@ export function sanitizeActivityItem(raw: unknown, fallbackId: string, fallbackC
 
 /** Sanitizes and validates raw model JSON into a guaranteed-safe `GeneratedNodeContent`. */
 export function sanitizeGeneratedNode(node: PlanTrailNode, raw: Record<string, unknown>): GeneratedNodeContent {
-  const beats: PlanTeachingBeat[] = [];
-  for (const b of Array.isArray(raw.beats) ? raw.beats : []) {
-    if (!isRecord(b)) continue;
-      const explanation = formatPlanText(String(b.explanation ?? "").trim());
-    if (!explanation) continue;
-    const title = formatPlanText(String(b.title ?? `Part ${beats.length + 1}`).trim()).slice(0, 100);
-    const analogy = typeof b.analogy === "string" && b.analogy.trim() ? formatPlanText(b.analogy.trim()).slice(0, 450) : undefined;
-    const keyTerm = typeof b.keyTerm === "string" && b.keyTerm.trim() ? b.keyTerm.trim().slice(0, 80) : undefined;
-    beats.push({
-      id: typeof b.id === "string" && b.id.trim() ? b.id.trim().slice(0, 40) : `beat-${beats.length + 1}`,
-      title,
-      ...(analogy ? { analogy } : {}),
-      explanation: explanation.slice(0, 1_400),
-      ...(keyTerm ? { keyTerm } : {}),
-      visual: sanitizeVisual(b.visual),
-    });
-  }
-
   const activities: PlanActivityItem[] = [];
   for (const a of Array.isArray(raw.activities) ? raw.activities : []) {
     const clean = sanitizeActivityItem(a, `act-${activities.length + 1}`, node.concepts[0] ?? node.title);
     if (clean) activities.push(clean);
-  }
-
-  const memoryAnchors: PlanMemoryAnchor[] = [];
-  for (const m of Array.isArray(raw.memoryAnchors) ? raw.memoryAnchors : []) {
-    if (!isRecord(m)) continue;
-    const term = String(m.term ?? "").trim().slice(0, 80);
-    const anchor = String(m.anchor ?? "").trim().slice(0, 200);
-    if (term && anchor) memoryAnchors.push({ term, anchor });
   }
 
   const summaryTakeaways = Array.isArray(raw.summaryTakeaways)
@@ -534,11 +479,6 @@ export function sanitizeGeneratedNode(node: PlanTrailNode, raw: Record<string, u
     nodeId: node.id,
     kind: node.kind,
     title: typeof raw.title === "string" && raw.title.trim() ? raw.title.trim().slice(0, 110) : node.title,
-    mentalModelHook: typeof raw.mentalModelHook === "string" && raw.mentalModelHook.trim()
-      ? raw.mentalModelHook.trim().slice(0, 360)
-      : node.goal,
-    memoryAnchors: memoryAnchors.slice(0, 6),
-    beats,
     activities,
     summaryTakeaways,
     generatedAt: new Date().toISOString(),
@@ -552,24 +492,14 @@ function buildAuthorPrompt(
   earlierSummary: string,
   taughtDigest: string,
   weakConcepts: string[],
-  activitiesOnly = false,
 ): string {
   const isExam = node.kind === "exam";
-  const isRecap = node.kind === "recap";
   const isActivity = node.kind === "activity";
-  const isIllustration = node.kind === "illustration";
-  const examCount = isExam || isRecap ? targetExamQuestionCount(node) : 0;
+  const examCount = isActivity ? 0 : targetExamQuestionCount(node);
 
-  const taskBlock = isIllustration
-    ? [
-        `Build a dedicated WORKED ILLUSTRATION level for "${node.title}" (goal: ${node.goal}).`,
-        "Create 2 to 4 beats. At least 1 beat MUST be an interactive `walkthrough` or animated `widget` (with `data-scene` steps) that lets the learner click step-by-step through the concrete worked example, predicting key turns.",
-        "Add 1 or 2 quick check activities at the end (`activities`) to confirm the learner can reproduce the reasoning.",
-      ].join("\n")
-    : isActivity
+  const taskBlock = isActivity
       ? [
           `Build a RIGOROUS, HIGH-STANDARD INTERACTIVE PRACTICE DRILL for "${node.title}" (goal: ${node.goal}).`,
-          "Leave `beats` empty (`[]`).",
           "Generate AT LEAST 10 varied, exam-grade interactive questions in `activities` (10 to 14 depending on chapter difficulty), mixing AT LEAST 4 DIFFERENT activity types (`mcq`, `true-false`, `matching`, `ordering`, `classify`, `spot-error`, `table-fill`, `numeric-fill` for real multi-step calculations, and custom `interactive-widget` when hands-on interaction makes a concept stick — NEVER a slider-matching toy).",
           "USE THE FULL SCREEN: On 2 to 4 items where a diagram, transaction list, table, chart, code snippet, or live visual helps the learner reason, attach a `visual` field (`ui` or `widget`) directly on the activity so it renders on the LEFT half of the screen beside the question on the RIGHT half.",
           "STRICT GROUNDING & FRESH SCENARIOS: Only test concepts actually covered in `<what_was_taught>` and `<source_material>`. NEVER reference an earlier lesson's story/character from memory (the learner cannot see earlier lessons while taking the quiz); always write fresh, self-contained scenarios (or display the scenario in the item's left-side `visual`).",
@@ -581,7 +511,6 @@ function buildAuthorPrompt(
       : isExam
         ? [
             `Build an END-OF-SECTION COMPREHENSIVE EXAMINATION for "${node.title}".`,
-            "Leave `beats` empty (`[]`).",
             `Generate approximately ${examCount} high-quality exam questions in \`activities\` (between 15 and 30) covering EVERY examinable concept in this section: ${node.concepts.join(", ")}.`,
             "Mix straightforward, application-based, tricky comparison, error-spotting, table-completion, calculation, and visual-reasoning questions across AT LEAST 4 DIFFERENT activity types (`mcq`, `true-false`, `numeric-fill`, `matching`, `ordering`, `classify`, `spot-error`, `table-fill`, and custom `interactive-widget` when hands-on interaction genuinely fits — never a slider-matching toy). Attach a left-side `visual` on items that benefit from inspecting a diagram, ledger, table, chart, or code side-by-side.",
             "STRICT GROUNDING & FRESH SCENARIOS: Stay strictly inside `<what_was_taught>` and `<source_material>`. Invent fresh, self-contained scenarios (never ask the learner to recall a story/character from an earlier lesson).",
@@ -590,22 +519,14 @@ function buildAuthorPrompt(
               ? `CUMULATIVE REVISION: Weave in 3 to 5 revision questions (marked \`isRevision: true\`) revisiting these earlier/weak concepts in fresh self-contained scenarios: ${weakConcepts.join(", ")}.`
               : "Include cumulative questions connecting earlier foundations to this section.",
           ].join("\n")
-        : isRecap
-          ? [
+        : // The recap's final exam: its teaching screens were built on the live board.
+          [
               `Build the FINAL COURSE RECAP & CUMULATIVE MASTERY EXAM for "${map.title}".`,
-              activitiesOnly
-                ? "Leave `beats` empty (`[]`) — the learner just finished viewing the live visual recap boards and is entering the final mastery exam."
-                : "Create 2 to 3 concise `beats` reconstructing the entire course as ONE connected mental map (at least one `ui` `Diagram` showing how all major sections fit together, plus a recap of weak topics).",
+              "The learner just finished the live visual recap boards and is entering the final mastery exam.",
               `Create ${examCount} cumulative final exam questions in \`activities\` spanning all sections across at least 4 different activity types (\`mcq\`, \`true-false\`, \`matching\`, \`ordering\`, \`classify\`, \`spot-error\`, \`table-fill\`, \`numeric-fill\`, plus \`visual\` side-panels or \`interactive-widget\` where hands-on reasoning fits).`,
               "Stay strictly inside `<what_was_taught>` and `<source_material>`, using fresh self-contained scenarios and balanced-length MCQ options.",
               weakConcepts.length ? `Explicitly target these weakest topics: ${weakConcepts.join(", ")}.` : "",
-            ].filter(Boolean).join("\n")
-          : [
-              `Build a crisp, 3–5 minute TEACHING LESSON for "${node.title}" (goal: ${node.goal}).`,
-              "Create 3 to 5 short sequential `beats`. Each beat teaches ONE atomic idea: relatable analogy first -> clear concise explanation + exact exam definition -> best-fit interactive visual (`ui`, animated `widget` with `data-scene`, `walkthrough`, or `none` if plain fact).",
-              "Include 1 to 3 natural `memoryAnchors` if technical terms are introduced.",
-              "Add 2 to 3 immediate micro-practice items in `activities` (mix types — NOT all MCQs!) covering what was just taught.",
-            ].join("\n");
+            ].filter(Boolean).join("\n");
 
   const parts = [
     `Course: "${map.title}"`,
@@ -619,7 +540,7 @@ function buildAuthorPrompt(
     "",
     buildActivitySchemaGuide(),
     "",
-    'Return ONLY valid JSON matching: {"title":"string","mentalModelHook":"string","memoryAnchors":[{"term":"...","anchor":"..."}],"beats":[...],"activities":[...],"summaryTakeaways":["..."]}',
+    'Return ONLY valid JSON matching: {"title":"string","activities":[...],"summaryTakeaways":["..."]}',
   ];
 
   if (taughtDigest) {
@@ -636,7 +557,7 @@ function buildAuthorPrompt(
   return parts.join("\n");
 }
 
-export interface AuthorPlanNodeOptions {
+interface AuthorPlanNodeOptions {
   workstation: WorkstationRecord;
   map: CoursePlanMap;
   node: PlanTrailNode;
@@ -724,7 +645,6 @@ export async function authorPlanNode(options: AuthorPlanNodeOptions): Promise<Ge
     earlierSummary,
     taughtDigest,
     weakConcepts,
-    activitiesOnly,
   );
 
   const raw = await callModel<Record<string, unknown>>({

@@ -26,13 +26,14 @@ const sleeperWithChild = (name: string) => {
   };
 };
 
-async function startHarness(app: object, helper: object, { abortAfterMs }: { abortAfterMs?: number } = {}) {
+/** Runs `runTogether` in a child process; sending it "stop" aborts the run, as closing the window does. */
+async function startHarness(app: object, helper: object) {
   // The children can write their pids before runTogether finishes installing the signal handlers.
   const code = `
     import(${JSON.stringify(SCRIPT_URL)}).then(async (m) => {
       const stop = new AbortController();
       const running = m.runTogether(${JSON.stringify(app)}, ${JSON.stringify(helper)}, { stopOn: stop.signal });
-      ${abortAfterMs === undefined ? "" : `setTimeout(() => stop.abort(), ${abortAfterMs});`}
+      process.on("message", (message) => { if (message === "stop") stop.abort(); });
       process.send("ready");
       process.exit(await running);
     }).catch((error) => {
@@ -92,11 +93,37 @@ describe("dev-with-voice-helper", () => {
   }, 15_000);
 
   it("stops the app, the voice helper and what each started when told to stop (the window was closed)", async () => {
-    const { exited } = await startHarness(sleeperWithChild("app"), sleeperWithChild("helper"), { abortAfterMs: 3000 });
+    const { harness, exited } = await startHarness(sleeperWithChild("app"), sleeperWithChild("helper"));
     const pids = [await pidOf("app"), await pidOf("helper"), await pidOf("app-child"), await pidOf("helper-child")];
+    harness.send("stop");
     for (const pid of pids) await gone(pid);
     expect(await exited).toBe(0);
   }, 20_000);
+
+  it("stops children that watch their stdin pipe when the launcher is killed outright (SIGKILL, OOM, force quit)", async () => {
+    const watcher = pathToFileURL(path.resolve(process.cwd(), "scripts/exit-when-stdin-closes.mjs")).href;
+    const watching = (name: string) => ({ ...sleeper(name), args: ["--import", watcher, ...sleeper(name).args], exitWithParent: true });
+    const { harness, exited } = await startHarness(watching("app"), watching("helper"));
+    const [app, helper] = [await pidOf("app"), await pidOf("helper")];
+    harness.kill("SIGKILL");
+    await exited;
+    await gone(app);
+    await gone(helper);
+  }, 15_000);
+
+  it("gives a process its own environment when it has one, and the launcher's otherwise", async () => {
+    const reportsToken = (name: string, ownToken = false) => ({
+      ...sleeper(name),
+      args: ["-e", `require("fs").writeFileSync(${JSON.stringify(path.join(dir, `${name}.pid`))}, String(process.env.SYNAPSE_LAUNCH_TOKEN))`],
+      ...(ownToken ? { env: { ...process.env, SYNAPSE_LAUNCH_TOKEN: "app-only" } } : {}),
+    });
+    const { harness, exited } = await startHarness(reportsToken("app", true), reportsToken("helper"));
+    const read = (name: string) => waitFor(() => fs.readFile(path.join(dir, `${name}.pid`), "utf8"));
+    expect(await read("app")).toBe("app-only");
+    expect(await read("helper")).toBe("undefined");
+    harness.send("stop");
+    await exited;
+  }, 15_000);
 
   it("stops the voice helper when the app exits", async () => {
     const { exited } = await startHarness(sleeper("app", 300), sleeper("helper"));

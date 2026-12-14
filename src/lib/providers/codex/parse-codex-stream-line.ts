@@ -1,4 +1,4 @@
-import type { ProviderCliStreamLine } from "../run-streaming-provider-cli";
+import { type ProviderCliStreamLine, parseJsonStreamLine } from "../provider-reply-stream-types";
 
 /**
  * Reads one line of `codex app-server --stdio` JSON-RPC output.
@@ -33,12 +33,7 @@ interface RawCodexAppServerLine {
 export function parseCodexStreamLine(line: string): ProviderCliStreamLine | null {
   if (!line.trim()) return null;
 
-  let msg: RawCodexAppServerLine | null;
-  try {
-    msg = JSON.parse(line);
-  } catch (error) {
-    throw new SyntaxError(`Codex stream line is not JSON: ${JSON.stringify(line.slice(0, 120))}`, { cause: error });
-  }
+  const msg = parseJsonStreamLine<RawCodexAppServerLine | null>(line, "Codex");
   if (!msg || typeof msg !== "object") return null;
 
   if (typeof msg.id === "number" && msg.error) {

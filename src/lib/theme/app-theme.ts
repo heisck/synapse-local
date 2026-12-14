@@ -20,7 +20,7 @@ export function readTheme(): AppTheme {
 }
 
 /** Puts the theme on the page: the `dark` class and the browser's own colour scheme. */
-export function applyTheme(theme: AppTheme): void {
+function applyTheme(theme: AppTheme): void {
   const dark = theme === "dark" || (theme === "system" && window.matchMedia?.(DARK_QUERY).matches === true);
   document.documentElement.classList.toggle("dark", dark);
   document.documentElement.style.colorScheme = dark ? "dark" : "light";

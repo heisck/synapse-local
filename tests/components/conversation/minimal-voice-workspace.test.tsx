@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { MinimalVoiceWorkspace } from "@/components/conversation/minimal-voice-workspace";
 
 const FRAMED_SPEECH_TYPE = "application/x-synapse-audio-frames";
@@ -46,6 +46,12 @@ function stubFakeAudioContext() {
 }
 
 describe("MinimalVoiceWorkspace", () => {
+  // Voice and Plan mode load on demand. Transforming them cold takes longer than a findByRole wait, so load them once
+  // up front; the tests then check what the screen does, not how fast the test runner compiles.
+  beforeAll(async () => {
+    await Promise.all([import("@/components/voice/voice-mode"), import("@/components/plan/plan-mode")]);
+  }, 30_000);
+
   afterEach(() => {
     window.localStorage.clear();
     vi.unstubAllGlobals();
@@ -403,5 +409,22 @@ describe("MinimalVoiceWorkspace", () => {
     fireEvent.blur(box);
     await waitFor(() => expect(patches).toEqual([{ providerId: "claude-code", model: "sonnet" }]));
   });
-});
 
+  it("warns instead of failing silently when the provider list or model list cannot load", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/providers") throw new TypeError("Failed to fetch");
+      if (url.startsWith("/api/providers/models")) return new Response(null, { status: 500 });
+      if (url === "/api/workstations") return Response.json({ workstations: [], activeId: null });
+      throw new Error("offline");
+    }));
+    render(<MinimalVoiceWorkspace />);
+
+    await waitFor(() => {
+      expect(warn).toHaveBeenCalledWith("[Providers] could not list the installed provider CLIs", { error: "Failed to fetch" });
+      expect(warn).toHaveBeenCalledWith("[Providers] could not load the model list", expect.objectContaining({ error: "HTTP 500" }));
+    });
+    warn.mockRestore();
+  });
+});

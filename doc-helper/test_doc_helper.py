@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -17,7 +18,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import doc_helper  # noqa: E402
 from pptx_reader import SafePptxDocument  # noqa: E402
 
-SYNAPSE_PDFS = Path("/home/heisck/heisck codes/synapse/lab/upload-test/inputs")
+# Real lecture PDFs (lecture-slides.pdf, scanned-magazine.pdf) are not in the repo; point this at a folder holding them.
+_PDFS_DIR = os.environ.get("SYNAPSE_TEST_PDFS_DIR")
+SYNAPSE_PDFS = Path(_PDFS_DIR) if _PDFS_DIR else Path("/nonexistent")
 
 
 def _make_minimal_pptx(path: Path, slide_text: str = "Action Potential", extra_png: bytes | None = None) -> None:
@@ -174,7 +177,7 @@ def test_doc_helper_stdio_roundtrip_and_missing_file(tmp_path: Path):
     assert by_id["5"]["ok"] is True
 
 
-@pytest.mark.skipif(not SYNAPSE_PDFS.exists(), reason="Synapse test PDFs not present")
+@pytest.mark.skipif(not SYNAPSE_PDFS.exists(), reason="set SYNAPSE_TEST_PDFS_DIR to a folder with the real test PDFs")
 def test_real_pdfs_fast_accurate_and_bounded_memory():
     svc = doc_helper.DocHelperService()
     try:

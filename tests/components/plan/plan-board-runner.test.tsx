@@ -39,8 +39,6 @@ describe("PlanBoardRunner (live measured CanvasBoard loop)", () => {
       nodeId: "node-2",
       kind: "illustration",
       title: NODE.title,
-      mentalModelHook: NODE.goal,
-      memoryAnchors: [],
       screens: [
         {
           id: "screen-1",
@@ -79,7 +77,6 @@ describe("PlanBoardRunner (live measured CanvasBoard loop)", () => {
           widgetScenes: {},
         },
       ],
-      beats: [],
       activities: [],
       summaryTakeaways: [],
       generatedAt: "2026-12-12T00:00:00.000Z",
@@ -141,5 +138,25 @@ describe("PlanBoardRunner (live measured CanvasBoard loop)", () => {
     expect(await screen.findByText(/Debit records where the money landed/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Complete" }));
     expect(onComplete).toHaveBeenCalledTimes(1);
+    // No score on a board level: the server gives the tier's standard XP instead of 0.
+    expect(onComplete.mock.calls[0][0]).not.toHaveProperty("xpEarned");
+  });
+
+  it("stops the spinner with an error when the level stream ends without saving", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(sseStream([{ event: "text", data: { text: "Starting…" } }]), {
+          status: 200,
+          headers: { "Content-Type": "text/event-stream" },
+        }),
+      ),
+    );
+
+    render(
+      <PlanBoardRunner workstationId="ws-1" node={NODE} providerId="claude-code" model="sonnet" onBack={vi.fn()} onSaved={vi.fn()} onComplete={vi.fn()} />,
+    );
+
+    expect(await screen.findByText(/stopped building before it finished/)).toBeTruthy();
   });
 });

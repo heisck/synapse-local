@@ -3,6 +3,8 @@ import { KEEP_TEACHING_PROMPT } from "@/lib/tools/lesson-pacing";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VoiceMode } from "@/components/voice/voice-mode";
+import { makeFakeAudioContext } from "../../support/fake-audio-output";
+import { liveReply } from "../../support/server-sent-event-streams";
 import type { StartLocalMicVadOptions } from "@/lib/voice/local-mic-vad";
 
 /** Chunk 34: the learner talks while the next part is built; the talker answers and the build goes on. */
@@ -12,54 +14,10 @@ const clock = { now: 0 };
 /** Audio buffers started, to tell whether dropped words still played. */
 const played = { count: 0 };
 
-function makeFakeAudioContext() {
-  return class FakeAudioContext {
-    state = "running";
-    get currentTime() { return clock.now; }
-    destination = {};
-    createBuffer(_ch: number, len: number, sampleRate: number) {
-      const data = new Float32Array(len);
-      return { duration: len / sampleRate, getChannelData: () => data };
-    }
-    createBufferSource() {
-      const source = {
-        buffer: null as unknown,
-        connect: vi.fn(),
-        start: vi.fn(() => { played.count += 1; setTimeout(() => source.onended?.(), 5); }),
-        stop: vi.fn(),
-        onended: null as (() => void) | null,
-      };
-      return source;
-    }
-    resume = vi.fn(async () => {});
-    close = vi.fn(async () => {});
-  };
-}
-
-const encoder = new TextEncoder();
-const sse = (event: string, data: unknown) => encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-
-/** A provider reply the test writes event by event, as a model still building. */
-function liveReply(signal?: AbortSignal | null) {
-  let controller!: ReadableStreamDefaultController<Uint8Array>;
-  const state = { aborted: false };
-  const stream = new ReadableStream<Uint8Array>({ start(c) { controller = c; } });
-  signal?.addEventListener("abort", () => {
-    state.aborted = true;
-    try { controller.error(new DOMException("Aborted", "AbortError")); } catch { /* closed */ }
-  }, { once: true });
-  return {
-    stream,
-    state,
-    send: (event: string, data: unknown) => controller.enqueue(sse(event, data)),
-    end: () => controller.close(),
-  };
-}
-
 const CANVAS = { grid: { columns: 1, rows: 1 }, elements: [{ id: "pipe", kind: "text", title: "Pipeline", content: "source → front end", cell: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 } }] };
 
 async function startBuildingTurn(options: { talker: Array<{ event: string; data: unknown }>; hangSpeechFor?: string; slowSpeechFor?: string; start?: "draft" | "spoken" | "unsaid" | "unfinished" | "speaking" | "nothing" }) {
-  vi.stubGlobal("AudioContext", makeFakeAudioContext());
+  vi.stubGlobal("AudioContext", makeFakeAudioContext({ currentTime: () => clock.now, played }));
   clock.now = 0;
   let vadOptions: StartLocalMicVadOptions | undefined;
   const heard = ["Teach the compiler", "is this the front end?", "go on"];

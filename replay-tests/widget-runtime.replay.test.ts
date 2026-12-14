@@ -1,9 +1,8 @@
-import fs from "node:fs";
-import path from "node:path";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildWidgetDocument, readWidgetMessage, WIDGET_THEME_VARS } from "@/lib/widgets/build-widget-document";
+import { buildWidgetDocument, readWidgetMessage } from "@/lib/widgets/build-widget-document";
 import { FIT_SCALE_LIMITS } from "@/lib/workspace/fit-canvas-to-screen";
+import { darkTheme, readCorpus } from "./replay-corpus";
 
 /**
  * Every widget a real model made in an eval (replay-tests/corpus/, filled by scripts/harvest-replay-boxes.mjs), run
@@ -14,23 +13,13 @@ import { FIT_SCALE_LIMITS } from "@/lib/workspace/fit-canvas-to-screen";
  *   box is cut off at all (2026-12-09: a `width="100%"` heart diagram stayed taller than its box at every zoom);
  * - no runtime error or broken value beyond the model's own faults recorded with the box (`knownModelFaults`).
  */
-const CORPUS = path.resolve(__dirname, "corpus");
 /** Frame sizes measured on a 1440x900 screen: one box, two side by side, and a quarter. */
 const FRAMES = [{ name: "full", width: 1335, height: 623 }, { name: "half", width: 660, height: 623 }, { name: "quarter", width: 660, height: 300 }];
 const SETTLE_MS = 1_500;
 
 interface CorpusEntry { source: { run: string; step: string }; contentHash: string; knownModelFaults: string[]; box: { id: string; title: string; content: string } }
 
-function darkTheme(): Record<string, string> {
-  const css = fs.readFileSync(path.resolve(__dirname, "../src/app/globals.css"), "utf-8");
-  const block = css.match(/\n\.dark \{([\s\S]*?)\n\}/)?.[1] ?? "";
-  const vars = Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]));
-  return Object.fromEntries(WIDGET_THEME_VARS.filter((name) => vars[name]).map((name) => [name, vars[name]]));
-}
-
-const entries = fs.existsSync(CORPUS)
-  ? fs.readdirSync(CORPUS).filter((name) => name.endsWith(".json")).sort().map((name) => ({ name, entry: JSON.parse(fs.readFileSync(path.join(CORPUS, name), "utf-8")) as CorpusEntry }))
-  : [];
+const entries = readCorpus<CorpusEntry>("corpus");
 const theme = darkTheme();
 let browser: Browser;
 
@@ -135,7 +124,7 @@ describe("our widget runtime centres what a model drew to one side (owner, 2026-
   });
 });
 
-describe.skipIf(!entries.length)("real model widgets replayed through our widget runtime", () => {
+describe("real model widgets replayed through our widget runtime", () => {
   for (const { name, entry } of entries) {
     for (const frame of FRAMES) {
       it.concurrent(`${name} in a ${frame.name} box (${frame.width}x${frame.height})`, async () => {

@@ -2,14 +2,21 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
 import type { ProviderId } from "./detect-installed-provider-clis";
-import { ProviderReplyError, type ProviderReplyEvent } from "./provider-reply-stream-types";
-import { createToolInputJoiner, isToolInputLine, type ProviderCliStreamLine } from "./run-streaming-provider-cli";
+import {
+  ProviderReplyError,
+  type ProviderCliStreamLine,
+  type ProviderReplyEvent,
+  type StreamedToolInputLine,
+} from "./provider-reply-stream-types";
+import { resolveCliLaunch } from "./resolve-cli-launch";
 
 const STDERR_KEEP_CHARS = 2_000;
 const DEFAULT_INACTIVITY_TIMEOUT_MS = 120_000;
 const DEFAULT_KILL_GRACE_MS = 2_000;
 const WARM_IDLE_TTL_MS = 10 * 60_000;
 const MAX_WARM_WORKERS = 4;
+/** Lines an idle CLI may leave waiting for the next turn; older ones are dropped. */
+const MAX_WAITING_LINES = 500;
 
 /**
  * A short fingerprint of what a CLI worker was started with (its system prompt, or its whole flag list), for a
@@ -18,6 +25,31 @@ const MAX_WARM_WORKERS = 4;
  */
 export function fingerprintWarmWorkerSetup(setup: string | undefined): string {
   return setup ? createHash("sha256").update(setup).digest("hex").slice(0, 12) : "";
+}
+
+/** Joins a tool call's streamed input pieces into its input so far, as reply events. */
+function createToolInputJoiner(): (line: StreamedToolInputLine) => ProviderReplyEvent | null {
+  let tool: string | null = null;
+  let json = "";
+  return (line) => {
+    if (line.kind === "tool-input-start") {
+      tool = line.tool;
+      json = "";
+      return { type: "tool-input", tool, partialJson: "" };
+    }
+    if (line.kind === "tool-input-delta") {
+      if (tool === null) return null;
+      json += line.json;
+      return { type: "tool-input", tool, partialJson: json };
+    }
+    tool = null;
+    json = "";
+    return { type: "tool-finished" };
+  };
+}
+
+function isToolInputLine(line: ProviderCliStreamLine): line is StreamedToolInputLine {
+  return line.kind === "tool-input-start" || line.kind === "tool-input-delta" || line.kind === "tool-finished";
 }
 
 export interface WarmCliWorker {
@@ -33,7 +65,8 @@ export interface WarmCliWorker {
   spareSessionId: string | null;
   /** The spare was asked for and its id has not arrived yet. */
   spareRequested: boolean;
-  nextRequestId: number;
+  /** The last JSON-RPC request id sent; a new turn sends the next one. */
+  lastRequestId: number;
   busy: boolean;
   dead: boolean;
   stderr: string;
@@ -61,8 +94,13 @@ export interface WarmCliTurnSpec {
   argsForNewCli?: () => Promise<string[]>;
   /** Extra environment for the CLI, on top of the app's own. */
   env?: Record<string, string>;
-  /** Cache key matching identical command + model + workingDirectory. */
+  /** Cache key matching identical command + model + workingDirectory. Unused when `oneShot`. */
   key: string;
+  /**
+   * One process for this turn only, never pooled or reused: stdin closes after `initialStdin`, and the turn reads until
+   * the CLI exits by itself (Gemini CLI answers one prompt and exits; killing it early could cut off its session save).
+   */
+  oneShot?: boolean;
   workingDirectory?: string;
   sessionId?: string;
   initialStdin: string;
@@ -93,6 +131,18 @@ class ModelNeverRespondedError extends ProviderReplyError {}
 
 const GLOBAL_POOL_KEY = "__synapseLocalWarmCliLruPool__";
 const GLOBAL_EXIT_KEY = "__synapseLocalWarmCliExitHook__";
+const GLOBAL_LIVE_KEY = "__synapseLocalWarmCliLiveWorkers__";
+
+/** Every CLI still running, pooled or not: one-shot and overflow turns never take a pool slot but must die with the app. */
+function liveWorkers(): Set<WarmCliWorker> {
+  const g = globalThis as Record<string, unknown>;
+  let live = g[GLOBAL_LIVE_KEY] as Set<WarmCliWorker> | undefined;
+  if (!live) {
+    live = new Set();
+    g[GLOBAL_LIVE_KEY] = live;
+  }
+  return live;
+}
 
 function getWarmPool(): Map<string, WarmCliWorker> {
   const g = globalThis as Record<string, unknown>;
@@ -137,6 +187,21 @@ export function disposeWarmProviderClis(providerId?: ProviderId): void {
     pool.delete(slotKey);
     worker.destroy();
   }
+  for (const worker of [...liveWorkers()]) {
+    if (providerId && worker.providerId !== providerId) continue;
+    liveWorkers().delete(worker);
+    worker.destroy();
+  }
+}
+
+/**
+ * The app's environment plus `extra`, without the launch token: the CLI runs what the model asks, and the token would
+ * let that drive this app's API (phase 10 review).
+ */
+function cliEnvironment(extra: Record<string, string> | undefined): NodeJS.ProcessEnv {
+  const env = { ...process.env, ...extra };
+  delete env.SYNAPSE_LAUNCH_TOKEN;
+  return env;
 }
 
 function spawnWarmWorker(
@@ -145,18 +210,25 @@ function spawnWarmWorker(
   pool: Map<string, WarmCliWorker>,
 ): WarmCliWorker {
   const tag = `[${spec.logPrefix}]`;
-  const child = spawn(spec.command, spec.args, {
+  const launch = resolveCliLaunch(spec.command, spec.args);
+  const child = spawn(launch.file, launch.args, {
     stdio: ["pipe", "pipe", "pipe"],
     cwd: spec.workingDirectory,
-    ...(spec.env ? { env: { ...process.env, ...spec.env } } : {}),
+    env: cliEnvironment(spec.env),
   });
 
   const lineBuffer: Array<string | null> = [];
   const lineWaiters: Array<(line: string | null) => void> = [];
+  let droppedLines = 0;
   const pushLine = (line: string | null) => {
     const waiter = lineWaiters.shift();
-    if (waiter) waiter(line);
-    else lineBuffer.push(line);
+    if (waiter) return waiter(line);
+    lineBuffer.push(line);
+    // A turn reads as lines arrive; only an idle CLI that keeps writing can fill this, so keep the newest.
+    if (lineBuffer.length > MAX_WAITING_LINES && !worker.busy) {
+      lineBuffer.shift();
+      if (droppedLines++ === 0) console.warn(`${tag} idle CLI keeps writing; dropping its oldest waiting lines`, { max: MAX_WAITING_LINES });
+    }
   };
 
   let exitedResolved = false;
@@ -172,6 +244,7 @@ function spawnWarmWorker(
       worker.idleTimer = null;
     }
     if (pool.get(slotKey) === worker) pool.delete(slotKey);
+    liveWorkers().delete(worker);
     if (!exitedResolved) {
       exitedResolved = true;
       settleExited(result);
@@ -196,7 +269,8 @@ function spawnWarmWorker(
     sessionId: spec.sessionId ?? null,
     spareSessionId: null,
     spareRequested: false,
-    nextRequestId: 3,
+    // The first turn's handshake uses ids 1-3 (initialize, thread, turn/start).
+    lastRequestId: 3,
     busy: true,
     dead: false,
     stderr: "",
@@ -226,6 +300,7 @@ function spawnWarmWorker(
   child.stderr.on("data", (chunk) => {
     worker.stderr = (worker.stderr + chunk).slice(-STDERR_KEEP_CHARS);
   });
+  liveWorkers().add(worker);
   child.stdin.on("error", (error) => {
     console.warn(`${tag} could not write prompt to warm CLI`, { error: error.message });
   });
@@ -259,7 +334,7 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
   const log = { command: spec.command, ...spec.logContext };
 
   const findReusable = () => {
-    const found = pool.get(slotKey);
+    const found = spec.oneShot ? undefined : pool.get(slotKey);
     const idle = found !== undefined && !found.dead && !found.busy;
     if (idle && spec.onWaitingLine) found.takeWaitingLines((line) => spec.onWaitingLine!(line, found));
     // A new conversation takes the spare the CLI opened ahead, if it has one.
@@ -299,7 +374,7 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
     if (existing && !existing.busy) {
       pool.delete(slotKey);
       existing.destroy();
-    } else if (existing?.busy) {
+    } else if (existing?.busy || spec.oneShot) {
       ownsPoolSlot = false;
     }
     worker = spawnWarmWorker(lateArgs.length ? { ...spec, args: [...spec.args, ...lateArgs] } : spec, slotKey, pool);
@@ -309,6 +384,7 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
     }
     console.info(`${tag} started`, { ...log, workingDirectory: spec.workingDirectory, warm: ownsPoolSlot });
     worker.sendToStdin(spec.initialStdin);
+    if (spec.oneShot) worker.child.stdin.end();
   }
 
   let timedOut = false;
@@ -384,7 +460,8 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
       } else if (parsed.kind === "finished") {
         finished = parsed;
         if (parsed.sessionId) worker.sessionId = parsed.sessionId;
-        break;
+        // A one-shot CLI is left to finish and exit by itself; the inactivity timer still guards a hang.
+        if (!spec.oneShot) break;
       } else if (isToolInputLine(parsed)) {
         const event = joinToolInput(parsed);
         if (event) yield event;
@@ -398,6 +475,7 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
       }
     }
 
+    if (spec.oneShot && finished) await worker.exited;
     if (!finished) {
       const { code, spawnError } = await worker.exited;
       turnFailed = true;
@@ -444,6 +522,10 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
       killTurnWorker();
     } else {
       worker.busy = false;
+      // Busy CLIs could not be evicted when the pool went over its cap; trim it now that this one is free.
+      evictOverflow(pool);
+    }
+    if (!worker.dead && !worker.busy) {
       worker.idleTimer = setTimeout(() => {
         if (pool.get(slotKey) === worker && !worker.busy) {
           pool.delete(slotKey);

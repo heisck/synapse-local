@@ -16,10 +16,6 @@ beforeEach(() => {
 });
 
 describe("POST /api/workspace/slides", () => {
-  it("refuses a request from another website", async () => {
-    expect((await post("s", JSON.stringify({ hidden: true }), { origin: "https://evil.example" })).status).toBe(403);
-  });
-
   it.each([
     ["no session", "", JSON.stringify({ hidden: true })],
     ["a session over 200 characters", "x".repeat(201), JSON.stringify({ hidden: true })],

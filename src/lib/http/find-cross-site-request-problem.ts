@@ -23,11 +23,3 @@ export function findCrossSiteRequestProblem(request: Request): string | null {
 
   return null;
 }
-
-/** A 403 response for a refused request, logged. Null when the request may go on. */
-export function refuseCrossSiteRequest(request: Request, routeName: string): Response | null {
-  const problem = findCrossSiteRequestProblem(request);
-  if (!problem) return null;
-  console.warn(`[${routeName}] refused request not from this app`, { problem });
-  return Response.json({ error: "This endpoint only accepts requests from the Synapse Local page." }, { status: 403 });
-}

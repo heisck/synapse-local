@@ -1,9 +1,8 @@
-import fs from "node:fs";
-import path from "node:path";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildWidgetDocument } from "@/lib/widgets/build-widget-document";
 import { nextItemAfter, unturnedRect } from "@/lib/widgets/point-arrows-at-next-item";
+import { readCorpus } from "./replay-corpus";
 
 /**
  * Real model widgets draw a flow as a flex row of stages with an arrow element between each (Haiku's compiler chain:
@@ -11,12 +10,10 @@ import { nextItemAfter, unturnedRect } from "@/lib/widgets/point-arrows-at-next-
  * below while its arrow still pointed right (owner, 2026-12-12). After the widget settles at each size, every arrow
  * between flex items must point where the next item really is, and stay put (no turning back and forth with the fit).
  */
-const CORPUS = path.resolve(__dirname, "corpus");
 const SIZES = [{ width: 320, height: 520 }, { width: 1200, height: 420 }];
 const ARROW = /^\s*(→|⟶|➜|➔|➝|⇒|->|=>|&rarr;)\s*$/;
 
-const entries = fs.readdirSync(CORPUS).filter((name) => name.endsWith(".json")).sort()
-  .map((name) => ({ name, content: (JSON.parse(fs.readFileSync(path.join(CORPUS, name), "utf-8")) as { box: { content: string } }).box.content }))
+const entries = readCorpus<{ box: { content: string } }>("corpus").map(({ name, entry }) => ({ name, content: entry.box.content }))
   .filter(({ content }) => typeof content === "string" && />\s*(→|&rarr;|⟶|➜|➔|->)\s*</.test(content));
 
 let browser: Browser;

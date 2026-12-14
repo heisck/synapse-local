@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { writeFileAtomic } from "../files/write-file-atomic";
 import type { PageAnalysis } from "./document-types";
 
 export const OCR_ENGINE_VERSION = "synapse-local-ocr-v1";
@@ -9,6 +10,8 @@ interface CachedPageEnvelope {
   sourceFingerprint: string;
   engineVersion: string;
   neuralLabel: boolean;
+  /** False when OCR ran without the layout labeller (Plan's quick read). Missing in older files: labelled. */
+  labelled?: boolean;
   cachedAt: string;
   analysis: PageAnalysis;
 }
@@ -39,13 +42,19 @@ export class PageCache {
   async get(
     fingerprint: string,
     page: number,
-    options: { requireNeural?: boolean; engineVersion?: string } = {},
+    options: { requireNeural?: boolean; requireLabelled?: boolean; engineVersion?: string } = {},
   ): Promise<PageAnalysis | null> {
     const file = this.pagePath(fingerprint, page);
     let raw: string;
     try {
       raw = await fs.readFile(file, "utf-8");
-    } catch {
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+        console.warn("[PageCache] could not read a cached page; reading it again", {
+          page,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
       return null;
     }
 
@@ -61,6 +70,10 @@ export class PageCache {
         return null;
       }
       if (options.requireNeural && !parsed.neuralLabel && parsed.analysis.mode === "digital-crop") {
+        return null;
+      }
+      // The slide viewer needs the labelled layout; Plan's quick unlabelled read does not count for it.
+      if (options.requireLabelled && parsed.labelled === false) {
         return null;
       }
       return parsed.analysis;
@@ -92,19 +105,17 @@ export class PageCache {
     return { pageCount, pages, nextPage: endPage < pageCount ? endPage + 1 : null };
   }
 
-  async set(fingerprint: string, page: number, analysis: PageAnalysis, neuralLabel = false): Promise<void> {
+  async set(fingerprint: string, page: number, analysis: PageAnalysis, neuralLabel = false, labelled = true): Promise<void> {
     const file = this.pagePath(fingerprint, page);
-    await fs.mkdir(path.dirname(file), { recursive: true });
     const envelope: CachedPageEnvelope = {
       sourceFingerprint: fingerprint,
       engineVersion: analysis.engineVersion || OCR_ENGINE_VERSION,
       neuralLabel,
+      labelled,
       cachedAt: new Date().toISOString(),
       analysis,
     };
-    const tmp = `${file}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(envelope), "utf-8");
-    await fs.rename(tmp, file);
+    await writeFileAtomic(file, JSON.stringify(envelope));
   }
 }
 

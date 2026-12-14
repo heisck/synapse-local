@@ -5,7 +5,7 @@ import type { VoiceScreenPrefs } from "@/lib/voice/voice-screen";
 import { cn } from "@/lib/utils";
 
 /** How a reply is made. One choice: a talker turn and a parts turn never run together (voice-mode's `talkerModel`). */
-export type ReplyStyle = "one-model" | "fast-replies" | "talk-while-building";
+type ReplyStyle = "one-model" | "fast-replies" | "talk-while-building";
 
 export function replyStyleOf(prefs: Pick<VoiceScreenPrefs, "fastReplies" | "partsMode">): ReplyStyle {
   if (prefs.partsMode) return "talk-while-building";

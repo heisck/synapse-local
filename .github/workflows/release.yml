@@ -1,4 +1,4 @@
-name: Release (Desktop Binaries & npm)
+name: Release (npm and GitHub Release)
 
 on:
   push:
@@ -6,16 +6,20 @@ on:
       - "v*.*.*"
       - "v*.*.*-*"
 
-permissions:
-  contents: write
+# Nothing by default; each job asks for only what it needs. Actions are pinned to commits, since tags can be moved.
+permissions: {}
 
 jobs:
   verify:
     name: Verify gates before release
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "22"
           cache: npm
@@ -30,53 +34,40 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     if: ${{ vars.ENABLE_NPM_PUBLISH != 'false' }}
+    permissions:
+      contents: read
+      id-token: write # npm provenance: the package says which commit and workflow built it
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "22"
           registry-url: "https://registry.npmjs.org"
-          cache: npm
-      - run: npm ci
+      # No npm ci and no scripts: publishing only packs the checked-out files, so no dependency code runs next to the token.
       - name: Publish package if NPM_TOKEN is configured
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "NPM_TOKEN secret is not set; skipping npm publish (GitHub Release + npm i -g github:heisck/synapse-local still work)."
+            echo "NPM_TOKEN secret is not set; skipping npm publish (npm i -g github:heisck/synapse-local still works)."
             exit 0
           fi
-          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then
-            npm publish --access public --tag beta
-          else
-            npm publish --access public
-          fi
+          tag=latest
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then tag=beta; fi
+          npm publish --provenance --access public --ignore-scripts --tag "$tag"
 
-  build-desktop:
-    name: Build Desktop (${{ matrix.os }})
+  github-release:
+    name: Create the GitHub Release
     needs: verify
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version: "22"
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm --prefix desktop install
-      - run: npm --prefix desktop run dist
-      - name: Upload desktop installers to GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          generate_release_notes: true
-          files: |
-            desktop/dist/*.AppImage
-            desktop/dist/*.deb
-            desktop/dist/*.dmg
-            desktop/dist/*.exe
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          if [[ "${GITHUB_REF_NAME}" == *-* ]]; then prerelease="--prerelease"; fi
+          gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --verify-tag --generate-notes $prerelease

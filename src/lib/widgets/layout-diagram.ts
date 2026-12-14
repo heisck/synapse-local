@@ -1,5 +1,5 @@
-export interface DiagramNodeInput { id: string }
-export interface DiagramEdgeInput { from: string; to: string; label?: string }
+interface DiagramNodeInput { id: string }
+interface DiagramEdgeInput { from: string; to: string; label?: string }
 
 export const DIAGRAM_SPACING = { across: 170, along: 110 } as const;
 /** Node box width on screen (DiagramWidget), and the width of one character of an 11 px edge label, with margins. */
@@ -63,7 +63,7 @@ const DIAGRAM_NODE_HEIGHT = 44;
 /** Past this zoom the boxes only get bigger, not clearer, so a layout that would reach it gains nothing more. */
 const DIAGRAM_ENOUGH_ZOOM = 1.5;
 
-export interface DiagramLayoutChoice { direction: "down" | "right"; rows: number }
+interface DiagramLayoutChoice { direction: "down" | "right"; rows: number }
 
 /**
  * The layout that draws the diagram largest in its box, for when the model gave no direction (2026-12-09 round 4: a

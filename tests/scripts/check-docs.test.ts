@@ -40,6 +40,16 @@ describe("check-docs", () => {
     expect(findDocProblems(docs, repo(docs))).toEqual([]);
   });
 
+  it("skips finished phases in docs/history but still checks a live doc's link into them", () => {
+    const docs = {
+      "docs/history/phases/p/PLAN.md": "[gone](../../BUILD.md) `src/gone.ts` `oldHelperName`",
+      "docs/BUILD.md": "[old plan](history/phases/q/PLAN.md)",
+    };
+    expect(findDocProblems(docs, repo(docs))).toEqual([
+      { path: "docs/BUILD.md", line: 1, problem: "links to history/phases/q/PLAN.md, which does not exist" },
+    ]);
+  });
+
   it("only treats camelCase, two-hump PascalCase and SCREAMING_SNAKE spans of five or more letters as code names", () => {
     expect(["fooBar", "CanvasBoard", "WIDGET_CSP"].every(looksLikeCodeName)).toBe(true);
     expect(["Phase", "html", "aB", "kebab-case", "README"].some(looksLikeCodeName)).toBe(false);

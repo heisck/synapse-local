@@ -4,9 +4,10 @@ import type { WorkstationRecord } from "../workstations/workstation-store";
 import { extractDocumentPages, type ExtractedSlidePage } from "./extract-document-pages";
 import { getSharedPlanStore, type PlanStore } from "./plan-store";
 import type { CoursePlanMap, PlanSection, PlanSkippedPage, PlanTrailNode } from "./plan-types";
+import { isRecord } from "../is-record";
 import { runPlanModelJson } from "./run-plan-model-json";
 
-export const PLAN_WINDOW_SIZE = 20;
+const PLAN_WINDOW_SIZE = 20;
 
 interface RawWindowUnit {
   sectionTitle?: string;
@@ -136,8 +137,18 @@ interface NormalizedUnit {
   estimatedMinutes: number;
 }
 
+/** Model text as a trimmed string of at most `max` characters; "" for anything that is not a string. */
+function cleanText(value: unknown, max: number): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+/** Up to `max` concept names from the model, each a non-empty string of at most 80 characters. */
+function cleanConcepts(value: unknown, max: number): string[] {
+  return (Array.isArray(value) ? value : []).map((concept) => cleanText(concept, 80)).filter(Boolean).slice(0, max);
+}
+
 function sanitizeWindowResponse(
-  raw: RawWindowResponse,
+  raw: RawWindowResponse | null,
   expectedPages: number[],
   pageByNumber: Map<number, ExtractedSlidePage>,
 ): { courseTitle?: string; units: NormalizedUnit[]; skipped: PlanSkippedPage[] } {
@@ -145,7 +156,8 @@ function sanitizeWindowResponse(
   const used = new Set<number>();
   const units: NormalizedUnit[] = [];
 
-  for (const item of Array.isArray(raw.units) ? raw.units : []) {
+  for (const item of Array.isArray(raw?.units) ? raw.units : []) {
+    if (!isRecord(item)) continue;
     const pages = (Array.isArray(item.pages) ? item.pages : [])
       .map((p) => Number(p))
       .filter((p) => Number.isInteger(p) && allowed.has(p) && !used.has(p))
@@ -154,19 +166,16 @@ function sanitizeWindowResponse(
     pages.forEach((p) => used.add(p));
 
     const firstPage = pageByNumber.get(pages[0]);
-    const title = (item.title?.trim() || firstPage?.title || `Pages ${pages[0]}–${pages[pages.length - 1]}`).slice(0, 100);
+    const title = (cleanText(item.title, 100) || firstPage?.title || `Pages ${pages[0]}–${pages[pages.length - 1]}`).slice(0, 100);
     const kind: "lesson" | "illustration" = item.kind === "illustration" ? "illustration" : "lesson";
-    const concepts = (Array.isArray(item.concepts) ? item.concepts : [])
-      .map((c) => String(c).trim())
-      .filter(Boolean)
-      .slice(0, 6);
+    const concepts = cleanConcepts(item.concepts, 6);
 
     units.push({
-      sectionTitle: (item.sectionTitle?.trim() || "Core Foundations").slice(0, 90),
-      sectionSummary: (item.sectionSummary?.trim() || "").slice(0, 220),
+      sectionTitle: cleanText(item.sectionTitle, 90) || "Core Foundations",
+      sectionSummary: cleanText(item.sectionSummary, 220),
       continuePreviousSection: Boolean(item.continuePreviousSection),
       title,
-      goal: (item.goal?.trim() || `Understand ${title}`).slice(0, 180),
+      goal: cleanText(item.goal, 180) || `Understand ${title}`.slice(0, 180),
       kind,
       pages,
       concepts: concepts.length ? concepts : [title],
@@ -175,15 +184,16 @@ function sanitizeWindowResponse(
   }
 
   const skipped: PlanSkippedPage[] = [];
-  for (const item of Array.isArray(raw.skipped) ? raw.skipped : []) {
+  for (const item of Array.isArray(raw?.skipped) ? raw.skipped : []) {
+    if (!isRecord(item)) continue;
     const p = Number(item.page);
     if (!Number.isInteger(p) || !allowed.has(p) || used.has(p)) continue;
     used.add(p);
-    skipped.push({ page: p, reason: (item.reason?.trim() || "Non-examinable slide").slice(0, 120) });
+    skipped.push({ page: p, reason: cleanText(item.reason, 120) || "Non-examinable slide" });
   }
 
   return {
-    courseTitle: raw.courseTitle?.trim() || undefined,
+    courseTitle: cleanText(raw?.courseTitle, 120) || undefined,
     units,
     skipped,
   };
@@ -195,11 +205,15 @@ function sanitizeWindowResponse(
  * - Immediate practice `activity` nodes after every 1–2 teaching units
  * - End-of-section `exam` milestone node at the end of every section
  * - Final course `recap` milestone node once the whole deck is mapped
+ *
+ * While the deck is still being mapped the last section is open: the next window may add units to it,
+ * so its trailing practice and its exam are left out until it closes. That keeps every node id stable
+ * across windows, so saved progress and cached levels never land on a different level.
  */
-export function compileTrailSections(
+function compileTrailSections(
   rawSections: Array<{ title: string; summary: string; units: NormalizedUnit[] }>,
-  pageByNumber: Map<number, ExtractedSlidePage>,
-  includeFinalRecap: boolean,
+  pageByNumber: ReadonlyMap<number, { hasDiagram: boolean }>,
+  courseComplete: boolean,
 ): PlanSection[] {
   const sections: PlanSection[] = [];
   let nodeCounter = 0;
@@ -208,6 +222,7 @@ export function compileTrailSections(
 
   for (let sIdx = 0; sIdx < rawSections.length; sIdx++) {
     const rawSec = rawSections[sIdx];
+    const sectionOpen = !courseComplete && sIdx === rawSections.length - 1;
     const sectionId = `sec-${sIdx + 1}`;
     const nodes: PlanTrailNode[] = [];
     const sectionPages = new Set<number>();
@@ -262,15 +277,15 @@ export function compileTrailSections(
       });
 
       pendingForPractice.push(unit);
-      // Put an interactive practice node after every 2 teaching units (or after 1 if it's dense/last before exam).
-      if (pendingForPractice.length >= 2 || (uIdx === rawSec.units.length - 1 && rawSec.units.length === 1)) {
+      // An interactive practice node after every 2 teaching units; a closed section flushes the odd one out below.
+      if (pendingForPractice.length >= 2) {
         flushPracticeActivity();
       }
     }
-    flushPracticeActivity();
+    if (!sectionOpen) flushPracticeActivity();
 
     // End-of-section comprehensive examination milestone.
-    if (sectionPages.size > 0) {
+    if (sectionPages.size > 0 && !sectionOpen) {
       const sortedSecPages = Array.from(sectionPages).sort((a, b) => a - b);
       nodeCounter += 1;
       nodes.push({
@@ -297,7 +312,7 @@ export function compileTrailSections(
   }
 
   // Final course recap & cumulative mastery milestone when all pages are mapped.
-  if (includeFinalRecap && sections.length > 0 && allCoursePages.size > 0) {
+  if (courseComplete && sections.length > 0 && allCoursePages.size > 0) {
     const lastSection = sections[sections.length - 1];
     nodeCounter += 1;
     lastSection.nodes.push({
@@ -318,7 +333,7 @@ export function compileTrailSections(
   return sections;
 }
 
-export interface BuildCourseMapOptions {
+interface BuildCourseMapOptions {
   workstation: WorkstationRecord;
   providerId: ProviderId;
   model: string;
@@ -367,6 +382,41 @@ export async function buildCourseMap(options: BuildCourseMapOptions): Promise<Co
   const pageByNumber = new Map<number, ExtractedSlidePage>();
   let courseTitle = workstation.name;
   let extractedTotal = 0;
+  let firstStart = 1;
+  // Pages mapped by an earlier, interrupted build: only whether each has a diagram is needed again.
+  const resumedPages = new Map<number, { hasDiagram: boolean }>();
+
+  const saved = await store.getMap(workstation.fingerprint);
+  if (saved && saved.status === "building" && saved.pageCount === totalPages && saved.mappedThroughPage > 0 && saved.mappedThroughPage < totalPages) {
+    courseTitle = saved.title;
+    allSkipped.push(...saved.skippedPages);
+    for (const section of saved.sections) {
+      const units = section.nodes
+        .filter((node): node is PlanTrailNode & { kind: NormalizedUnit["kind"] } => node.kind === "lesson" || node.kind === "illustration")
+        .map((node): NormalizedUnit => {
+          for (const page of node.pages) resumedPages.set(page, { hasDiagram: node.hasDiagram });
+          return {
+            sectionTitle: section.title,
+            sectionSummary: section.summary,
+            continuePreviousSection: false,
+            title: node.title,
+            goal: node.goal,
+            kind: node.kind,
+            pages: node.pages,
+            concepts: node.concepts,
+            estimatedMinutes: node.estimatedMinutes,
+          };
+        });
+      if (units.length) rawSections.push({ title: section.title, summary: section.summary, units });
+    }
+    firstStart = saved.mappedThroughPage + 1;
+    extractedTotal = saved.mappedThroughPage;
+    console.info("[PlanMap] resuming an interrupted build", {
+      workstationId: workstation.id,
+      mappedThroughPage: saved.mappedThroughPage,
+      totalPages,
+    });
+  }
 
   const currentMapSnapshot = (mappedThrough: number, status: CoursePlanMap["status"]): CoursePlanMap => ({
     version: 1,
@@ -377,11 +427,11 @@ export async function buildCourseMap(options: BuildCourseMapOptions): Promise<Co
     mappedThroughPage: mappedThrough,
     status,
     updatedAt: new Date().toISOString(),
-    sections: compileTrailSections(rawSections, pageByNumber, status === "ready"),
+    sections: compileTrailSections(rawSections, new Map([...resumedPages, ...pageByNumber]), status === "ready"),
     skippedPages: [...allSkipped].sort((a, b) => a.page - b.page),
   });
 
-  for (let start = 1; start <= totalPages; start += windowSize) {
+  for (let start = firstStart; start <= totalPages; start += windowSize) {
     if (signal?.aborted) throw new DOMException("Plan map generation cancelled.", "AbortError");
     const end = Math.min(totalPages, start + windowSize - 1);
     const expectedPages = Array.from({ length: end - start + 1 }, (_, i) => start + i);
@@ -430,11 +480,24 @@ export async function buildCourseMap(options: BuildCourseMapOptions): Promise<Co
           }
         : null;
 
-    const rawWindow = await callModel<RawWindowResponse>({
+    const windowRequest = {
       systemPrompt: WINDOW_SYSTEM_PROMPT,
       prompt: buildWindowPrompt(courseTitle, pages, previousContext),
       label: `map-window-${start}-${end}`,
-    });
+    };
+    let rawWindow: RawWindowResponse;
+    try {
+      rawWindow = await callModel<RawWindowResponse>(windowRequest);
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      // One bad reply (unparseable JSON, a CLI hiccup) should not end the whole build.
+      console.warn("[PlanMap] window call failed; trying once more", {
+        start,
+        end,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      rawWindow = await callModel<RawWindowResponse>(windowRequest);
+    }
 
     const { courseTitle: suggestedTitle, units, skipped } = sanitizeWindowResponse(rawWindow, expectedPages, pageByNumber);
     if (start === 1 && suggestedTitle) courseTitle = suggestedTitle;
@@ -459,12 +522,13 @@ export async function buildCourseMap(options: BuildCourseMapOptions): Promise<Co
           label: `map-patch-${start}-${end}`,
         });
         const missingSet = new Set(missing);
-        for (const pl of Array.isArray(patchRaw.placements) ? patchRaw.placements : []) {
+        for (const pl of Array.isArray(patchRaw?.placements) ? patchRaw.placements : []) {
+          if (!isRecord(pl)) continue;
           const p = Number(pl.page);
           if (!Number.isInteger(p) || !missingSet.has(p)) continue;
           missingSet.delete(p);
           if (pl.action === "skip") {
-            skipped.push({ page: p, reason: (pl.reason?.trim() || "Non-examinable slide").slice(0, 120) });
+            skipped.push({ page: p, reason: cleanText(pl.reason, 120) || "Non-examinable slide" });
           } else if (
             pl.action === "attach" &&
             typeof pl.targetUnitIndex === "number" &&
@@ -473,16 +537,17 @@ export async function buildCourseMap(options: BuildCourseMapOptions): Promise<Co
             units[pl.targetUnitIndex].pages = Array.from(new Set([...units[pl.targetUnitIndex].pages, p])).sort((a, b) => a - b);
           } else {
             const pageInfo = pageByNumber.get(p);
-            const title = (pl.title?.trim() || pageInfo?.title || `Slide ${p}`).slice(0, 100);
+            const title = (cleanText(pl.title, 100) || pageInfo?.title || `Slide ${p}`).slice(0, 100);
+            const concepts = cleanConcepts(pl.concepts, 4);
             units.push({
               sectionTitle: units[units.length - 1]?.sectionTitle ?? lastSection?.title ?? "Core Concepts",
               sectionSummary: "",
               continuePreviousSection: true,
               title,
-              goal: (pl.goal?.trim() || `Understand ${title}`).slice(0, 180),
+              goal: cleanText(pl.goal, 180) || `Understand ${title}`.slice(0, 180),
               kind: pageInfo?.hasDiagram ? "illustration" : "lesson",
               pages: [p],
-              concepts: pl.concepts?.length ? pl.concepts.slice(0, 4) : [title],
+              concepts: concepts.length ? concepts : [title],
               estimatedMinutes: 3,
             });
           }

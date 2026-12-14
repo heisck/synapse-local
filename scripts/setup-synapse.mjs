@@ -16,6 +16,8 @@ import path from "node:path";
 import readline from "node:readline/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { findOnPath } from "./check-synapse-setup.mjs";
+import { runNpm } from "./run-npm.mjs";
+import { findPackageDir } from "./find-package-dir.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const log = (msg) => console.log(`[setup] ${msg}`);
@@ -225,12 +227,8 @@ export function prefetchLocalModels(uvPath, root = repoRoot) {
   return voice.status === 0 && doc.status === 0;
 }
 
-function npmCommand(platform = process.platform) {
-  return platform === "win32" ? "npm.cmd" : "npm";
-}
-
 /** Interactively lets the user install an official, unmodified AI provider CLI if none is present. */
-export async function ensureProviderCli({ yes = false, cli = undefined, platform = process.platform } = {}) {
+export async function ensureProviderCli({ yes = false, cli = undefined, platform = process.platform, interactive = Boolean(process.stdin.isTTY) } = {}) {
   const installed = ALL_PROVIDER_BINS.filter((cmd) => Boolean(findOnPath(cmd, { platform })));
   if (installed.length > 0 && !cli) {
     log(`provider CLI already installed: ${installed.join(", ")}`);
@@ -239,9 +237,13 @@ export async function ensureProviderCli({ yes = false, cli = undefined, platform
 
   let chosenKey = cli;
   if (!chosenKey) {
-    if (yes || !process.stdin.isTTY) {
+    if (yes) {
       chosenKey = "gemini";
-      log("no AI provider CLI found — installing Gemini CLI (free Google login) automatically.");
+      log("no AI provider CLI found — installing Gemini CLI (free Google login), as --yes asked.");
+    } else if (!interactive) {
+      // E.g. `curl … | bash`: nobody can answer, and installing a global package unasked is not ours to decide.
+      chosenKey = "skip";
+      log("no AI provider CLI found, and there is no terminal to ask in.");
     } else {
       console.log("\nSynapse Local uses your own unmodified AI CLI (never touches or stores your login).");
       console.log("Choose which AI CLI to install now:\n");
@@ -268,7 +270,7 @@ export async function ensureProviderCli({ yes = false, cli = undefined, platform
   }
 
   log(`installing official ${chosen.pkg}...`);
-  const res = spawnSync(npmCommand(platform), ["install", "-g", chosen.pkg], { stdio: "inherit" });
+  const res = runNpm(["install", "-g", chosen.pkg], { stdio: "inherit" }, platform);
   if (res.status !== 0) {
     log(`could not install ${chosen.pkg} automatically. Run: npm install -g ${chosen.pkg}`);
     return installed;
@@ -298,13 +300,14 @@ export async function runSetup(argv = [], root = repoRoot) {
     prefetchLocalModels(uvPath, root);
   }
 
-  // 4. Offer official AI provider CLI setup (defaults to Gemini CLI when non-interactive).
+  // 4. Offer official AI provider CLI setup (Gemini CLI with --yes; nothing unasked when there is no terminal).
   await ensureProviderCli({ yes: opts.yes, cli: opts.cli });
 
   // 5. Build Next.js production bundle if not fresh.
   if (!opts.skipBuild) {
-    const nextBin = path.join(root, "node_modules", "next", "dist", "bin", "next");
-    if (fs.existsSync(nextBin) && !fs.existsSync(path.join(root, ".next", "BUILD_ID"))) {
+    const nextDir = findPackageDir("next", root);
+    const nextBin = nextDir && path.join(nextDir, "dist", "bin", "next");
+    if (nextBin && fs.existsSync(nextBin) && !fs.existsSync(path.join(root, ".next", "BUILD_ID"))) {
       log("building Synapse Local GUI...");
       const build = spawnSync(process.execPath, [nextBin, "build"], { cwd: root, stdio: "inherit" });
       if (build.status !== 0) {

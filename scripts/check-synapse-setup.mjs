@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { findFreePort } from "./dev-with-voice-helper.mjs";
+import { findPackageDir } from "./find-package-dir.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MIN_NODE = [20, 9, 0];
@@ -79,7 +80,7 @@ export async function runSetupChecks(deps = {}) {
 
   add("Node.js", nodeIsNewEnough(nodeVersion), true,
     nodeIsNewEnough(nodeVersion) ? `${nodeVersion}` : `${nodeVersion} is too old; install Node.js ${MIN_NODE.join(".")} or newer from https://nodejs.org`);
-  const installed = fs.existsSync(path.join(root, "node_modules", "next", "package.json"));
+  const installed = findPackageDir("next", root) !== null;
   add("App packages", installed, true, installed ? "installed" : "missing; run npm ci in this folder");
   const uv = find("uv");
   add("uv (speech and reading documents)", Boolean(uv), false,

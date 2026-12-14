@@ -38,17 +38,26 @@ describe("POST /api/workstations/upload", () => {
     expect((await fs.realpath(workstation.filePath)).startsWith(expectedDocsDir)).toBe(true);
   });
 
+  it("guards itself, since the proxy skips it: refuses another website and a tab without the launch cookie, saving nothing", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { POST } = await import("@/app/api/workstations/upload/route");
+    const evil = await POST(upload("fileName=a.pdf", "%PDF-1.4 x", { host: "127.0.0.1:3000", origin: "https://evil.example" }));
+    expect(evil.status).toBe(403);
+    vi.stubEnv("SYNAPSE_LAUNCH_TOKEN", "secret-token");
+    try {
+      expect((await POST(upload("fileName=a.pdf", "%PDF-1.4 x"))).status).toBe(403);
+      const withCookie = { ...sameOrigin, cookie: "theme=dark; synapse_launch_3000=secret-token" };
+      expect((await POST(upload("fileName=a.pdf", "%PDF-1.4 x", withCookie))).status).toBe(201);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(await fs.readdir(path.join(dir, "documents"))).toHaveLength(1);
+  });
+
   it("uses the name the learner typed when there is one", async () => {
     const { POST } = await import("@/app/api/workstations/upload/route");
     const res = await POST(upload("fileName=deck.pdf&name=Week%202", "%PDF-1.4 x"));
     expect(((await res.json()) as { workstation: { name: string } }).workstation.name).toBe("Week 2");
-  });
-
-  it("refuses another website and saves nothing", async () => {
-    const { POST } = await import("@/app/api/workstations/upload/route");
-    const res = await POST(upload("fileName=deck.pdf", "%PDF", { host: "127.0.0.1:3000", "sec-fetch-site": "cross-site" }));
-    expect(res.status).toBe(403);
-    await expect(fs.readdir(path.join(dir, "documents"))).rejects.toThrow();
   });
 
   it("refuses an unsupported type and a missing file name with a clear 400", async () => {

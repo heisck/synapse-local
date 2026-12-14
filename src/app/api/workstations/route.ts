@@ -1,12 +1,7 @@
-import { refuseCrossSiteRequest } from "@/lib/http/find-cross-site-request-problem";
 import { InvalidDocumentPathError } from "@/lib/documents/validate-local-path";
-import { getSharedPageScheduler } from "@/lib/workstations/page-scheduler";
 import { getSharedWorkstationStore } from "@/lib/workstations/workstation-store";
 
-export async function GET(request: Request) {
-  const refused = refuseCrossSiteRequest(request, "WorkstationsRoute");
-  if (refused) return refused;
-
+export async function GET() {
   const store = getSharedWorkstationStore();
   const workstations = await store.list();
   const active = workstations.find((w) => w.active) ?? null;
@@ -14,8 +9,6 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const refused = refuseCrossSiteRequest(request, "WorkstationsRoute");
-  if (refused) return refused;
 
   const body = (await request.json().catch(() => null)) as {
     filePath?: unknown;
@@ -33,9 +26,6 @@ export async function POST(request: Request) {
       name: typeof body.name === "string" ? body.name : undefined,
       activate: typeof body.activate === "boolean" ? body.activate : true,
     });
-    if (workstation.active) {
-      getSharedPageScheduler().syncActiveWorkstation(workstation.id);
-    }
     return Response.json({ workstation }, { status: 201 });
   } catch (err) {
     if (err instanceof InvalidDocumentPathError) {

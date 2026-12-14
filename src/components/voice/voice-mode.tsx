@@ -14,19 +14,21 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence } from "framer-motion";
 import { MoreHorizontal, PanelLeftOpen } from "lucide-react";
 import { VoiceOptions } from "@/components/voice/voice-options";
 import { SynapseLogo } from "@/components/brand/synapse-logo";
 import { TeachingBlocks } from "@/components/workspace/teaching-blocks";
 import { CaptionCard } from "@/components/workspace/caption-card";
+import { createLiveCaptionStore, type LiveCaptionStore } from "@/lib/voice/live-caption-store";
+import { useStoreValue } from "@/lib/state/create-value-store";
 import { TurnErrorToast } from "@/components/voice/turn-error-toast";
 import { describeTurnError } from "@/lib/voice/describe-turn-error";
 import { providerDisplayName } from "@/lib/providers/provider-names";
-import { HISTORY_CLEARED_EVENT, historyKeyFor, readLocalTurns } from "@/components/workspace/conversation-history";
+import { HISTORY_CLEARED_EVENT, historyKeyFor, readLocalTurns } from "@/lib/conversation/local-turn-history";
 import { SlideViewer } from "@/components/workspace/slide-viewer";
 import { CanvasBoard } from "@/components/workspace/canvas-board";
 import { measureBoardForModel } from "@/lib/workspace/measure-board-for-model";
@@ -39,7 +41,7 @@ import { measureWorkspaceScene, waitForCanvasMedia } from "@/lib/tools/measure-w
 import type { PartPlan, WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
 import { KEEP_TEACHING_PROMPT, STALLED_LESSON_PROMPT } from "@/lib/tools/lesson-pacing";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
-import { readServerSentEvents } from "@/lib/conversation/stream-conversation-turn";
+import { readServerSentEvents } from "@/lib/conversation/read-server-sent-events";
 import { describeBuilderTask, pickTalkerModel } from "@/lib/conversation/pick-talker-model";
 import { describePartsForBuilder } from "@/lib/conversation/describe-parts-for-builder";
 import { briefKeepsBuild, describeAsideForTalker, describeAsidesForBuilder, type BuildAside } from "@/lib/conversation/talk-while-building";
@@ -189,7 +191,7 @@ export interface LessonReplyFacts {
   limit: number;
 }
 
-export type LessonStep =
+type LessonStep =
   | { next: "none" }
   | { next: "wait-for-answer" }
   | { next: "limit" }
@@ -265,7 +267,7 @@ interface ReadTiming {
 
 const subscribeNoop = () => () => {};
 
-export interface VoiceModeProps {
+interface VoiceModeProps {
   providerId: ProviderId;
   model: string;
   voice: string;
@@ -293,6 +295,16 @@ export interface VoiceModeProps {
   fetchImpl?: typeof fetch;
 }
 
+/** The caption card fed from the live store, so each token or spoken word re-renders only this card. */
+function LiveCaptionCard({
+  live,
+  followWords,
+  ...card
+}: Omit<ComponentProps<typeof CaptionCard>, "text" | "current" | "hearing"> & { live: LiveCaptionStore; followWords: boolean }) {
+  const { text, hearing, spokenWord } = useStoreValue(live, (caption) => caption);
+  return <CaptionCard {...card} text={text} hearing={hearing || undefined} current={followWords ? spokenWord : null} />;
+}
+
 export function VoiceMode({
   providerId,
   model,
@@ -317,10 +329,11 @@ export function VoiceMode({
   const [state, setState] = useState<OrbState>("connecting");
   const [userCaption, setUserCaption] = useState("");
   /** The learner's words recognised while they still talk; cleared when their whole utterance is transcribed. */
-  const [hearing, setHearing] = useState("");
   /** The card, once the learner's live words opened it, stays: dropped speech must not make the board jump twice. */
   const [heardOnce, setHeardOnce] = useState(false);
-  const [aiCaption, setAiCaption] = useState("");
+  // Reply text, live learner words and the spoken word change many times a second; only the caption reads them.
+  const [live] = useState(createLiveCaptionStore);
+  const hasReplyText = useStoreValue(live, (caption) => caption.text !== "");
   const [shown, setShown] = useState("");
   /** Fast replies: the learner's model is building the screen after the talker answered. */
   const [building, setBuilding] = useState(false);
@@ -342,7 +355,6 @@ export function VoiceMode({
   const [speechWarning, setSpeechWarning] = useState<string | null>(null);
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [along, setAlong] = useState<ReadAlong | null>(null);
-  const [spokenWord, setSpokenWord] = useState(-1);
   const [viewerVisible, setViewerVisible] = useState(Boolean(activeWorkstation));
   const [viewerPage, setViewerPage] = useState(activeWorkstation?.currentPage ?? 1);
   /** The lesson's page for a finished turn's go-on check, which runs outside render. */
@@ -448,7 +460,6 @@ export function VoiceMode({
   const speechInFlightRef = useRef(0);
   const vadRef = useRef<VadHandle | null>(null);
   const micRef = useRef<Promise<MediaStream> | null>(null);
-  const vadLevelRef = useRef(0);
   const stateRef = useRef<OrbState>("connecting");
   const mutedRef = useRef(false);
   const handsFreeRef = useRef(false);
@@ -489,10 +500,10 @@ export function VoiceMode({
   const speechSoFar = useMemo(() => transcribeWhileSpeaking({
     transcribe: (audio, signal) => transcribeSpeechUtterance(audio, { origin: configRef.current.origin, fetchImpl: configRef.current.fetchImpl, signal }),
     onText: (text) => {
-      setHearing(text);
+      live.setHearing(text);
       if (text) setHeardOnce(true);
     },
-  }), []);
+  }), [live]);
   useLayoutEffect(() => {
     configRef.current = {
       providerId,
@@ -551,7 +562,8 @@ export function VoiceMode({
       micRef.current = null;
       void pending
         ?.then((stream) => stream.getTracks?.().forEach((track) => track.stop()))
-        .catch(() => undefined);
+        // A mic that never opened was already reported where it was opened; there is nothing to stop.
+        .catch((err: unknown) => console.warn("[VoiceMode] no microphone to stop on close", { error: err instanceof Error ? err.message : String(err) }));
     };
   }, []);
 
@@ -719,14 +731,14 @@ export function VoiceMode({
       abortRef.current = controller;
 
       setSaved((current) => ({ ...current, liveSaved: false }));
-      setHearing("");
+      live.setHearing("");
       setUserCaption(shownAs);
-      setAiCaption("");
+      live.setText("");
       setShown("");
       setErrorMsg("");
       setSpeechWarning(null);
       setAlong(null);
-      setSpokenWord(-1);
+      live.resetSpokenWord();
       timingRef.current = null;
       setVoiceState("thinking");
 
@@ -1159,7 +1171,7 @@ export function VoiceMode({
                 continue;
               }
               feed.push(payload.text);
-              setAiCaption(feed.caption.spoken);
+              live.setText(feed.caption.spoken);
               setShown(feed.caption.shown);
               if (!unchunked) startSpeaking();
             } else if (sse.event === "brief") {
@@ -1252,7 +1264,7 @@ export function VoiceMode({
           if (!heldText || superseded || floor) return;
           feed.push(heldText);
           heldText = "";
-          setAiCaption(feed.caption.spoken);
+          live.setText(feed.caption.spoken);
           setShown(feed.caption.shown);
           if (!unchunked) startSpeaking();
         };
@@ -1296,7 +1308,7 @@ export function VoiceMode({
           controller.signal.addEventListener("abort", stopAside, { once: true });
           const asideFeed = new SpeechFeed(unchunked ? HELPER_MAX_SPEECH_CHARS : MAX_SPEECH_CHUNK_CHARS);
           timingRef.current ??= { pieces: [], marks: [], voiced: [] };
-          setHearing("");
+          live.setHearing("");
           setUserCaption(words);
           const speakingAside = speakFeed(asideFeed, token, ownController, () => {
             console.info("[voice-mode] the talker's first audio during the build", { ms: Math.round(performance.now() - startedAt) });
@@ -1323,7 +1335,7 @@ export function VoiceMode({
               if (sse.event === "text" && typeof payload.text === "string") {
                 said += payload.text;
                 asideFeed.push(payload.text);
-                setAiCaption(asideFeed.caption.spoken);
+                live.setText(asideFeed.caption.spoken);
               } else if (sse.event === "brief") {
                 brief = typeof payload.brief === "string" ? payload.brief : null;
               } else if (sse.event === "done" && typeof payload.sessionId === "string") {
@@ -1471,7 +1483,7 @@ export function VoiceMode({
                 const note = " I couldn't put that on the screen just now; ask me again to try.";
                 fullText += note;
                 feed.push(note);
-                setAiCaption(feed.caption.spoken);
+                live.setText(feed.caption.spoken);
                 setShown(feed.caption.shown);
                 if (!unchunked) startSpeaking();
               } finally {
@@ -1526,7 +1538,7 @@ export function VoiceMode({
         if (speaking) await speaking;
 
         if (token === turnRef.current && !controller.signal.aborted) {
-          setSpokenWord(Number.MAX_SAFE_INTEGER);
+          live.raiseSpokenWord(Number.MAX_SAFE_INTEGER);
         }
       } catch (error) {
         if ((timedOut || !controller.signal.aborted) && token === turnRef.current) {
@@ -1545,7 +1557,7 @@ export function VoiceMode({
         }
       } finally {
         clearTimeout(deadline);
-        await speaking?.catch(() => undefined);
+        await speaking; // never rejects: its own catch reports speech failures
         clearInterval(controlClock);
         if (controller.signal.aborted || token !== turnRef.current) controls.flush();
         else await controls.drain(audioNow, undefined, undefined, () => controller.signal.aborted || token !== turnRef.current);
@@ -1598,7 +1610,7 @@ export function VoiceMode({
         void runTurnRef.current(step.stalled ? STALLED_LESSON_PROMPT : KEEP_TEACHING_PROMPT, KEPT_GOING_SHOWN, true);
       }, KEEP_TEACHING_PAUSE_MS);
     },
-    [setVoiceState, speakFeed, historyKey, curtainComposing, curtainLanded, pointAtBoxes],
+    [live, setVoiceState, speakFeed, historyKey, curtainComposing, curtainLanded, pointAtBoxes],
   );
 
   const runTurnRef = useRef(runTurn);
@@ -1654,7 +1666,7 @@ export function VoiceMode({
             fetchImpl: configRef.current.fetchImpl,
           });
           if (!text) {
-            setHearing("");
+            live.setHearing("");
             building.settle();
             return;
           }
@@ -1662,7 +1674,7 @@ export function VoiceMode({
           else void runTurnRef.current(text);
         } catch (error) {
           console.warn("[voice-mode] could not hear what was said during the build; the build goes on", error);
-          setHearing("");
+          live.setHearing("");
           building.settle();
         }
         return;
@@ -1671,7 +1683,7 @@ export function VoiceMode({
       const controller = new AbortController();
       abortRef.current = controller;
       setUserCaption("");
-      setAiCaption("");
+      live.setText("");
       setErrorMsg("");
       setVoiceState("transcribing");
       const activeToken = turnRef.current;
@@ -1684,12 +1696,12 @@ export function VoiceMode({
         if (activeToken !== turnRef.current || controller.signal.aborted) return;
         if (text) void runTurnRef.current(text);
         else {
-          setHearing("");
+          live.setHearing("");
           setVoiceState("listening");
         }
       } catch (error) {
         if (controller.signal.aborted || activeToken !== turnRef.current) return;
-        setHearing("");
+        live.setHearing("");
         setErrorMsg(
           error instanceof Error ? error.message : "Speech recognition is unavailable.",
         );
@@ -1698,7 +1710,7 @@ export function VoiceMode({
         if (abortRef.current === controller) abortRef.current = null;
       }
     },
-    [interrupt, setVoiceState],
+    [interrupt, live, setVoiceState],
   );
 
   // Local Silero VAD over the shared WebRTC noise-suppressed microphone stream.
@@ -1725,9 +1737,10 @@ export function VoiceMode({
             const current = stateRef.current;
             return current === "listening" || current === "thinking" || current === "error" || Boolean(asideRef.current?.quiet());
           },
+          // The detector's speech probability, every 32 ms frame, drives the "Listening to you…" cue.
           onVadLevel: (level) => {
             if (disposed) return;
-            vadLevelRef.current = level;
+            setIsVoiceActive(!mutedRef.current && level > 0.3);
           },
           onBargeIn: () => {
             if (asideRef.current?.answering()) {
@@ -1781,69 +1794,6 @@ export function VoiceMode({
     };
   }, [canCapture, interrupt, setVoiceState, sharedMic, speechSoFar, startVad, transcribeAndRun]);
 
-  // Real-time microphone level meter driving "Listening to you…".
-  useEffect(() => {
-    let animFrame: number | null = null;
-    let analyserCtx: AudioContext | null = null;
-    let disposed = false;
-
-    if (!canCapture || typeof window === "undefined") return;
-
-    void sharedMic()
-      .then((stream) => {
-        if (disposed) return;
-        const w = window as unknown as {
-          AudioContext?: typeof AudioContext;
-          webkitAudioContext?: typeof AudioContext;
-        };
-        const Ctor = w.AudioContext ?? w.webkitAudioContext;
-        if (!Ctor) return;
-        analyserCtx = new Ctor();
-        if (typeof analyserCtx.createMediaStreamSource !== "function") return;
-        const source = analyserCtx.createMediaStreamSource(stream);
-        const analyser = analyserCtx.createAnalyser();
-        analyser.fftSize = 256;
-        analyser.smoothingTimeConstant = 0.25;
-        source.connect(analyser);
-
-        const bufferLength = analyser.frequencyBinCount;
-        const dataArray = new Uint8Array(bufferLength);
-
-        const sample = () => {
-          if (disposed) return;
-          if (mutedRef.current) {
-            setIsVoiceActive(false);
-            animFrame = requestAnimationFrame(sample);
-            return;
-          }
-          analyser.getByteFrequencyData(dataArray);
-          let sum = 0;
-          const relevantBins = Math.min(bufferLength, 32);
-          for (let i = 2; i < relevantBins; i++) sum += dataArray[i];
-          const avg = sum / Math.max(1, relevantBins - 2);
-          const normalized = Math.max(0, Math.min(1, (avg - 10) / 70));
-          setIsVoiceActive(normalized > 0.08 || vadLevelRef.current > 0.3);
-          animFrame = requestAnimationFrame(sample);
-        };
-        sample();
-      })
-      .catch((error: unknown) => {
-        console.warn("[voice-mode] level meter could not open the microphone:", error);
-      });
-
-    return () => {
-      disposed = true;
-      if (animFrame) cancelAnimationFrame(animFrame);
-      if (analyserCtx) {
-        try {
-          void analyserCtx.close();
-        } catch {
-          /* ignore */
-        }
-      }
-    };
-  }, [canCapture, sharedMic]);
-
   // Read-along word highlight loop while speaking.
   const following = screen.followWords && screen.showText && state === "speaking" && along !== null;
   useEffect(() => {
@@ -1883,11 +1833,11 @@ export function VoiceMode({
       const duration =
         mark.end === null ? null : measured ? spoken(piece, Infinity) : mark.end - mark.start;
       const word = spokenWordIndex(along, piece, elapsed, duration, perChar, mark.through ?? piece);
-      setSpokenWord((previous) => (word > previous ? word : previous));
+      live.raiseSpokenWord(word);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [following, along]);
+  }, [following, along, live]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -1914,8 +1864,8 @@ export function VoiceMode({
       if (stateRef.current !== "listening") interrupt();
       heldAudioRef.current = [];
       holdingRef.current = true;
-      setAiCaption("");
-      setHearing("");
+      live.setText("");
+      live.setHearing("");
       setUserCaption("");
       setErrorMsg("");
       setVoiceState("listening");
@@ -1927,7 +1877,7 @@ export function VoiceMode({
       heldAudioRef.current = [];
       const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
       if (total === 0) {
-        setHearing("");
+        live.setHearing("");
         setUserCaption("");
         setVoiceState("listening");
         return;
@@ -1944,7 +1894,7 @@ export function VoiceMode({
       holdingRef.current = false;
       speechSoFar.stop();
       heldAudioRef.current = [];
-      setHearing("");
+      live.setHearing("");
       setUserCaption("");
       if (stateRef.current === "transcribing") setVoiceState("listening");
     },
@@ -2069,12 +2019,11 @@ export function VoiceMode({
 
   // One caption card for the reply wherever it shows: floating on the board, or under the mascot with no board.
   const caption = (withShown: boolean) => (
-    <CaptionCard
-      text={aiCaption}
+    <LiveCaptionCard
+      live={live}
       words={along?.words ?? []}
-      current={screen.followWords && screen.showText && along ? spokenWord : null}
+      followWords={Boolean(screen.followWords && screen.showText && along)}
       userText={userCaption ? latestTranscript(userCaption) : undefined}
-      hearing={hearing || undefined}
       listening={!userCaption && state === "listening" && isVoiceActive && (handsFree || talk.holding)}
       history={saved.liveSaved ? saved.turns.slice(0, -1) : saved.turns}
       shown={withShown ? shown : undefined}
@@ -2098,7 +2047,7 @@ export function VoiceMode({
       scrollRequest={canvasScroll}
       pointAt={pointAt}
       mascotCorner={screen.mascotCorner}
-      reply={screen.showText && (aiCaption || userCaption || heardOnce || shown || saved.turns.length) ? caption(true) : undefined}
+      reply={screen.showText && (hasReplyText || userCaption || heardOnce || shown || saved.turns.length) ? caption(true) : undefined}
     />
   ) : !slideViewer && !shown ? null : (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -2272,7 +2221,6 @@ export function VoiceMode({
         </p>,
         document.body,
       )}
-      <AnimatePresence />
     </VoiceShell>
   );
 }

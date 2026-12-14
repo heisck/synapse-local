@@ -1,9 +1,10 @@
 import { execFile } from "node:child_process";
 import { PROVIDER_DISPLAY_NAMES } from "./provider-names";
+import { resolveCliLaunch } from "./resolve-cli-launch";
 
 export type ProviderId = "claude-code" | "codex" | "antigravity" | "gemini-cli";
 
-export interface ProviderCli {
+interface ProviderCli {
   id: ProviderId;
   displayName: string;
   /** The command name used when the user has not set their own. */
@@ -23,15 +24,19 @@ export interface DetectedProviderCli extends ProviderCli {
   problem: string | null;
 }
 
-// shortcut: plain command names work on Linux/macOS; Windows needs `.cmd` shims, handle in phase 6 packaging.
-export const PROVIDER_CLIS: readonly ProviderCli[] = [
+// Plain command names; on Windows `resolveCliLaunch` finds the `.exe` or the npm `.cmd` shim's script.
+const PROVIDER_CLIS: readonly ProviderCli[] = [
   { id: "claude-code", displayName: PROVIDER_DISPLAY_NAMES["claude-code"], defaultCommand: "claude" },
   { id: "codex", displayName: PROVIDER_DISPLAY_NAMES.codex, defaultCommand: "codex" },
   { id: "antigravity", displayName: PROVIDER_DISPLAY_NAMES.antigravity, defaultCommand: "agy" },
   { id: "gemini-cli", displayName: PROVIDER_DISPLAY_NAMES["gemini-cli"], defaultCommand: "gemini" },
 ];
 
-export const PROVIDER_IDS = PROVIDER_CLIS.map((cli) => cli.id);
+const PROVIDER_IDS = PROVIDER_CLIS.map((cli) => cli.id);
+
+export function isProviderId(value: unknown): value is ProviderId {
+  return typeof value === "string" && (PROVIDER_IDS as readonly string[]).includes(value);
+}
 
 const VERSION_PATTERN = /\d+\.\d+\.\d+(?:-[\w.]+)?/;
 const DEFAULT_TIMEOUT_MS = 5_000;
@@ -53,8 +58,16 @@ export function detectProviderCli(cli: ProviderCli, command: string, timeoutMs =
   const startedAt = Date.now();
   const base = { ...cli, command, commandSource: command === cli.defaultCommand ? "default" : "user" } as const;
   return new Promise((resolve) => {
+    let launch;
+    try {
+      launch = resolveCliLaunch(command, ["--version"]);
+    } catch (error) {
+      const problem = error instanceof Error ? error.message : String(error);
+      console.warn("[ProviderDetection] CLI can't be started without a shell", { provider: cli.id, command, problem });
+      return resolve({ ...base, installed: false, version: null, problem });
+    }
     // execFile, not exec: no shell, so nothing in the command can be interpreted.
-    execFile(command, ["--version"], { timeout: timeoutMs }, (error, stdout, stderr) => {
+    execFile(launch.file, launch.args, { timeout: timeoutMs }, (error, stdout, stderr) => {
       const durationMs = Date.now() - startedAt;
       const log = { provider: cli.id, command, durationMs };
 

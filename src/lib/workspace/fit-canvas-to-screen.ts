@@ -43,7 +43,7 @@ export const MIN_COLUMN_PX = 180;
  * one was fit-scaled past reading (owner's p4g phone check, 2026-12-12). Not MIN_COLUMN_PX itself, which also decides
  * when the slide goes beside boxes on a wide screen.
  */
-export const PHONE_BOARD_PX = 480;
+const PHONE_BOARD_PX = 480;
 
 /** How many columns fit side by side on a board `width` px wide; the board and the model's description both use it. */
 export function columnsThatFit(width: number): number {
@@ -112,7 +112,7 @@ export interface BoxNeed {
 }
 
 /** A row's need: the largest of its boxes'. `hold`: a box in it is not measured yet, so the row never lends below an equal share. */
-export interface RowNeed extends BoxNeed {
+interface RowNeed extends BoxNeed {
   hold: boolean;
 }
 
@@ -208,7 +208,7 @@ export function boxNeedAfterMeasure(
 /** Content never shrinks below this (it then scrolls inside its box) and never grows past this. */
 export const FIT_SCALE_LIMITS = { min: 0.7, max: 2 } as const;
 
-export interface FitMeasurement {
+interface FitMeasurement {
   /** The box body's inner size, in screen pixels. */
   boxWidth: number;
   boxHeight: number;

@@ -26,6 +26,12 @@ describe("checkWidgetHtml", () => {
     expect(checkWidgetHtml("<canvas></canvas><script>while (true) {}</script><script>throw new Error('x')</script>").ok).toBe(true);
   });
 
+  it("refuses a page longer than a widget may be, before any pattern runs over it", () => {
+    const check = checkWidgetHtml(`<svg></svg>${"<input>".repeat(30_000)}`);
+    expect(check.ok).toBe(false);
+    expect(!check.ok && check.error).toMatch(/210011 characters; keep it under 30000/);
+  });
+
   it("refuses a script loaded from a file, which the sandbox blocks", () => {
     expect(refusal('<script src="https://cdn.example/lib.js"></script>')).toMatch(/script 1 loads a file \(src=…\), which the widget sandbox blocks/);
   });

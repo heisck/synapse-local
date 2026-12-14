@@ -29,8 +29,7 @@ afterEach(async () => {
 });
 
 describe("/api/workspace/canvas", () => {
-  it("refuses another website and a missing session", async () => {
-    expect((await call(GET, "?session=ws-1", { origin: "https://evil.example" })).status).toBe(403);
+  it("refuses a missing or oversized session", async () => {
     expect((await call(GET, "")).status).toBe(400);
     expect((await call(DELETE, "?session=" + "x".repeat(201))).status).toBe(400);
   });
@@ -59,6 +58,5 @@ describe("/api/workspace/canvas", () => {
     expect(sent.canvas.elements.map((e: { id: string }) => e.id)).toEqual(["stack"]);
     expect((await (await call(GET, "?session=ws-2")).json()).canvas).toEqual(sent.canvas);
     expect((await put({ nope: 1 })).status).toBe(400);
-    expect((await put({ canvas }, { origin: "https://evil.example" })).status).toBe(403);
   });
 });

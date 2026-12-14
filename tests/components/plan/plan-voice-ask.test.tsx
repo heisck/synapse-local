@@ -77,8 +77,6 @@ const CACHED_LESSON: GeneratedNodeContent = {
   nodeId: "lesson-1",
   kind: "lesson",
   title: "Elimination Formula",
-  mentalModelHook: "Use the pivot row to zero out entries below.",
-  memoryAnchors: [],
   screens: [
     {
       id: "screen-1",
@@ -88,7 +86,6 @@ const CACHED_LESSON: GeneratedNodeContent = {
       widgetScenes: {},
     },
   ],
-  beats: [],
   activities: [],
   summaryTakeaways: [],
   generatedAt: "2026-12-13T00:00:00.000Z",
@@ -328,6 +325,7 @@ describe("PlanMode inline mascot voice ask & full-screen AI answer switch", () =
       }),
     );
 
+    const addListener = vi.spyOn(window, "addEventListener");
     render(
       <PlanMode
         title={WORKSTATION.name}
@@ -368,6 +366,10 @@ describe("PlanMode inline mascot voice ask & full-screen AI answer switch", () =
 
     fireEvent.keyDown(window, { key: "ArrowDown" });
     expect(await screen.findByTestId("plan-ai-answer-stage")).toBeTruthy();
+
+    // One listener for the whole session: a listener re-added on every state change can miss a key pressed right
+    // after the voice pill appears (Enter was dropped that way under load).
+    expect(addListener.mock.calls.filter(([type, , capture]) => type === "keydown" && capture === true)).toHaveLength(1);
   });
 
   it("switches between the answer and the lesson with ArrowUp while the answer is still streaming", async () => {

@@ -15,8 +15,9 @@
  *   synapse-local --no-open          Start server without opening a window
  *   synapse-local --version          Print installed version
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { addSynapseToAppMenu, removeSynapseFromAppMenu, restoreTerminalPath } from "../scripts/add-synapse-to-app-menu.mjs";
@@ -122,17 +123,51 @@ async function main(argv) {
   // A menu launch has no terminal, so the app's output goes to a log file the user can read.
   let stdio = "inherit";
   if (fromAppMenu) {
-    const logFile = path.join(defaultCacheDir(), "app.log");
-    fs.mkdirSync(path.dirname(logFile), { recursive: true });
-    // Append: a second menu launch may only hand over to a copy that is still writing here.
-    const fd = fs.openSync(logFile, "a");
-    stdio = ["ignore", fd, fd];
+    stdio = ["ignore", ...Array(2).fill(openPrivateLog(path.join(defaultCacheDir(), "app.log")))];
   }
-  const res = spawnSync(process.execPath, [path.join(repoRoot, "scripts", "start-synapse-app.mjs"), ...appArgs], {
-    cwd: repoRoot,
-    stdio,
+  return await runUntilExit(process.execPath, [path.join(repoRoot, "scripts", "start-synapse-app.mjs"), ...appArgs], { cwd: repoRoot, stdio });
+}
+
+/**
+ * Opens the menu launch's log for appending (a second launch may only hand over to a copy still writing there),
+ * readable only by this user: it holds paths, document names and errors. An older log made with looser rights is
+ * tightened too.
+ */
+export function openPrivateLog(logFile) {
+  fs.mkdirSync(path.dirname(logFile), { recursive: true, mode: 0o700 });
+  const fd = fs.openSync(logFile, "a", 0o600);
+  if (process.platform !== "win32") fs.fchmodSync(fd, 0o600);
+  return fd;
+}
+
+/**
+ * Runs the app as a child without blocking this process, so the update check above can still print.
+ * A stop signal sent to this launcher only (a menu launch, `kill`) is passed on so the app shuts its
+ * server and helpers down. Ctrl+C already reaches the child from the terminal, so it is only waited out.
+ */
+export function runUntilExit(file, args, options) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(file, args, options);
+    const forward = (signal) => child.kill(signal);
+    const waitOut = () => {};
+    process.on("SIGTERM", forward);
+    process.on("SIGHUP", forward);
+    process.on("SIGINT", waitOut);
+    const stopForwarding = () => {
+      process.off("SIGTERM", forward);
+      process.off("SIGHUP", forward);
+      process.off("SIGINT", waitOut);
+    };
+    child.once("error", (error) => {
+      stopForwarding();
+      reject(error);
+    });
+    child.once("exit", (code, signal) => {
+      stopForwarding();
+      // Killed by a signal (OOM, SIGKILL): fail the way a shell does, 128 + the signal number, never 0.
+      resolve(code ?? 128 + (os.constants.signals[signal] ?? 0));
+    });
   });
-  return res.status ?? 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {

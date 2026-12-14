@@ -62,8 +62,8 @@ export function launchTarget({ node = stableNodePath(), root = repoRoot } = {}) 
     node,
     bin: path.join(root, "bin", "synapse-local.mjs"),
     root,
-    iconPng: path.join(root, "desktop", "icons", "synapse-local.png"),
-    iconIco: path.join(root, "desktop", "icons", "synapse-local.ico"),
+    iconPng: path.join(root, "public", "icons", "synapse-local.png"),
+    iconIco: path.join(root, "public", "icons", "synapse-local.ico"),
   };
 }
 

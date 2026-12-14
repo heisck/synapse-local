@@ -2,7 +2,7 @@
 export type PictureMark = { x: number; y: number; label: string };
 
 type Size = { width: number; height: number };
-export type PlacedMark = PictureMark & { index: number; left: number; top: number };
+type PlacedMark = PictureMark & { index: number; left: number; top: number };
 
 /**
  * Where a picture is drawn inside its frame under object-fit contain (letterboxed) or cover (cropped).

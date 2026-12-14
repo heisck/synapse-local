@@ -9,6 +9,8 @@ import {
   type GeneratedNodeContent,
   type PlanProgress,
 } from "./plan-types";
+import { createOneAtATimeQueue } from "../files/run-one-at-a-time";
+import { writeFileAtomic } from "../files/write-file-atomic";
 
 const SAFE_FINGERPRINT = /^[a-f0-9]{64}$/;
 const SAFE_NODE_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -32,29 +34,41 @@ function assertSafeNodeId(nodeId: string): void {
   }
 }
 
-async function atomicWriteJson(filePath: string, data: unknown): Promise<void> {
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(data, null, 2), "utf-8");
-  await fs.rename(tmp, filePath);
+function atomicWriteJson(filePath: string, data: unknown): Promise<void> {
+  return writeFileAtomic(filePath, JSON.stringify(data, null, 2));
 }
 
 async function readJsonOrNull<T>(filePath: string, label: string): Promise<T | null> {
   let raw: string;
   try {
     raw = await fs.readFile(filePath, "utf-8");
-  } catch {
-    return null;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw err;
   }
   try {
     return JSON.parse(raw) as T;
   } catch (err) {
-    console.warn(`[PlanStore] ignoring corrupt ${label}`, {
+    // Keep the broken file beside the new one, so the next save never overwrites what could be recovered.
+    const keptAs = `${filePath}.corrupt-${Date.now()}`;
+    await fs.rename(filePath, keptAs);
+    console.warn(`[PlanStore] set aside corrupt ${label}`, {
       filePath,
+      keptAs,
       error: err instanceof Error ? err.message : String(err),
     });
     return null;
   }
+}
+
+interface NodeCompletionInput {
+  nodeId: string;
+  tier: CelebrationTier;
+  stars: 1 | 2 | 3;
+  scorePercent?: number;
+  xpEarned: number;
+  conceptResults?: Array<{ concept: string; correct: boolean }>;
+  missedConcepts?: string[];
 }
 
 /**
@@ -64,6 +78,8 @@ async function readJsonOrNull<T>(filePath: string, label: string): Promise<T | n
  */
 export class PlanStore {
   readonly plansDir: string;
+  /** The last progress write queued for each plan; each read-change-write of progress.json waits for the one before it. */
+  private readonly runProgressWrite = createOneAtATimeQueue();
 
   constructor(plansDir: string = defaultPlansDir()) {
     this.plansDir = plansDir;
@@ -114,8 +130,9 @@ export class PlanStore {
         .filter((name) => name.endsWith(".json"))
         .map((name) => name.slice(0, -5))
         .filter((id) => SAFE_NODE_ID.test(id));
-    } catch {
-      return [];
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw err;
     }
   }
 
@@ -129,20 +146,21 @@ export class PlanStore {
 
   async recordNodeCompletion(
     fingerprint: string,
-    input: {
-      nodeId: string;
-      tier: CelebrationTier;
-      stars: 1 | 2 | 3;
-      scorePercent?: number;
-      xpEarned: number;
-      conceptResults?: Array<{ concept: string; correct: boolean }>;
-      missedConcepts?: string[];
-    },
+    input: NodeCompletionInput,
   ): Promise<{ progress: PlanProgress; celebrationSlot: number }> {
     assertSafeNodeId(input.nodeId);
+    // Two completions at once (a double click, two tabs) must not both read the old file and both add XP.
+    return this.runProgressWrite(fingerprint, () => this.writeNodeCompletion(fingerprint, input));
+  }
+
+  private async writeNodeCompletion(
+    fingerprint: string,
+    input: NodeCompletionInput,
+  ): Promise<{ progress: PlanProgress; celebrationSlot: number }> {
     const progress = await this.getProgress(fingerprint);
     const now = new Date().toISOString();
-    const prev = progress.completedNodes[input.nodeId];
+    // Own keys only: a node id or concept such as "constructor" must not read Object.prototype (phase 10 review).
+    const prev = Object.hasOwn(progress.completedNodes, input.nodeId) ? progress.completedNodes[input.nodeId] : undefined;
     const isFirstCompletion = !prev;
 
     const record: CompletedNodeRecord = {
@@ -166,8 +184,9 @@ export class PlanStore {
 
     for (const item of input.conceptResults ?? []) {
       const key = item.concept.trim().slice(0, 120);
-      if (!key) continue;
-      const cur = progress.conceptStats[key] ?? { correct: 0, wrong: 0, lastSeenAt: now };
+      // Assigning "__proto__" would replace the object's prototype instead of saving a concept.
+      if (!key || key === "__proto__") continue;
+      const cur = Object.hasOwn(progress.conceptStats, key) ? progress.conceptStats[key] : { correct: 0, wrong: 0, lastSeenAt: now };
       if (item.correct) cur.correct += 1;
       else cur.wrong += 1;
       cur.lastSeenAt = now;

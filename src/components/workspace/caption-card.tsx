@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { History, X } from "lucide-react";
-import { ConversationHistory, type LocalTurn } from "@/components/workspace/conversation-history";
+import { ConversationHistory } from "@/components/workspace/conversation-history";
+import type { LocalTurn } from "@/lib/conversation/local-turn-history";
 import { TeachingBlocks } from "@/components/workspace/teaching-blocks";
 import { captionWindow } from "@/lib/voice/caption-window";
 import { cn } from "@/lib/utils";

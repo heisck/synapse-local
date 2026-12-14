@@ -4,12 +4,25 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   HELPER_STT_SAMPLE_RATE,
-  collectSpeech,
   helperSpeechStream,
   helperTranscribe,
   probeVoiceHelper,
+  type SpeechStream,
 } from "@/lib/speech/pocket-tts-client";
 import { splitReplyIntoSpeechChunks } from "@/lib/speech/split-reply-into-speech-chunks";
+
+/** Collects a whole speech stream into one buffer, to hand it to the recogniser. */
+async function collectSpeech(stream: SpeechStream): Promise<{ samples: Float32Array; sampleRate: number }> {
+  const parts: Float32Array[] = [];
+  for await (const chunk of stream.chunks) parts.push(chunk);
+  const samples = new Float32Array(parts.reduce((total, part) => total + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    samples.set(part, offset);
+    offset += part.length;
+  }
+  return { samples, sampleRate: stream.sampleRate };
+}
 
 function hasUv(): boolean {
   try {

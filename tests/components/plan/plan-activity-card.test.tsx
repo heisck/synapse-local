@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildWordClozeSlots, PlanActivityCard } from "@/components/plan/plan-activity-card";
+import { PlanActivityCard } from "@/components/plan/plan-activity-card";
 import type {
   ClassifyActivity,
   InteractiveWidgetActivity,
@@ -12,53 +12,11 @@ import type {
   SpotErrorActivity,
   TableFillActivity,
   TrueFalseActivity,
-  WordClozeActivity,
 } from "@/lib/plan/plan-types";
 
 describe("PlanActivityCard", () => {
   afterEach(() => {
     cleanup();
-  });
-
-  it("auto-submits word-cloze on the last missing letter with no Check button and no explanation block when right", () => {
-    const item: WordClozeActivity = {
-      id: "cloze-1",
-      type: "word-cloze",
-      concept: "Owner equity",
-      prompt: "Complete the account credited when an owner invests cash.",
-      fullWord: "capital",
-      maskedDisplay: "ca__tal",
-      missingPart: "pi",
-      hint: "2 missing letters",
-      explanation: "**Capital** — tracks the owner's residual claim.",
-    };
-
-    const slots = buildWordClozeSlots(item);
-    expect(slots.filter((s) => s.kind === "blank")).toHaveLength(2);
-
-    const onResult = vi.fn();
-    render(<PlanActivityCard item={item} onResult={onResult} />);
-
-    // No Check button and no metadata pills cluttering the card.
-    expect(screen.queryByRole("button", { name: /check/i })).toBeNull();
-    expect(screen.queryByText(/COMPLETE THE TERM/i)).toBeNull();
-    expect(screen.queryByText("Owner equity")).toBeNull();
-
-    const firstSlot = screen.getByLabelText("Missing letter 1 of 2");
-    const secondSlot = screen.getByLabelText("Missing letter 2 of 2");
-    fireEvent.change(firstSlot, { target: { value: "p" } });
-    expect(onResult).not.toHaveBeenCalled();
-
-    fireEvent.change(secondSlot, { target: { value: "i" } });
-
-    expect(onResult).toHaveBeenCalledWith(
-      expect.objectContaining({ correct: true, userSummary: "capital", correctSummary: "capital" }),
-    );
-    const status = screen.getByRole("status");
-    expect(status.textContent).toContain("Correct");
-    // Correct answers must not expand an explanation panel below the card.
-    expect(screen.queryByText(/tracks the owner/i)).toBeNull();
-    expect(document.querySelector("[data-flipped='false']")).toBeTruthy();
   });
 
   it("flips the card in place on a wrong MCQ answer with Your answer, Correct answer, and Explanation", () => {

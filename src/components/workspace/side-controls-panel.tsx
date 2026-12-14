@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { ChevronDown, PanelRightClose, PanelRightOpen, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export const SIDE_PANEL_WIDTH = 256;
+const SIDE_PANEL_WIDTH = 256;
 /** At this width and above the panel sits beside the page; below it floats over and fades the rest. */
 const ROOMY_QUERY = "(min-width: 1024px)";
 

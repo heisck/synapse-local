@@ -1,9 +1,10 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { getProviderWorkingDirectory } from "../providers/get-provider-working-directory";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { writeFileAtomic } from "../files/write-file-atomic";
 import { workspaceToolsForRole, type ToolRole } from "./workspace-tools";
 
 const GLOBAL_TOKEN_KEY = "__synapseLocalToolExecToken__";
@@ -65,28 +66,39 @@ export async function sweepAbandonedRuntimeDirs(cacheBase: string, isAlive: (pid
   return removed;
 }
 
+async function makePrivateRuntimeDir(): Promise<string> {
+  // XDG_CACHE_HOME like the provider folder, so tests (which point it at a temp folder) never write to the real cache.
+  const cacheBase = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "synapse-local");
+  await fs.mkdir(cacheBase, { recursive: true, mode: 0o700 });
+  await sweepAbandonedRuntimeDirs(cacheBase);
+  const dir = await fs.mkdtemp(path.join(cacheBase, "mcp-"));
+  await fs.writeFile(path.join(dir, RUNTIME_DIR_OWNER_FILE), String(process.pid), { encoding: "utf-8", mode: 0o600 });
+  process.once("exit", () => {
+    try {
+      fsSync.rmSync(dir, { recursive: true, force: true });
+    } catch (error) {
+      console.warn("[McpRuntimeDir] could not remove the token folder on exit", { dir, error });
+    }
+  });
+  return dir;
+}
+
+/** One folder per server process. The promise is shared, so two first turns at once make one folder, not two. */
 async function ensurePrivateRuntimeDir(): Promise<string> {
   const g = globalThis as Record<string, unknown>;
-  let dir = g[GLOBAL_MCP_DIR_KEY] as string | undefined;
-  if (!dir) {
-    // XDG_CACHE_HOME like the provider folder, so tests (which point it at a temp folder) never write to the real cache.
-    const cacheBase = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "synapse-local");
-    await fs.mkdir(cacheBase, { recursive: true, mode: 0o700 });
-    await sweepAbandonedRuntimeDirs(cacheBase);
-    dir = await fs.mkdtemp(path.join(cacheBase, "mcp-"));
-    await fs.writeFile(path.join(dir, RUNTIME_DIR_OWNER_FILE), String(process.pid), { encoding: "utf-8", mode: 0o600 });
-    g[GLOBAL_MCP_DIR_KEY] = dir;
-    process.once("exit", () => {
-      try {
-        fsSync.rmSync(dir!, { recursive: true, force: true });
-      } catch {
-        // best-effort cleanup on exit
-      }
+  const made = g[GLOBAL_MCP_DIR_KEY] as Promise<string> | undefined;
+  if (!made) {
+    const making = makePrivateRuntimeDir();
+    g[GLOBAL_MCP_DIR_KEY] = making;
+    // A failed attempt is not kept, so the next turn tries again.
+    making.catch(() => {
+      if (g[GLOBAL_MCP_DIR_KEY] === making) delete g[GLOBAL_MCP_DIR_KEY];
     });
-  } else {
-    // Something cleared the cache folder while the app ran: make it again, or every tool turn fails.
-    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+    return making;
   }
+  const dir = await made;
+  // Something cleared the cache folder while the app ran: make it again, or every tool turn fails.
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   return dir;
 }
 
@@ -139,7 +151,9 @@ export async function buildMcpServerConfig(sessionKey = "default", apiBaseUrl = 
 export async function writeEphemeralMcpConfig(sessionKey = "default", apiBaseUrl = "http://127.0.0.1:3000", role?: ToolRole): Promise<string> {
   const dir = await ensurePrivateRuntimeDir();
   // One file per role: the voice and the builder of one session run at once with different tools.
-  const filePath = path.join(dir, `mcp-${sessionKey.replace(/[^a-zA-Z0-9_-]/g, "_")}${role ? `-${role}` : ""}.json`);
+  // The hash keeps keys apart that read the same once cleaned ("a.b" and "a_b"), so no session gets another's tools.
+  const keyHash = createHash("sha256").update(sessionKey).digest("hex").slice(0, 12);
+  const filePath = path.join(dir, `mcp-${sessionKey.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60)}-${keyHash}${role ? `-${role}` : ""}.json`);
   const servers = await buildMcpServerConfig(sessionKey, apiBaseUrl, role);
   await fs.writeFile(filePath, JSON.stringify({ mcpServers: servers }), {
     encoding: "utf-8",
@@ -156,15 +170,12 @@ export async function antigravityWorkspaceDirectory(sessionKey: string, servers:
   const key = createHash("sha256").update(sessionKey).digest("hex").slice(0, 32);
   const dir = path.join(await getProviderWorkingDirectory(), `workspace-${key}`);
   const agents = path.join(dir, ".agents");
-  await fs.mkdir(agents, { recursive: true, mode: 0o700 });
-  const temp = path.join(agents, randomUUID());
-  await fs.writeFile(temp, JSON.stringify({ mcpServers: servers }), { mode: 0o600 });
-  await fs.rename(temp, path.join(agents, "mcp_config.json"));
+  await writeFileAtomic(path.join(agents, "mcp_config.json"), JSON.stringify({ mcpServers: servers }), { mode: 0o600, dirMode: 0o700 });
   return dir;
 }
 
 /** Gemini CLI's built-in tools a voice turn may use: reading its own empty folder and the web, never commands or writes. */
-export const GEMINI_CLI_READ_ONLY_TOOLS = ["read_file", "list_directory", "glob", "grep_search", "google_web_search", "web_fetch"];
+const GEMINI_CLI_READ_ONLY_TOOLS = ["read_file", "list_directory", "glob", "grep_search", "google_web_search", "web_fetch"];
 
 /**
  * Gemini CLI reads MCP servers and tool limits from `.gemini/settings.json` in its working folder. One stable folder
@@ -176,12 +187,12 @@ export async function geminiCliWorkspaceDirectory(sessionKey: string, servers?: 
   const key = servers ? `workspace-${createHash("sha256").update(sessionKey).digest("hex").slice(0, 32)}` : "plain";
   const dir = path.join(await getProviderWorkingDirectory(), "gemini-cli", key);
   const settingsDir = path.join(dir, ".gemini");
-  await fs.mkdir(settingsDir, { recursive: true, mode: 0o700 });
   const mcpServers = Object.fromEntries(
     Object.entries(servers ?? {}).map(([name, server]) => [name, { ...(server as Record<string, unknown>), trust: true }]),
   );
-  const temp = path.join(settingsDir, randomUUID());
-  await fs.writeFile(temp, JSON.stringify({ mcpServers, tools: { core: GEMINI_CLI_READ_ONLY_TOOLS } }), { mode: 0o600 });
-  await fs.rename(temp, path.join(settingsDir, "settings.json"));
+  await writeFileAtomic(path.join(settingsDir, "settings.json"), JSON.stringify({ mcpServers, tools: { core: GEMINI_CLI_READ_ONLY_TOOLS } }), {
+    mode: 0o600,
+    dirMode: 0o700,
+  });
   return dir;
 }

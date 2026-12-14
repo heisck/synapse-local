@@ -39,7 +39,7 @@ export function buildAntigravityArgs(
 }
 
 /** The one stdin message Antigravity's stream-json input expects for a user turn. */
-export function buildAntigravityStdinMessage(request: Pick<ProviderReplyRequest, "prompt" | "systemPrompt" | "sessionId">): string {
+function buildAntigravityStdinMessage(request: Pick<ProviderReplyRequest, "prompt" | "systemPrompt" | "sessionId">): string {
   // shortcut: agy has no system-prompt flag, so it leads the first message; upgrade if agy adds one.
   const content = request.systemPrompt && !request.sessionId ? `${request.systemPrompt}\n\n${request.prompt}` : request.prompt;
   return `${JSON.stringify({ event: "user", message: { role: "user", content } })}\n`;

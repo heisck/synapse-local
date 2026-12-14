@@ -20,7 +20,7 @@ describe("workstations API routes", () => {
     }
   });
 
-  it("creates, activates, processes active page only, rejects cross-site & inactive requests, and deletes cleanly", async () => {
+  it("creates, activates, processes active page only, rejects inactive requests, and deletes cleanly", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-ws-api-"));
     dirs.push(dir);
     const pdf1 = path.join(dir, "deck1.pdf");
@@ -75,24 +75,6 @@ describe("workstations API routes", () => {
       "sec-fetch-site": "same-origin",
     };
 
-    // Cross-site GET refusal
-    const badGet = await listWs(
-      new Request("http://127.0.0.1:3000/api/workstations", {
-        headers: { host: "127.0.0.1:3000", "sec-fetch-site": "cross-site" },
-      }),
-    );
-    expect(badGet.status).toBe(403);
-
-    // Cross-site POST refusal
-    const badPost = await addWs(
-      new Request("http://127.0.0.1:3000/api/workstations", {
-        method: "POST",
-        headers: { host: "127.0.0.1:3000", "sec-fetch-site": "cross-site", "content-type": "application/json" },
-        body: JSON.stringify({ filePath: pdf1 }),
-      }),
-    );
-    expect(badPost.status).toBe(403);
-
     // Add two workstations (second inactive)
     const r1 = await addWs(
       new Request("http://127.0.0.1:3000/api/workstations", {
@@ -141,7 +123,7 @@ describe("workstations API routes", () => {
     );
     expect(act.status).toBe(200);
 
-    const listed = await (await listWs(new Request("http://127.0.0.1:3000/api/workstations", { headers: sameOriginGetHeaders }))).json();
+    const listed = await (await listWs()).json();
     expect(listed.activeId).toBe(ws2.id);
 
     const del = await delWs(

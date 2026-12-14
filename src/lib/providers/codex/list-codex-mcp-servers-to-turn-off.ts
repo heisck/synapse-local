@@ -1,14 +1,16 @@
 import { execFile } from "node:child_process";
+import { resolveCliLaunch } from "../resolve-cli-launch";
 
 /** Codex only accepts these characters in an MCP server's name, so the name is safe as a `-c` key part. */
 const PLAIN_SERVER_NAME = /^[A-Za-z0-9_-]+$/;
 const LIST_TIMEOUT_MS = 5000;
 
-export type RunCodexMcpList = (command: string, cwd: string | undefined) => Promise<string>;
+type RunCodexMcpList = (command: string, cwd: string | undefined) => Promise<string>;
 
 const runCodexMcpList: RunCodexMcpList = (command, cwd) =>
   new Promise((resolve, reject) => {
-    execFile(command, ["mcp", "list", "--json"], { timeout: LIST_TIMEOUT_MS, maxBuffer: 1024 * 1024, ...(cwd ? { cwd } : {}) }, (error, stdout) =>
+    const launch = resolveCliLaunch(command, ["mcp", "list", "--json"]);
+    execFile(launch.file, launch.args, { timeout: LIST_TIMEOUT_MS, maxBuffer: 1024 * 1024, ...(cwd ? { cwd } : {}) }, (error, stdout) =>
       error ? reject(error) : resolve(stdout),
     );
   });

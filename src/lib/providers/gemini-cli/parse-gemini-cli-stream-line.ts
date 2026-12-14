@@ -1,4 +1,4 @@
-import type { ProviderCliStreamLine } from "../run-streaming-provider-cli";
+import { type ProviderCliStreamLine, parseJsonStreamLine } from "../provider-reply-stream-types";
 import { describeArgShape } from "../../tools/describe-arg-shape";
 
 /**
@@ -27,12 +27,7 @@ interface RawGeminiEvent {
 /** Returns null for events we do not use (the echoed user message, tool steps, warnings). */
 export function parseGeminiCliStreamLine(line: string): ProviderCliStreamLine | null {
   if (!line.trim()) return null;
-  let event: RawGeminiEvent | null;
-  try {
-    event = JSON.parse(line);
-  } catch (error) {
-    throw new SyntaxError(`Gemini CLI stream line is not JSON: ${JSON.stringify(line.slice(0, 120))}`, { cause: error });
-  }
+  const event = parseJsonStreamLine<RawGeminiEvent | null>(line, "Gemini CLI");
 
   if (event?.type === "init" && typeof event.session_id === "string") return { kind: "session-started", sessionId: event.session_id };
   if (event?.type === "message" && event.role === "assistant") {

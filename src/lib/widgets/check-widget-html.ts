@@ -1,10 +1,11 @@
 import { Script } from "node:vm";
+import { WIDGET_HTML_MAX_CHARS } from "./build-widget-document";
 
 /**
  * Checks a widget's HTML before it is drawn (decision 17), so a script that can't run is fixed in the same turn
  * instead of failing in front of the learner. Server only (node:vm). Scripts are compiled, never run.
  */
-export type WidgetHtmlCheck = { ok: true; notes: string[] } | { ok: false; error: string };
+type WidgetHtmlCheck = { ok: true; notes: string[] } | { ok: false; error: string };
 
 const SCRIPT_TAG = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
 /** Classic scripts only: modules can't be compiled as a Script, and JSON or template blocks aren't code. */
@@ -21,6 +22,11 @@ function syntaxErrorLine(error: unknown): number | undefined {
 }
 
 export function checkWidgetHtml(html: string): WidgetHtmlCheck {
+  // First: the page is cut at this length when drawn, which could split a script that compiled whole, and the
+  // patterns below slow down on huge input (941 ms at 200k characters).
+  if (html.length > WIDGET_HTML_MAX_CHARS) {
+    return { ok: false, error: `The widget was not drawn: its HTML is ${html.length} characters; keep it under ${WIDGET_HTML_MAX_CHARS}.` };
+  }
   const problems: string[] = [];
   const notes: string[] = [];
   let index = 0;

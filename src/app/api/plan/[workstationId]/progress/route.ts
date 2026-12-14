@@ -1,4 +1,3 @@
-import { refuseCrossSiteRequest } from "@/lib/http/find-cross-site-request-problem";
 import { pickCelebration } from "@/lib/plan/celebration-catalog";
 import { getSharedPlanStore } from "@/lib/plan/plan-store";
 import type { CelebrationTier } from "@/lib/plan/plan-types";
@@ -9,8 +8,6 @@ function isTier(value: unknown): value is CelebrationTier {
 }
 
 export async function POST(request: Request, context: { params: Promise<{ workstationId: string }> }) {
-  const refused = refuseCrossSiteRequest(request, "PlanProgressRoute");
-  if (refused) return refused;
 
   const { workstationId } = await context.params;
   const workstation = await getSharedWorkstationStore().getById(workstationId);
@@ -26,8 +23,9 @@ export async function POST(request: Request, context: { params: Promise<{ workst
   const scorePercent = typeof body.scorePercent === "number" && Number.isFinite(body.scorePercent)
     ? Math.max(0, Math.min(100, Math.round(body.scorePercent)))
     : undefined;
-  const xpEarned = typeof body.xpEarned === "number" && Number.isFinite(body.xpEarned)
-    ? Math.max(0, Math.min(2000, Math.round(body.xpEarned)))
+  // Zero or less counts as "not given": every finished level earns at least its tier's standard XP.
+  const xpEarned = typeof body.xpEarned === "number" && Number.isFinite(body.xpEarned) && body.xpEarned > 0
+    ? Math.min(2000, Math.round(body.xpEarned))
     : body.tier === "milestone" ? 150 : body.tier === "activity" ? 60 : 40;
 
   const conceptResults = Array.isArray(body.conceptResults)

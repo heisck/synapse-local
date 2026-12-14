@@ -2,7 +2,7 @@
  * Finds free teaching videos and animations on Wikimedia Commons, so a model without web search (or one that never
  * searches: haiku in every round 4 run) can still show a movement in motion. Only the search words leave the machine.
  */
-import { plain, rankImagesForQuery, readImageDescription, shapeOf, type FoundImage } from "./find-commons-images";
+import { rankImagesForQuery, readCommonsFile, searchCommons, type FoundImage } from "./find-commons-images";
 
 export interface FoundVideo extends FoundImage {
   /** A still from the video (330 px), which the model looks at before choosing. */
@@ -10,14 +10,11 @@ export interface FoundVideo extends FoundImage {
   seconds: number;
 }
 
-const API = "https://commons.wikimedia.org/w/api.php";
-const TIMEOUT_MS = 10_000;
-const CACHE_MS = 60 * 60_000;
 const CACHE_MAX = 50;
-const found = new Map<string, { at: number; videos: FoundVideo[] }>();
+const found = new Map<string, { at: number; results: FoundVideo[] }>();
 export const FIND_VIDEOS_MAX = 3;
 /** Shorter is a flicker; longer is a lecture, not a look at one movement. */
-export const VIDEO_SECONDS = { min: 3, max: 600 } as const;
+const VIDEO_SECONDS = { min: 3, max: 600 } as const;
 /** Chrome no longer plays Theora (.ogv), so the VP9 WebM copy Commons makes of every video is used, at most 720p. */
 const PLAYABLE_HEIGHT = 720;
 /**
@@ -46,50 +43,24 @@ export function pickPlayableUrl(original: { url?: unknown; mime?: unknown }, der
   return url.startsWith("https://") && original.mime === "video/webm" ? url : null;
 }
 
-export async function findCommonsVideos(query: string, fetchImpl: typeof fetch = fetch): Promise<FoundVideo[]> {
-  const key = query.trim().toLowerCase().replace(/\s+/g, " ");
-  const remembered = found.get(key);
-  if (remembered && Date.now() - remembered.at < CACHE_MS) {
-    console.info("[FindVideos] reused an earlier search", { results: remembered.videos.length });
-    return remembered.videos;
-  }
-  const params = new URLSearchParams({
-    action: "query", format: "json", formatversion: "2", generator: "search", gsrnamespace: "6", gsrlimit: String(FIND_VIDEOS_MAX * 4),
-    gsrsearch: `${query} filetype:video`, prop: "videoinfo", viprop: "url|size|mime|derivatives|extmetadata", viurlwidth: "330",
-    viextmetadatafilter: "Artist|LicenseShortName|ImageDescription",
-  });
-  const startedAt = Date.now();
-  const response = await fetchImpl(`${API}?${params}`, { headers: { "User-Agent": "SynapseLocal/0.1 (local tutoring app)" }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!response.ok) throw new Error(`Wikimedia Commons answered ${response.status}.`);
-  const body = (await response.json()) as { query?: { pages?: Array<{ title?: string; index?: number; videoinfo?: Array<Record<string, unknown>> }> } };
-  const searched = (body.query?.pages ?? [])
-    .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
-    .flatMap((page) => {
+export function findCommonsVideos(query: string, fetchImpl: typeof fetch = fetch): Promise<FoundVideo[]> {
+  return searchCommons<FoundVideo>({
+    query, logPrefix: "[FindVideos]", cache: found, cacheMax: CACHE_MAX, max: FIND_VIDEOS_MAX,
+    params: {
+      gsrlimit: String(FIND_VIDEOS_MAX * 4), gsrsearch: `${query} filetype:video`, prop: "videoinfo", viprop: "url|size|mime|derivatives|extmetadata",
+      viurlwidth: "330", viextmetadatafilter: "Artist|LicenseShortName|ImageDescription",
+    },
+    readPage: (page) => {
       const info = page.videoinfo?.[0];
-      if (!info) return [];
+      if (!info) return null;
       const seconds = Number(info.duration);
-      if (!(seconds >= VIDEO_SECONDS.min && seconds <= VIDEO_SECONDS.max)) return [];
+      if (!(seconds >= VIDEO_SECONDS.min && seconds <= VIDEO_SECONDS.max)) return null;
       const url = pickPlayableUrl(info, Array.isArray(info.derivatives) ? (info.derivatives as Derivative[]) : []);
       const still = typeof info.thumburl === "string" ? info.thumburl.split("?")[0] : "";
-      if (!url || !still.startsWith("https://")) return [];
-      const meta = (info.extmetadata ?? {}) as Record<string, { value?: unknown }>;
-      const credit = [plain(meta.Artist?.value, 60), plain(meta.LicenseShortName?.value, 30)].filter(Boolean).join(", ");
-      const width = Number(info.width), height = Number(info.height);
-      const shape = shapeOf(width, height);
-      return [{ url, still, seconds: Math.round(seconds), title: (page.title ?? "").replace(/^File:/, "").slice(0, 100), size: `${width}x${height}`,
-        credit: credit ? `Wikimedia Commons: ${credit}` : "Wikimedia Commons", description: readImageDescription(meta.ImageDescription?.value),
-        ...(shape ? { shape } : {}), pixels: [width, height] as [number, number] }];
-    });
-  // Ranked as pictures are, then research-paper clips after the rest (a stable sort keeps the order within each).
-  const ranked = rankImagesForQuery(searched, query).sort((a, b) => Number(PAPER_CLIP.test(a.title)) - Number(PAPER_CLIP.test(b.title)));
-  const videos: FoundVideo[] = ranked.slice(0, FIND_VIDEOS_MAX).map((video) => {
-    const shown: FoundVideo & { pixels?: unknown } = { ...video };
-    delete shown.pixels;
-    return shown;
-  });
-  console.info("[FindVideos] searched Wikimedia Commons", { query, searched: searched.length, results: videos.map((video) => video.title), durationMs: Date.now() - startedAt });
-  found.delete(key);
-  found.set(key, { at: Date.now(), videos });
-  if (found.size > CACHE_MAX) found.delete(found.keys().next().value!);
-  return videos;
+      if (!url || !still.startsWith("https://")) return null;
+      return { url, still, seconds: Math.round(seconds), ...readCommonsFile(page, info) };
+    },
+    // Ranked as pictures are, then research-paper clips after the rest (a stable sort keeps the order within each).
+    rank: (videos) => rankImagesForQuery(videos, query).sort((a, b) => Number(PAPER_CLIP.test(a.title)) - Number(PAPER_CLIP.test(b.title))),
+  }, fetchImpl);
 }

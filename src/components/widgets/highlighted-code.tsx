@@ -7,7 +7,7 @@ import { bundledLanguages, bundledLanguagesAlias, createHighlighter, createJavaS
 /** A language Shiki knows, or plain text. */
 export const codeLanguage = (language?: string) => {
   const lang = (language ?? "").trim().toLowerCase();
-  return lang in bundledLanguages || lang in bundledLanguagesAlias ? lang : "text";
+  return Object.hasOwn(bundledLanguages, lang) || Object.hasOwn(bundledLanguagesAlias, lang) ? lang : "text";
 };
 
 const THEMES = { light: "github-light", dark: "github-dark" } as const;

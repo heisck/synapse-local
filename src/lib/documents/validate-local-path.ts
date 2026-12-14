@@ -21,9 +21,8 @@ export function documentKindForFileName(fileName: string): DocumentKind | undefi
 }
 
 export const SUPPORTED_DOCUMENT_TYPES = "PDF, PPTX, PNG, JPG, or WEBP";
-export const SUPPORTED_DOCUMENT_EXTENSIONS = Object.keys(EXT_TO_KIND);
 
-export interface ValidatedLocalDocument {
+interface ValidatedLocalDocument {
   filePath: string;
   fileName: string;
   format: DocumentKind;
@@ -40,7 +39,7 @@ export class InvalidDocumentPathError extends Error {
 }
 
 /** Streams SHA-256 in chunks so large local PDFs never load whole into Node RAM. */
-export async function fingerprintFileStream(filePath: string): Promise<string> {
+async function fingerprintFileStream(filePath: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const hash = createHash("sha256");
     const stream = createReadStream(filePath);

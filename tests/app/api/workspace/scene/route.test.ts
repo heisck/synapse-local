@@ -15,10 +15,6 @@ beforeEach(() => {
 });
 
 describe("POST /api/workspace/scene", () => {
-  it("refuses a request from another website", async () => {
-    expect((await post("{}", { origin: "https://evil.example" })).status).toBe(403);
-  });
-
   it.each([
     ["malformed JSON", "{nope"],
     ["no requestId", JSON.stringify({ scene: { status: "measured" } })],

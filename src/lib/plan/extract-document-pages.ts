@@ -12,7 +12,7 @@ export interface ExtractedSlidePage {
   fromCache: boolean;
 }
 
-export interface ExtractPagesOptions {
+interface ExtractPagesOptions {
   startPage?: number;
   endPage?: number;
   docHelper?: Pick<DocHelperClient, "processPage">;
@@ -40,7 +40,7 @@ export function pageHasDiagram(analysis: PageAnalysis): boolean {
 }
 
 /** Formats a page's extracted text & element labels into compact structured text for the map & lesson prompts. */
-export function formatExtractedPageText(analysis: PageAnalysis): string {
+function formatExtractedPageText(analysis: PageAnalysis): string {
   const parts: string[] = [];
   const raw = analysis.rawText.trim();
   if (raw) parts.push(raw);
@@ -93,7 +93,7 @@ export async function extractDocumentPages(
         skipLabeller: true,
         signal: options.signal,
       });
-      await cache.set(workstation.fingerprint, page, analysis, false);
+      await cache.set(workstation.fingerprint, page, analysis, false, false);
     }
 
     out.push({

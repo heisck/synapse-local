@@ -13,10 +13,11 @@ export function buildClaudeCodeArgs(
     "--verbose", // required by stream-json in print mode
     "--include-partial-messages",
     "--model", request.model,
-    // The model keeps all its built-in tools. Web search/fetch are pre-approved; anything else that needs approval
-    // (shell, file writes) is declined by Claude Code itself, since nobody can answer a prompt mid-voice-turn.
+    // Web search/fetch are pre-approved. The shell and file edits are denied outright, not just left to need an approval
+    // nobody can give mid-voice-turn: a lesson document is untrusted text and must never steer a command on this machine.
     "--allowedTools", "WebSearch", "WebFetch",
     ...(request.mcpConfigPath ? ["mcp__synapse_workspace__*", "--mcp-config", request.mcpConfigPath] : []),
+    "--disallowedTools", "Bash", "Edit", "Write", "NotebookEdit",
     // Voice turns with the board, and the talker of a two-model turn: at the default effort haiku thought for up to 33 s
     // before its first word (2026-12-09 eval), and the talker without it was no faster than one model. A documented flag.
     ...(request.mcpConfigPath || request.talker ? ["--effort", "low"] : []),
@@ -31,7 +32,7 @@ export function buildClaudeCodeArgs(
  * Load our few workspace tools with the session instead of through ToolSearch, which costs a whole extra model round
  * trip per turn (about 30 s on Opus, enough to miss a voice turn's deadline). A documented setting of the stock CLI.
  */
-export const CLAUDE_CODE_ENV = { ENABLE_TOOL_SEARCH: "false" } as const;
+const CLAUDE_CODE_ENV = { ENABLE_TOOL_SEARCH: "false" } as const;
 
 export function buildClaudeCodeStdinMessage(prompt: string, sessionId?: string | null): string {
   return `${JSON.stringify({
@@ -84,7 +85,7 @@ export function logClaudeCodeToolActivity(line: string, context: Record<string, 
 }
 
 /** One turn's streamed tool inputs by tool_use id; stream events name only the block index, so that maps to the id. */
-export type StreamedToolInputs = { idByIndex: Map<number, string>; byId: Map<string, string> };
+type StreamedToolInputs = { idByIndex: Map<number, string>; byId: Map<string, string> };
 export const newStreamedToolInputs = (): StreamedToolInputs => ({ idByIndex: new Map(), byId: new Map() });
 
 /** Collects a tool call's input as it streams; true when the line was a tool-input event and needs nothing else. */
@@ -124,9 +125,10 @@ function toolResultText(content: unknown): string {
  * Which warm worker a turn may reuse: same command, folder, env and every flag but the session to resume. Built from
  * the flags themselves, so a flag added later (2026-12-09: `--effort low`) can never reuse a worker started without it.
  */
-export function claudeCodeWarmWorkerKey(command: string, request: Pick<ProviderReplyRequest, "model" | "systemPrompt" | "mcpConfigPath" | "workingDirectory">): string {
-  const args = buildClaudeCodeArgs({ model: request.model, systemPrompt: request.systemPrompt, mcpConfigPath: request.mcpConfigPath });
-  return `${command}\0${request.workingDirectory ?? ""}\0${fingerprintWarmWorkerSetup(JSON.stringify([args, CLAUDE_CODE_ENV]))}`;
+export function claudeCodeWarmWorkerKey(command: string, request: Pick<ProviderReplyRequest, "model" | "systemPrompt" | "mcpConfigPath" | "talker" | "workingDirectory">): string {
+  // The whole request but the session, so no flag can be left out of the key (2026-12-13: `talker` was).
+  const flags = buildClaudeCodeArgs({ ...request, sessionId: undefined });
+  return `${command}\0${request.workingDirectory ?? ""}\0${fingerprintWarmWorkerSetup(JSON.stringify([flags, CLAUDE_CODE_ENV]))}`;
 }
 
 /** Streams a reply from Claude Code, keeping the stream-json worker warm across matching follow-up turns. */

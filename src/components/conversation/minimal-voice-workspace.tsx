@@ -8,17 +8,17 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import dynamic from "next/dynamic";
 import { AudioLines, Bot, Check, ChevronDown, FileUp, FolderOpen, Mic, RotateCcw, RotateCw, Route, TerminalSquare, Volume2 } from "lucide-react";
 import { ThemeSwitch } from "@/components/brand/theme-switch";
 import { ControlLabel, ControlSection, SidePanel, SidePanelToggle, useSidePanel } from "@/components/workspace/side-controls-panel";
 import { SynapseLogo } from "@/components/brand/synapse-logo";
 import { SynapseMascot } from "@/components/mascot/synapse-mascot";
-import { PlanMode } from "@/components/plan/plan-mode";
 import { SPLIT_HALF_CLASS, SplitButton } from "@/components/ui/split-button";
-import { VoiceMode } from "@/components/voice/voice-mode";
 import { WorkstationRail } from "@/components/workspace/workstation-rail";
 import { FadeScrollArea } from "@/components/workspace/fade-scroll-area";
-import { clearLocalTurns, historyKeyFor } from "@/components/workspace/conversation-history";
+import { usePageHeartbeat } from "@/hooks/use-page-heartbeat";
+import { clearLocalTurns, historyKeyFor } from "@/lib/conversation/local-turn-history";
 import { keepVoiceScreenFor, readVoiceScreen, subscribeVoiceScreen } from "@/lib/voice/voice-screen";
 import type { DetectedProviderCli, ProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import type { ProviderModelList } from "@/lib/providers/list-provider-models";
@@ -268,7 +268,34 @@ function OptionPopover({
   );
 }
 
+// Voice and Plan mode open only after a click and carry the board, its widgets and their chart, flow and code
+// libraries: about 2 MB of the 2.5 MB the home page loaded first (2026-12-14). They load on demand instead, and once
+// the page is idle, so a click rarely waits.
+const loadVoiceMode = () => import("@/components/voice/voice-mode").then((mod) => mod.VoiceMode);
+const loadPlanMode = () => import("@/components/plan/plan-mode").then((mod) => mod.PlanMode);
+const VoiceMode = dynamic(() => import("@/components/voice/voice-mode").then((mod) => mod.VoiceMode), { ssr: false });
+const PlanMode = dynamic(() => import("@/components/plan/plan-mode").then((mod) => mod.PlanMode), { ssr: false });
+
+/** Loads both modes once the page has nothing else to do. */
+function usePreloadModesWhenIdle() {
+  useEffect(() => {
+    const preload = () => {
+      Promise.all([loadVoiceMode(), loadPlanMode()]).catch((error: unknown) => {
+        console.warn("[Workspace] could not preload voice and plan mode; they load on first open", error);
+      });
+    };
+    if (typeof window.requestIdleCallback !== "function") {
+      const timer = window.setTimeout(preload, 1_500);
+      return () => window.clearTimeout(timer);
+    }
+    const handle = window.requestIdleCallback(preload, { timeout: 4_000 });
+    return () => window.cancelIdleCallback(handle);
+  }, []);
+}
+
 export function MinimalVoiceWorkspace() {
+  usePageHeartbeat();
+  usePreloadModesWhenIdle();
   const prefs = useSyncExternalStore(
     subscribeWorkspacePrefs,
     readWorkspacePrefs,
@@ -391,13 +418,17 @@ export function MinimalVoiceWorkspace() {
   const loadModels = useCallback(
     async (targetId: ProviderId, refresh = false) => {
       const requestId = ++modelsRequestRef.current;
-      const response = await fetch(
-        `/api/providers/models?providerId=${encodeURIComponent(targetId)}${refresh ? "&refresh=1" : ""}`,
-      );
-      if (!response.ok || requestId !== modelsRequestRef.current) return;
-      const data = (await response.json()) as { modelList: ProviderModelList | null };
-      if (requestId !== modelsRequestRef.current) return;
-      applyModels(targetId, data.modelList);
+      try {
+        const response = await fetch(
+          `/api/providers/models?providerId=${encodeURIComponent(targetId)}${refresh ? "&refresh=1" : ""}`,
+        );
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = (await response.json()) as { modelList: ProviderModelList | null };
+        if (requestId !== modelsRequestRef.current) return;
+        applyModels(targetId, data.modelList);
+      } catch (err) {
+        console.warn("[Providers] could not load the model list", { provider: targetId, refresh, error: err instanceof Error ? err.message : String(err) });
+      }
     },
     [applyModels],
   );
@@ -414,6 +445,9 @@ export function MinimalVoiceWorkspace() {
           const nextId = stillInstalled ? prev.providerId : (data.providers.find((p) => p.installed)?.id ?? prev.providerId);
           return nextId === prev.providerId ? prev : { ...prev, providerId: nextId };
         });
+      })
+      .catch((err: unknown) => {
+        console.warn("[Providers] could not list the installed provider CLIs", { error: err instanceof Error ? err.message : String(err) });
       });
     void probeVoiceHelper().then((probe) => {
       if (cancelled) return;
@@ -580,9 +614,15 @@ export function MinimalVoiceWorkspace() {
     let cancelled = false;
     const requestId = ++modelsRequestRef.current;
     void fetch(`/api/providers/models?providerId=${encodeURIComponent(providerId)}`)
-      .then((res) => (res.ok ? (res.json() as Promise<{ modelList: ProviderModelList | null }>) : null))
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<{ modelList: ProviderModelList | null }>;
+      })
       .then((data) => {
-        if (!cancelled && requestId === modelsRequestRef.current && data) applyModels(providerId, data.modelList);
+        if (!cancelled && requestId === modelsRequestRef.current) applyModels(providerId, data.modelList);
+      })
+      .catch((err: unknown) => {
+        console.warn("[Providers] could not load the model list", { provider: providerId, error: err instanceof Error ? err.message : String(err) });
       });
     return () => {
       cancelled = true;
@@ -964,7 +1004,8 @@ export function MinimalVoiceWorkspace() {
               title={creating ? undefined : heroMode === "voice" ? "Switch to plan mode" : "Switch to voice mode"}
               className="block rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 enabled:cursor-pointer"
             >
-              <SynapseMascot pose="idle" size={300} label="Synapse mascot" />
+              {/* Voice and Plan mode cover the page with an opaque screen; the hero holds still under them. */}
+              <SynapseMascot pose="idle" size={300} label="Synapse mascot" paused={voiceModeOpen || planModeOpen} />
             </button>
           </div>
           {creating && (
@@ -1090,7 +1131,13 @@ export function MinimalVoiceWorkspace() {
               method: "PATCH",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ page: nextPage }),
-            }).catch(() => undefined);
+            })
+              .then((res) => {
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              })
+              .catch((err: unknown) => {
+                console.warn("[Workstations] could not save the open page", { page: nextPage, error: err instanceof Error ? err.message : String(err) });
+              });
           }}
           origin={origin}
           helperProbe={helperProbe}

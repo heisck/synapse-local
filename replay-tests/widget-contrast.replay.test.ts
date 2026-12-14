@@ -1,8 +1,7 @@
-import fs from "node:fs";
-import path from "node:path";
 import { chromium, type Browser } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildWidgetDocument, WIDGET_THEME_VARS } from "@/lib/widgets/build-widget-document";
+import { afterAll, beforeAll, describe, it } from "vitest";
+import { buildWidgetDocument } from "@/lib/widgets/build-widget-document";
+import { darkTheme, readCorpus } from "./replay-corpus";
 
 /**
  * Every saved widget's text must read on the dark board once the widget has settled: at least 3:1 (WCAG AA for large
@@ -10,19 +9,9 @@ import { buildWidgetDocument, WIDGET_THEME_VARS } from "@/lib/widgets/build-widg
  * colours count: the widget's own contrast mender read only rgb() and passed 9 of 72 widgets with text at 1.0–1.9:1
  * (2026-12-10, haiku's code samples on #eef boxes in the compiler deck).
  */
-const CORPUS = path.resolve(__dirname, "corpus");
 const SETTLE_MS = 1_200;
 
-function darkTheme(): Record<string, string> {
-  const css = fs.readFileSync(path.resolve(__dirname, "../src/app/globals.css"), "utf-8");
-  const block = css.match(/\n\.dark \{([\s\S]*?)\n\}/)?.[1] ?? "";
-  const vars = Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]));
-  return Object.fromEntries(WIDGET_THEME_VARS.filter((name) => vars[name]).map((name) => [name, vars[name]]));
-}
-
-const entries = fs.existsSync(CORPUS)
-  ? fs.readdirSync(CORPUS).filter((name) => name.endsWith(".json")).sort().map((name) => ({ name, content: (JSON.parse(fs.readFileSync(path.join(CORPUS, name), "utf-8")) as { box: { content: string } }).box.content }))
-  : [];
+const entries = readCorpus<{ box: { content: string } }>("corpus").map(({ name, entry }) => ({ name, content: entry.box.content }));
 const theme = darkTheme();
 let browser: Browser;
 
@@ -82,8 +71,10 @@ async function lowContrastText(content: string): Promise<string[]> {
   }
 }
 
+// Each widget waits SETTLE_MS on its own page, so they run side by side (maxConcurrency in vitest.replay.config.ts):
+// one at a time, 328 widgets took 7 minutes (2026-12-14).
 describe("widget text reads on the dark board (replayed corpus)", () => {
-  it.each(entries)("$name has no text under 3:1 against what is behind it", async ({ content }) => {
+  it.concurrent.for(entries)("$name has no text under 3:1 against what is behind it", { timeout: 30_000 }, async ({ content }, { expect }) => {
     expect(await lowContrastText(content)).toEqual([]);
-  }, 30_000);
+  });
 });

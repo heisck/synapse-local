@@ -12,10 +12,11 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-// docs/build-guide quotes outside APIs (the Claude Agent SDK), not this repo's code. A PROGRESS.md is a dated log: it
-// names files and code as they were when the chunk finished, and the PLAN beside it holds what is true now.
+// docs/build-guide quotes outside APIs, not this repo's code. A PROGRESS.md is a dated log: it names files and code as
+// they were when the chunk finished, and the PLAN beside it holds what is true now. docs/history holds finished phases,
+// kept as written, so neither is checked.
 const OUTSIDE_API_DOCS = /^docs\/build-guide\//;
-const DATED_LOGS = /(^|\/)PROGRESS\.md$/;
+const DATED_RECORDS = /(^|\/)PROGRESS\.md$|^docs\/history\//;
 const NOT_CODE_FILE = /\.(md|png|jpe?g|gif|webp|svg|ico|pdf|woff2?|ttf|mp3|mp4|wav|onnx|bin|gz|zip|lock|jsonl)$/i;
 
 /** True for names that look like code: camelCase, PascalCase with two humps, SCREAMING_SNAKE. */
@@ -98,7 +99,7 @@ export function linkMentions(markdown) {
 export function findDocProblems(docs, { codeNames, fileExists, readFile }) {
   const problems = [];
   for (const [path, markdown] of Object.entries(docs)) {
-    if (DATED_LOGS.test(path)) continue;
+    if (DATED_RECORDS.test(path)) continue;
     for (const { target, line, isCodePath } of linkMentions(markdown)) {
       if (/^(?:[a-z][a-z\d+.-]*:|\/\/|\/)/i.test(target)) continue; // a URL or an absolute path
       if (isCodePath && /[*{}<>…]|\.\.\./.test(target)) continue; // a pattern, not a file

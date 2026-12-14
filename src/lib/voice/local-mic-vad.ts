@@ -219,7 +219,7 @@ export async function startLocalMicVad(options: StartLocalMicVadOptions): Promis
     await vad.start();
   } catch (error) {
     disposed = true;
-    await Promise.resolve(vad.destroy()).catch(() => undefined);
+    await Promise.resolve(vad.destroy()).catch((err: unknown) => console.warn("[LocalMicVad] could not tidy up after a failed start", { error: err instanceof Error ? err.message : String(err) }));
     throw error;
   }
   return {

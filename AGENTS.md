@@ -28,6 +28,8 @@ Each phase lives in `docs/phases/phase-<n>-<what-it-builds>/` with three files:
 | `PROGRESS.md` | Finished chunks and traps learnt | Append one entry per finished chunk |
 | `HANDOFF.md` | Resume here: current chunk, next step, blockers | Overwritten at the end of every session, under 20 lines |
 
+When a phase is done and nothing in its HANDOFF is still open, its folder moves to `docs/history/phases/` without the HANDOFF, and anything left goes to the "Left to do" list in [docs/BUILD.md](docs/BUILD.md). Exactly one phase is Current.
+
 Nothing is written twice. A chunk is one idea a reviewer can hold in their head: a few files and their tests.
 
 ## 3. Code layout and names
@@ -40,7 +42,7 @@ Nothing is written twice. A chunk is one idea a reviewer can hold in their head:
 
 1. **Build a chunk** with the smallest change that works.
 2. **Test it.** Unit, integration boundary, and failure/edge cases (empty, huge, malformed, network/storage errors). Test names state the behaviour: `it("rejects a corrupt zip header with a clear error")`.
-3. **Gates:** `npx vitest run`, `npx tsc --noEmit`, `npm run lint`, `npm run check:docs` all clean; after touching widgets, the canvas fit or the teaching prompt, also `npm run test:replay`; after touching the canvas board, box fit or captions, also `npm run test:browser`. Then add the `PROGRESS.md` entry and move on. What each test layer catches: [docs/TESTING.md](docs/TESTING.md).
+3. **Gates:** `npx vitest run`, `npx tsc --noEmit`, `npm run lint`, `npm run check:docs`, `npm run check:unused` all clean; after touching widgets, the canvas fit or the teaching prompt, also `npm run test:replay`; after touching the canvas board, box fit or captions, also `npm run test:browser`. Then add the `PROGRESS.md` entry and move on. What each test layer catches: [docs/TESTING.md](docs/TESTING.md).
 4. **One review after the whole phase**: one fresh agent runs `code-review` (high) and `security-review` over the range. `sonnet`, or `opus` for technical ranges (auth, secrets, concurrency, process spawning).
 5. **Fix every real finding** with a regression test, re-run the gates, then commit. If the reviewer stops on a usage limit, resume that same agent.
 
@@ -72,4 +74,4 @@ Synapse runs the user's own, unmodified Claude Code / Codex / Antigravity / Gemi
 - Never call a provider's API with credentials taken from its CLI, and never patch or wrap the CLI binary.
 - No hosted relay, no shared accounts: one user, one machine, their own account and limits.
 - Never use provider names or logos in our product name or logo. Plain text like "works with your Claude Code" is fine.
-- Terms check and sources: [phase 1 PLAN](docs/phases/phase-1-voice-conversation/PLAN.md#provider-terms-checked-2026-11-18).
+- Terms check and sources: [phase 1 PLAN](docs/history/phases/phase-1-voice-conversation/PLAN.md#provider-terms-checked-2026-11-18).

@@ -2,9 +2,9 @@
  * Reads one line of `claude -p --output-format stream-json --verbose --include-partial-messages`.
  * Format checked against Claude Code 2.1.325 on 2026-11-17.
  */
-import type { StreamedToolInputLine } from "../run-streaming-provider-cli";
+import { type StreamedToolInputLine, parseJsonStreamLine } from "../provider-reply-stream-types";
 
-export type ClaudeCodeStreamLine =
+type ClaudeCodeStreamLine =
   | { kind: "session-started"; sessionId: string }
   | { kind: "text-delta"; text: string }
   | StreamedToolInputLine
@@ -26,12 +26,7 @@ interface RawClaudeCodeEvent {
 export function parseClaudeCodeStreamLine(line: string): ClaudeCodeStreamLine | null {
   if (!line.trim()) return null;
 
-  let event: RawClaudeCodeEvent | null;
-  try {
-    event = JSON.parse(line);
-  } catch (error) {
-    throw new SyntaxError(`Claude Code stream line is not JSON: ${JSON.stringify(line.slice(0, 120))}`, { cause: error });
-  }
+  const event = parseJsonStreamLine<RawClaudeCodeEvent | null>(line, "Claude Code");
 
   if (event?.type === "system" && event.subtype === "init" && typeof event.session_id === "string") {
     return { kind: "session-started", sessionId: event.session_id };

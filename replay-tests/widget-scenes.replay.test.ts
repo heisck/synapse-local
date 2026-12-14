@@ -1,17 +1,14 @@
-import fs from "node:fs";
-import path from "node:path";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildWidgetDocument } from "@/lib/widgets/build-widget-document";
+import { readCorpus } from "./replay-corpus";
 
 /**
  * Scene widgets a real model made in a lesson (replay-tests/scene-corpus/), driven with `scene` commands as
  * control_element sends them. 2026-12-09: Sonnet's compiler pipeline (s6) wrote its script inside <svg>, so the script
  * never ran and every cue showed "No handler for command scene". Each must take every cue without a widget error.
  */
-const CORPUS = path.resolve(__dirname, "scene-corpus");
-const entries = fs.readdirSync(CORPUS).filter((name) => name.endsWith(".json")).sort()
-  .map((name) => ({ name, box: (JSON.parse(fs.readFileSync(path.join(CORPUS, name), "utf-8")) as { box: { content: string } }).box }));
+const entries = readCorpus<{ box: { content: string } }>("scene-corpus").map(({ name, entry }) => ({ name, box: entry.box }));
 let browser: Browser;
 
 beforeAll(async () => { browser = await chromium.launch(); });

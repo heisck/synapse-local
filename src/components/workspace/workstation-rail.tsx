@@ -30,10 +30,10 @@ function ConfirmRow({ label, destructive = false, onAccept, onCancel }: { label:
   );
 }
 
-export const RAIL_COLLAPSED_PX = 72;
-export const RAIL_EXPANDED_PX = 300;
+const RAIL_COLLAPSED_PX = 72;
+const RAIL_EXPANDED_PX = 300;
 
-export interface WorkstationSection {
+interface WorkstationSection {
   label: string;
   items: WorkstationRecord[];
 }

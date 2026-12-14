@@ -72,7 +72,7 @@ function declineServerRequest(id: number | string, method: string): string {
   return `${JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32601, message: "Refused in read-only mode" } })}\n`;
 }
 
-export function buildCodexInitializeLine(experimentalApi = false): string {
+function buildCodexInitializeLine(experimentalApi = false): string {
   return `${JSON.stringify({
     jsonrpc: "2.0",
     id: 1,
@@ -124,7 +124,7 @@ const PICTURES_STEER_ID = "synapse-pictures-";
  * are added to the running turn with `turn/steer`, the protocol's way to give a turn more user input, and labelled as
  * coming from Synapse, not the learner.
  */
-export function buildPicturesSteerLine(callId: number | string, threadId: string, turnId: string, toolName: string, images: string[]): string {
+function buildPicturesSteerLine(callId: number | string, threadId: string, turnId: string, toolName: string, images: string[]): string {
   return `${JSON.stringify({
     jsonrpc: "2.0",
     id: `${PICTURES_STEER_ID}${callId}`,
@@ -354,7 +354,7 @@ export function isCodexModelResponse(line: string): boolean {
  * A Codex turn with no model output after this long is retried once on a fresh CLI (decision 36). Measured first output
  * over 26 luna turns: median 7.4 s, p90 23.5 s, max 46.5 s; the page drops a turn at 120 s, so 60 s leaves the retry time.
  */
-export const CODEX_FIRST_RESPONSE_TIMEOUT_MS = 60_000;
+const CODEX_FIRST_RESPONSE_TIMEOUT_MS = 60_000;
 
 /** Streams word-by-word replies from Codex via `app-server --stdio`, keeping the worker warm across turns. */
 export function streamCodexReply(request: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
@@ -373,7 +373,7 @@ export function streamCodexReply(request: ProviderReplyRequest): AsyncGenerator<
     sessionId: request.sessionId,
     initialStdin: buildCodexInitializeLine(Boolean(request.workspaceTools)),
     reuseStdin: (worker) =>
-      buildCodexTurnStartLine(worker.nextRequestId++, worker.sessionId ?? request.sessionId, request.model, request.prompt, codexTurnEffort(request)),
+      buildCodexTurnStartLine(++worker.lastRequestId, worker.sessionId ?? request.sessionId, request.model, request.prompt, codexTurnEffort(request)),
     isModelResponse: isCodexModelResponse,
     firstResponseTimeoutMs: CODEX_FIRST_RESPONSE_TIMEOUT_MS,
     // Only the spare's own reply is taken while idle; any other late line is left for the next turn to skip or read.

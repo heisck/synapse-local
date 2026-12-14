@@ -7,15 +7,22 @@
  * One copy per install: a second launch opens a window onto the copy already running. The app window uses its
  * own browser profile, so its browser process lives exactly as long as the window, and closing the last
  * Synapse window stops the app. A plain browser tab cannot be watched, so then the app runs until Ctrl+C.
+ *
+ * Each start makes a launch token (phase 10 decision 6). The server only answers API calls from a page that opened
+ * `/?launch=<code>`, a one-time code made from the token, so other users and programs on this machine cannot drive
+ * it. The token sits in the app's environment and the running file, readable only by this user, so a second launch
+ * can make a code for its window too.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { makeLaunchOpenCode } from "../src/lib/http/launch-open-code.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { findOnPath } from "./check-synapse-setup.mjs";
 import { findFreePort, hasUv, runTogether, voiceHelperFor } from "./dev-with-voice-helper.mjs";
 import { defaultCacheDir } from "./setup-synapse.mjs";
+import { nextBinPath } from "./find-package-dir.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const log = (message) => console.log(`[app] ${message}`);
@@ -68,8 +75,14 @@ export function readAppArgs(argv) {
 
 /** The app and helper to run on `port`; no helper without uv. */
 export function appProcesses(port, { uv }) {
-  const nextBin = path.join(repoRoot, "node_modules", "next", "dist", "bin", "next");
-  const app = { name: "app", command: process.execPath, args: [nextBin, "start", "--hostname", "127.0.0.1", "--port", String(port)] };
+  const nextBin = nextBinPath(repoRoot);
+  const exitWithLauncher = pathToFileURL(path.join(repoRoot, "scripts", "exit-when-stdin-closes.mjs")).href;
+  const app = {
+    name: "app",
+    command: process.execPath,
+    args: ["--import", exitWithLauncher, nextBin, "start", "--hostname", "127.0.0.1", "--port", String(port)],
+    exitWithParent: true,
+  };
   return { app, helper: uv ? voiceHelperFor(port, undefined, process.env.SYNAPSE_STT_MODEL) : null };
 }
 
@@ -159,7 +172,27 @@ async function servesSynapse(url) {
   }
 }
 
-/** The address of this install's copy that is already running, or null. A stale record is removed. */
+/**
+ * The address that opens Synapse and hands the page its launch cookie: a one-time code, never the token, since a
+ * browser's command line is readable by other users. A link printed for a person to open lives longer.
+ */
+export function launchUrl(url, launchToken, options) {
+  return launchToken ? `${url}/?launch=${makeLaunchOpenCode(launchToken, options)}` : url;
+}
+
+/** A link a person opens from this terminal; a menu launch's output goes to a log file, which never gets a code. */
+function linkToPrint(url, launchToken) {
+  return process.stdout.isTTY ? launchUrl(url, launchToken, { lifetimeMs: 60 * 60_000 }) : `${url} (run synapse-local to open it with its launch key)`;
+}
+
+/** Records this running copy for the next launch; only this user may read it, since it holds the launch token. */
+export function recordRunningInstance(file, record) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.rmSync(file, { force: true }); // the mode below applies only to a new file
+  fs.writeFileSync(file, JSON.stringify(record), { mode: 0o600 });
+}
+
+/** This install's copy that is already running, as its address and launch token, or null. A stale record is removed. */
 export async function findRunningInstance(file, { isAlive = processIsAlive, isServing = servesSynapse } = {}) {
   let record;
   try {
@@ -171,7 +204,8 @@ export async function findRunningInstance(file, { isAlive = processIsAlive, isSe
     return null;
   }
   const url = `http://127.0.0.1:${record?.port}`;
-  if (Number.isInteger(record?.pid) && Number.isInteger(record?.port) && isAlive(record.pid) && (await isServing(url))) return url;
+  const token = typeof record?.launchToken === "string" ? record.launchToken : undefined;
+  if (Number.isInteger(record?.pid) && Number.isInteger(record?.port) && isAlive(record.pid) && (await isServing(url))) return { url, launchToken: token };
   fs.rmSync(file, { force: true });
   return null;
 }
@@ -187,6 +221,31 @@ function openSynapse(url, { browserTab }) {
 
 /** An app window that exits this fast handed itself to a window already open, so it says nothing about closing. */
 export const HANDOFF_MS = 3000;
+
+/**
+ * For a copy nobody can stop (no terminal, no window of its own, e.g. a menu launch with only Firefox):
+ * calls `stop` once no open page has checked in for `idleMs`. The page checks in once a minute.
+ * Returns a function that ends the watch.
+ */
+export function stopWhenNoPageIsOpen(url, launchToken, stop, { idleMs = 15 * 60_000, everyMs = 60_000, fetchImpl = fetch, now = Date.now } = {}) {
+  const startedAt = now();
+  const headers = { origin: url, cookie: `synapse_launch_${new URL(url).port}=${launchToken}` };
+  const timer = setInterval(async () => {
+    const reply = await fetchImpl(`${url}/api/app/heartbeat`, { headers })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`status ${response.status}`))))
+      .catch((error) => {
+        console.warn(`[app] could not ask the app whether a page is open: ${error.message}`);
+        return null;
+      });
+    if (!reply) return;
+    // Never checked in: count from the start, in case the page never loaded.
+    if ((reply.idleMs ?? now() - startedAt) < idleMs) return;
+    clearInterval(timer);
+    stop();
+  }, everyMs);
+  timer.unref();
+  return () => clearInterval(timer);
+}
 
 async function waitUntilServing(url, ms = 60_000) {
   const until = Date.now() + ms;
@@ -207,15 +266,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(2);
   }
   const instanceFile = instanceFilePath();
-  const runningUrl = await findRunningInstance(instanceFile);
-  if (runningUrl) {
-    log(`Synapse is already running at ${runningUrl}; opening it.`);
-    if (options.open) openSynapse(runningUrl, options).child.unref();
+  const running = await findRunningInstance(instanceFile);
+  if (running) {
+    log(`Synapse is already running at ${running.url}; opening it.`);
+    if (options.open) openSynapse(launchUrl(running.url, running.launchToken), options).child.unref();
+    else log(`open ${linkToPrint(running.url, running.launchToken)} to use Synapse.`);
     process.exit(0);
   }
   if (!buildIsFresh()) {
     log("building the app (the first time, or after the source changed); this takes a minute.");
-    const nextBin = path.join(repoRoot, "node_modules", "next", "dist", "bin", "next");
+    const nextBin = nextBinPath(repoRoot);
     // The VAD assets the build serves come from prebuild, which npm runs only for `npm run build`.
     const steps = [[path.join(repoRoot, "scripts", "copy-vad-assets.mjs")], [nextBin, "build"]];
     for (const args of steps) {
@@ -231,25 +291,39 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!uv) log("uv was not found, so speech is off. Run synapse-local setup (or install it from https://docs.astral.sh/uv/) and start Synapse again.");
   const { app, helper } = appProcesses(port, { uv });
   const url = `http://127.0.0.1:${port}`;
+  const launchToken = randomBytes(32).toString("base64url");
+  // Only the app gets the token: not the voice helper, and not the browser this launcher opens.
+  app.env = { ...process.env, SYNAPSE_LAUNCH_TOKEN: launchToken };
   log(`starting Synapse at ${url}`);
   const windowClosed = new AbortController();
-  const running = runTogether(app, helper, { stopOn: windowClosed.signal });
+  const appRunning = runTogether(app, helper, { stopOn: windowClosed.signal });
   let window = null;
   waitUntilServing(url).then((serving) => {
-    if (!serving) return log(`the app did not answer within a minute; open ${url} yourself once it is up.`);
-    fs.mkdirSync(path.dirname(instanceFile), { recursive: true });
-    fs.writeFileSync(instanceFile, JSON.stringify({ pid: process.pid, port }));
-    if (!options.open) return;
+    if (!serving) return log(`the app did not answer within a minute; open ${linkToPrint(url, launchToken)} yourself once it is up.`);
+    recordRunningInstance(instanceFile, { pid: process.pid, port, launchToken });
+    if (!options.open) return log(`open ${linkToPrint(url, launchToken)} to use Synapse.`);
     const openedAt = Date.now();
-    window = openSynapse(url, options);
-    if (!window.ownsWindow) return window.child.unref();
+    window = openSynapse(launchUrl(url, launchToken), options);
+    // A menu launch has no terminal, so without a window of its own nothing could ever stop it.
+    const stopWhenIdle = () => stopWhenNoPageIsOpen(url, launchToken, () => {
+      log("no Synapse page has been open for 15 minutes; stopping.");
+      windowClosed.abort();
+    });
+    if (!window.ownsWindow) {
+      window.child.unref();
+      if (!process.stdin.isTTY) stopWhenIdle();
+      return;
+    }
     window.child.on("exit", () => {
-      if (Date.now() - openedAt < HANDOFF_MS) return log("the window joined a browser that was already open; press Ctrl+C here to stop Synapse.");
+      if (Date.now() - openedAt < HANDOFF_MS) {
+        if (!process.stdin.isTTY) return stopWhenIdle();
+        return log("the window joined a browser that was already open; press Ctrl+C here to stop Synapse.");
+      }
       log("the Synapse window was closed; stopping.");
       windowClosed.abort();
     });
   });
-  running.then((code) => {
+  appRunning.then((code) => {
     try {
       if (JSON.parse(fs.readFileSync(instanceFile, "utf8")).pid === process.pid) fs.rmSync(instanceFile, { force: true });
     } catch {

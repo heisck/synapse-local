@@ -14,7 +14,7 @@ export class DocHelperCancelledError extends Error {
   }
 }
 
-export interface DocHelperClientOptions {
+interface DocHelperClientOptions {
   command?: string;
   args?: string[];
   cwd?: string;
@@ -146,6 +146,13 @@ export class DocHelperClient {
     child.on("error", (err) => {
       console.error("[DocHelperClient] worker process error", { error: err.message });
       failAll(`Document helper process failed: ${err.message}`);
+    });
+
+    // A write to a worker that has just died raises EPIPE on stdin; without a listener that would crash the server.
+    child.stdin.on("error", (err) => {
+      console.error("[DocHelperClient] could not write to the worker", { error: err.message });
+      failAll(`Document helper stopped taking requests: ${err.message}`);
+      child.kill();
     });
 
     child.on("exit", (code, signal) => {

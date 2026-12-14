@@ -1,27 +1,12 @@
 import { DocHelperCancelledError } from "@/lib/documents/doc-helper-client";
-import { refuseCrossSiteRequest } from "@/lib/http/find-cross-site-request-problem";
 import { getSharedPageScheduler, WorkstationInactiveError } from "@/lib/workstations/page-scheduler";
-import { getSharedWorkstationStore } from "@/lib/workstations/workstation-store";
+import { openActivePage } from "@/lib/workstations/open-active-page";
 
 export async function GET(request: Request, context: { params: Promise<{ id: string; page: string }> }) {
-  const refused = refuseCrossSiteRequest(request, "WorkstationPageRoute");
-  if (refused) return refused;
-
-  const { id, page: rawPage } = await context.params;
-  const page = Number(rawPage);
-  if (!Number.isInteger(page) || page < 1) {
-    return Response.json({ error: "Invalid page number." }, { status: 400 });
-  }
-
-  const store = getSharedWorkstationStore();
-  const workstation = await store.getById(id);
-  if (!workstation) return Response.json({ error: "Workstation not found." }, { status: 404 });
-  if (!workstation.active) {
-    return Response.json({ error: "Only the active workstation can process pages." }, { status: 409 });
-  }
-  if (page > workstation.pageCount) {
-    return Response.json({ error: `Page ${page} exceeds page count (${workstation.pageCount}).` }, { status: 400 });
-  }
+  const opened = await openActivePage(context, "Only the active workstation can process pages.");
+  if (opened instanceof Response) return opened;
+  const { workstation, page } = opened;
+  const id = workstation.id;
 
   const url = new URL(request.url);
   const neuralLabel = url.searchParams.get("neural") === "1";

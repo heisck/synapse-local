@@ -39,13 +39,13 @@ export interface VoiceScreenPrefs {
   hideSlides: boolean;
 }
 
-export const VOICE_LAYOUTS: readonly VoiceLayout[] = [
+const VOICE_LAYOUTS: readonly VoiceLayout[] = [
   "visual-top",
   "text-top",
   "visual-left",
   "visual-right",
 ];
-export const VISUAL_SIZES: readonly VisualSize[] = ["balanced", "large"];
+const VISUAL_SIZES: readonly VisualSize[] = ["balanced", "large"];
 
 export const DEFAULT_VOICE_SCREEN: VoiceScreenPrefs = {
   layout: "visual-top",

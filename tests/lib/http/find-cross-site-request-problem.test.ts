@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { findCrossSiteRequestProblem, refuseCrossSiteRequest } = await import("@/lib/http/find-cross-site-request-problem");
+const { findCrossSiteRequestProblem } = await import("@/lib/http/find-cross-site-request-problem");
 
 function requestWith(headers: Record<string, string>): Request {
   return new Request("http://localhost:3000/api/x", { headers });
@@ -83,22 +83,5 @@ describe("findCrossSiteRequestProblem", () => {
       headers: { host: "localhost:3000", origin: "http://localhost:3000" },
     });
     expect(findCrossSiteRequestProblem(post)).toBeNull();
-  });
-});
-
-describe("refuseCrossSiteRequest", () => {
-  it("returns null so the route continues when the request is from this app", () => {
-    expect(refuseCrossSiteRequest(requestWith({ host: "localhost:3000", "sec-fetch-site": "same-origin" }), "TestRoute")).toBeNull();
-  });
-
-  it("returns a 403 JSON error and logs a warning when the request is refused", async () => {
-    const response = refuseCrossSiteRequest(requestWith({ host: "localhost:3000", origin: "https://evil.com" }), "TestRoute");
-
-    expect(response?.status).toBe(403);
-    expect(response?.headers.get("content-type")).toContain("application/json");
-    expect(await response?.json()).toEqual({ error: "This endpoint only accepts requests from the Synapse Local page." });
-    expect(console.warn).toHaveBeenCalledWith("[TestRoute] refused request not from this app", {
-      problem: 'Origin "https://evil.com" is not this app',
-    });
   });
 });

@@ -6,9 +6,10 @@ layer that can hold it, so it is never found twice the slow way.
 | Layer | Command | Runs | Catches | Cannot catch |
 | --- | --- | --- | --- | --- |
 | Unit | `npx vitest run` | `tests/`, seconds, no network | Logic, parsers, prompts, the layout maths; fakes the browser where needed | Real browser layout, real scripts, real models |
-| Gates | `npx tsc --noEmit`, `npm run lint`, `npm run check:docs` | seconds | Type errors, lint, docs that lie (see below) | Behaviour |
+| Gates | `npx tsc --noEmit`, `npm run lint`, `npm run check:docs`, `npm run check:unused` | seconds | Type errors, lint, docs that lie (see below), dead files, exports and dependencies (knip) | Behaviour |
 | CLI streams | part of `npx vitest run` | `tests/fixtures/*-stream/*.jsonl` | How each provider CLI's recorded JSON events become text, tool calls and errors | A CLI update that changes its output (refresh the fixtures; see Planned) |
-| Replay | `npm run test:replay` | `replay-tests/`, real Chromium, about 35 s, no model | Every widget a real model ever made, run in our widget runtime at three box sizes; every spec it sent for our components, run through today's checker | Anything the model has not made yet |
+| Python | `npm run test:python` (needs `uv` and the OCR models from `synapse-local setup`) | `doc-helper/test_doc_helper.py` with pytest, seconds | The document reader: page elements, the PowerPoint reader refusing XXE and path traversal, cancel, the stdio protocol. Set `SYNAPSE_TEST_PDFS_DIR` to a folder with `lecture-slides.pdf` and `scanned-magazine.pdf` to also time real PDFs | The voice helper, which `tests/voice-helper/` drives from vitest |
+| Replay | `npm run test:replay` | `replay-tests/`, real Chromium, about 90 s, no model | Every widget a real model ever made, run in our widget runtime at three box sizes; every spec it sent for our components, run through today's checker | Anything the model has not made yet |
 | Browser | `npm run test:browser` (`npm run shots:board` saves board screenshots to `browser-tests/shots/out/`) | `browser-tests/`, our components in real Chromium, seconds, no model, no server | Layout and motion jsdom fakes: real measuring, captions, a waiting box really hidden, the draw-in | A whole app page; what a model would draw |
 | Canvas check | `node model-tests/e2e/show-canvas-in-browser.mjs <canvas.json> [steps.json]` | The real app in Chromium, a hand-made canvas, no model; needs a dev server | Our layout of a whole board: boxes cut off or showing NaN, in both themes, at a set screen size and after the board shrinks | What a model would draw |
 | Model tests | `npm run test:models` | `model-tests/`, real CLIs and TTS, minutes, costs usage | Our calls to the real CLIs and Pocket TTS still work end to end | The whole app in a browser |
@@ -40,6 +41,24 @@ The same harvest copies every spec a model sent for our own components (ui, char
 into `replay-tests/spec-corpus/`. `replay-tests/widget-specs.replay.test.ts` runs each through today's spec checker.
 Each one was drawn when it was harvested, so a refusal now means a catalogue change would refuse what models really
 write, and the checker must not drop a prop the model sent. Dropping `bar` from the chart types fails 6 of the 66.
+
+## Writing a unit test
+
+- Shared fakes live in `tests/support/`: an AudioContext and microphone, server-sent event streams, and a workspace
+  with one read page. Use them before writing another.
+- `vitest.config.ts` points `HOME` and `XDG_*` at a temp folder, so a test that saves settings never touches yours.
+- No wall-clock asserts and no waits for time to pass: use fake timers (`toFake: ["setTimeout", "clearTimeout"]`
+  when a component also awaits fetches), or wait for the event that ends the wait.
+- A fake model that answers every turn alike must end its reply on a question if the test reads what was spoken: a
+  reply that teaches and ends on a statement goes on with the lesson by itself, up to 12 turns.
+- Assert behaviour, not wording: a test that copies a prompt sentence or a pixel value fails on every edit and catches
+  nothing. Check the words code parses, the sections a prompt must keep, or what the user sees change.
+
+## CI
+
+`.github/workflows/ci.yml` runs on every push and pull request to main: types, lint, docs, knip, unit tests and
+`next build` on Ubuntu; unit tests on macOS and Windows; browser and replay tests in Chromium; and the Python tests
+with the OCR models downloaded from the release.
 
 ## Evals: read the trace, not the score
 

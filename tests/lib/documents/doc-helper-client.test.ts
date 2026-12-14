@@ -153,4 +153,25 @@ describe("DocHelperClient", () => {
     expect(meta.pageCount).toBe(12);
     expect(spawnImpl).toHaveBeenCalledTimes(2);
   });
+
+  it("rejects the waiting request and starts a new worker when writing to a dead worker fails", async () => {
+    const { spawnImpl, workers } = createFakeSpawn((cmd, w) => {
+      if (cmd.cmd === "inspect_doc" && cmd.filePath === "/tmp/good.pdf") {
+        w.stdout.write(`${JSON.stringify({ id: cmd.id, ok: true, format: "pdf", pageCount: 4, fileSizeBytes: 10, mtimeMs: 1 })}\n`);
+      }
+    });
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const client = new DocHelperClient({ spawnImpl, idleMs: 0 });
+    clients.push(client);
+
+    const waiting = client.inspectDoc("/tmp/first.pdf");
+    await vi.waitFor(() => expect(workers[0]?.sent).toHaveLength(1));
+    workers[0].stdin.emit("error", Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
+    await expect(waiting).rejects.toThrow(/stopped taking requests: write EPIPE/);
+    expect(error).toHaveBeenCalledWith("[DocHelperClient] could not write to the worker", { error: "write EPIPE" });
+
+    expect((await client.inspectDoc("/tmp/good.pdf")).pageCount).toBe(4);
+    expect(spawnImpl).toHaveBeenCalledTimes(2);
+    error.mockRestore();
+  });
 });

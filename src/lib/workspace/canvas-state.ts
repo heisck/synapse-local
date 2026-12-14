@@ -7,7 +7,7 @@ import { MAX_GRID_COLUMNS, placeElementsInGrid, swapElementCells, type GridCell,
 export const CANVAS_ELEMENT_KINDS = ["text", "equation", "code", "slide", "ui", "image", "video", "chart", "diagram", "quiz", "widget"] as const;
 export type CanvasElementKind = (typeof CANVAS_ELEMENT_KINDS)[number];
 /** Kinds drawn from `data` through the widget catalogue: `ui` is a whole spec, the rest one component's props. */
-export const SHORTHAND_WIDGET_TYPES: Partial<Record<CanvasElementKind, string>> = { image: "Image", video: "Video", chart: "Chart", diagram: "Diagram", quiz: "Quiz" };
+const SHORTHAND_WIDGET_TYPES: Partial<Record<CanvasElementKind, string>> = { image: "Image", video: "Video", chart: "Chart", diagram: "Diagram", quiz: "Quiz" };
 export const DATA_KINDS = new Set<CanvasElementKind>(["ui", ...(Object.keys(SHORTHAND_WIDGET_TYPES) as CanvasElementKind[])]);
 export const TEXT_SIZES = ["small", "normal", "large", "xlarge"] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];

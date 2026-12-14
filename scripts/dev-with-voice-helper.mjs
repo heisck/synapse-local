@@ -8,12 +8,13 @@ import { spawn, spawnSync } from "node:child_process";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { nextBinPath } from "./find-package-dir.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const log = (message) => console.log(`[dev] ${message}`);
 
 /**
- * Runs `app` and `helper` ({ name, command, args }) side by side. Each child leads its own process group,
+ * Runs `app` and `helper` ({ name, command, args, exitWithParent? }) side by side. Each child leads its own process group,
  * so stopping it also stops what it started (uv starts Python). Resolves with the app's exit code.
  * `stopOn` (an AbortSignal) stops both the same way Ctrl+C does, and the exit code is then 0.
  */
@@ -24,8 +25,10 @@ export function runTogether(app, helper, { stopSignals = ["SIGINT", "SIGTERM", "
   let stopping = false;
   let interrupted = false;
 
-  const start = ({ name, command, args }) => {
-    const child = spawn(command, args, { cwd: repoRoot, stdio: "inherit", detached: groups });
+  const start = ({ name, command, args, exitWithParent, env }) => {
+    // exitWithParent: the child watches a stdin pipe only we hold, so it stops if we die without cleaning up.
+    const stdio = exitWithParent ? ["pipe", "inherit", "inherit"] : "inherit";
+    const child = spawn(command, args, { cwd: repoRoot, stdio, detached: groups, ...(env ? { env } : {}) });
     running.add(child);
     started.push(child);
     child.on("error", (error) => log(`${name} could not start: ${error.message}`));
@@ -125,7 +128,8 @@ export function voiceHelperFor(port, helperPort, sttModel) {
   const model = sttModel?.trim();
   const stt = model ? ["--stt-model", model] : [];
   const extra = model === PHONON_STT_MODEL ? ["--with", PHONON_PACKAGE, "--index", CPU_TORCH_INDEX] : [];
-  return { name: "voice helper", command: "uv", args: ["run", ...extra, "voice-helper/voice-helper.py", ...origins, ...listen, ...stt] };
+  const helperArgs = ["--exit-when-stdin-closes", ...origins, ...listen, ...stt];
+  return { name: "voice helper", command: "uv", args: ["run", ...extra, "voice-helper/voice-helper.py", ...helperArgs], exitWithParent: true };
 }
 
 /**
@@ -144,8 +148,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const hasPort = extraArgs.some((arg) => arg === "--port" || arg === "-p") || process.env.PORT;
   const chosen = hasPort ? [] : ["--port", String(await findFreePort())];
   const nextArgs = ["dev", "--hostname", "127.0.0.1", ...chosen, ...extraArgs];
-  // Run Next's own script with this Node, which also works on Windows where .bin/next is a shell wrapper.
-  const app = { name: "app", command: process.execPath, args: [path.join(repoRoot, "node_modules", "next", "dist", "bin", "next"), ...nextArgs] };
+  const app = { name: "app", command: process.execPath, args: [nextBinPath(repoRoot), ...nextArgs] };
   let helper = null;
   if (process.env.SYNAPSE_SKIP_VOICE_HELPER) {
     log("SYNAPSE_SKIP_VOICE_HELPER is set; starting the app only.");

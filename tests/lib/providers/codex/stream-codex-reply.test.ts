@@ -295,6 +295,8 @@ describe("streamCodexReply", () => {
     expect(first[0]).toEqual({ type: "text-delta", text: "Turn one." });
     expect(second[0]).toEqual({ type: "text-delta", text: "Turn two." });
     expect(warm.sentRequests.map((r) => r.method)).toEqual(["initialize", "thread/start", "turn/start", "turn/start"]);
+    // Each request has its own id: a repeated id would pair the reply with the wrong request.
+    expect(warm.sentRequests.map((r) => r.id)).toEqual([1, 2, 3, 4]);
   });
 
   it("opens a spare conversation in the warm process once a prompt is accepted, and the next new conversation takes it without a new process", async () => {

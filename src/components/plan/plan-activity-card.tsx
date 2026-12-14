@@ -18,10 +18,10 @@ import {
   type TableFillActivity,
   type TableFillBlankCell,
   type TrueFalseActivity,
-  type WordClozeActivity,
 } from "@/lib/plan/plan-types";
 import { cn } from "@/lib/utils";
 import { PlanInlineText, PlanRichText } from "./plan-rich-text";
+import { seededShuffle } from "@/lib/seeded-shuffle";
 
 export interface AnswerDetailRow {
   label: string;
@@ -51,73 +51,6 @@ export function evaluateNumericAnswer(rawInput: string, item: NumericFillActivit
   if (!Number.isFinite(parsed)) return false;
   const tol = Math.max(0, item.tolerance ?? 0);
   return Math.abs(parsed - item.answer) <= tol + 1e-9;
-}
-
-/** Deterministic case-insensitive check for word-part cloze (accepts either missing chunk or full word). */
-export function evaluateWordClozeAnswer(rawInput: string, item: WordClozeActivity): boolean {
-  const cleaned = rawInput.trim().toLowerCase();
-  if (!cleaned) return false;
-  return cleaned === item.missingPart.trim().toLowerCase() || cleaned === item.fullWord.trim().toLowerCase();
-}
-
-export type ClozeSlot =
-  | { kind: "fixed"; char: string }
-  | { kind: "blank"; blankIndex: number; expected: string };
-
-/**
- * Splits a word-cloze item into inline fixed letters + editable blank slots
- * (e.g. `fullWord: "capital"`, `missingPart: "pi"` -> `c`, `a`, `[blank]`, `[blank]`, `t`, `a`, `l`).
- */
-export function buildWordClozeSlots(item: WordClozeActivity): ClozeSlot[] {
-  const word = item.fullWord.trim();
-  const missing = item.missingPart.trim();
-  const slots: ClozeSlot[] = [];
-
-  if (word && missing) {
-    const pos = word.toLowerCase().indexOf(missing.toLowerCase());
-    if (pos >= 0) {
-      for (let i = 0; i < pos; i++) slots.push({ kind: "fixed", char: word[i] });
-      for (let i = 0; i < missing.length; i++) {
-        slots.push({ kind: "blank", blankIndex: i, expected: missing[i] });
-      }
-      for (let i = pos + missing.length; i < word.length; i++) slots.push({ kind: "fixed", char: word[i] });
-      return slots;
-    }
-  }
-
-  // Fallback: map underscores in maskedDisplay to the letters of missingPart.
-  const compact = item.maskedDisplay.replace(/\s+/g, "");
-  let blankIdx = 0;
-  for (const ch of compact) {
-    if (ch === "_") {
-      slots.push({ kind: "blank", blankIndex: blankIdx, expected: missing[blankIdx] ?? "" });
-      blankIdx++;
-    } else if (ch !== "[" && ch !== "]") {
-      slots.push({ kind: "fixed", char: ch });
-    }
-  }
-  if (blankIdx > 0) return slots;
-
-  // Ultimate fallback: one blank per character of missingPart.
-  return Array.from(missing, (ch, i) => ({ kind: "blank" as const, blankIndex: i, expected: ch }));
-}
-
-/** Stable deterministic shuffle seeded from the item id so server/client hydration never diverges. */
-function stableShuffle<T>(items: readonly T[], seed: string): T[] {
-  const out = [...items];
-  let h = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  for (let i = out.length - 1; i > 0; i--) {
-    h ^= h << 13;
-    h ^= h >>> 17;
-    h ^= h << 5;
-    const j = Math.abs(h) % (i + 1);
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
 }
 
 const PAIR_COLORS = [
@@ -262,9 +195,6 @@ export function PlanActivityCard({
               onCanSubmitChange={onCanSubmitChange}
               onSubmit={submit}
             />
-          )}
-          {item.type === "word-cloze" && (
-            <WordClozeBody item={item} locked={locked} initialEvaluation={initialEvaluation} onSubmit={submit} />
           )}
           {item.type === "matching" && (
             <MatchingBody item={item} locked={locked} isCorrect={isCorrect} initialEvaluation={initialEvaluation} onSubmit={submit} />
@@ -619,154 +549,6 @@ function NumericFillBody({
   );
 }
 
-/**
- * Inline letter-slot Word Cloze:
- * Renders the word directly with interactive single-character input boxes in place of missing letters
- * (e.g. `c` `a` `[ ]` `[ ]` `t` `a` `l`) — typing auto-advances and auto-submits on the last letter.
- */
-function WordClozeBody({
-  item,
-  locked,
-  initialEvaluation,
-  onSubmit,
-}: {
-  item: WordClozeActivity;
-  locked: boolean;
-  initialEvaluation: ActivityEvaluation | null;
-  onSubmit: (r: ActivityEvaluation) => void;
-}) {
-  const slots = useMemo(() => buildWordClozeSlots(item), [item]);
-  const blankCount = useMemo(() => slots.filter((s) => s.kind === "blank").length, [slots]);
-  const [chars, setChars] = useState<string[]>(() => {
-    const blanks = slots.filter((s): s is Extract<ClozeSlot, { kind: "blank" }> => s.kind === "blank");
-    if (!initialEvaluation) return blanks.map(() => "");
-    if (initialEvaluation.correct) return blanks.map((s) => s.expected);
-    const summary = initialEvaluation.userSummary;
-    if (summary.length === slots.length) {
-      return slots
-        .map((slot, slotIdx) => (slot.kind === "blank" ? summary[slotIdx] ?? "" : null))
-        .filter((v): v is string => v !== null);
-    }
-    return blanks.map(() => "");
-  });
-  const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
-
-  const submitFilled = (nextChars: string[]) => {
-    if (locked || blankCount === 0) return;
-    if (!nextChars.every((c) => c.trim().length === 1)) return;
-    const filledString = nextChars.join("");
-    const correct = evaluateWordClozeAnswer(filledString, item);
-    const completedWord = slots
-      .map((s) => (s.kind === "fixed" ? s.char : nextChars[s.blankIndex] || "_"))
-      .join("");
-    onSubmit({
-      correct,
-      userSummary: completedWord,
-      correctSummary: item.fullWord,
-    });
-  };
-
-  const setCharAt = (blankIndex: number, raw: string) => {
-    if (locked) return;
-    const letters = raw.replace(/\s+/g, "");
-    if (!letters) {
-      setChars((prev) => {
-        const next = [...prev];
-        next[blankIndex] = "";
-        return next;
-      });
-      return;
-    }
-
-    const next = [...chars];
-    for (let i = 0; i < letters.length && blankIndex + i < blankCount; i++) {
-      next[blankIndex + i] = letters[i];
-    }
-    setChars(next);
-
-    if (blankCount > 0 && next.every((c) => c.trim().length === 1)) {
-      submitFilled(next);
-      return;
-    }
-
-    const nextFocus = Math.min(blankCount - 1, blankIndex + letters.length);
-    if (blankIndex + letters.length < blankCount) {
-      inputRefs.current[nextFocus]?.focus();
-    }
-  };
-
-  return (
-    <div className="space-y-4">
-      <PlanRichText text={item.prompt} className="text-base font-medium leading-snug text-foreground" />
-
-      <div className="flex flex-col items-start gap-3 rounded-xl border border-border bg-muted/35 p-4">
-        {/* Inline letter tiles & editable missing-letter boxes */}
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          role="group"
-          aria-label="Fill in the missing letters"
-        >
-          {slots.map((slot, idx) =>
-            slot.kind === "fixed" ? (
-              <span
-                key={`fixed-${idx}`}
-                className="flex h-11 w-9 items-center justify-center rounded-lg border border-transparent bg-background/80 font-mono text-lg font-bold text-foreground"
-              >
-                {slot.char}
-              </span>
-            ) : (
-              <input
-                key={`blank-${slot.blankIndex}`}
-                ref={(el) => {
-                  inputRefs.current[slot.blankIndex] = el;
-                }}
-                type="text"
-                inputMode="text"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                disabled={locked}
-                value={chars[slot.blankIndex] ?? ""}
-                aria-label={`Missing letter ${slot.blankIndex + 1} of ${blankCount}`}
-                onChange={(e) => setCharAt(slot.blankIndex, e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Backspace" && !chars[slot.blankIndex] && slot.blankIndex > 0) {
-                    e.preventDefault();
-                    inputRefs.current[slot.blankIndex - 1]?.focus();
-                  } else if (e.key === "ArrowLeft" && slot.blankIndex > 0) {
-                    e.preventDefault();
-                    inputRefs.current[slot.blankIndex - 1]?.focus();
-                  } else if (e.key === "ArrowRight" && slot.blankIndex < blankCount - 1) {
-                    e.preventDefault();
-                    inputRefs.current[slot.blankIndex + 1]?.focus();
-                  } else if (e.key === "Enter") {
-                    e.preventDefault();
-                    submitFilled(chars);
-                  }
-                }}
-                className={cn(
-                  "h-11 w-10 rounded-lg border-2 bg-card text-center font-mono text-lg font-bold text-foreground transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 disabled:opacity-80",
-                  locked
-                    ? chars[slot.blankIndex]?.toLowerCase() === slot.expected.toLowerCase()
-                      ? "border-emerald-500/70 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                      : "border-rose-500/70 bg-rose-500/10 text-rose-700 dark:text-rose-300"
-                    : "border-primary/45",
-                )}
-              />
-            ),
-          )}
-        </div>
-
-        {item.hint && (
-          <p className="text-xs text-muted-foreground">
-            Hint: <PlanInlineText text={item.hint} />
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function MatchingBody({
   item,
   locked,
@@ -780,7 +562,7 @@ function MatchingBody({
   initialEvaluation: ActivityEvaluation | null;
   onSubmit: (r: ActivityEvaluation) => void;
 }) {
-  const rightChoices = useMemo(() => stableShuffle(item.pairs.map((p) => p.right), `${item.id}-right`), [item.id, item.pairs]);
+  const rightChoices = useMemo(() => seededShuffle(item.pairs.map((p) => p.right), `${item.id}-right`), [item.id, item.pairs]);
   const [activeLeft, setActiveLeft] = useState<number | null>(
     initialEvaluation || item.pairs.length === 0 ? null : 0,
   );
@@ -917,7 +699,7 @@ function OrderingBody({
       const restored = initialEvaluation.details.map((d) => d.userValue).filter((v): v is string => Boolean(v));
       if (restored.length === item.correctOrder.length) return restored;
     }
-    const shuffled = stableShuffle(item.items, `${item.id}-order`);
+    const shuffled = seededShuffle(item.items, `${item.id}-order`);
     if (shuffled.length > 1 && shuffled.every((v, i) => v === item.correctOrder[i])) {
       return [shuffled[1], shuffled[0], ...shuffled.slice(2)];
     }

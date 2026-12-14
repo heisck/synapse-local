@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ArrowUp, Loader2, X } from "lucide-react";
 import { CanvasBoard } from "@/components/workspace/canvas-board";
-import { readServerSentEvents } from "@/lib/conversation/stream-conversation-turn";
+import { readServerSentEvents } from "@/lib/conversation/read-server-sent-events";
 import { detectWidgetSceneCounts, detectWidgetSceneNotes } from "@/lib/plan/plan-board-capture";
 import { playStepTap } from "@/lib/plan/plan-sounds";
 import type { ProviderId } from "@/lib/providers/detect-installed-provider-clis";
@@ -14,6 +14,7 @@ import { describeMicError } from "@/lib/voice/describe-mic-error";
 import { openNoiseSuppressedMic, transcribeSpeechUtterance } from "@/lib/voice/local-mic-vad";
 import { controlLiveWidget, waitForLiveWidgetsReady } from "@/lib/widgets/live-widgets";
 import { EMPTY_CANVAS, type CanvasState } from "@/lib/workspace/canvas-state";
+import { createValueStore, sameFields, useStoreValue, type ValueStore } from "@/lib/state/create-value-store";
 import { PlanLoadingMascot } from "./plan-loading-mascot";
 import { PlanReadingStrip } from "./plan-reading-strip";
 import { PlanRichText } from "./plan-rich-text";
@@ -207,19 +208,24 @@ export function PlanVoiceAskPill({
   );
 }
 
+interface PlanAnswer {
+  text: string;
+  canvas: CanvasState;
+}
+
 interface TurnEntry {
   role: "user" | "assistant";
   content: string;
 }
 
-export interface PlanVoiceAskController {
+interface PlanVoiceAskController {
   recording: boolean;
   transcribing: boolean;
   streaming: boolean;
   viewingAiAnswer: boolean;
   hasAiAnswer: boolean;
-  aiCanvas: CanvasState;
-  aiText: string;
+  /** The streamed answer: read it with useStoreValue in the component that shows it. */
+  answer: ValueStore<PlanAnswer>;
   aiError: string | null;
   analyserRef: RefObject<AnalyserNode | null>;
   stageRef: RefObject<HTMLDivElement | null>;
@@ -253,8 +259,8 @@ export function usePlanVoiceAsk({
   const [streaming, setStreaming] = useState(false);
   const [viewingAiAnswer, setViewingAiAnswer] = useState(false);
   const [hasAiAnswer, setHasAiAnswer] = useState(false);
-  const [aiCanvas, setAiCanvas] = useState<CanvasState>(EMPTY_CANVAS);
-  const [aiText, setAiText] = useState("");
+  // The streamed answer changes per token; only the answer stage reads it, so Plan mode does not re-render each time.
+  const [answer] = useState(() => createValueStore<PlanAnswer>({ text: "", canvas: EMPTY_CANVAS }, sameFields));
   const [aiError, setAiError] = useState<string | null>(null);
 
   const historyRef = useRef<TurnEntry[]>([]);
@@ -280,7 +286,7 @@ export function usePlanVoiceAsk({
     try { rec.source.disconnect(); } catch { /* ignore */ }
     rec.stream.getTracks().forEach((t) => t.stop());
     const sampleRate = rec.ctx.sampleRate;
-    void rec.ctx.close().catch(() => undefined);
+    void rec.ctx.close().catch((err: unknown) => console.warn("[PlanVoiceAsk] could not close the recording audio context", { error: err instanceof Error ? err.message : String(err) }));
     return { chunks: rec.chunks, sampleRate };
   }, []);
 
@@ -294,10 +300,9 @@ export function usePlanVoiceAsk({
     setStreaming(false);
     setViewingAiAnswer(false);
     setHasAiAnswer(false);
-    setAiCanvas(EMPTY_CANVAS);
-    setAiText("");
+    answer.set({ text: "", canvas: EMPTY_CANVAS });
     setAiError(null);
-  }, [stopMicResources]);
+  }, [answer, stopMicResources]);
 
   useEffect(() => () => {
     abortRef.current?.abort();
@@ -318,8 +323,7 @@ export function usePlanVoiceAsk({
       abortRef.current = controller;
 
       setAiError(null);
-      setAiCanvas(EMPTY_CANVAS);
-      setAiText("");
+      answer.set({ text: "", canvas: EMPTY_CANVAS });
       setHasAiAnswer(true);
       setViewingAiAnswer(true);
       setStreaming(true);
@@ -360,7 +364,7 @@ export function usePlanVoiceAsk({
 
           if (sse.event === "text" && typeof payload.text === "string") {
             fullReply += payload.text;
-            setAiText(fullReply);
+            answer.set((was) => ({ ...was, text: fullReply }));
           } else if (sse.event === "tool" && typeof payload.type === "string") {
             const cmd = payload as unknown as WorkspaceUiCommand;
             if (cmd.type === "set_canvas" && cmd.canvas) {
@@ -368,7 +372,7 @@ export function usePlanVoiceAsk({
                 ...cmd.canvas,
                 elements: cmd.canvas.elements.filter((el) => el.kind !== "slide"),
               };
-              setAiCanvas(cleaned);
+              answer.set((was) => ({ ...was, canvas: cleaned }));
             } else if (cmd.type === "control_element") {
               controlLiveWidget(cmd.id, {
                 ...(cmd.set ? { set: cmd.set } : {}),
@@ -386,7 +390,9 @@ export function usePlanVoiceAsk({
                 headers: { "Content-Type": "application/json" },
                 signal: controller.signal,
                 body: JSON.stringify({ requestId: cmd.requestId, scene }),
-              }).catch(() => undefined);
+              }).catch((err: unknown) => {
+                if (!controller.signal.aborted) console.warn("[PlanVoiceAsk] could not send the board measurement", { error: err });
+              });
             }
           } else if (sse.event === "error" && typeof payload.message === "string") {
             throw new Error(payload.message);
@@ -410,7 +416,7 @@ export function usePlanVoiceAsk({
         }
       }
     },
-    [workstationId, providerId, model, lessonContext, pages],
+    [answer, workstationId, providerId, model, lessonContext, pages],
   );
 
   const startRecording = useCallback(async () => {
@@ -497,8 +503,7 @@ export function usePlanVoiceAsk({
     streaming,
     viewingAiAnswer,
     hasAiAnswer,
-    aiCanvas,
-    aiText,
+    answer,
     aiError,
     analyserRef,
     stageRef,
@@ -517,21 +522,20 @@ export function usePlanVoiceAsk({
  */
 export function PlanAiAnswerStage({
   stageRef,
-  canvas,
-  text,
+  answer,
   streaming,
   onBack,
   bottomPillOverride,
   keyboardNavEnabled = true,
 }: {
   stageRef: RefObject<HTMLDivElement | null>;
-  canvas: CanvasState;
-  text: string;
+  answer: ValueStore<PlanAnswer>;
   streaming: boolean;
   onBack: () => void;
   bottomPillOverride?: ReactNode;
   keyboardNavEnabled?: boolean;
 }) {
+  const { text, canvas } = useStoreValue(answer, (value) => value);
   const visibleElements = useMemo(() => canvas.elements.filter((el) => !el.hidden), [canvas]);
   const widgetSceneCounts = useMemo(() => detectWidgetSceneCounts(canvas), [canvas]);
   const widgetSceneNotes = useMemo(() => detectWidgetSceneNotes(canvas), [canvas]);

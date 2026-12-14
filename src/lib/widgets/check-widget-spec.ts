@@ -2,14 +2,21 @@ import { autoFixSpec, validateSpec, type Spec } from "@json-render/core";
 import type { z } from "zod";
 import { WIDGET_FUNCTIONS } from "./widget-functions";
 import { BUILT_IN_WIDGET_ACTIONS, WIDGET_ACTIONS, WIDGET_COMPONENTS, WIDGET_PROP_READERS, type WidgetComponentName } from "./widget-catalog";
+import { isRecord } from "../is-record";
 
-export const WIDGET_LIMITS = { specChars: 20_000, elements: 80, errorsShown: 6 } as const;
+export const WIDGET_LIMITS = { specChars: 20_000, elements: 80, errorsShown: 6, depth: 32 } as const;
 
-export type WidgetSpecCheck = { ok: true; spec: Spec; notes: string[] } | { ok: false; error: string };
+/** True when objects or lists nest deeper than `limit`; it looks no deeper than that, so it can't run out of stack. */
+function nestsDeeperThan(value: unknown, limit: number): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  if (limit === 0) return true;
+  return Object.values(value).some((inner) => nestsDeeperThan(inner, limit - 1));
+}
+
+type WidgetSpecCheck = { ok: true; spec: Spec; notes: string[] } | { ok: false; error: string };
 
 const EXPRESSION_KEYS = ["$state", "$bindState", "$bindItem", "$item", "$index", "$cond", "$template", "$computed"];
 const ACTIONS = new Set<string>([...BUILT_IN_WIDGET_ACTIONS, ...Object.keys(WIDGET_ACTIONS)]);
-const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 /** `{ "$state": "/stack" }` and friends are resolved by the renderer at draw time, so their type can't be checked here. */
 const isExpression = (value: unknown) => isRecord(value) && Object.keys(value).some((key) => EXPRESSION_KEYS.includes(key));
 
@@ -95,6 +102,8 @@ export function checkWidgetSpec(raw: unknown): WidgetSpecCheck {
   if (!isRecord(raw) || typeof raw.root !== "string" || !isRecord(raw.elements)) {
     return { ok: false, error: 'A ui spec is {"root": "main", "elements": {"main": {"type": "Card", "props": {...}, "children": [...]}}, "state": {...}}.' };
   }
+  // Before anything walks it: a 20k-character spec can nest thousands deep, past the call stack of every walk below.
+  if (nestsDeeperThan(raw, WIDGET_LIMITS.depth)) return { ok: false, error: `The ui spec nests more than ${WIDGET_LIMITS.depth} levels deep; flatten it.` };
   const size = JSON.stringify(raw).length;
   if (size > WIDGET_LIMITS.specChars) return { ok: false, error: `The ui spec is ${size} characters; keep it under ${WIDGET_LIMITS.specChars} or split it into more boxes.` };
   const entries = Object.entries(raw.elements);

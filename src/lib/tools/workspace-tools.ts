@@ -34,11 +34,11 @@ import { describeBoxAsText, describeWidgetScene } from "../workspace/describe-bo
 import { describeScreenLayout } from "../workspace/describe-screen-layout";
 import { checkWidgetHtml } from "../widgets/check-widget-html";
 import { CANVAS_GAP_PX, columnsThatFit, packUsedRows } from "../workspace/fit-canvas-to-screen";
+import { asRecord, isRecord } from "../is-record";
 
 /** At most this many earlier boxes come back at once: about one screen. */
-export const SHOW_EARLIER_MAX = 4;
+const SHOW_EARLIER_MAX = 4;
 
-export type WorkspaceLayoutOption = VoiceLayout | "visual-only";
 
 export interface WorkspaceUiState {
   workstationId: string | null;
@@ -124,7 +124,7 @@ export interface PartPlan { id: string; title: string; shows: string }
  * characters: in p6h Haiku wrote a 652-character brief against a hard 600, was refused, called show_part on the part it
  * thought it had planned, and only then planned again. A little over the advice is a good brief, not misuse.
  */
-export const PARTS_LIMITS = { parts: 6, titleChars: 80, showsAdvisedChars: 600, showsChars: 1200 } as const;
+const PARTS_LIMITS = { parts: 6, titleChars: 80, showsAdvisedChars: 600, showsChars: 1200 } as const;
 
 /** Tools only the builder writes boxes with; the voice never sees them. */
 const BUILDER_ONLY_TOOLS: ReadonlySet<string> = new Set(["put_elements", "arrange_elements", "remove_elements", "find_images", "find_videos"]);
@@ -145,7 +145,7 @@ export function workspaceToolsForRole(role: ToolRole | undefined): readonly Cano
   return WORKSPACE_TOOLS.filter((tool) => toolAllowedForRole(tool.name, role));
 }
 
-export interface CanonicalToolSpec {
+interface CanonicalToolSpec {
   name: string;
   description: string;
   parameters: {
@@ -459,7 +459,7 @@ export const WORKSPACE_TOOLS: readonly CanonicalToolSpec[] = [
 export const SLIDES_HIDDEN_NOTE = "The learner turned the slides off, so this page is not shown: only they can show the slides again. Teach this page through your boxes, without reading the slide aloud, and turn to each next page with show_page as usual.";
 
 /** Fewer spoken characters than this after a screen change means it was not explained (a short sentence is ~60). */
-export const SPOKEN_AFTER_CHANGE_MIN_CHARS = 60;
+const SPOKEN_AFTER_CHANGE_MIN_CHARS = 60;
 /**
  * A reply ends after this many lesson parts and the next turn goes on with the lesson. Haiku broke off its reply with a
  * spoken recap and "say the word and I'll pick up at slide twenty three" after the 8th and 9th part, in both phase 7
@@ -472,7 +472,7 @@ const REPLY_ENDED = "This reply has ended; your next turn goes on with the lesso
 const UNSPOKEN_CHANGE_NOTE = "The learner was told almost nothing about what you last put on screen: only your reply's text is spoken, and your thinking is never heard. First, in plain spoken words, walk the learner through what is on screen now, naming each part as they look at it. Talk only about the subject: never about this note, your voice, or the screen catching up.";
 
 /** Limits on one control_element call, so a model can't flood the page. */
-export const CONTROL_LIMITS = { paths: 12, jsonChars: 2_000, commandChars: 40 } as const;
+const CONTROL_LIMITS = { paths: 12, jsonChars: 2_000, commandChars: 40 } as const;
 
 export interface ToolExecutionDeps {
   inspectScene?: (targetId?: string) => Promise<Record<string, unknown>>;
@@ -525,7 +525,7 @@ export interface ToolExecutionDeps {
   correctImageUrl?: (url: string) => string;
 }
 
-export interface ToolExecutionResult {
+interface ToolExecutionResult {
   ok: boolean;
   result: Record<string, unknown>;
   command?: WorkspaceUiCommand;
@@ -570,7 +570,7 @@ export function describeToolsForGenericCaller(role?: ToolRole): string {
   ].join("\n");
 }
 
-export function describeToolSignature(tool: CanonicalToolSpec): string {
+function describeToolSignature(tool: CanonicalToolSpec): string {
   const args = Object.entries(tool.parameters.properties).map(([name, raw]) => {
     const schema = raw as { type?: string; enum?: unknown[]; minimum?: number; maximum?: number; properties?: Record<string, unknown>; required?: string[]; items?: { type?: string; properties?: Record<string, unknown>; required?: string[] } };
     const optional = tool.parameters.required?.includes(name) ? "" : "?";
@@ -600,7 +600,7 @@ function decodeJsonTextArguments(spec: CanonicalToolSpec, args: Record<string, u
     const type = (spec.parameters.properties[name] as { type?: string } | undefined)?.type;
     if (typeof value !== "string" || (type !== "array" && type !== "object")) continue;
     const parsed = parseJson(value);
-    if (parsed.ok && (type === "array" ? Array.isArray(parsed.value) : isRecordLike(parsed.value))) {
+    if (parsed.ok && (type === "array" ? Array.isArray(parsed.value) : isRecord(parsed.value))) {
       decoded[name] = parsed.value;
       continue;
     }
@@ -627,11 +627,6 @@ function describeGivenText(value: unknown): string {
   return `${value.length} characters`;
 }
 
-function asRecord(raw: unknown): Record<string, unknown> {
-  return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-}
-
-const isRecordLike = (value: unknown) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
 /** Every video URL a put_elements call would show: video boxes and Video components inside ui specs. */
 export function findVideoUrls(rawItems: unknown): string[] {
@@ -658,8 +653,8 @@ function correctImageUrls(rawItems: unknown, correct: (url: string) => string): 
     const item = asRecord(raw);
     const data = asRecord(item.data);
     let next: Record<string, unknown> = data;
-    if (item.kind === "image" || (item.kind === undefined && !isRecordLike(data.elements))) next = mend(data);
-    else if (isRecordLike(data.elements)) {
+    if (item.kind === "image" || (item.kind === undefined && !isRecord(data.elements))) next = mend(data);
+    else if (isRecord(data.elements)) {
       const elements = Object.fromEntries(Object.entries(asRecord(data.elements)).map(([key, raw]) => {
         const element = asRecord(raw);
         if (element.type !== "Image") return [key, raw];
@@ -678,7 +673,7 @@ function correctImageUrls(rawItems: unknown, correct: (url: string) => string): 
 const videoElements = (data: Record<string, unknown>) => Object.values(asRecord(data.elements)).map(asRecord).filter((element) => element.type === "Video");
 
 /** A Video whose url comes from state could later point at a video YouTube was never asked about. */
-export function hasComputedVideoUrl(rawItems: unknown): boolean {
+function hasComputedVideoUrl(rawItems: unknown): boolean {
   if (!Array.isArray(rawItems)) return false;
   return rawItems.some((raw) => {
     const data = asRecord(asRecord(raw).data);
@@ -779,7 +774,7 @@ function planPartsCall(args: Record<string, unknown>, deps: ToolExecutionDeps): 
 }
 
 /** How long show_part waits for the builder before the voice talks on without the box. */
-export const PART_WAIT_MS = 20_000;
+const PART_WAIT_MS = 20_000;
 
 async function showPartCall(args: Record<string, unknown>, deps: ToolExecutionDeps): Promise<ToolExecutionResult> {
   const id = typeof args.id === "string" ? args.id : "";
@@ -1017,7 +1012,7 @@ export async function executeWorkspaceTool(
     if (!change.ok) {
       // The element keys each spec sent (no content), so a refused spec can be diagnosed from the log.
       const specKeys = toolName === "put_elements" && Array.isArray(args.elements)
-        ? Object.fromEntries(args.elements.map(asRecord).filter((item) => isRecordLike(asRecord(item.data).elements)).map((item) => [String(item.id), Object.keys(asRecord(asRecord(item.data).elements))]))
+        ? Object.fromEntries(args.elements.map(asRecord).filter((item) => isRecord(asRecord(item.data).elements)).map((item) => [String(item.id), Object.keys(asRecord(asRecord(item.data).elements))]))
         : undefined;
       // Each box's id and kind too: names the model chose, not content (2026-12-09: luna's refused slide box could not be told apart from its other boxes).
       const boxes = toolName === "put_elements" && Array.isArray(args.elements) ? args.elements.slice(0, 12).map((item) => `${String(asRecord(item).id).slice(0, 40)}:${String(asRecord(item).kind).slice(0, 12)}`) : undefined;
@@ -1469,7 +1464,7 @@ const BOX_TEXT_CHARS = { state: 200, now: 90 } as const;
  * the owner's lessons (2026-12-09) had `,,0` where the `]` closing a long `elements` list belongs, so one box per call
  * ends on `}`. Returns the arguments with `elements` holding the hides, then the listed boxes, then the one box.
  */
-export function mergeOneBoxCall(args: Record<string, unknown>): Record<string, unknown> | string {
+function mergeOneBoxCall(args: Record<string, unknown>): Record<string, unknown> | string {
   const lifted = liftHideOutOfBoxes(args);
   const { element, hide, ...rest } = lifted;
   if (element === undefined && hide === undefined) return lifted;
@@ -1490,7 +1485,7 @@ export function mergeOneBoxCall(args: Record<string, unknown>): Record<string, u
 function liftHideOutOfBoxes(args: Record<string, unknown>): Record<string, unknown> {
   const boxes = [args.element, ...(Array.isArray(args.elements) ? args.elements : [])];
   const inner = boxes.flatMap((box) => {
-    const record = box && typeof box === "object" && !Array.isArray(box) ? (box as Record<string, unknown>) : undefined;
+    const record = isRecord(box) ? box : undefined;
     return record && Array.isArray(record.hide) && record.hide.every((id) => typeof id === "string") ? [record.hide as string[]] : [];
   });
   if (!inner.length) return args;

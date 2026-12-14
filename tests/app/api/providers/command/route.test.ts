@@ -49,27 +49,6 @@ afterEach(async () => {
 });
 
 describe("PUT /api/providers/command request checks", () => {
-  it("refuses a request sent from another website with 403 and runs no command", async () => {
-    const response = await PUT(putRequest({ providerId: "claude-code", command: "/opt/claude" }, { origin: "https://evil.com" }));
-
-    expect(response.status).toBe(403);
-    expect(execFileMock).not.toHaveBeenCalled();
-    expect(existsSync(settingsFile)).toBe(false);
-  });
-
-  it("refuses a bare PUT without Origin or Sec-Fetch-Site with 403", async () => {
-    const bare = new Request(URL_UNDER_TEST, {
-      method: "PUT",
-      headers: { host: "localhost:3000", "content-type": "application/json" },
-      body: JSON.stringify({ providerId: "claude-code", command: "/opt/claude" }),
-    });
-    const response = await PUT(bare);
-
-    expect(response.status).toBe(403);
-    expect(execFileMock).not.toHaveBeenCalled();
-    expect(existsSync(settingsFile)).toBe(false);
-  });
-
   it("answers 400 for a providerId this app does not know", async () => {
     const response = await PUT(putRequest({ providerId: "gemini", command: "/opt/claude" }));
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeftRight, FileUp, Loader2, RefreshCw } from "lucide-react";
 import { SynapseMascot } from "@/components/mascot/synapse-mascot";
@@ -21,11 +21,31 @@ import { PlanLessonRunner, type NodeCompletionPayload } from "./plan-lesson-runn
 import { PlanLoadingMascot } from "./plan-loading-mascot";
 import { isEditableKeyboardTarget } from "./plan-step-dots";
 import { PlanTrailMap } from "./plan-trail-map";
+import { readServerSentEvents } from "@/lib/conversation/read-server-sent-events";
 import { PlanAiAnswerStage, PlanVoiceAskPill, usePlanVoiceAsk } from "./plan-voice-ask";
 
 /** Teaching/illustration/recap levels use Voice Mode's live measured CanvasBoard loop. */
 function usesLiveBoardRunner(kind: PlanTrailNode["kind"]): boolean {
   return kind === "lesson" || kind === "illustration" || kind === "recap";
+}
+
+/** Asks the node route for a level's content; throws the route's own error, or `fallbackError` when it gave none. */
+async function postNode(
+  workstationId: string,
+  nodeId: string,
+  body: Record<string, unknown>,
+  signal: AbortSignal,
+  fallbackError: string,
+): Promise<GeneratedNodeContent> {
+  const res = await fetch(`/api/plan/${encodeURIComponent(workstationId)}/nodes/${encodeURIComponent(nodeId)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal,
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => null)) as { content?: GeneratedNodeContent; error?: string } | null;
+  if (!res.ok || !data?.content) throw new Error(data?.error || fallbackError);
+  return data.content;
 }
 
 interface BuildStatus {
@@ -85,6 +105,15 @@ export function PlanMode({
 
   const buildAbortRef = useRef<AbortController | null>(null);
   const nodeAbortRef = useRef<AbortController | null>(null);
+  const completingRef = useRef(false);
+  // The build reads the provider and model through refs, so changing them never re-runs the load effect
+  // (which would close the open level and start a second paid build).
+  const providerIdRef = useRef(providerId);
+  const modelRef = useRef(model);
+  useEffect(() => {
+    providerIdRef.current = providerId;
+    modelRef.current = model;
+  }, [providerId, model]);
 
   const voiceAsk = usePlanVoiceAsk({
     workstationId: workstation?.id,
@@ -112,71 +141,59 @@ export function PlanMode({
     setRecapExamActive(false);
   }, [resetVoiceAsk]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (celebration) return;
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
+  // One window listener for the whole session; useEffectEvent reads the latest render's state, so a key pressed the
+  // moment the voice pill appears is never handled by a listener left over from before recording began.
+  const handlePlanKey = useEffectEvent((event: KeyboardEvent) => {
+    if (celebration) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
 
-      // While voice recording is open: Enter sends, Escape/Space cancels.
-      if (isVoiceRecording) {
-        if (event.key === "Enter" && !event.repeat) {
-          event.preventDefault();
-          void confirmVoiceSend();
-          return;
-        }
-        if (event.key === "Escape" || (event.code === "Space" && !event.repeat)) {
-          event.preventDefault();
-          cancelVoiceRecording();
-          return;
-        }
-        return;
-      }
-
-      if (event.key === "Escape") {
-        if (activeNode) {
-          leaveActiveNode();
-        } else {
-          onClose();
-        }
-        return;
-      }
-
-      if (!activeNode || isEditableKeyboardTarget(event.target)) return;
-
-      // Space toggles the mascot voice input (opens the inline voice pill without leaving the screen).
-      if (event.code === "Space" && !event.repeat) {
-        if (!isVoiceTranscribing && !isVoiceStreaming && workstation && providerId && model?.trim()) {
-          event.preventDefault();
-          void startVoiceRecording();
-        }
-        return;
-      }
-
-      // Up/Down switches between the AI answer canvas and the normal lesson/quiz once an answer exists.
-      if ((event.key === "ArrowUp" || event.key === "ArrowDown") && (hasVoiceAnswer || isVoiceStreaming) && !isVoiceTranscribing) {
+    // While voice recording is open: Enter sends, Escape/Space cancels.
+    if (isVoiceRecording) {
+      if (event.key === "Enter" && !event.repeat) {
         event.preventDefault();
-        toggleVoiceView();
+        void confirmVoiceSend();
+        return;
       }
-    };
+      if (event.key === "Escape" || (event.code === "Space" && !event.repeat)) {
+        event.preventDefault();
+        cancelVoiceRecording();
+        return;
+      }
+      return;
+    }
+
+    if (event.key === "Escape") {
+      if (activeNode) {
+        leaveActiveNode();
+      } else {
+        onClose();
+      }
+      return;
+    }
+
+    if (!activeNode || isEditableKeyboardTarget(event.target)) return;
+
+    // Space toggles the mascot voice input (opens the inline voice pill without leaving the screen).
+    if (event.code === "Space" && !event.repeat) {
+      if (!isVoiceTranscribing && !isVoiceStreaming && workstation && providerId && model?.trim()) {
+        event.preventDefault();
+        void startVoiceRecording();
+      }
+      return;
+    }
+
+    // Up/Down switches between the AI answer canvas and the normal lesson/quiz once an answer exists.
+    if ((event.key === "ArrowUp" || event.key === "ArrowDown") && (hasVoiceAnswer || isVoiceStreaming) && !isVoiceTranscribing) {
+      event.preventDefault();
+      toggleVoiceView();
+    }
+  });
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => handlePlanKey(event);
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [
-    onClose,
-    activeNode,
-    celebration,
-    workstation,
-    providerId,
-    model,
-    isVoiceRecording,
-    isVoiceTranscribing,
-    isVoiceStreaming,
-    hasVoiceAnswer,
-    startVoiceRecording,
-    cancelVoiceRecording,
-    confirmVoiceSend,
-    toggleVoiceView,
-    leaveActiveNode,
-  ]);
+  }, []);
 
   useEffect(
     () => () => {
@@ -188,6 +205,8 @@ export function PlanMode({
 
   const startBuildStream = useCallback(
     async (ws: WorkstationRecord) => {
+      const providerId = providerIdRef.current;
+      const model = modelRef.current;
       if (!providerId || !model?.trim()) {
         setError("Pick a provider and model in the workspace settings first.");
         return;
@@ -217,47 +236,35 @@ export function PlanMode({
           throw new Error(data?.error || "Failed to build learning trail.");
         }
 
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        let currentEvent = "";
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() ?? "";
-
-          for (const line of lines) {
-            if (line.startsWith("event:")) {
-              currentEvent = line.slice(6).trim();
-            } else if (line.startsWith("data:")) {
-              const payload = JSON.parse(line.slice(5).trim()) as {
-                stage?: BuildStatus["stage"];
-                message?: string;
-                extractedPages?: number;
-                mappedThroughPage?: number;
-                totalPages?: number;
-                map?: CoursePlanMap;
-              };
-              if (currentEvent === "progress" && payload.stage) {
-                setBuildStatus({
-                  stage: payload.stage,
-                  message: payload.message ?? "Building trail…",
-                  extractedPages: payload.extractedPages ?? 0,
-                  mappedThroughPage: payload.mappedThroughPage ?? 0,
-                  totalPages: payload.totalPages ?? ws.pageCount,
-                });
-              } else if ((currentEvent === "map" || currentEvent === "done") && payload.map) {
-                setMap(payload.map);
-                if (currentEvent === "done") setBuildStatus(null);
-              } else if (currentEvent === "error") {
-                throw new Error(payload.message || "Failed while building the trail.");
-              }
+        let finished = false;
+        for await (const { event, data } of readServerSentEvents(res.body)) {
+          const payload = JSON.parse(data) as {
+            stage?: BuildStatus["stage"];
+            message?: string;
+            extractedPages?: number;
+            mappedThroughPage?: number;
+            totalPages?: number;
+            map?: CoursePlanMap;
+          };
+          if (event === "progress" && payload.stage) {
+            setBuildStatus({
+              stage: payload.stage,
+              message: payload.message ?? "Building trail…",
+              extractedPages: payload.extractedPages ?? 0,
+              mappedThroughPage: payload.mappedThroughPage ?? 0,
+              totalPages: payload.totalPages ?? ws.pageCount,
+            });
+          } else if ((event === "map" || event === "done") && payload.map) {
+            setMap(payload.map);
+            if (event === "done") {
+              finished = true;
+              setBuildStatus(null);
             }
+          } else if (event === "error") {
+            throw new Error(payload.message || "Failed while building the trail.");
           }
         }
+        if (!finished) throw new Error("The trail build stopped before it finished. Open Plan again to carry on.");
       } catch (err) {
         if (!controller.signal.aborted) {
           setError(err instanceof Error ? err.message : "Failed to build the learning trail.");
@@ -265,7 +272,7 @@ export function PlanMode({
         }
       }
     },
-    [providerId, model],
+    [],
   );
 
   // Load any saved plan from disk on mount; build automatically if none exists yet.
@@ -293,6 +300,8 @@ export function PlanMode({
         if (data.map && data.map.sections.length > 0) {
           setMap(data.map);
           setInitialLoading(false);
+          // A build that stopped part-way (closed app, CLI error) carries on from its last mapped window.
+          if (data.map.status !== "ready") void startBuildStream(workstation);
         } else {
           setMap(null);
           setInitialLoading(false);
@@ -331,25 +340,13 @@ export function PlanMode({
         setLoadingNodeId(node.id);
         setError(null);
         try {
-          const res = await fetch(
-            `/api/plan/${encodeURIComponent(workstation.id)}/nodes/${encodeURIComponent(node.id)}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              signal: controller.signal,
-              body: JSON.stringify({ providerId, model: model.trim() }),
-            },
-          );
-          if (res.ok) {
-            const data = (await res.json()) as { content: GeneratedNodeContent };
-            setActiveNode(node);
-            setActiveContent(data.content);
-            return;
-          }
+          const content = await postNode(workstation.id, node.id, { providerId, model: model.trim() }, controller.signal, "Could not open the saved level.");
+          setActiveNode(node);
+          setActiveContent(content);
+          return;
         } catch (err) {
           if (controller.signal.aborted) return;
-          setError(err instanceof Error ? err.message : "Could not open cached level.");
-          return;
+          console.warn("[PlanMode] the saved level would not open, so it is built live", { nodeId: node.id, err });
         } finally {
           setLoadingNodeId(null);
         }
@@ -366,22 +363,9 @@ export function PlanMode({
     setError(null);
 
     try {
-      const res = await fetch(
-        `/api/plan/${encodeURIComponent(workstation.id)}/nodes/${encodeURIComponent(node.id)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({ providerId, model: model.trim() }),
-        },
-      );
-      if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(data?.error || "Could not prepare this level.");
-      }
-      const data = (await res.json()) as { content: GeneratedNodeContent };
+      const content = await postNode(workstation.id, node.id, { providerId, model: model.trim() }, controller.signal, "Could not prepare this level.");
       setActiveNode(node);
-      setActiveContent(data.content);
+      setActiveContent(content);
       setCachedNodeIds((prev) => (prev.includes(node.id) ? prev : [...prev, node.id]));
     } catch (err) {
       if (!controller.signal.aborted) {
@@ -393,7 +377,8 @@ export function PlanMode({
   };
 
   const handleCompleteNode = async (payload: NodeCompletionPayload) => {
-    if (!workstation || !activeNode) return;
+    if (!workstation || !activeNode || completingRef.current) return;
+    completingRef.current = true;
     try {
       const res = await fetch(`/api/plan/${encodeURIComponent(workstation.id)}/progress`, {
         method: "POST",
@@ -413,6 +398,8 @@ export function PlanMode({
       setError(err instanceof Error ? err.message : "Could not save completion.");
       setActiveNode(null);
       setActiveContent(null);
+    } finally {
+      completingRef.current = false;
     }
   };
 
@@ -436,21 +423,14 @@ export function PlanMode({
     setError(null);
 
     try {
-      const res = await fetch(
-        `/api/plan/${encodeURIComponent(workstation.id)}/nodes/${encodeURIComponent(node.id)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({ providerId, model: model.trim(), ensureActivities: true }),
-        },
+      const content = await postNode(
+        workstation.id,
+        node.id,
+        { providerId, model: model.trim(), ensureActivities: true },
+        controller.signal,
+        "Could not prepare the final mastery exam.",
       );
-      if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(data?.error || "Could not prepare the final mastery exam.");
-      }
-      const data = (await res.json()) as { content: GeneratedNodeContent };
-      setActiveContent(data.content);
+      setActiveContent(content);
       setRunnerVersion((v) => v + 1);
     } catch (err) {
       if (!controller.signal.aborted) {
@@ -476,26 +456,14 @@ export function PlanMode({
     setError(null);
 
     try {
-      const res = await fetch(
-        `/api/plan/${encodeURIComponent(workstation.id)}/nodes/${encodeURIComponent(activeNode.id)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            providerId,
-            model: model.trim(),
-            force: true,
-            ...(recapExamActive ? { ensureActivities: true } : {}),
-          }),
-        },
+      const content = await postNode(
+        workstation.id,
+        activeNode.id,
+        { providerId, model: model.trim(), force: true, ...(recapExamActive ? { ensureActivities: true } : {}) },
+        controller.signal,
+        "Could not regenerate questions.",
       );
-      if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(data?.error || "Could not regenerate questions.");
-      }
-      const data = (await res.json()) as { content: GeneratedNodeContent };
-      setActiveContent(data.content);
+      setActiveContent(content);
       setRunnerVersion((v) => v + 1);
     } catch (err) {
       if (!controller.signal.aborted) {
@@ -508,8 +476,17 @@ export function PlanMode({
 
   const handleRebuild = async () => {
     if (!workstation) return;
-    await fetch(`/api/plan/${encodeURIComponent(workstation.id)}`, { method: "DELETE" }).catch(() => undefined);
+    if (!window.confirm("Rebuild the trail? This deletes your progress and every saved level for this file.")) return;
+    const res = await fetch(`/api/plan/${encodeURIComponent(workstation.id)}`, { method: "DELETE" }).catch((err: unknown) => {
+      console.error("[PlanMode] could not delete the old trail", { workstationId: workstation.id, error: err });
+      return null;
+    });
+    if (!res?.ok) {
+      setError("Could not delete the old trail, so it was kept. Try again.");
+      return;
+    }
     setMap(null);
+    setProgress(createEmptyProgress(workstation.fingerprint));
     setCachedNodeIds([]);
     setActiveNode(null);
     setActiveContent(null);
@@ -603,8 +580,7 @@ export function PlanMode({
         {activeNode && voiceAsk.viewingAiAnswer && (
           <PlanAiAnswerStage
             stageRef={voiceAsk.stageRef}
-            canvas={voiceAsk.aiCanvas}
-            text={voiceAsk.aiText}
+            answer={voiceAsk.answer}
             streaming={voiceAsk.streaming}
             onBack={leaveActiveNode}
             bottomPillOverride={voicePill}
@@ -680,7 +656,6 @@ export function PlanMode({
               key={`${activeNode.id}-r${runnerVersion}`}
               node={activeNode}
               content={activeContent}
-              initialPhase={recapExamActive ? "activities" : undefined}
               bottomPillOverride={voicePill}
               hasSwitchButton={showSwitchButton}
               keyboardNavEnabled={!voiceAsk.viewingAiAnswer && !celebration && !voiceAsk.recording && !voiceAsk.transcribing}
@@ -768,7 +743,7 @@ export function PlanMode({
           )}
         >
           <SynapseMascot
-            pose={voiceAsk.recording ? "raise-eyebrows" : voiceAsk.transcribing || voiceAsk.streaming ? "think" : "idle"}
+            pose={voiceAsk.recording || voiceAsk.transcribing || voiceAsk.streaming ? "think" : "idle"}
             size={44}
             headOnly
             label=""

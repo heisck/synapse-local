@@ -12,7 +12,7 @@ import {
   type SpeechEngineId,
 } from "@/lib/speech/pocket-tts-client";
 
-export interface WorkspacePrefs {
+interface WorkspacePrefs {
   providerId: ProviderId;
   modelsByProvider: Partial<Record<ProviderId, string>>;
   sessionIdsByKey: Record<string, string>;

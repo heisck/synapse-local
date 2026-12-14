@@ -59,27 +59,11 @@ export interface WalkthroughStep {
   predict?: WalkthroughPredictPrompt;
 }
 
-export type PlanBeatVisual =
+export type PlanVisual =
   | { kind: "none" }
   | { kind: "ui"; spec: Spec }
   | { kind: "widget"; html: string; sceneCount: number; sceneCaptions?: string[] }
   | { kind: "walkthrough"; title: string; steps: WalkthroughStep[] };
-
-export interface PlanTeachingBeat {
-  id: string;
-  title: string;
-  /** Everyday relatable story/analogy before technical terminology. */
-  analogy?: string;
-  /** Concise explanation + academic/exam definition. */
-  explanation: string;
-  keyTerm?: string;
-  visual: PlanBeatVisual;
-}
-
-export interface PlanMemoryAnchor {
-  term: string;
-  anchor: string;
-}
 
 interface ActivityBase {
   id: string;
@@ -91,7 +75,7 @@ interface ActivityBase {
    * alongside the question on the left half of wide screens so the learner inspects the scenario,
    * diagram, table, code, or ledger without scrolling.
    */
-  visual?: PlanBeatVisual;
+  visual?: PlanVisual;
 }
 
 export interface McqActivity extends ActivityBase {
@@ -117,17 +101,6 @@ export interface NumericFillActivity extends ActivityBase {
   formatExample: string;
   /** E.g. "Enter numbers only, no commas." */
   formatHint: string;
-}
-
-export interface WordClozeActivity extends ActivityBase {
-  type: "word-cloze";
-  prompt: string;
-  fullWord: string;
-  /** E.g. "c _ m p _ l e r" or "b [ _ ] y". */
-  maskedDisplay: string;
-  /** Exact missing letters/substring the learner fills in. */
-  missingPart: string;
-  hint: string;
 }
 
 export interface MatchingActivity extends ActivityBase {
@@ -193,7 +166,6 @@ export type PlanActivityItem =
   | McqActivity
   | TrueFalseActivity
   | NumericFillActivity
-  | WordClozeActivity
   | MatchingActivity
   | OrderingActivity
   | ClassifyActivity
@@ -216,11 +188,8 @@ export interface GeneratedNodeContent {
   nodeId: string;
   kind: PlanNodeKind;
   title: string;
-  mentalModelHook: string;
-  memoryAnchors: PlanMemoryAnchor[];
   /** Browser-measured live CanvasBoard screens (used by lesson / illustration / recap levels). */
   screens?: PlanBoardScreen[];
-  beats: PlanTeachingBeat[];
   activities: PlanActivityItem[];
   summaryTakeaways: string[];
   generatedAt: string;

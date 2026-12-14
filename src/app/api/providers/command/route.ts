@@ -1,4 +1,3 @@
-import { refuseCrossSiteRequest } from "@/lib/http/find-cross-site-request-problem";
 import { detectProviderCli, findProviderCli } from "@/lib/providers/detect-installed-provider-clis";
 import { invalidateProviderModelsCache } from "@/lib/providers/list-provider-models";
 import { findProviderCommandProblem, saveProviderCommand } from "@/lib/settings/provider-command-settings";
@@ -8,8 +7,6 @@ import { findProviderCommandProblem, saveProviderCommand } from "@/lib/settings/
  * PUT { providerId, command: null } goes back to the default command.
  */
 export async function PUT(request: Request) {
-  const refused = refuseCrossSiteRequest(request, "ProviderCommandRoute");
-  if (refused) return refused;
 
   const body = (await request.json().catch(() => null)) as { providerId?: unknown; command?: unknown } | null;
   const cli = findProviderCli(typeof body?.providerId === "string" ? body.providerId : "");

@@ -84,11 +84,18 @@ beforeEach(() => {
 });
 
 describe("buildClaudeCodeArgs", () => {
-  it("asks for streamed JSON in and out with partial messages, keeps built-in tools with web pre-approved, and no user settings", () => {
+  it("asks for streamed JSON in and out with partial messages, pre-approves web, denies the shell and file edits, and no user settings", () => {
     expect(buildClaudeCodeArgs({ model: "haiku" })).toEqual([
       "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-      "--model", "haiku", "--allowedTools", "WebSearch", "WebFetch", "--strict-mcp-config", "--setting-sources", "",
+      "--model", "haiku", "--allowedTools", "WebSearch", "WebFetch",
+      "--disallowedTools", "Bash", "Edit", "Write", "NotebookEdit", "--strict-mcp-config", "--setting-sources", "",
     ]);
+  });
+
+  it("keeps the workspace tools in the allowed list, not swallowed by the denied list that follows", () => {
+    const args = buildClaudeCodeArgs({ model: "haiku", mcpConfigPath: "/tmp/mcp.json" });
+    expect(args.indexOf("mcp__synapse_workspace__*")).toBeLessThan(args.indexOf("--disallowedTools"));
+    expect(args.indexOf("mcp__synapse_workspace__*")).toBeGreaterThan(args.indexOf("--allowedTools"));
   });
 
   it("asks for low effort on turns with the workspace tools and on the talker, so the first word isn't held up by long thinking", () => {
@@ -107,7 +114,11 @@ describe("buildClaudeCodeArgs", () => {
 describe("claudeCodeWarmWorkerKey", () => {
   const base = { model: "haiku", systemPrompt: "Teach.", mcpConfigPath: "/tmp/mcp.json", workingDirectory: "/w" };
   it("is the same for the same setup, whatever session is resumed", () => {
-    expect(claudeCodeWarmWorkerKey("claude", base)).toBe(claudeCodeWarmWorkerKey("claude", { ...base }));
+    expect(claudeCodeWarmWorkerKey("claude", base)).toBe(claudeCodeWarmWorkerKey("claude", { ...base, sessionId: SESSION_ID } as typeof base));
+  });
+  it("keeps a talker turn (started with --effort low) off a worker started without it", () => {
+    const plain = { model: "haiku", systemPrompt: "Talk.", workingDirectory: "/w" };
+    expect(claudeCodeWarmWorkerKey("claude", { ...plain, talker: true })).not.toBe(claudeCodeWarmWorkerKey("claude", plain));
   });
   it("changes with anything that changes the worker's flags or folder", () => {
     const key = claudeCodeWarmWorkerKey("claude", base);

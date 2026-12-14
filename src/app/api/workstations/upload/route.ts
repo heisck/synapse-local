@@ -1,9 +1,8 @@
 import fs from "node:fs/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
-import { refuseCrossSiteRequest } from "@/lib/http/find-cross-site-request-problem";
 import { saveUploadedDocument } from "@/lib/documents/save-uploaded-document";
 import { InvalidDocumentPathError, MAX_DOCUMENT_BYTES } from "@/lib/documents/validate-local-path";
-import { getSharedPageScheduler } from "@/lib/workstations/page-scheduler";
+import { guardApiRequest } from "@/lib/http/guard-api-request";
 import { getSharedWorkstationStore } from "@/lib/workstations/workstation-store";
 
 /**
@@ -11,7 +10,8 @@ import { getSharedWorkstationStore } from "@/lib/workstations/workstation-store"
  * workstation). It is copied into Synapse's documents folder on this machine and opened as a new workstation.
  */
 export async function POST(request: Request) {
-  const refused = refuseCrossSiteRequest(request, "UploadDocument");
+  // Outside the proxy, which would cut the body at its buffer limit (src/proxy.ts), so it runs the guard itself.
+  const refused = guardApiRequest(request);
   if (refused) return refused;
   const url = new URL(request.url);
   const fileName = url.searchParams.get("fileName")?.trim();
@@ -30,7 +30,6 @@ export async function POST(request: Request) {
         await fs.rm(saved.filePath, { force: true }).catch((cleanup) => console.error("[UploadDocument] could not remove a refused upload", { cleanup }));
         throw error;
       });
-    if (workstation.active) getSharedPageScheduler().syncActiveWorkstation(workstation.id);
     console.info("[UploadDocument] saved and opened", { fileName: fileName.slice(0, 120), sizeBytes: saved.sizeBytes, durationMs: Math.round(performance.now() - started) });
     return Response.json({ workstation }, { status: 201 });
   } catch (error) {

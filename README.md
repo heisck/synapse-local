@@ -70,17 +70,7 @@ curl -fsSL https://raw.githubusercontent.com/heisck/synapse-local/main/install.s
 irm https://raw.githubusercontent.com/heisck/synapse-local/main/install.ps1 | iex
 ```
 
-### Option 3 — Native Desktop App (`.AppImage`, `.deb`, `.dmg`, `.exe`)
-
-Download the standalone desktop binary for your OS from [GitHub Releases](https://github.com/heisck/synapse-local/releases):
-
-| Platform | Installer |
-| --- | --- |
-| **Linux** | `Synapse-Local-<version>-x86_64.AppImage` or `.deb` |
-| **macOS** | `Synapse-Local-<version>-arm64.dmg` / `x64.dmg` |
-| **Windows** | `Synapse-Local-Setup-<version>-x64.exe` |
-
-### Option 4 — Don't have `npm` or `git`? Tell your AI assistant to install it
+### Option 3 — Don't have `npm` or `git`? Tell your AI assistant to install it
 
 Paste this into Claude Code, Codex, Gemini CLI, Antigravity, or Cursor:
 
@@ -139,7 +129,7 @@ npm install -g github:heisck/synapse-local
 ### 1. Live Voice Mode
 - **Hands-free conversation** powered by local **Silero VAD** (in-browser WebAssembly/ONNX) with barge-in support — interrupt the tutor naturally at any time.
 - **Local TTS & STT** via a lightweight Python sidecar managed automatically by `uv`:
-  - **Pocket TTS** (fast streaming CPU speech, ~0.45s first audio) and **Kokoro-82M** (28 voices).
+  - **Pocket TTS** (fast streaming CPU speech, ~0.45s first audio) and **Kokoro-82M** (27 voices).
   - **NVIDIA Parakeet TDT 0.6B v2** (via `onnx-asr`) for fast local speech recognition.
 - **Talk-while-building spatial canvas:** The tutor speaks immediately while drawing diagrams, charts, tables, syntax-highlighted code, KaTeX equations, live interactive HTML/SVG/JS widgets, and curated images/videos on a non-scrolling fitted viewport grid — with live browser measurement (`inspect_scene`) so the model sees and fixes any overflow or clipping itself.
 
@@ -178,40 +168,18 @@ Synapse Local runs your **own, unmodified official CLI binary**, signed in by yo
 - Full Voice Mode with local Pocket TTS / Kokoro-82M, Parakeet STT, Silero VAD barge-in, talk-while-building spatial canvas, and live `inspect_scene` self-repair.
 - Local PDF, PPTX, and image workstations with local PP-OCRv6 + layout indexing.
 - Full Plan Mode: winding scenic trail, live browser-measured lessons, inline mascot voice asking with full-screen Answer/Lesson switching, grounded interactive quizzes (10 activity types + split-screen visuals), offline Lottie celebrations, and keyboard navigation.
-- Cross-platform CLI (`synapse-local`), one-command `setup` / `update` / `doctor`, standalone app-window launch, Electron Desktop packaging, and GitHub Actions CI/Release workflows.
-- 1,540+ automated unit & component tests passing cleanly.
+- Cross-platform CLI (`synapse-local`), one-command `setup` / `update` / `doctor`, standalone app-window launch, and GitHub Actions CI/Release workflows.
+- About 1,700 automated unit and component tests, plus real-browser and saved-widget replay tests, run in CI on Linux, macOS and Windows.
 
 ### Known gaps / roadmap
 - **Live OS field checks:** `install.ps1` has been audited for Windows compatibility (including fixing Unix-only `resource` imports in Python helpers), and CI runs on Windows + macOS + Linux, but live end-to-end audio/mic tests on native macOS and Windows PowerShell 5.1 still welcome community feedback.
 - **Gemini CLI live eval:** The Gemini CLI streaming/tool adapter is unit-tested; a full live spoken lesson benchmark is pending live account runs.
 - **Kokoro streaming latency:** First-audio latency on Kokoro-82M is ~1.2 s compared to ~0.45 s on Pocket TTS; intra-phrase streaming parity for Kokoro is planned.
-- **Desktop code signing:** Linux `.AppImage`/`.deb`, macOS `.dmg`, and Windows `.exe` installers built by GitHub Releases are currently unsigned (macOS users may need Right-Click → Open on first run; Windows users may see a SmartScreen prompt).
-- **Voice helper port:** The local voice helper currently binds to `127.0.0.1:18230` (one running instance at a time).
+- **Voice helper port:** The installed app's voice helper binds to `127.0.0.1:18230`, so one copy runs at a time. A development checkout can move its helper with `SYNAPSE_VOICE_HELPER_PORT`.
 
 ---
 
-## FAQ
-
-### What is Synapse Local?
-Synapse Local is a free, open-source (AGPL-3.0) AI voice tutor that runs on your own computer. You give it a PDF, a PowerPoint deck or slide images, and it teaches the material out loud while drawing diagrams, equations and code, then builds a study trail of lessons, practice drills and exams.
-
-### Is Synapse Local free?
-Yes. Synapse Local itself is free and open source under the AGPL-3.0. The lessons are written by an AI CLI you already use, so that CLI's own plan and limits apply. Gemini CLI has a free personal Google login tier.
-
-### Do I need an API key?
-No. Synapse Local drives the official Gemini CLI, Claude Code, Codex or Antigravity CLI that you sign into yourself. It never reads, stores or forwards their login tokens.
-
-### What stays on my computer?
-Speech (text-to-speech and speech-to-text), OCR, document parsing, your progress and saved lessons all run and stay on your machine, and there is no Synapse server. The text of what you study is sent to your AI provider through your own CLI, the same as when you use that CLI directly. Finished lessons replay offline without any AI calls.
-
-### Can I build a product on Synapse Local?
-Yes, if your product is open source too. The AGPL-3.0 requires anyone who ships Synapse Local, or runs a changed copy as a service, to share their full source code under the same licence with their users. Closed, paid platforms built on it are not allowed without a separate licence from the author.
-
-### Which operating systems does it support?
-macOS, Linux and Windows. Install it with `npm install -g synapse-local@beta`, the one-line installer, or a desktop installer from [GitHub Releases](https://github.com/heisck/synapse-local/releases).
-
-### How is it different from NotebookLM or a chatbot?
-Synapse Local runs on your machine with your own AI CLI, speaks and draws at the same time in a live two-way voice conversation you can interrupt, and turns a whole slide deck into a step-by-step trail with graded practice.
+Questions (is it free, what stays on my computer, which systems it runs on) are answered in the [FAQ on the website](https://heisck.github.io/synapse-local/#faq).
 
 ---
 
@@ -227,15 +195,21 @@ npm run dev          # Starts Next.js + local voice helper together
 Run the full verification suite:
 
 ```bash
-npm test             # Unit & component tests (Vitest)
-npm run typecheck    # TypeScript check
-npm run lint         # ESLint
-npm run check:docs   # Documentation integrity check
-npm run test:browser # Real-browser Playwright component tests
-npm run desktop:build # Build native Electron desktop installer for your OS
+npm test              # Unit & component tests (Vitest)
+npm run typecheck     # TypeScript check
+npm run lint          # ESLint
+npm run check:docs    # Docs point at files and code that exist
+npm run check:unused  # No unused files, exports or packages (knip)
+npm run test:browser  # Real-browser Playwright component tests
+npm run test:replay   # Re-run saved model-made widgets in a real browser
+npm run test:python   # OCR and document helper tests (needs uv)
 ```
 
-Architecture & phase history live in [docs/BUILD.md](docs/BUILD.md) and [docs/TESTING.md](docs/TESTING.md).
+- How the parts fit: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Settings you can change with environment variables: [docs/ARCHITECTURE.md#environment-variables](docs/ARCHITECTURE.md#environment-variables)
+- Test layers and what each catches: [docs/TESTING.md](docs/TESTING.md)
+- Phases, history and what is left: [docs/BUILD.md](docs/BUILD.md)
+- Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). Reporting a security problem: [SECURITY.md](SECURITY.md). Release notes: [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

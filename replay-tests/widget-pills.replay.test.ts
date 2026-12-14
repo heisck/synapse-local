@@ -1,19 +1,16 @@
-import fs from "node:fs";
-import path from "node:path";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildWidgetDocument } from "@/lib/widgets/build-widget-document";
+import { readCorpus } from "./replay-corpus";
 
 /**
  * Models draw labels as pills (`border-radius: 999px`). On a narrow box their words wrap and the pill turns into a lumpy
  * blob (owner, p4g "1. SCANNER (LEXICAL ANALYSIS)", 2026-12-12). After the widget settles, no element still shaped as a
  * pill may hold more than one line, and the fix must not flip back and forth with the fit.
  */
-const CORPUS = path.resolve(__dirname, "corpus");
 const SIZES = [{ width: 320, height: 520 }, { width: 1200, height: 420 }];
 
-const entries = fs.readdirSync(CORPUS).filter((name) => name.endsWith(".json")).sort()
-  .map((name) => ({ name, content: (JSON.parse(fs.readFileSync(path.join(CORPUS, name), "utf-8")) as { box: { content: string } }).box.content }))
+const entries = readCorpus<{ box: { content: string } }>("corpus").map(({ name, entry }) => ({ name, content: entry.box.content }))
   .filter(({ content }) => typeof content === "string" && /border-radius:\s*(9{2,}px|[5-9]\dpx|50%)/.test(content));
 
 /** p4g's compiler_stages badge, as Gemini Hydrogen wrote it. */

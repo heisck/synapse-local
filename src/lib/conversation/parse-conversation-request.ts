@@ -5,7 +5,7 @@ const MAX_PROMPT_CHARS = 100_000;
 // No leading "-" or "..": these go to the CLI as argument values and must never look like flags or path traversal.
 const SAFE_ARGUMENT_VALUE = /^[A-Za-z0-9][\w.:/-]{0,99}$/;
 
-function isSafeArgumentValue(value: unknown): value is string {
+export function isSafeArgumentValue(value: unknown): value is string {
   return typeof value === "string" && SAFE_ARGUMENT_VALUE.test(value) && !value.includes("..");
 }
 
@@ -32,7 +32,7 @@ function readBoardSize(board: unknown): BoardSize | undefined | "invalid" {
 }
 
 /** A reply request, and what the route itself reads from it. */
-export interface ConversationRequest extends StreamProviderReplyInput {
+interface ConversationRequest extends StreamProviderReplyInput {
   /**
    * The page's next lesson reply in the same turn (phase 8 decision 13): the last reply's planned parts stay planned, so
    * a part the builder is still building is not refused as outside the plan (p11h eval).

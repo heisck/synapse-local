@@ -12,7 +12,7 @@ const CLOSE = "</brief>";
  */
 const NOTHING_TO_BUILD = /^\s*(medium\s*:\s*)?(nothing( to build)?|none)\.?\s*$/i;
 
-export interface TalkerBriefSplitter {
+interface TalkerBriefSplitter {
   /** Feed one streamed chunk; returns the text that can be spoken now (may be empty). */
   push(chunk: string): string;
   /** Call when the stream ends: the rest of the spoken text, and the brief (null when there is none or nothing to build). */

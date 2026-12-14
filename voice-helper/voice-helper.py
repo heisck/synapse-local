@@ -31,7 +31,8 @@ Run with uv, which fetches Python and every dependency on first use:
     uv run voice-helper/voice-helper.py
 
 Pass `--origin` to allow additional origins, or `--stt-model none` for TTS only.
-It listens on 127.0.0.1 only, answers only allowed origins, and serves:
+It listens on 127.0.0.1 only and answers only requests from allowed origins (none without an Origin), which keeps
+other web pages out but not a local program that sends a matching Origin. It serves:
 
     GET  /health                    what is loaded, engines, and helper version
     POST /v1/audio/speech           {"input": text, "voice": name, "engine": ...} ->
@@ -46,6 +47,7 @@ import argparse
 import inspect
 import io
 import json
+import os
 import re
 import sys
 import threading
@@ -109,6 +111,18 @@ def log(message: str) -> None:
     print(f"[VoiceHelper] {message}", flush=True)
 
 
+def exit_when_stdin_closes() -> None:
+    """The launcher holds the other end of stdin. When it dies, even by SIGKILL, the pipe closes and the
+    helper stops too, so no orphan keeps the port with an allow-list for a page that is gone."""
+    def watch() -> None:
+        while sys.stdin.buffer.read(65536):
+            pass
+        log("the launcher has gone; stopping")
+        os._exit(0)
+
+    threading.Thread(target=watch, name="launcher-watch", daemon=True).start()
+
+
 def memory_mb() -> tuple[int, int]:
     """Current RSS and peak RSS in MiB (cross-platform: Linux, macOS, Windows)."""
     peak_mb = 0
@@ -163,8 +177,11 @@ class Handler(BaseHTTPRequestHandler):
         log(f"{self.address_string()} {format % args}")
 
     def _origin_allowed(self) -> bool:
+        # A browser always sends Origin here (another port is another origin), so this stops other web pages and
+        # casual local tools. It is not a lock: a local program can send any Origin it likes, and the helper only
+        # turns text into speech and speech into text, so nothing it serves needs one.
         origin = self.headers.get("Origin")
-        return origin is None or self._known(origin)
+        return origin is not None and self._known(origin)
 
     def _known(self, origin: str) -> bool:
         return normalise_origin(origin) in self.origins
@@ -661,7 +678,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--stt-threads", type=int, default=4)
     parser.add_argument("--prefetch", action="store_true",
                         help="Download and warm up local TTS and STT models, then exit.")
+    parser.add_argument("--exit-when-stdin-closes", action="store_true",
+                        help="Stop when the launcher that started this helper goes away.")
     args = parser.parse_args(argv)
+    if args.exit_when_stdin_closes:
+        exit_when_stdin_closes()
 
     origins = args.origin or list(DEFAULT_ORIGINS)
     speak = load_speaker(args.tts_threads, args.kokoro_threads)

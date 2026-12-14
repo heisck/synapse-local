@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CanvasBoard } from "@/components/workspace/canvas-board";
-import { readServerSentEvents } from "@/lib/conversation/stream-conversation-turn";
+import { readServerSentEvents } from "@/lib/conversation/read-server-sent-events";
 import { detectWidgetSceneNotes } from "@/lib/plan/plan-board-capture";
 import { playStepTap } from "@/lib/plan/plan-sounds";
 import type { GeneratedNodeContent, PlanBoardScreen, PlanTrailNode } from "@/lib/plan/plan-types";
@@ -109,6 +109,7 @@ export function PlanBoardRunner({
           throw new Error(payload?.error || `Could not build level (${res.status}).`);
         }
 
+        let saved = false;
         for await (const sse of readServerSentEvents(res.body)) {
           if (controller.signal.aborted) break;
           const payload = JSON.parse(sse.data) as Record<string, unknown>;
@@ -139,17 +140,18 @@ export function PlanBoardRunner({
           } else if (sse.event === "text" && typeof payload.text === "string") {
             setLiveText((prev) => prev + payload.text);
           } else if (sse.event === "saved" && payload.content) {
-            const saved = payload.content as GeneratedNodeContent;
-            const captured = saved.screens ?? [];
-            setScreens(captured);
+            saved = true;
+            const content = payload.content as GeneratedNodeContent;
+            setScreens(content.screens ?? []);
             setScreenIdx(0);
             setSceneStep(1);
             setBuilding(false);
-            onSavedRef.current(saved);
+            onSavedRef.current(content);
           } else if (sse.event === "error" && typeof payload.message === "string") {
             throw new Error(payload.message);
           }
         }
+        if (!saved && !controller.signal.aborted) throw new Error("The level stopped building before it finished. Try again.");
       } catch (err) {
         if (!controller.signal.aborted) {
           setError(err instanceof Error ? err.message : "Could not build this level.");
@@ -249,7 +251,6 @@ export function PlanBoardRunner({
       nodeId: node.id,
       tier: node.milestone ? "milestone" : "lesson",
       stars: 3,
-      xpEarned: 0,
       conceptResults: node.concepts.map((concept) => ({ concept, correct: true })),
       missedConcepts: [],
     });

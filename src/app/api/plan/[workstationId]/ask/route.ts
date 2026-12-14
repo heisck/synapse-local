@@ -1,19 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { refuseCrossSiteRequest } from "@/lib/http/find-cross-site-request-problem";
 import { getSharedPageCache } from "@/lib/documents/page-cache";
-import { PROVIDER_IDS, type ProviderId } from "@/lib/providers/detect-installed-provider-clis";
+import { serverSentEventsResponse } from "@/lib/http/server-sent-events-response";
+import { isProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import { streamProviderReply } from "@/lib/providers/stream-provider-reply";
 import { getSharedWorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
 import { getSharedWorkstationStore } from "@/lib/workstations/workstation-store";
 import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
-
-function sse(event: string, data: object): Uint8Array {
-  return new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-}
-
-function isProviderId(value: unknown): value is ProviderId {
-  return typeof value === "string" && (PROVIDER_IDS as readonly string[]).includes(value);
-}
 
 const ASK_CANVAS_SYSTEM_PROMPT = [
   "PLAN FULL-SCREEN ANSWER MODE (LIVE INTERACTIVE CANVAS + BOTTOM EXPLANATION STRIP).",
@@ -33,8 +25,6 @@ const ASK_CANVAS_SYSTEM_PROMPT = [
  * `find_videos`, `data-scene` animations) with live browser viewport measurement (`inspect_scene`).
  */
 export async function POST(request: Request, context: { params: Promise<{ workstationId: string }> }) {
-  const refused = refuseCrossSiteRequest(request, "PlanAskRoute");
-  if (refused) return refused;
 
   const { workstationId } = await context.params;
   const wsStore = getSharedWorkstationStore();
@@ -67,7 +57,12 @@ export async function POST(request: Request, context: { params: Promise<{ workst
   }
 
   if (!workstation.active) {
-    await wsStore.activate(workstation.id).catch(() => undefined);
+    await wsStore.activate(workstation.id).catch((err: unknown) => {
+      console.warn("[PlanAskRoute] could not activate the workstation; page tools may miss it", {
+        workstationId: workstation.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
   }
 
   const cache = getSharedPageCache();
@@ -108,70 +103,31 @@ export async function POST(request: Request, context: { params: Promise<{ workst
   });
   sessionStore.startReply(sessionKey, { keepPlan: false });
 
-  const abortController = new AbortController();
-  const onAbort = () => abortController.abort();
-  if (request.signal.aborted) abortController.abort();
-  else request.signal.addEventListener("abort", onAbort, { once: true });
-
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      let closed = false;
-      const send = (event: string, data: object) => {
-        if (closed || abortController.signal.aborted) return;
-        try {
-          controller.enqueue(sse(event, data));
-        } catch {
-          closed = true;
-        }
-      };
-
-      const unsubscribe = sessionStore.subscribe(
-        sessionKey,
-        (command) => {
-          send("tool", command);
-        },
-        "voice",
-      );
-
-      try {
-        for await (const ev of streamProviderReply({
-          providerId,
-          model,
-          systemPrompt: ASK_CANVAS_SYSTEM_PROMPT,
-          prompt: promptParts.join("\n\n"),
-          workspaceTools: true,
-          workspaceSessionKey: sessionKey,
-          board,
-          apiBaseUrl,
-          signal: abortController.signal,
-        })) {
-          if (ev.type === "text-delta") send("text", { text: ev.text });
-          if (ev.type === "done") send("done", { durationMs: ev.durationMs });
-        }
-      } catch (err) {
-        if (!abortController.signal.aborted) {
-          console.error("[PlanAskRoute] failed", { workstationId, providerId, model, error: err });
-          send("error", { message: err instanceof Error ? err.message : "Could not get an answer." });
-        }
-      } finally {
-        unsubscribe();
-        request.signal.removeEventListener("abort", onAbort);
-        if (!closed) {
-          closed = true;
-          controller.close();
-        }
+  return serverSentEventsResponse(request, async (send, signal) => {
+    const unsubscribe = sessionStore.subscribe(sessionKey, (command) => send("tool", command), "voice");
+    try {
+      for await (const ev of streamProviderReply({
+        providerId,
+        model,
+        systemPrompt: ASK_CANVAS_SYSTEM_PROMPT,
+        prompt: promptParts.join("\n\n"),
+        workspaceTools: true,
+        workspaceSessionKey: sessionKey,
+        board,
+        apiBaseUrl,
+        signal,
+      })) {
+        if (ev.type === "text-delta") send("text", { text: ev.text });
+        if (ev.type === "done") send("done", { durationMs: ev.durationMs });
       }
-    },
-    cancel() {
-      abortController.abort();
-    },
-  });
-
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-    },
+    } catch (err) {
+      if (!signal.aborted) {
+        console.error("[PlanAskRoute] failed", { workstationId, providerId, model, error: err });
+        send("error", { message: err instanceof Error ? err.message : "Could not get an answer." });
+      }
+    } finally {
+      unsubscribe();
+      sessionStore.deleteSession(sessionKey);
+    }
   });
 }

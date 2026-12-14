@@ -11,6 +11,10 @@ describe("HighlightedCode", () => {
     expect(codeLanguage(undefined)).toBe("text");
   });
 
+  it("treats built-in object names as unknown languages, not as languages to load", () => {
+    for (const name of ["constructor", "__proto__", "toString", "hasOwnProperty"]) expect(codeLanguage(name)).toBe("text");
+  });
+
   it("shows the code at once, then with colours, labelled with its language", async () => {
     const { container } = render(<HighlightedCode code={"td { padding: 15px; }"} language="css" />);
     expect(container.textContent).toContain("td { padding: 15px; }");

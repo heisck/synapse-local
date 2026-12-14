@@ -1,9 +1,11 @@
 import { execFile } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { createOneAtATimeQueue } from "../files/run-one-at-a-time";
+import { writeFileAtomic } from "../files/write-file-atomic";
 import type { ProviderId } from "./detect-installed-provider-clis";
+import { resolveCliLaunch } from "./resolve-cli-launch";
 
 export interface ProviderModel {
   id: string;
@@ -16,7 +18,7 @@ export interface ProviderModelList {
   source: "cli" | "aliases";
 }
 
-export interface ListProviderModelsOptions {
+interface ListProviderModelsOptions {
   cliVersion?: string | null;
   forceRefresh?: boolean;
   /** How old a cached list can get before a background refresh runs (default 5 minutes). */
@@ -56,10 +58,11 @@ const DEFAULT_REFRESH_AFTER_MS = 5 * 60_000;
 const SAFE_MODEL_ID = /^[\w.:/-]+$/;
 
 const memoryCaches = new Map<string, ProviderModelsCache>();
-const cacheWriteQueues = new Map<string, Promise<void>>();
+const runCacheWrite = createOneAtATimeQueue();
 const inflightRefreshes = new Map<string, Promise<ProviderModelList | null>>();
 
-export function getProviderModelsCachePath(): string {
+// The cache lives in the user's cache folder, never in the app, so its reads and writes are marked for the build not to trace.
+function getProviderModelsCachePath(): string {
   const cacheHome = process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache");
   return path.join(cacheHome, "synapse-local", "provider-models-cache.json");
 }
@@ -128,7 +131,8 @@ export function parseAntigravityModelsOutput(output: string): ProviderModel[] {
 
 function runModelsCommand(command: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(command, args, { timeout: LIST_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) =>
+    const launch = resolveCliLaunch(command, args);
+    execFile(launch.file, launch.args, { timeout: LIST_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) =>
       error ? reject(error) : resolve(stdout),
     );
   });
@@ -140,7 +144,7 @@ const MODEL_LISTERS: Partial<Record<ProviderId, { args: string[]; parse: (output
 };
 
 async function readCacheFile(cachePath: string): Promise<ProviderModelsCache> {
-  const resolved = path.resolve(cachePath);
+  const resolved = path.resolve(/*turbopackIgnore: true*/ cachePath);
   const existing = memoryCaches.get(resolved);
   if (existing) return existing;
 
@@ -161,22 +165,12 @@ async function readCacheFile(cachePath: string): Promise<ProviderModelsCache> {
 }
 
 function enqueueCacheWrite(cachePath: string, update: (cache: ProviderModelsCache) => void): Promise<void> {
-  const resolved = path.resolve(cachePath);
-  const previous = cacheWriteQueues.get(resolved) ?? Promise.resolve();
-  const next = previous
-    .catch(() => undefined)
-    .then(async () => {
-      const cache = { ...(await readCacheFile(resolved)) };
-      update(cache);
-      memoryCaches.set(resolved, cache);
-      await mkdir(path.dirname(resolved), { recursive: true });
-      const tempPath = `${resolved}.${process.pid}.${randomUUID()}.tmp`;
-      await writeFile(tempPath, `${JSON.stringify(cache, null, 2)}\n`, "utf8");
-      await rename(tempPath, resolved);
-    });
-  cacheWriteQueues.set(resolved, next);
-  return next.finally(() => {
-    if (cacheWriteQueues.get(resolved) === next) cacheWriteQueues.delete(resolved);
+  const resolved = path.resolve(/*turbopackIgnore: true*/ cachePath);
+  return runCacheWrite(resolved, async () => {
+    const cache = { ...(await readCacheFile(resolved)) };
+    update(cache);
+    memoryCaches.set(resolved, cache);
+    await writeFileAtomic(resolved, `${JSON.stringify(cache, null, 2)}\n`);
   });
 }
 
@@ -185,7 +179,7 @@ export async function invalidateProviderModelsCache(
   providerId?: ProviderId,
   cachePath = getProviderModelsCachePath(),
 ): Promise<void> {
-  const resolved = path.resolve(cachePath);
+  const resolved = path.resolve(/*turbopackIgnore: true*/ cachePath);
   if (!providerId) {
     memoryCaches.delete(resolved);
     await enqueueCacheWrite(resolved, (cache) => {
@@ -207,7 +201,7 @@ async function fetchAndStoreModels(
   const lister = MODEL_LISTERS[providerId];
   if (!lister) return null;
 
-  const key = `${path.resolve(cachePath)}:${providerId}:${command}`;
+  const key = `${path.resolve(/*turbopackIgnore: true*/ cachePath)}:${providerId}:${command}`;
   const existing = inflightRefreshes.get(key);
   if (existing) return existing;
 

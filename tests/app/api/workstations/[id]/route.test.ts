@@ -71,9 +71,7 @@ describe("PATCH /api/workstations/[id]", () => {
     expect((await res.json()).error).toMatch(message);
   });
 
-  it("answers 404 for an unknown workstation and 403 for another site", async () => {
+  it("answers 404 for an unknown workstation", async () => {
     expect((await patch({ pinned: true }, "ws-missing")).status).toBe(404);
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect((await patch({ pinned: true }, "ws-1", { ...HEADERS, origin: "https://evil.example" })).status).toBe(403);
   });
 });

@@ -2,6 +2,7 @@ import { defineCatalog } from "@json-render/core";
 import { schema } from "@json-render/react/schema";
 import { z } from "zod";
 import { checkPublicHttpsUrl, readVideoSource } from "./check-media-url";
+import { isRecord } from "../is-record";
 
 const tone = z.enum(["normal", "muted", "info", "success", "warning", "danger"]);
 const gap = z.enum(["sm", "md", "lg"]);
@@ -14,7 +15,7 @@ const checkedUrl = (check: (raw: unknown) => { ok: boolean; error?: string }) =>
   });
 const webUrl = checkedUrl(checkPublicHttpsUrl);
 /** Chart colours: 8 fixed-order slots, validated for both themes; scatter is capped at 3 series (all-pairs rule). */
-export const CHART_SERIES_MAX = { default: 8, scatter: 3 } as const;
+const CHART_SERIES_MAX = { default: 8, scatter: 3 } as const;
 
 const chartProps = z.object({
   type: z.enum(["bar", "line", "area", "pie", "scatter"]),
@@ -39,7 +40,7 @@ const chartProps = z.object({
  * (or `yKey`), as Recharts takes them, and one list of `values` (its `unit` becomes the y label). Sent 10 and 3 times in
  * the 2026-12-09 evals, each refused and retried. Values are passed as sent, so a wrong type is still refused.
  */
-export function readOtherChartShapes(raw: Record<string, unknown>): Record<string, unknown> {
+function readOtherChartShapes(raw: Record<string, unknown>): Record<string, unknown> {
   const props = readChartNamesFromOtherLibraries(raw);
   if (props.series !== undefined) return props;
   const { data, xKey, yKeys, yKey, ...rest } = props;
@@ -76,18 +77,15 @@ function readChartNamesFromOtherLibraries(props: Record<string, unknown>): Recor
   }
   if (read.series === undefined && Array.isArray(read.datasets)) {
     const { datasets, ...rest } = read;
-    read = { ...rest, series: datasets.map((set) => (isPlainObject(set) ? { name: set.label ?? set.name ?? "value", values: set.data ?? set.values } : set)) };
+    read = { ...rest, series: datasets.map((set) => (isRecord(set) ? { name: set.label ?? set.name ?? "value", values: set.data ?? set.values } : set)) };
   }
-  if (Array.isArray(read.series) && read.series.some((one) => isPlainObject(one) && one.values === undefined && Array.isArray(one.data))) {
-    read = { ...read, series: read.series.map((one) => (isPlainObject(one) && one.values === undefined && Array.isArray(one.data) ? (({ data, ...kept }) => ({ ...kept, values: data }))(one) : one)) };
+  if (Array.isArray(read.series) && read.series.some((one) => isRecord(one) && one.values === undefined && Array.isArray(one.data))) {
+    read = { ...read, series: read.series.map((one) => (isRecord(one) && one.values === undefined && Array.isArray(one.data) ? (({ data, ...kept }) => ({ ...kept, values: data }))(one) : one)) };
   }
   if (read.type === undefined && read.kind === undefined && (read.series !== undefined || read.values !== undefined || read.data !== undefined)) read = { ...read, type: "bar" };
   return read;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
 
 function readLabelValueRow(row: Record<string, unknown>): { label: unknown; value: unknown } | null {
   const label = row.label ?? row.name ?? row.x ?? row.category;
@@ -99,7 +97,7 @@ function readLabelValueRow(row: Record<string, unknown>): { label: unknown; valu
  * Diagram edges sent as pairs (`["a", "b"]` or `["a", "b", "label"]`) and nodes sent as bare names, read as the
  * objects the schema takes (Sonnet sent pairs in the owner's 2026-12-10 lesson and was refused three times).
  */
-export function readOtherDiagramShapes(props: Record<string, unknown>): Record<string, unknown> {
+function readOtherDiagramShapes(props: Record<string, unknown>): Record<string, unknown> {
   let read = props;
   if (Array.isArray(read.nodes) && read.nodes.some((node) => typeof node === "string")) {
     read = { ...read, nodes: read.nodes.map((node) => (typeof node === "string" ? { id: node, label: node } : node)) };

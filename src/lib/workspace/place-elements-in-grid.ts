@@ -14,9 +14,9 @@ export interface GridSize {
 export const MAX_GRID_COLUMNS = 6;
 
 /** What a caller may ask for: any part of the cell may be missing or malformed (it comes from a model). */
-export type RequestedCell = Partial<Record<keyof GridCell, unknown>>;
+type RequestedCell = Partial<Record<keyof GridCell, unknown>>;
 
-export interface GridPlacement {
+interface GridPlacement {
   /** Rows may exceed the requested grid when elements need more room; the canvas then scrolls. */
   grid: GridSize;
   cells: Map<string, GridCell>;

@@ -4,10 +4,10 @@
  * they can speak about what is actually on screen.
  */
 import type { CanvasElement } from "./canvas-state";
+import { asRecord as record } from "../is-record";
 
 /** Props that hold words the learner reads; other props (urls, colours, sizes, page HTML) are skipped. */
 const WORD_PROPS = new Set(["title", "text", "label", "labels", "value", "tex", "caption", "alt", "question", "options", "steps", "items", "columns", "rows", "nodes", "questions", "code"]);
-const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 
 function readPointer(state: unknown, pointer: string): unknown {
   return pointer.split("/").filter(Boolean).reduce<unknown>((node, key) => (node && typeof node === "object" ? (node as Record<string, unknown>)[key.replace(/~1/g, "/").replace(/~0/g, "~")] : undefined), state);

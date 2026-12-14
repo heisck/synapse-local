@@ -42,10 +42,32 @@ export type ProviderReplyEvent =
   | { type: "tool-finished" }
   | { type: "done"; sessionId: string | null; durationMs: number };
 
+/** What a provider's line parser reports; every adapter maps its CLI's own events to these. */
+export type ProviderCliStreamLine =
+  | { kind: "session-started"; sessionId: string }
+  | { kind: "text-delta"; text: string }
+  | StreamedToolInputLine
+  | { kind: "finished"; sessionId: string | null; isError: boolean; resultText: string; durationMs: number };
+
+/** A tool call's input as it streams in, then the moment its result goes back (decision 20; Claude Code only). */
+export type StreamedToolInputLine =
+  | { kind: "tool-input-start"; tool: string }
+  | { kind: "tool-input-delta"; json: string }
+  | { kind: "tool-finished" };
+
 /** A failure the user should see as-is (CLI missing, unknown model, provider error). */
 export class ProviderReplyError extends Error {
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
     this.name = "ProviderReplyError";
+  }
+}
+
+/** Parses one line of a CLI's JSON stream. A line that is not JSON throws, naming the CLI and showing its start. */
+export function parseJsonStreamLine<T>(line: string, cliName: string): T {
+  try {
+    return JSON.parse(line) as T;
+  } catch (error) {
+    throw new SyntaxError(`${cliName} stream line is not JSON: ${JSON.stringify(line.slice(0, 120))}`, { cause: error });
   }
 }

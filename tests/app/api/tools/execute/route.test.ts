@@ -82,4 +82,17 @@ describe("POST /api/tools/execute", () => {
       info.mockRestore();
     }
   });
+
+  it("refuses a session key that is not a plain name, before touching any session", async () => {
+    for (const sessionKey of ["../../etc", "-flag", "x".repeat(101), 42]) {
+      const res = await POST(
+        new Request("http://127.0.0.1:3000/api/tools/execute", {
+          method: "POST",
+          headers: { host: "127.0.0.1:3000", "x-synapse-tool-token": getToolExecToken() },
+          body: JSON.stringify({ sessionKey, name: "set_screen_sharing", arguments: { enabled: true } }),
+        }),
+      );
+      expect(res.status, String(sessionKey)).toBe(400);
+    }
+  });
 });

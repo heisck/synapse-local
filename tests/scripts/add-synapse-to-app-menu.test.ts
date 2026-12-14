@@ -28,8 +28,8 @@ const target = (overrides: Partial<ReturnType<typeof launchTarget>> = {}) => ({
   node: "/opt/node 22/bin/node",
   bin: "/home/a b/synapse-local/bin/synapse-local.mjs",
   root: "/home/a b/synapse-local",
-  iconPng: "/home/a b/synapse-local/desktop/icons/synapse-local.png",
-  iconIco: "/home/a b/synapse-local/desktop/icons/synapse-local.ico",
+  iconPng: "/home/a b/synapse-local/public/icons/synapse-local.png",
+  iconIco: "/home/a b/synapse-local/public/icons/synapse-local.ico",
   ...overrides,
 });
 
@@ -62,7 +62,7 @@ describe("generated launchers", () => {
   it("writes a Linux entry that starts node on the CLI with the menu flag, no terminal, and the app icon", () => {
     const entry = linuxDesktopEntry(target());
     expect(entry).toContain('Exec="/opt/node 22/bin/node" "/home/a b/synapse-local/bin/synapse-local.mjs" "--from-app-menu"');
-    expect(entry).toContain("Icon=/home/a b/synapse-local/desktop/icons/synapse-local.png");
+    expect(entry).toContain("Icon=/home/a b/synapse-local/public/icons/synapse-local.png");
     expect(entry).toContain("Terminal=false");
     expect(entry.startsWith("[Desktop Entry]\n")).toBe(true);
   });

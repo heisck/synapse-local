@@ -72,20 +72,12 @@ describe("authorPlanNode & sanitizers", () => {
       ),
     ).toBeNull();
 
-    // Single-word cloze passes; multi-word sentence blank is rejected.
+    // A type the prompt never asks for (the removed word-cloze) is dropped.
     expect(
       sanitizeActivityItem(
         { type: "word-cloze", prompt: "Complete term", fullWord: "compiler", maskedDisplay: "com___er", missingPart: "pil", hint: "3 letters" },
         "q3",
         "Compiler",
-      ),
-    ).toMatchObject({ type: "word-cloze", missingPart: "pil" });
-
-    expect(
-      sanitizeActivityItem(
-        { type: "word-cloze", prompt: "Complete sentence", fullWord: "a whole sentence", maskedDisplay: "___", missingPart: "two words", hint: "" },
-        "q4",
-        "Bad",
       ),
     ).toBeNull();
 
@@ -192,21 +184,22 @@ describe("authorPlanNode & sanitizers", () => {
     expect(biased.map((b) => b.id)).toEqual(["mcq-biased"]);
   });
 
-  it("drops malformed widget scripts gracefully instead of crashing a lesson", () => {
+  it("drops a question's malformed widget visual but keeps the question and a valid walkthrough", () => {
     const clean = sanitizeGeneratedNode(SAMPLE_NODE, {
       title: "Stacks",
-      mentalModelHook: "Like a pile of dinner plates.",
-      beats: [
+      activities: [
         {
-          id: "b1",
-          title: "Broken script fallback",
-          explanation: "Push adds to the top.",
+          type: "true-false",
+          statement: "Push adds to the top.",
+          answer: true,
+          explanation: "LIFO.",
           visual: { kind: "widget", html: "<script>function broken( {</script><div>x</div>", sceneCount: 2 },
         },
         {
-          id: "b2",
-          title: "Valid walkthrough",
-          explanation: "Trace push(5) then pop().",
+          type: "true-false",
+          statement: "pop() after push(5) returns 5.",
+          answer: true,
+          explanation: "Last in, first out.",
           visual: {
             kind: "walkthrough",
             title: "Stack Trace",
@@ -214,14 +207,11 @@ describe("authorPlanNode & sanitizers", () => {
           },
         },
       ],
-      activities: [],
-      memoryAnchors: [{ term: "LIFO", anchor: "Last In, First Out — like the last plate placed on top." }],
     });
 
-    expect(clean.beats).toHaveLength(2);
-    expect(clean.beats[0].visual.kind).toBe("none");
-    expect(clean.beats[1].visual.kind).toBe("walkthrough");
-    expect(clean.memoryAnchors[0].term).toBe("LIFO");
+    expect(clean.activities).toHaveLength(2);
+    expect(clean.activities[0].visual).toBeUndefined();
+    expect(clean.activities[1].visual?.kind).toBe("walkthrough");
   });
 
   it("scales exam question count strictly within 15 to 30", () => {
@@ -270,10 +260,7 @@ describe("authorPlanNode & sanitizers", () => {
 
     const callModelJson = vi.fn(async () => ({
       title: "Stacks & LIFO",
-      mentalModelHook: "Think of stacked trays.",
-      beats: [{ id: "b1", title: "Push", explanation: "Adds an item on top.", visual: { kind: "none" } }],
       activities: [{ id: "a1", type: "true-false", concept: "Stack", statement: "Stacks are FIFO.", answer: false, explanation: "Stacks are LIFO." }],
-      memoryAnchors: [],
       summaryTakeaways: ["Stacks remove the most recently added item first."],
     }));
 
@@ -291,7 +278,7 @@ describe("authorPlanNode & sanitizers", () => {
       ]),
     });
 
-    expect(first.beats).toHaveLength(1);
+    expect(first.activities).toHaveLength(1);
     expect(callModelJson).toHaveBeenCalledTimes(1);
 
     // Second call must hit disk cache with zero AI calls!
@@ -336,8 +323,6 @@ describe("authorPlanNode & sanitizers", () => {
       nodeId: lessonNode.id,
       kind: "lesson",
       title: "Stacks & LIFO",
-      mentalModelHook: "Stack of plates.",
-      memoryAnchors: [],
       screens: [
         {
           id: "s1",
@@ -347,7 +332,6 @@ describe("authorPlanNode & sanitizers", () => {
           widgetScenes: {},
         },
       ],
-      beats: [],
       activities: [],
       summaryTakeaways: ["LIFO order means last in, first out."],
       generatedAt: "2026-12-12T00:00:00.000Z",
@@ -356,8 +340,6 @@ describe("authorPlanNode & sanitizers", () => {
       nodeId: recapNode.id,
       kind: "recap",
       title: "Final Course Recap",
-      mentalModelHook: "All linear structures connected.",
-      memoryAnchors: [],
       screens: [
         {
           id: "recap-s1",
@@ -367,7 +349,6 @@ describe("authorPlanNode & sanitizers", () => {
           widgetScenes: {},
         },
       ],
-      beats: [],
       activities: [],
       summaryTakeaways: [],
       generatedAt: "2026-12-12T00:00:00.000Z",
@@ -420,12 +401,11 @@ describe("authorPlanNode & sanitizers", () => {
       expect(req.prompt).toContain("<what_was_taught>");
       expect(req.prompt).toContain("Push places an item on top");
       if (drillCalls === 1) {
-        return { title: "Stacks Drill", beats: [], activities: [makeTf(1), makeTf(2)] };
+        return { title: "Stacks Drill", activities: [makeTf(1), makeTf(2)] };
       }
       expect(req.prompt).toContain("QUALITY REPAIR REQUIRED");
       return {
         title: "Stacks Drill",
-        beats: [],
         activities: [makeTf(1), makeTf(2), makeTf(3), makeTf(4), makeTf(5), makeTf(6)],
       };
     });
@@ -458,7 +438,6 @@ describe("authorPlanNode & sanitizers", () => {
       store,
       callModelJson: vi.fn(async () => ({
         title: "Final Course Recap",
-        beats: [],
         activities: Array.from({ length: 8 }, (_, i) => makeTf(i + 1)),
       })) as never,
       extractPages: vi.fn(async (_w, opts) => [

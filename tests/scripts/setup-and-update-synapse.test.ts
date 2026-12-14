@@ -2,9 +2,9 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { ensureOcrModels, hasOcrModelsAt, OCR_MODEL_FILES, parseSetupArgs } from "../../scripts/setup-synapse.mjs";
-import { checkForUpdateNotice, compareSemver } from "../../scripts/update-synapse.mjs";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ensureOcrModels, ensureProviderCli, hasOcrModelsAt, OCR_MODEL_FILES, parseSetupArgs } from "../../scripts/setup-synapse.mjs";
+import { checkForUpdateNotice, compareSemver, pickUpdateVersion } from "../../scripts/update-synapse.mjs";
 
 const tempDirs: string[] = [];
 function makeTempDir() {
@@ -76,7 +76,7 @@ describe("synapse-local CLI, setup, and update helpers", () => {
     let fetchCalls = 0;
     const mockFetch = async () => {
       fetchCalls++;
-      return new Response(JSON.stringify({ version: "0.2.0" }), { status: 200 });
+      return new Response(JSON.stringify({ latest: "0.2.0" }), { status: 200 });
     };
 
     const first = await checkForUpdateNotice({
@@ -97,6 +97,26 @@ describe("synapse-local CLI, setup, and update helpers", () => {
     });
     expect(second).toContain("0.1.0 -> 0.2.0");
     expect(fetchCalls).toBe(1);
+  });
+
+  it("moves a beta install to the newer of latest and beta, and a stable install only along latest", () => {
+    expect(pickUpdateVersion({ latest: "0.1.0-beta.2", beta: "0.1.0-beta.3" }, "0.1.0-beta.2")).toBe("0.1.0-beta.3");
+    expect(pickUpdateVersion({ latest: "0.2.0", beta: "0.2.0-beta.1" }, "0.1.0-beta.2")).toBe("0.2.0");
+    expect(pickUpdateVersion({ latest: "0.2.0", beta: "0.3.0-beta.1" }, "0.2.0")).toBe("0.2.0");
+    expect(pickUpdateVersion({ beta: "not a version" }, "0.1.0-beta.1")).toBeNull();
+    expect(pickUpdateVersion(null, "0.1.0")).toBeNull();
+  });
+
+  it("installs no provider CLI unasked when there is no terminal to ask in (curl | bash)", async () => {
+    vi.stubEnv("PATH", "");
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      expect(await ensureProviderCli({ interactive: false, platform: "linux" })).toEqual([]);
+      expect(log.mock.calls.flat().join("\n")).toMatch(/no terminal to ask in/);
+    } finally {
+      log.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("runs bin/synapse-local.mjs --version and --help cleanly", () => {

@@ -1,4 +1,4 @@
-import { refuseCrossSiteRequest } from "@/lib/http/find-cross-site-request-problem";
+import { SERVER_SENT_EVENTS_HEADERS, serverSentEvent } from "@/lib/http/server-sent-events-response";
 import { ProviderReplyError } from "@/lib/providers/provider-reply-stream-types";
 import { streamProviderReply } from "@/lib/providers/stream-provider-reply";
 import { parseConversationRequest } from "@/lib/conversation/parse-conversation-request";
@@ -7,17 +7,11 @@ import { createTalkerBriefSplitter } from "@/lib/conversation/split-talker-brief
 import { createStreamedCanvasPreviewer } from "@/lib/workspace/preview-streamed-canvas";
 import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
 
-function serverSentEvent(event: "text" | "tool" | "brief" | "done" | "error", data: object): Uint8Array {
-  return new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-}
-
 /**
  * Streams the reply as server-sent events: `text` / `tool` (silent UI commands), then `done` or `error`. A talker turn
  * (decision 16) sends a `brief` for the builder just before `done`; the brief never appears in `text`.
  */
 export async function POST(request: Request) {
-  const refused = refuseCrossSiteRequest(request, "ConversationStreamRoute");
-  if (refused) return refused;
 
   const body = await request.json().catch(() => null);
   const input = parseConversationRequest(body);
@@ -120,7 +114,5 @@ export async function POST(request: Request) {
     },
   });
 
-  return new Response(stream, {
-    headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform" },
-  });
+  return new Response(stream, { headers: SERVER_SENT_EVENTS_HEADERS });
 }

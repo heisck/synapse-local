@@ -68,7 +68,7 @@
         { "@type": "Question", "name": "Is Synapse Local free?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Synapse Local is free and open source under the GNU AGPL-3.0. The lessons are written by an AI CLI you already use, so that CLI's own plan and limits apply. Gemini CLI has a free personal Google login tier." } },
         { "@type": "Question", "name": "Do I need an API key?", "acceptedAnswer": { "@type": "Answer", "text": "No. Synapse Local drives the official Gemini CLI, Claude Code, Codex or Antigravity CLI that you sign into yourself. It never reads, stores or forwards their login tokens." } },
         { "@type": "Question", "name": "What stays on my computer?", "acceptedAnswer": { "@type": "Answer", "text": "Speech, OCR, document parsing, your progress and saved lessons all run and stay on your machine, and there is no Synapse server. The text of what you study is sent to your AI provider through your own CLI, the same as when you use that CLI directly. Finished lessons replay offline without any AI calls." } },
-        { "@type": "Question", "name": "Which operating systems does it support?", "acceptedAnswer": { "@type": "Answer", "text": "macOS, Linux and Windows. Install it with npm install -g synapse-local@beta, the one-line installer, or a desktop installer from GitHub Releases." } },
+        { "@type": "Question", "name": "Which operating systems does it support?", "acceptedAnswer": { "@type": "Answer", "text": "macOS, Linux and Windows. Install it with npm install -g synapse-local@beta or the one-line installer." } },
         { "@type": "Question", "name": "Can I build a product on Synapse Local?", "acceptedAnswer": { "@type": "Answer", "text": "Yes, if your product is open source too. The GNU AGPL-3.0 requires anyone who ships Synapse Local, or runs a changed copy as a service, to share their full source code under the same licence with their users. Closed, paid platforms built on it need a separate licence from the author." } },
         { "@type": "Question", "name": "How is it different from NotebookLM or a chatbot?", "acceptedAnswer": { "@type": "Answer", "text": "Synapse Local runs on your machine with your own AI CLI, speaks and draws at the same time in a live two-way voice conversation you can interrupt, and turns a whole slide deck into a step-by-step trail with graded practice." } }
       ]
@@ -374,8 +374,6 @@
           <pre><code id="cmd-sh">curl -fsSL https://raw.githubusercontent.com/heisck/synapse-local/main/install.sh | bash</code><button class="copy" type="button" data-copy="cmd-sh" aria-label="Copy macOS and Linux installer command">Copy</button></pre>
           <p class="os">Installer script, Windows PowerShell</p>
           <pre><code id="cmd-ps">irm https://raw.githubusercontent.com/heisck/synapse-local/main/install.ps1 | iex</code><button class="copy" type="button" data-copy="cmd-ps" aria-label="Copy Windows installer command">Copy</button></pre>
-          <p class="os">Desktop installers (AppImage, deb, dmg, exe), not code-signed yet</p>
-          <a href="https://github.com/heisck/synapse-local/releases">Download from GitHub Releases</a>
         </div>
       </details>
       <p class="works-with">Works with your <strong>Gemini CLI</strong> (free tier with a personal Google login), <strong>Claude Code</strong>, <strong>Codex</strong> or <strong>Antigravity</strong>.</p>
@@ -426,7 +424,7 @@
         </details>
         <details>
           <summary>Which operating systems does it support?</summary>
-          <p>macOS, Linux and Windows. Install it with <code>npm install -g synapse-local@beta</code>, the installer script, or a desktop installer from GitHub Releases.</p>
+          <p>macOS, Linux and Windows. Install it with <code>npm install -g synapse-local@beta</code> or the installer script.</p>
         </details>
         <details>
           <summary>Can I build a product on it?</summary>

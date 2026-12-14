@@ -7,7 +7,7 @@
  * Cues to one box held at the same point of the speech run at least this far apart, so a scene cued with no words
  * before it is still seen (2026-12-09: Sonnet cued four compiler stages back to back and they flashed by as one).
  */
-export const SAME_POINT_CUE_GAP_S = 2.5;
+const SAME_POINT_CUE_GAP_S = 2.5;
 
 export class SpeechTimedControls {
   private held: Array<{ at: number; run: () => void; box?: string; lead?: number }> = [];

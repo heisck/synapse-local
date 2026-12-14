@@ -98,6 +98,22 @@ describe("transcribeWhileSpeaking", () => {
     expect(transcribe).toHaveBeenCalledTimes(2);
   });
 
+  it("stops keeping audio once the recogniser fails, so a long failed stretch does not pile up", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const transcribe = vi.fn(async () => {
+      throw new Error("helper down");
+    });
+    const live = transcribeWhileSpeaking({ transcribe, onText: vi.fn(), stepMs: 500, sampleRate: RATE });
+    live.start();
+    live.frame(frameOf(50));
+    await settle();
+
+    const later = frameOf(50);
+    const copy = vi.spyOn(later, "slice");
+    live.frame(later);
+    expect(copy).not.toHaveBeenCalled();
+  });
+
   it("closes a long stretch at its latest pause, keeps its words, and then reads only what came after", async () => {
     const { calls, transcribe } = pending();
     const onText = vi.fn();

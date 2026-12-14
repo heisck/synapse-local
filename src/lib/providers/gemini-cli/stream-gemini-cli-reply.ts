@@ -1,9 +1,9 @@
 import type { ProviderReplyEvent, ProviderReplyRequest } from "../provider-reply-stream-types";
-import { runStreamingProviderCli } from "../run-streaming-provider-cli";
+import { runWarmProviderCliTurn } from "../warm-provider-cli";
 import { logGeminiCliActivity, parseGeminiCliStreamLine } from "./parse-gemini-cli-stream-line";
 
 /** The one MCP server a Gemini CLI turn may load; the user's own servers and extensions stay off. */
-export const GEMINI_CLI_MCP_SERVER = "synapse_workspace";
+const GEMINI_CLI_MCP_SERVER = "synapse_workspace";
 
 export function buildGeminiCliArgs(request: Pick<ProviderReplyRequest, "model" | "sessionId">): string[] {
   return [
@@ -27,12 +27,17 @@ export function buildGeminiCliStdin(request: Pick<ProviderReplyRequest, "prompt"
  */
 export function streamGeminiCliReply(request: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
   const context = { provider: "gemini-cli", model: request.model };
-  return runStreamingProviderCli({
+  const stdin = buildGeminiCliStdin(request);
+  return runWarmProviderCliTurn({
+    providerId: "gemini-cli",
     providerName: "Gemini CLI",
     logPrefix: "GeminiCliReply",
     command: request.command ?? "gemini",
     args: buildGeminiCliArgs(request),
-    stdinText: buildGeminiCliStdin(request),
+    oneShot: true,
+    key: "gemini-cli",
+    initialStdin: stdin,
+    reuseStdin: () => stdin,
     workingDirectory: request.workingDirectory,
     env: { GEMINI_CLI_TRUST_WORKSPACE: "true" },
     sessionId: request.sessionId,

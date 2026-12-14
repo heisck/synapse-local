@@ -194,6 +194,15 @@ describe("thumbnails for the model", () => {
     warn.mockRestore();
   });
 
+  it("skips a picture whose declared size is too large without reading its body", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const body = new ReadableStream<Uint8Array>({ pull: () => { throw new Error("the body was read"); } });
+    const huge = vi.fn(async () => new Response(body, { headers: { "content-type": "image/jpeg", "content-length": "50000000" } }));
+    expect(await fetchThumbnailDataUrl(thumb, huge as unknown as typeof fetch)).toBeNull();
+    expect(warn).toHaveBeenCalledWith("[FindImages] thumbnail too large to show the model", { bytes: 50_000_000 });
+    warn.mockRestore();
+  });
+
   it("returns null for an error page, a non-picture, a too-large picture or a failed fetch, with a warning", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     expect(await fetchThumbnailDataUrl(thumb, reply(new Uint8Array([1]), "text/html", 400) as unknown as typeof fetch)).toBeNull();

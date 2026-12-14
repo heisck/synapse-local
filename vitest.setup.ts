@@ -1,9 +1,10 @@
 import { afterEach } from "vitest";
-import { cleanup } from "@testing-library/react";
 
-afterEach(() => {
-  if (typeof document !== "undefined") cleanup();
-});
+// Only DOM tests need React's cleanup; loading React DOM in every node test cost about a fifth of the run.
+if (typeof document !== "undefined") {
+  const { cleanup } = await import("@testing-library/react");
+  afterEach(() => cleanup());
+}
 
 if (typeof window !== "undefined" && typeof window.localStorage?.getItem !== "function") {
   const store = new Map<string, string>();

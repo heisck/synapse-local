@@ -2,7 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { appProcesses, appWindowOpener, browserOpener, buildIsFresh, findRunningInstance, instanceFilePath, isSynapseLocalPage, readAppArgs } from "../../scripts/start-synapse-app.mjs";
+import { appProcesses, appWindowOpener, browserOpener, buildIsFresh, findRunningInstance, instanceFilePath, isSynapseLocalPage, launchUrl, readAppArgs, recordRunningInstance, stopWhenNoPageIsOpen } from "../../scripts/start-synapse-app.mjs";
+import { acceptLaunchOpenCode } from "../../src/lib/http/launch-open-code.mjs";
 
 let root: string;
 const write = (relative: string, secondsAgo: number) => {
@@ -92,7 +93,15 @@ describe("appProcesses", () => {
   it("starts the built app on the port and lets the voice helper answer only that address", () => {
     const { app, helper } = appProcesses(4100, { uv: true });
     expect(app.args.slice(-5)).toEqual(["start", "--hostname", "127.0.0.1", "--port", "4100"]);
-    expect(helper?.args).toEqual(["run", "voice-helper/voice-helper.py", "--origin", "http://127.0.0.1:4100", "--origin", "http://localhost:4100"]);
+    expect(helper?.args).toEqual(["run", "voice-helper/voice-helper.py", "--exit-when-stdin-closes", "--origin", "http://127.0.0.1:4100", "--origin", "http://localhost:4100"]);
+  });
+
+  it("makes the app and the helper stop when the launcher dies without cleaning up", () => {
+    const { app, helper } = appProcesses(4100, { uv: true });
+    expect(app.args[0]).toBe("--import");
+    expect(app.args[1]).toMatch(/^file:.*\/scripts\/exit-when-stdin-closes\.mjs$/);
+    expect(app.exitWithParent).toBe(true);
+    expect(helper?.exitWithParent).toBe(true);
   });
 
   it("starts the app alone without uv", () => {
@@ -148,8 +157,35 @@ describe("one running copy per install", () => {
   it("reuses a copy whose process is alive and serves Synapse", async () => {
     const file = record(JSON.stringify({ pid: 4242, port: 3005 }));
     const url = await findRunningInstance(file, { isAlive: (pid: number) => pid === 4242, isServing: async () => true });
-    expect(url).toBe("http://127.0.0.1:3005");
+    expect(url).toEqual({ url: "http://127.0.0.1:3005", launchToken: undefined });
     expect(fs.existsSync(file)).toBe(true);
+  });
+
+  it("finds a running copy's launch token, so the new window can get the launch cookie", async () => {
+    const file = path.join(root, "running.json");
+    recordRunningInstance(file, { pid: 4242, port: 3005, launchToken: "a/b+c" });
+    const running = await findRunningInstance(file, { isAlive: () => true, isServing: async () => true });
+    expect(running).toEqual({ url: "http://127.0.0.1:3005", launchToken: "a/b+c" });
+  });
+
+  it("opens with a one-time code the server accepts, never the token itself, which other users could read off the browser's command line", () => {
+    const opened = new URL(launchUrl("http://127.0.0.1:3005", "secret-token"));
+    const code = opened.searchParams.get("launch") ?? "";
+    expect(opened.origin).toBe("http://127.0.0.1:3005");
+    expect(code).not.toContain("secret-token");
+    expect(acceptLaunchOpenCode(code, "secret-token", { spent: new Map() })).toBe(true);
+    expect(launchUrl("http://127.0.0.1:3005", "secret-token")).not.toBe(opened.href);
+  });
+
+  it.skipIf(process.platform === "win32")("keeps the running file, which holds the launch token, readable only by this user", () => {
+    const file = path.join(root, "running.json");
+    fs.writeFileSync(file, "old", { mode: 0o644 });
+    recordRunningInstance(file, { pid: 1, port: 3000, launchToken: "t" });
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it("opens the plain address when no token is known", () => {
+    expect(launchUrl("http://127.0.0.1:3000", undefined)).toBe("http://127.0.0.1:3000");
   });
 
   it("removes the record of a copy that is gone, or whose port now serves something else", async () => {
@@ -180,5 +216,54 @@ describe("isSynapseLocalPage", () => {
   it("does not take another page that mentions Synapse for this app", () => {
     expect(isSynapseLocalPage("<title>Synapse is running</title><p>Matrix Synapse homeserver</p>")).toBe(false);
     expect(isSynapseLocalPage('<meta name="application-name" content="Synapse">')).toBe(false);
+  });
+});
+
+describe("stopWhenNoPageIsOpen", () => {
+  afterEach(() => vi.useRealTimers());
+
+  const replies = (...idle: Array<number | null | Error>) => {
+    const fetchImpl = vi.fn(async () => {
+      const next = idle.shift();
+      if (next instanceof Error) throw next;
+      return Response.json({ idleMs: next ?? null });
+    });
+    return fetchImpl;
+  };
+
+  it("stops only once no page has checked in for the idle time, asking with the launch key", async () => {
+    vi.useFakeTimers();
+    const stop = vi.fn();
+    const fetchImpl = replies(1_000, 59_000, 61_000);
+    stopWhenNoPageIsOpen("http://127.0.0.1:4100", "key", stop, { idleMs: 60_000, everyMs: 10, fetchImpl });
+    await vi.advanceTimersByTimeAsync(20);
+    expect(stop).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(stop).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(fetchImpl).toHaveBeenCalledWith("http://127.0.0.1:4100/api/app/heartbeat", { headers: { origin: "http://127.0.0.1:4100", cookie: "synapse_launch_4100=key" } });
+  });
+
+  it("counts from the start when the page never loaded", async () => {
+    vi.useFakeTimers({ now: 0 });
+    const stop = vi.fn();
+    stopWhenNoPageIsOpen("http://127.0.0.1:4100", "key", stop, { idleMs: 25, everyMs: 10, fetchImpl: replies(null, null, null) });
+    await vi.advanceTimersByTimeAsync(20);
+    expect(stop).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps running and warns when the app does not answer", async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const stop = vi.fn();
+    const end = stopWhenNoPageIsOpen("http://127.0.0.1:4100", "key", stop, { idleMs: 0, everyMs: 10, fetchImpl: replies(new Error("ECONNREFUSED")) });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(stop).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith("[app] could not ask the app whether a page is open: ECONNREFUSED");
+    end();
+    warn.mockRestore();
   });
 });

@@ -47,6 +47,14 @@ describe("CanvasFileStore", () => {
     expect((await store.load("s")).elements[0].content).toBe("3");
   });
 
+  it("forgets a session's save queue once its saves are done, so ended sessions do not pile up", async () => {
+    const store = new CanvasFileStore(dir);
+    void store.save("a", canvas("1"));
+    await store.save("b", canvas("2"));
+    await store.save("a", null);
+    expect((store as unknown as { writes: Map<string, unknown> }).writes.size).toBe(0);
+  });
+
   it("starts empty for a missing file, and warns and starts empty for a corrupt one", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const store = new CanvasFileStore(dir);

@@ -1,5 +1,5 @@
 /** A box on the page, as getBoundingClientRect gives it. */
-export interface ArrowRect { top: number; bottom: number; left: number; right: number }
+interface ArrowRect { top: number; bottom: number; left: number; right: number }
 
 /**
  * How far to turn an arrow-only element so it points at the item after it: 90 when that item starts below it (a row

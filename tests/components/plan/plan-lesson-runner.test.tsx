@@ -21,9 +21,6 @@ const PRACTICE_CONTENT: GeneratedNodeContent = {
   nodeId: "node-practice",
   kind: "activity",
   title: "Quick Check",
-  mentalModelHook: "",
-  memoryAnchors: [],
-  beats: [],
   activities: [
     {
       id: "q1",

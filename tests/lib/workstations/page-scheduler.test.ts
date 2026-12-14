@@ -8,6 +8,10 @@ import { OCR_ENGINE_VERSION, PageCache } from "@/lib/documents/page-cache";
 import { PageScheduler, WorkstationInactiveError } from "@/lib/workstations/page-scheduler";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 
+/** Which workstation the fake store has active; most tests keep every workstation they use active. */
+let activeIdInStore: string | null = null;
+const activeInStore = async (id: string) => activeIdInStore === null || activeIdInStore === id;
+
 function makeWs(id: string, active: boolean, fpChar = "a"): WorkstationRecord {
   return {
     id,
@@ -43,6 +47,7 @@ describe("PageScheduler", () => {
   const dirs: string[] = [];
 
   afterEach(async () => {
+    activeIdInStore = null;
     while (dirs.length) {
       await fs.rm(dirs.pop()!, { recursive: true, force: true });
     }
@@ -60,6 +65,7 @@ describe("PageScheduler", () => {
         },
       },
       new PageCache(dir),
+      activeInStore,
     );
 
     await expect(scheduler.requestPage(makeWs("ws-idle", false), 1)).rejects.toBeInstanceOf(
@@ -91,6 +97,7 @@ describe("PageScheduler", () => {
           }),
       },
       cache,
+      activeInStore,
     );
 
     const ws = makeWs("ws-1", true);
@@ -126,18 +133,53 @@ describe("PageScheduler", () => {
           }),
       },
       new PageCache(dir),
+      activeInStore,
     );
 
     const ws1 = makeWs("ws-1", true, "a");
+    activeIdInStore = "ws-1";
     const pending = scheduler.requestPage(ws1, 1);
     await new Promise((r) => setTimeout(r, 10));
-    scheduler.syncActiveWorkstation("ws-2");
+    // Another route opens ws-2; its first page request stops ws-1's work.
+    activeIdInStore = "ws-2";
+    void scheduler.requestPage(makeWs("ws-2", true, "b"), 1).catch(() => undefined);
 
     await expect(pending).rejects.toBeInstanceOf(DocHelperCancelledError);
     expect(aborted).toBe(true);
 
     // A stale ws1 snapshot must be rejected instead of resurrecting ws1
     await expect(scheduler.requestPage(ws1, 2)).rejects.toBeInstanceOf(WorkstationInactiveError);
+  });
+
+  it("serves the workstation a route activated without telling the scheduler", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-sched-"));
+    dirs.push(dir);
+    const scheduler = new PageScheduler({ processPage: async (_p, page) => makeAnalysis(page) }, new PageCache(dir), activeInStore);
+
+    activeIdInStore = "ws-1";
+    await scheduler.requestPage(makeWs("ws-1", true, "a"), 1);
+    activeIdInStore = "ws-2";
+
+    expect((await scheduler.requestPage(makeWs("ws-2", true, "b"), 4)).page).toBe(4);
+  });
+
+  it("reads the page again when the cache only holds Plan's unlabelled quick read", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-sched-"));
+    dirs.push(dir);
+    const cache = new PageCache(dir);
+    let processCalls = 0;
+    const scheduler = new PageScheduler(
+      { processPage: async (_p, page) => (processCalls++, makeAnalysis(page)) },
+      cache,
+      activeInStore,
+    );
+    const ws = makeWs("ws-1", true);
+    await cache.set(ws.fingerprint, 3, makeAnalysis(3), false, false);
+
+    await scheduler.requestPage(ws, 3);
+    await scheduler.requestPage(ws, 3);
+
+    expect(processCalls).toBe(1);
   });
 
   it("coalesces concurrent identical requests during async cache lookup", async () => {
@@ -153,6 +195,7 @@ describe("PageScheduler", () => {
         },
       },
       new PageCache(dir),
+      activeInStore,
     );
 
     const ws = makeWs("ws-coal", true);

@@ -1,7 +1,7 @@
 import { DocHelperCancelledError, getSharedDocHelperClient, type DocHelperClient } from "../documents/doc-helper-client";
 import type { PageAnalysis } from "../documents/document-types";
 import { getSharedPageCache, type PageCache } from "../documents/page-cache";
-import type { WorkstationRecord } from "./workstation-store";
+import { getSharedWorkstationStore, type WorkstationRecord } from "./workstation-store";
 
 export class WorkstationInactiveError extends Error {
   constructor(workstationId: string) {
@@ -20,33 +20,36 @@ interface InFlightJob {
   promise: Promise<PageAnalysis>;
 }
 
+async function isActiveInStore(workstationId: string): Promise<boolean> {
+  return (await getSharedWorkstationStore().getById(workstationId))?.active === true;
+}
+
 /**
  * Coordinates strictly single-page, active-workstation-only OCR and labelling.
  * Never touches inactive/uploaded documents and never background-scans unused slides.
- * Jumping pages or switching workstations cancels outdated work immediately.
+ * Jumping pages or switching workstations cancels outdated work: one job runs at a time, so the first
+ * page asked of the newly active workstation stops the old one. Which workstation is active is read
+ * from the store on every request, so a route that activates one never has to tell the scheduler.
  */
 export class PageScheduler {
   private readonly docHelper: Pick<DocHelperClient, "processPage">;
   private readonly cache: PageCache;
-  private activeWorkstationId: string | null = null;
+  private readonly isActive: (workstationId: string) => Promise<boolean>;
   private inFlight: InFlightJob | null = null;
 
   constructor(
     docHelper: Pick<DocHelperClient, "processPage"> = getSharedDocHelperClient(),
     cache: PageCache = getSharedPageCache(),
+    isActive: (workstationId: string) => Promise<boolean> = isActiveInStore,
   ) {
     this.docHelper = docHelper;
     this.cache = cache;
+    this.isActive = isActive;
   }
 
-  /** Cancels any pending/in-flight OCR if the user switched away from the previous workstation. */
-  syncActiveWorkstation(activeId: string | null): void {
-    if (this.activeWorkstationId !== activeId) {
-      this.activeWorkstationId = activeId;
-      if (this.inFlight && this.inFlight.workstationId !== activeId) {
-        this.cancelCurrent("workstation switched");
-      }
-    }
+  /** Stops OCR of a workstation that is being removed. */
+  cancelWorkFor(workstationId: string): void {
+    if (this.inFlight?.workstationId === workstationId) this.cancelCurrent("workstation removed");
   }
 
   cancelCurrent(reason = "superseded"): void {
@@ -65,13 +68,13 @@ export class PageScheduler {
     page: number,
     options: { neuralLabel?: boolean; signal?: AbortSignal } = {},
   ): Promise<PageAnalysis> {
-    if (!workstation.active || (this.activeWorkstationId !== null && this.activeWorkstationId !== workstation.id)) {
+    // The record may be a stale snapshot taken before another workstation was opened.
+    if (!workstation.active || !(await this.isActive(workstation.id))) {
       throw new WorkstationInactiveError(workstation.id);
     }
     if (options.signal?.aborted) {
       throw new DocHelperCancelledError();
     }
-    this.activeWorkstationId ??= workstation.id;
 
     const clamped = Math.max(1, Math.min(workstation.pageCount, Math.trunc(page)));
     const neuralLabel = Boolean(options.neuralLabel);
@@ -104,8 +107,8 @@ export class PageScheduler {
 
       newJob.promise = (async () => {
         try {
-          const cached = await this.cache.get(workstation.fingerprint, clamped, { requireNeural: neuralLabel });
-          if (abortController.signal.aborted || this.activeWorkstationId !== workstation.id) {
+          const cached = await this.cache.get(workstation.fingerprint, clamped, { requireNeural: neuralLabel, requireLabelled: true });
+          if (abortController.signal.aborted) {
             throw new DocHelperCancelledError();
           }
           if (cached) {
@@ -116,7 +119,7 @@ export class PageScheduler {
             neuralLabel,
             signal: abortController.signal,
           });
-          if (!abortController.signal.aborted && this.activeWorkstationId === workstation.id) {
+          if (!abortController.signal.aborted) {
             await this.cache.set(workstation.fingerprint, clamped, analysis, neuralLabel);
           }
           return analysis;

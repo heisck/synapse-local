@@ -15,7 +15,6 @@ import {
   VOICE_HELPER_PORT,
   voiceHelperPortFrom,
   VoiceHelperError,
-  collectSpeech,
   helperSpeechStream,
   helperStartCommand,
   pcm16ToFloat32,
@@ -24,10 +23,7 @@ import {
   readPcm16,
   readSpeechFrames,
   sampleRateOf,
-  speakChunksWithPocketTts,
-  speakSpeechFeedWithPocketTts,
 } from "@/lib/speech/pocket-tts-client";
-import { SpeechFeed } from "@/lib/speech/split-reply-into-speech-chunks";
 
 function streamOf(chunks: Uint8Array[]): ReadableStream<Uint8Array> {
   return new ReadableStream({
@@ -129,7 +125,7 @@ describe("probing and error handling when helper is not running", () => {
       throw new TypeError("fetch failed");
     });
 
-    const err = await speakChunksWithPocketTts(["Hello."], {
+    const err = await helperSpeechStream("Hello.", {
       fetchImpl: fetchImpl as unknown as typeof fetch,
       origin: "http://localhost:3000",
     }).catch((error: unknown) => error);
@@ -250,123 +246,43 @@ describe("PCM and framed speech decoding", () => {
   });
 });
 
-describe("speaking chunks in order and stopping mid-reply", () => {
-  function pcmBytes(sampleCount: number): Uint8Array {
-    return new Uint8Array(sampleCount * 2);
-  }
-
-  it("speaks chunks in order on one gapless PcmQueue timeline and drains", async () => {
-    const requestedInputs: string[] = [];
-    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body)) as { input: string; voice: string };
-      requestedInputs.push(body.input);
-      expect(body.voice).toBe(DEFAULT_HELPER_VOICE);
-      // 24,000 samples = 1.0s of 24kHz audio per chunk.
-      return new Response(streamOf([pcmBytes(12_000), pcmBytes(12_000)]), {
-        headers: { "X-Sample-Rate": "24000" },
-      });
-    });
-
+describe("PcmQueue and speech requests", () => {
+  it("plays chunks back to back on one gapless timeline and drains when the clock passes the end", async () => {
     const queue = new PcmQueue();
-    let firstAudioCalls = 0;
-    const playing = speakChunksWithPocketTts(["First chunk.", "Slide 2."], {
-      fetchImpl: fetchImpl as unknown as typeof fetch,
-      queue,
-      onFirstAudio: () => {
-        firstAudioCalls += 1;
-      },
-    });
-
-    // Advance the audio clock once chunks are queued so queue.drained() finishes.
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    FakeContext.last!.currentTime = 3;
-    const result = await playing;
-
-    expect(result).toEqual({ chunksSpoken: 2, stopped: false });
-    expect(requestedInputs).toEqual(["First chunk.", "Slide two."]);
-    expect(firstAudioCalls).toBe(1);
+    for (let i = 0; i < 4; i++) queue.enqueue(new Float32Array(12_000), 24_000);
     const starts = FakeContext.last!.started.map((source) => source.startedAt);
     expect(starts).toHaveLength(4);
     expect(starts[0]).toBeCloseTo(0.02);
     expect(starts[1]).toBeCloseTo(0.52);
     expect(starts[2]).toBeCloseTo(1.02);
     expect(starts[3]).toBeCloseTo(1.52);
+    expect(queue.remainingSeconds).toBeCloseTo(2.02);
+
+    const drained = queue.drained();
+    FakeContext.last!.currentTime = 3;
+    await drained;
+    expect(queue.remainingSeconds).toBe(0);
   });
 
-  it("streams chunks from a live SpeechFeed in order as deltas arrive", async () => {
-    const spoken: string[] = [];
-    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
-      spoken.push((JSON.parse(String(init?.body)) as { input: string }).input);
-      return new Response(streamOf([pcmBytes(6_000)]), { headers: { "X-Sample-Rate": "24000" } });
-    });
-
-    const feed = new SpeechFeed();
+  it("stops every scheduled chunk and starts the next one fresh", () => {
     const queue = new PcmQueue();
-    const speaking = speakSpeechFeedWithPocketTts(feed, {
-      fetchImpl: fetchImpl as unknown as typeof fetch,
-      queue,
-    });
-
-    feed.push("One. ");
-    await new Promise((resolve) => setTimeout(resolve, 15));
-    feed.push("Two");
-    feed.finish();
-    await new Promise((resolve) => setTimeout(resolve, 15));
-    FakeContext.last!.currentTime = 5;
-
-    const result = await speaking;
-    expect(result).toEqual({ chunksSpoken: 2, stopped: false });
-    expect(spoken).toEqual(["One.", "Two."]);
-  });
-
-  it("stops playback immediately mid-reply and never requests remaining chunks", async () => {
-    const controller = new AbortController();
-    const requested: string[] = [];
-    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
-      requested.push((JSON.parse(String(init?.body)) as { input: string }).input);
-      let chunkNumber = 0;
-      const body = new ReadableStream<Uint8Array>({
-        async pull(streamController) {
-          chunkNumber += 1;
-          if (chunkNumber === 1) {
-            streamController.enqueue(pcmBytes(12_000));
-            return;
-          }
-          // Pause on chunk 2 until aborted (simulating mid-sentence stop).
-          await new Promise<void>((resolve) => {
-            init?.signal?.addEventListener("abort", () => resolve(), { once: true });
-          });
-          streamController.close();
-        },
-      });
-      return new Response(body, { headers: { "X-Sample-Rate": "24000" } });
-    });
-
-    const queue = new PcmQueue();
-    const playing = speakChunksWithPocketTts(["First sentence.", "Second sentence.", "Third sentence."], {
-      fetchImpl: fetchImpl as unknown as typeof fetch,
-      queue,
-      signal: controller.signal,
-      onFirstAudio: () => {
-        controller.abort();
-      },
-    });
-
-    const result = await playing;
-    expect(result.stopped).toBe(true);
-    expect(requested).toEqual(["First sentence."]);
-    expect(queue.playing).toBe(false);
+    queue.enqueue(new Float32Array(24_000), 24_000);
+    queue.enqueue(new Float32Array(24_000), 24_000);
+    queue.stop();
     expect(FakeContext.last!.started.every((source) => source.stopped)).toBe(true);
+    expect(queue.playing).toBe(false);
+    queue.enqueue(new Float32Array(24_000), 24_000);
+    expect(FakeContext.last!.started[2].startedAt).toBeCloseTo(0.02);
   });
 
-  it("collectSpeech gathers all streamed samples and bounds input to HELPER_MAX_SPEECH_CHARS", async () => {
+  it("bounds the speech input to HELPER_MAX_SPEECH_CHARS and decodes the samples", async () => {
     const fetchImpl = vi.fn(async () => new Response(streamOf([new Uint8Array(8)]), { headers: { "X-Sample-Rate": "24000" } }));
     const stream = await helperSpeechStream("x".repeat(7_000), { fetchImpl: fetchImpl as unknown as typeof fetch });
-    const body = JSON.parse(String((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as { input: string };
+    const body = JSON.parse(String((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body)) as { input: string; voice: string };
     expect(body.input).toHaveLength(HELPER_MAX_SPEECH_CHARS);
-    const collected = await collectSpeech(stream);
-    expect(collected.samples).toHaveLength(4);
-    expect(collected.sampleRate).toBe(24_000);
+    expect(body.voice).toBe(DEFAULT_HELPER_VOICE);
+    expect(await all(stream.chunks)).toHaveLength(4);
+    expect(stream.sampleRate).toBe(24_000);
   });
 
   it("leaves natural phrasing untouched and defaults to af_heart when using Kokoro engines", async () => {

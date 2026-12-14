@@ -54,7 +54,9 @@ rl.on("line", async (line) => {
   let req;
   try {
     req = JSON.parse(line);
-  } catch {
+  } catch (error) {
+    // stdout carries the protocol, so the log goes to stderr, which the CLI keeps as the server's log.
+    console.error("[McpWorkspaceServer] skipped a line that is not JSON", { length: line.length, cause: error instanceof Error ? error.message : String(error) });
     return;
   }
   const { id, method, params } = req;

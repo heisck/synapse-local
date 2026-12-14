@@ -1,4 +1,4 @@
-import { refuseCrossSiteRequest } from "@/lib/http/find-cross-site-request-problem";
+import { readSessionParam } from "@/lib/http/read-session-param";
 import { getSharedWorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
 
 /**
@@ -7,10 +7,8 @@ import { getSharedWorkspaceSessionStore } from "@/lib/tools/workspace-session-st
  * real box to make room for it (phase 7 r4 eval). Only a session that has had a turn is updated.
  */
 export async function POST(request: Request) {
-  const refusal = refuseCrossSiteRequest(request, "WorkspaceSlides");
-  if (refusal) return refusal;
-  const session = new URL(request.url).searchParams.get("session") ?? "";
-  if (!session || session.length > 200) return Response.json({ error: "session is required." }, { status: 400 });
+  const session = readSessionParam(request);
+  if (session instanceof Response) return session;
   const body = (await request.json().catch(() => null)) as { hidden?: unknown } | null;
   if (!body || typeof body.hidden !== "boolean") return Response.json({ error: "Send {hidden: true or false}." }, { status: 400 });
   const store = getSharedWorkspaceSessionStore();

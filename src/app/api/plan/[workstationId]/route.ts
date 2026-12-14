@@ -1,10 +1,7 @@
-import { refuseCrossSiteRequest } from "@/lib/http/find-cross-site-request-problem";
 import { getSharedPlanStore } from "@/lib/plan/plan-store";
 import { getSharedWorkstationStore } from "@/lib/workstations/workstation-store";
 
 export async function GET(request: Request, context: { params: Promise<{ workstationId: string }> }) {
-  const refused = refuseCrossSiteRequest(request, "PlanGetRoute");
-  if (refused) return refused;
 
   const { workstationId } = await context.params;
   const workstation = await getSharedWorkstationStore().getById(workstationId);
@@ -23,8 +20,6 @@ export async function GET(request: Request, context: { params: Promise<{ worksta
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ workstationId: string }> }) {
-  const refused = refuseCrossSiteRequest(request, "PlanDeleteRoute");
-  if (refused) return refused;
 
   const { workstationId } = await context.params;
   const workstation = await getSharedWorkstationStore().getById(workstationId);

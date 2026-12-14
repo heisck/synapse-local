@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": [
+    "browser-tests/shots/*.shots.tsx",
+    "model-tests/e2e/*.mjs",
+    "scripts/*.mjs",
+    "src/lib/tools/mcp-workspace-server.mjs",
+    "website/*.js"
+  ],
+  "ignoreDependencies": ["onnxruntime-web", "postcss"],
+  "ignoreBinaries": ["uv"]
+}

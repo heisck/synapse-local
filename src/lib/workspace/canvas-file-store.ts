@@ -1,10 +1,11 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { writeFileAtomic } from "../files/write-file-atomic";
 import { EMPTY_CANVAS, readSavedCanvas, type CanvasState } from "./canvas-state";
 
-export function defaultCanvasDirectory(): string {
+function defaultCanvasDirectory(): string {
   return path.join(process.env.XDG_CONFIG_HOME?.trim() || path.join(os.homedir(), ".config"), "synapse-local", "canvas");
 }
 
@@ -35,14 +36,17 @@ export class CanvasFileStore {
         await fs.rm(file, { force: true });
         return;
       }
-      await fs.mkdir(this.directory, { recursive: true, mode: 0o700 });
-      const temp = `${file}.${randomUUID()}.tmp`;
-      await fs.writeFile(temp, JSON.stringify(canvas), { encoding: "utf-8", mode: 0o600 });
-      await fs.rename(temp, file);
+      await writeFileAtomic(file, JSON.stringify(canvas), { mode: 0o600, dirMode: 0o700 });
     };
-    const next = (this.writes.get(sessionKey) ?? Promise.resolve()).then(write).catch((error) => {
-      console.error("[CanvasStore] could not save canvas", { sessionKey, error });
-    });
+    const next = (this.writes.get(sessionKey) ?? Promise.resolve())
+      .then(write)
+      .catch((error) => {
+        console.error("[CanvasStore] could not save canvas", { sessionKey, error });
+      })
+      .finally(() => {
+        // Forget a session's queue once its last save is done, so ended sessions do not pile up.
+        if (this.writes.get(sessionKey) === next) this.writes.delete(sessionKey);
+      });
     this.writes.set(sessionKey, next);
     return next;
   }

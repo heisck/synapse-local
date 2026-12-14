@@ -2,8 +2,8 @@ import type { ProviderReplyEvent } from "@/lib/providers/provider-reply-stream-t
 import { readFinishedJsonParts } from "@/lib/tools/read-finished-json-parts";
 import { clearScreenForBiggerText, makeRoomOnScreen, putCanvasElements, type CanvasState } from "./canvas-state";
 
-export type StreamedToolEvent = Extract<ProviderReplyEvent, { type: "tool-input" | "tool-finished" }>;
-export type CanvasPreviewCommand = { type: "preview_canvas"; canvas: CanvasState | null };
+type StreamedToolEvent = Extract<ProviderReplyEvent, { type: "tool-input" | "tool-finished" }>;
+type CanvasPreviewCommand = { type: "preview_canvas"; canvas: CanvasState | null };
 
 function isPutElements(tool: string): boolean {
   return tool === "put_elements" || tool.endsWith("__put_elements");

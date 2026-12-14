@@ -10,11 +10,11 @@
  */
 export const WIDGET_EVENT_LIMITS = { chars: 300, gapMs: 5_000 } as const;
 
-export interface WidgetEvent { id: string; text: string }
+interface WidgetEvent { id: string; text: string }
 
-export type WidgetEventOutcome = { send: WidgetEvent } | { held: WidgetEvent } | { refused: string };
+type WidgetEventOutcome = { send: WidgetEvent } | { held: WidgetEvent } | { refused: string };
 
-export const LEARNER_INPUT_WINDOW_MS = 10_000;
+const LEARNER_INPUT_WINDOW_MS = 10_000;
 let lastInput: { target: EventTarget | null; at: number } | null = null;
 let watching = false;
 

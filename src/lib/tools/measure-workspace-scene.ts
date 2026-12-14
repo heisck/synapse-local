@@ -4,7 +4,7 @@ import { describeLiveWidget } from "../widgets/live-widgets";
 import { measureDrawnExtent } from "../workspace/centre-drawn-content";
 import { overlapArea, placeCaptionOnBoard, type CaptionSpot } from "../workspace/pick-caption-spot";
 
-export type SceneRect = NormalizedBox;
+type SceneRect = NormalizedBox;
 
 function rect(x: number, y: number, width: number, height: number): SceneRect {
   return { x, y, width: Math.max(0, width), height: Math.max(0, height) };

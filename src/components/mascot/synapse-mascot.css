@@ -1,0 +1,111 @@
+/* The Synapse mascot rig. One static stylesheet shared by every mascot on the page. */
+
+.synapse-mascot-rig .joint-char   { transform-origin: 300px 575px; }
+.synapse-mascot-rig .joint-head   { transform-origin: 300px 275px; }
+.synapse-mascot-rig .joint-face   { transform-origin: 300px 180px; }
+.synapse-mascot-rig .joint-arm-l  { transform-origin: 230px 317px; transform: rotate(-75deg); }
+.synapse-mascot-rig .joint-arm-r  { transform-origin: 370px 317px; transform: rotate(75deg); }
+.synapse-mascot-rig .joint-shadow { transform-origin: 300px 575px; }
+
+/* Compact avatar crop: keep the head and its pose animation, hide the rest of the body. */
+.synapse-mascot-rig[data-head-only="true"] > .joint-shadow,
+.synapse-mascot-rig[data-head-only="true"] > .joint-char > :not(.joint-head) {
+  display: none;
+}
+.synapse-mascot-rig[data-head-only="true"] > .joint-char {
+  animation: none !important;
+}
+
+/* Idle: breathing. */
+.synapse-mascot-rig[data-pose="idle"] .joint-char   { animation: animIdleChar 3.2s infinite ease-in-out; }
+.synapse-mascot-rig[data-pose="idle"] .joint-head   { animation: animIdleHead 3.2s infinite ease-in-out; }
+.synapse-mascot-rig[data-pose="idle"] .joint-arm-l  { animation: animIdleArmL 3.2s infinite ease-in-out; }
+.synapse-mascot-rig[data-pose="idle"] .joint-arm-r  { animation: animIdleArmR 3.2s infinite ease-in-out; }
+.synapse-mascot-rig[data-pose="idle"] .joint-shadow { animation: animIdleShadow 3.2s infinite ease-in-out; }
+
+@keyframes animIdleChar {
+  0%, 100% { transform: translateY(0px) scaleY(1); }
+  50%      { transform: translateY(-7px) scaleY(1.015); }
+}
+@keyframes animIdleHead {
+  0%, 100% { transform: rotate(0deg); }
+  30%      { transform: rotate(2deg); }
+  70%      { transform: rotate(-2deg); }
+}
+@keyframes animIdleArmL {
+  0%, 100% { transform: rotate(-75deg); }
+  50%      { transform: rotate(-70deg); }
+}
+@keyframes animIdleArmR {
+  0%, 100% { transform: rotate(75deg); }
+  50%      { transform: rotate(70deg); }
+}
+@keyframes animIdleShadow {
+  0%, 100% { transform: scale(1); opacity: 0.08; }
+  50%      { transform: scale(0.94); opacity: 0.06; }
+}
+
+/* Think: head tilted, hand raised to the chin. */
+.synapse-mascot-rig[data-pose="think"] .joint-char  { animation: animThinkChar 2.8s infinite ease-in-out; }
+.synapse-mascot-rig[data-pose="think"] .joint-head  { animation: animThinkHead 2.8s infinite ease-in-out; }
+.synapse-mascot-rig[data-pose="think"] .joint-arm-l { animation: animThinkArmL 2.8s infinite ease-in-out; }
+.synapse-mascot-rig[data-pose="think"] .joint-arm-r { animation: animThinkArmR 2.8s infinite ease-in-out; }
+.synapse-mascot-rig[data-pose="think"] .joint-face  { animation: animThinkFace 2.8s infinite ease-in-out; }
+
+@keyframes animThinkChar {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50%      { transform: translateY(-4px) rotate(1.5deg); }
+}
+@keyframes animThinkHead {
+  0%, 100% { transform: rotate(6deg); }
+  50%      { transform: rotate(9deg); }
+}
+@keyframes animThinkArmL {
+  0%, 100% { transform: rotate(-75deg); }
+  50%      { transform: rotate(-80deg); }
+}
+@keyframes animThinkArmR {
+  0%, 100% { transform: rotate(-125deg); }
+  50%      { transform: rotate(-130deg); }
+}
+@keyframes animThinkFace {
+  0%, 100% { transform: translate(5px, -3px); }
+  50%      { transform: translate(7px, -5px); }
+}
+
+/* Speaking mouth and the eye blink, in every pose. */
+.synapse-mascot-rig .mascot-speaking-mouth {
+  transform-origin: 300px 218px;
+  animation: mascotTalk 320ms ease-in-out infinite alternate;
+}
+@keyframes mascotTalk {
+  0%   { transform: scaleY(.35) scaleX(1.06); }
+  35%  { transform: scaleY(.9) scaleX(.9); }
+  70%  { transform: scaleY(.5) scaleX(1.1); }
+  100% { transform: scaleY(1.1) scaleX(.95); }
+}
+
+.synapse-mascot-rig .anim-mascot-lid {
+  animation: animNaturalBlink 4.2s infinite ease-in-out;
+  transform-origin: 300px 180px;
+}
+@keyframes animNaturalBlink {
+  0%, 94%, 98%, 100% { transform: scaleY(1); }
+  96%                { transform: scaleY(0.08); }
+}
+
+/* Hidden under an opaque screen: hold the pose instead of animating frames nobody sees. */
+.synapse-mascot-rig[data-paused="true"] * {
+  animation-play-state: paused !important;
+}
+
+/* Reduced motion: the attribute is set after hydration, the media query covers the first paint. */
+.synapse-mascot-rig[data-reduced-motion="true"] * {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .synapse-mascot-rig * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

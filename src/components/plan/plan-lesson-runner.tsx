@@ -3,12 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Award,
-  BookOpen,
   CheckCircle2,
-  Lightbulb,
   RefreshCw,
   RotateCcw,
-  Tag,
   XCircle,
 } from "lucide-react";
 import { CatalogueBox } from "@/components/widgets/catalogue-box";
@@ -27,7 +24,7 @@ import {
   PlanActivityCard,
   type ActivityEvaluation,
 } from "./plan-activity-card";
-import { PlanInlineText, PlanRichText } from "./plan-rich-text";
+import { PlanInlineText } from "./plan-rich-text";
 import { PlanBackButton, PlanStepDots, PlanStepNavPill } from "./plan-step-dots";
 import { PlanWalkthroughView } from "./plan-walkthrough-view";
 
@@ -39,7 +36,8 @@ export interface NodeCompletionPayload {
   tier: CelebrationTier;
   stars: 1 | 2 | 3;
   scorePercent?: number;
-  xpEarned: number;
+  /** Left out when the runner has no score; the server then gives the tier's standard XP. */
+  xpEarned?: number;
   conceptResults: Array<{ concept: string; correct: boolean }>;
   missedConcepts: string[];
 }
@@ -50,10 +48,8 @@ interface AnswerRecord {
 }
 
 /**
- * Clean, focused runner for every Plan Mode level:
- * - Teaching beats (`lesson`, `illustration`, `recap`): interactive visual/simulation on top + concise analogy & explanation below
- * - Chain-of-animations support: clicking Next steps through `data-scene` animations inside `WidgetFrame` before advancing beats
- * - Practice & End-of-Section Examinations: one question at a time, immediate feedback, full breakdown, Retry Missed, and Review & Proceed
+ * Runner for question levels (practice drills, section exams and the recap's final exam): one question at a time,
+ * immediate feedback, a full breakdown, Retry Missed, and Review & Proceed. Teaching levels use PlanBoardRunner.
  */
 export function PlanLessonRunner({
   node,
@@ -63,7 +59,6 @@ export function PlanLessonRunner({
   onBeatContextChange,
   onRegenerate,
   regenerating = false,
-  initialPhase,
   bottomPillOverride,
   hasSwitchButton = false,
   keyboardNavEnabled = true,
@@ -76,20 +71,13 @@ export function PlanLessonRunner({
   /** Optional per-node regeneration handler (forces fresh AI questions without wiping the trail). */
   onRegenerate?: () => void;
   regenerating?: boolean;
-  /** Optional starting phase override (e.g. `"activities"` when entering a recap mastery exam). */
-  initialPhase?: "beats" | "activities";
   /** Optional inline voice pill replacing `< | >` in the exact same spot while asking the mascot. */
   bottomPillOverride?: ReactNode;
   /** Offsets the top-right regenerate icon when the top-right Switch button is visible. */
   hasSwitchButton?: boolean;
   keyboardNavEnabled?: boolean;
 }) {
-  const hasBeats = content.beats.length > 0 && initialPhase !== "activities";
-  const [phase, setPhase] = useState<"beats" | "activities" | "summary">(
-    hasBeats ? "beats" : content.activities.length > 0 ? "activities" : "summary",
-  );
-  const [beatIdx, setBeatIdx] = useState(0);
-  const [sceneStep, setSceneStep] = useState(1);
+  const [phase, setPhase] = useState<"activities" | "summary">(content.activities.length > 0 ? "activities" : "summary");
 
   const [activityQueue, setActivityQueue] = useState<PlanActivityItem[]>(content.activities);
   const [actIdx, setActIdx] = useState(0);
@@ -109,9 +97,7 @@ export function PlanLessonRunner({
 
   useEffect(() => clearAutoAdvance, [clearAutoAdvance]);
 
-  const currentBeat = content.beats[beatIdx];
   const currentActivity = activityQueue[actIdx];
-  const widgetId = currentBeat ? `plan-${node.id}-${currentBeat.id}` : "";
   const activityVisualWidgetId = currentActivity ? `plan-act-vis-${node.id}-${currentActivity.id}` : "";
 
   // Drive side-panel WidgetFrame's data-scene animation step when an activity carries a multi-scene widget visual.
@@ -130,51 +116,13 @@ export function PlanLessonRunner({
   // Report current visible lesson context to the Mascot "Ask AI" drawer.
   useEffect(() => {
     if (!onBeatContextChange) return;
-    if (phase === "beats" && currentBeat) {
-      onBeatContextChange(
-        [
-          `Level: ${content.title} (${node.kind})`,
-          `Section part: ${currentBeat.title}`,
-          currentBeat.analogy ? `Analogy: ${currentBeat.analogy}` : "",
-          `Explanation: ${currentBeat.explanation}`,
-        ]
-          .filter(Boolean)
-          .join("\n"),
-      );
-    } else if (phase === "activities" && currentActivity) {
+    if (phase === "activities" && currentActivity) {
       const promptText = currentActivity.type === "true-false" ? currentActivity.statement : currentActivity.prompt;
       onBeatContextChange(`Level: ${content.title}\nQuestion (${currentActivity.concept}): ${promptText}`);
     } else {
       onBeatContextChange(`Level: ${content.title}\nConcepts: ${node.concepts.join(", ")}`);
     }
-  }, [phase, currentBeat, currentActivity, content.title, node.kind, node.concepts, onBeatContextChange]);
-
-  // Reset scene index when changing beats.
-  const goToBeat = (next: number) => {
-    setBeatIdx(next);
-    setSceneStep(1);
-  };
-
-  // Drive WidgetFrame's data-scene animation step whenever sceneStep changes.
-  useEffect(() => {
-    if (phase !== "beats" || !currentBeat || currentBeat.visual.kind !== "widget" || currentBeat.visual.sceneCount <= 1) return;
-    controlLiveWidget(widgetId, { command: { name: "scene", args: { n: sceneStep } } });
-  }, [phase, currentBeat, widgetId, sceneStep]);
-
-  // Flatten beats/scenes for the subtle right-side dot stepper.
-  const beatFlatSteps = useMemo(() => {
-    const out: Array<{ beatIdx: number; sceneStep: number }> = [];
-    content.beats.forEach((b, idx) => {
-      const scenes = b.visual.kind === "widget" ? Math.max(1, b.visual.sceneCount) : 1;
-      for (let n = 1; n <= scenes; n++) out.push({ beatIdx: idx, sceneStep: n });
-    });
-    return out;
-  }, [content.beats]);
-
-  const currentBeatFlatIdx = useMemo(() => {
-    const found = beatFlatSteps.findIndex((s) => s.beatIdx === beatIdx && s.sceneStep === sceneStep);
-    return found >= 0 ? found : 0;
-  }, [beatFlatSteps, beatIdx, sceneStep]);
+  }, [phase, currentActivity, content.title, node.concepts, onBeatContextChange]);
 
   const summaryStats = useMemo(() => {
     const records = Object.values(answers);
@@ -206,24 +154,6 @@ export function PlanLessonRunner({
       conceptResults: records.map((r) => ({ concept: r.item.concept, correct: r.evaluation.correct })),
       missedConcepts: summaryStats.needRevision,
     });
-  };
-
-  const handleNextBeatOrScene = () => {
-    playStepTap();
-    if (currentBeat?.visual.kind === "widget" && sceneStep < currentBeat.visual.sceneCount) {
-      setSceneStep((s) => s + 1);
-      return;
-    }
-    if (beatIdx < content.beats.length - 1) {
-      goToBeat(beatIdx + 1);
-      return;
-    }
-    if (activityQueue.length > 0) {
-      setPhase("activities");
-      setActIdx(0);
-    } else {
-      finishNode();
-    }
   };
 
   const handleNextActivity = () => {
@@ -337,20 +267,6 @@ export function PlanLessonRunner({
       )}
 
       {/* Thin vertical right-side dot stepper (collapses to top strip on small screens) */}
-      {phase === "beats" && beatFlatSteps.length > 1 && (
-        <PlanStepDots
-          total={beatFlatSteps.length}
-          current={currentBeatFlatIdx}
-          label="Lesson progress"
-          onSelect={(idx) => {
-            const target = beatFlatSteps[idx];
-            if (!target) return;
-            playStepTap();
-            setBeatIdx(target.beatIdx);
-            setSceneStep(target.sceneStep);
-          }}
-        />
-      )}
       {phase === "activities" && activityQueue.length > 1 && (
         <PlanStepDots
           total={activityQueue.length}
@@ -362,111 +278,6 @@ export function PlanLessonRunner({
       {/* Scrollable uncluttered content stage — widens automatically for split-screen visuals & interactive challenges */}
       <div className="flex-1 overflow-y-auto px-4 pt-14 pb-8 sm:px-8 md:pr-12">
         <div className={cn("mx-auto w-full space-y-6 pb-20 transition-[max-width] duration-200", stageMaxWidthClass)}>
-          {phase === "beats" && currentBeat && (
-            <>
-              {/* Connected mental-model hook on Beat 1 */}
-              {beatIdx === 0 && content.mentalModelHook && (
-                <div className="flex items-start gap-2.5 rounded-2xl border border-primary/25 bg-primary/5 px-4 py-3 text-sm text-foreground">
-                  <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                  <PlanRichText text={content.mentalModelHook} className="text-sm leading-relaxed" />
-                </div>
-              )}
-
-              {/* Visual / simulation stage */}
-              {currentBeat.visual.kind === "ui" && (
-                <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
-                  <CatalogueBox id={widgetId} spec={currentBeat.visual.spec} />
-                </div>
-              )}
-
-              {currentBeat.visual.kind === "widget" && (
-                <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs">
-                  <div className="h-[340px] w-full sm:h-[400px]">
-                    <WidgetFrame id={widgetId} html={currentBeat.visual.html} />
-                  </div>
-                  {currentBeat.visual.sceneCount > 1 && currentBeat.visual.sceneCaptions?.[sceneStep - 1] && (
-                    <div className="border-t border-border/70 bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground">
-                      <PlanInlineText text={currentBeat.visual.sceneCaptions[sceneStep - 1]} />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {currentBeat.visual.kind === "walkthrough" && (
-                <PlanWalkthroughView title={currentBeat.visual.title} steps={currentBeat.visual.steps} />
-              )}
-
-              {/* Concise explanation card below the visual */}
-              <article className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <BookOpen className="h-4 w-4 text-primary" />
-                    <h3 className="text-lg font-semibold text-foreground">
-                      <PlanInlineText text={currentBeat.title} />
-                    </h3>
-                  </div>
-                  {currentBeat.keyTerm && (
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                      <Tag className="h-3 w-3" /> {currentBeat.keyTerm}
-                    </span>
-                  )}
-                </div>
-
-                {currentBeat.analogy && (
-                  <div className="flex items-start gap-2.5 rounded-xl bg-accent/55 px-4 py-3 text-sm text-foreground">
-                    <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-                    <PlanRichText text={currentBeat.analogy} className="text-sm leading-relaxed" />
-                  </div>
-                )}
-
-                <PlanRichText text={currentBeat.explanation} className="text-[15px] leading-relaxed text-foreground" />
-
-                {/* Natural memory anchors on final beat or whenever available */}
-                {beatIdx === content.beats.length - 1 && content.memoryAnchors.length > 0 && (
-                  <div className="border-t border-border/70 pt-4">
-                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      Memory Anchors
-                    </p>
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      {content.memoryAnchors.map((anchor) => (
-                        <div key={anchor.term} className="rounded-xl border border-border/70 bg-background px-3.5 py-2.5 text-xs">
-                          <span className="font-semibold text-primary">{anchor.term}: </span>
-                          <span className="text-muted-foreground">
-                            <PlanInlineText text={anchor.anchor} />
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </article>
-
-              {/* Joined split < | > navigation pill (or inline mascot voice pill) */}
-              <div className="flex items-center justify-center pt-1">
-                {bottomPillOverride ?? (
-                  <PlanStepNavPill
-                    canPrev={!(beatIdx === 0 && sceneStep === 1)}
-                    isLast={
-                      beatIdx === content.beats.length - 1 &&
-                      (currentBeat.visual.kind !== "widget" || sceneStep >= currentBeat.visual.sceneCount)
-                    }
-                    onPrev={() => {
-                      playStepTap();
-                      if (currentBeat.visual.kind === "widget" && sceneStep > 1) {
-                        setSceneStep((s) => s - 1);
-                      } else if (beatIdx > 0) {
-                        goToBeat(beatIdx - 1);
-                      }
-                    }}
-                    onNext={handleNextBeatOrScene}
-                    finishLabel={activityQueue.length > 0 ? "Start Practice" : "Complete"}
-                    keyboardEnabled={keyboardNavEnabled}
-                  />
-                )}
-              </div>
-            </>
-          )}
-
           {phase === "activities" && currentActivity && (
             <>
               <div className="flex items-center justify-between text-xs text-muted-foreground">

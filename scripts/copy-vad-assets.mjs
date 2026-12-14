@@ -2,6 +2,7 @@ import { copyFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { findPackageDir } from "./find-package-dir.mjs";
 
 export const VAD_FILES = [
   "silero_vad_legacy.onnx",
@@ -19,8 +20,8 @@ export const ORT_FILES = [
 export async function copyVadAssets(
   root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."),
 ) {
-  const vadDist = path.join(root, "node_modules", "@ricky0123", "vad-web", "dist");
-  const ortDist = path.join(root, "node_modules", "onnxruntime-web", "dist");
+  const vadDist = path.join(findPackageDir("@ricky0123/vad-web", root) ?? path.join(root, "node_modules", "@ricky0123", "vad-web"), "dist");
+  const ortDist = path.join(findPackageDir("onnxruntime-web", root) ?? path.join(root, "node_modules", "onnxruntime-web"), "dist");
   if (!existsSync(vadDist)) throw new Error(`Missing @ricky0123/vad-web dist at ${vadDist}`);
   if (!existsSync(ortDist)) throw new Error(`Missing onnxruntime-web dist at ${ortDist}`);
 

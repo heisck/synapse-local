@@ -6,7 +6,7 @@
 
 export type CaptionSpot = "bottom-centre" | "bottom-left" | "bottom-right" | "top-centre" | "top-left" | "top-right";
 
-export interface Rect { left: number; top: number; width: number; height: number }
+interface Rect { left: number; top: number; width: number; height: number }
 
 /**
  * A drawn rect, its box, and how much hiding it costs: the box being taught weighs FOCUS_WEIGHT, the rest 1. `page`
@@ -14,7 +14,7 @@ export interface Rect { left: number; top: number; width: number; height: number
  * box's whole frame, drawn or not: a clear spot outside every frame beats a clear spot over a box's empty part (p4g,
  * 2026-12-12: the card sat bottom-centre across the widget's frame while the space under the slide was empty).
  */
-export interface DrawnRect extends Rect { weight?: number; id?: string; page?: boolean; frame?: boolean }
+interface DrawnRect extends Rect { weight?: number; id?: string; page?: boolean; frame?: boolean }
 
 /**
  * Hiding the box being taught costs this many times hiding another (p5l, 2026-12-11: on a full board the card sat
@@ -231,7 +231,7 @@ export function placeCaptionOnBoard(
 }
 
 /** Lines of words the card is placed for: a caption shows up to about three (CAPTION_MAX_WORDS). */
-export const CAPTION_PLANNED_LINES = 3;
+const CAPTION_PLANNED_LINES = 3;
 
 /**
  * The card's size to place: as tall as it is with CAPTION_PLANNED_LINES of words, or taller when it already is. Placed

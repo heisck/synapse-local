@@ -4,7 +4,7 @@
  * fit, so the eyes stay still: the window moves a sentence at a time, never a word at a time.
  */
 
-export interface CaptionWindow {
+interface CaptionWindow {
   /** First word shown. */
   start: number;
   /** One past the last word shown. */
@@ -14,7 +14,7 @@ export interface CaptionWindow {
 }
 
 /** About three lines of a 44rem card at 18px. */
-export const CAPTION_MAX_WORDS = 36;
+const CAPTION_MAX_WORDS = 36;
 
 const SENTENCE_END = /[.!?…:]["'”’)\]]*$/;
 

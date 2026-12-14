@@ -1,23 +1,9 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { ConversationHistory, readLocalTurns } from "@/components/workspace/conversation-history";
+import { afterEach, describe, expect, it } from "vitest";
+import { ConversationHistory } from "@/components/workspace/conversation-history";
 
 afterEach(() => localStorage.clear());
-
-describe("readLocalTurns", () => {
-  it("returns saved turns and drops malformed entries", () => {
-    localStorage.setItem("h", JSON.stringify([{ userText: "Hi", assistantText: "Hello" }, { userText: 3 }, null]));
-    expect(readLocalTurns("h")).toEqual([{ userText: "Hi", assistantText: "Hello" }]);
-  });
-
-  it("returns no turns and warns for corrupt storage", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    localStorage.setItem("h", "{corrupt");
-    expect(readLocalTurns("h")).toEqual([]);
-    expect(warn).toHaveBeenCalled();
-  });
-});
 
 describe("ConversationHistory", () => {
   it("shows earlier turns with their screen blocks above the live reply", () => {

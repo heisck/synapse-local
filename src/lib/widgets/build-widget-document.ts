@@ -25,7 +25,7 @@ export const WIDGET_THEME_VARS = [
 ] as const;
 
 /** Messages a widget sends to the page; every one is tagged so stray messages are ignored. */
-export type WidgetMessage =
+type WidgetMessage =
   | { synapseWidget: 1; type: "error"; message: string }
   | { synapseWidget: 1; type: "send"; text: string }
   | { synapseWidget: 1; type: "commands"; names: string[] }

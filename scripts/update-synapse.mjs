@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
  * Update checker and one-command updater (`synapse-local update`).
- * Checks npm (`synapse-local`) first and falls back to GitHub Releases (`heisck/synapse-local`).
+ * Checks npm (`synapse-local`) first and falls back to GitHub Releases (`heisck/synapse-local`). A beta install
+ * follows the newer of the `latest` and `beta` tags, so a beta user hears about the next beta.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { runNpm } from "./run-npm.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGE_NAME = "synapse-local";
@@ -50,8 +52,15 @@ function updateCachePath() {
   return path.join(base, "synapse-local", "update-check.json");
 }
 
-/** Fetches the latest published version from npm registry or GitHub Releases (3s timeout, never throws). */
-export async function fetchLatestVersion({ fetchImpl = fetch, timeoutMs = 3_000 } = {}) {
+/** The highest version in `tags` this install should move to: `latest`, and for a prerelease install `beta` too. */
+export function pickUpdateVersion(tags, currentVersion = "0.0.0") {
+  const names = String(currentVersion).includes("-") ? ["latest", "beta"] : ["latest"];
+  const versions = names.map((name) => tags?.[name]).filter((version) => typeof version === "string" && /^\d+\.\d+\.\d+/.test(version));
+  return versions.reduce((best, version) => (best === null || compareSemver(version, best) > 0 ? version : best), null);
+}
+
+/** Fetches the version to update to from the npm registry, else GitHub Releases (3s timeout, never throws). */
+export async function fetchLatestVersion({ fetchImpl = fetch, timeoutMs = 3_000, currentVersion = "0.0.0" } = {}) {
   const tryJson = async (url) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -62,17 +71,16 @@ export async function fetchLatestVersion({ fetchImpl = fetch, timeoutMs = 3_000 
       });
       if (!res.ok) return null;
       return await res.json();
-    } catch {
+    } catch (error) {
+      console.warn(`[update] could not reach ${new URL(url).host}: ${error instanceof Error ? error.message : String(error)}`);
       return null;
     } finally {
       clearTimeout(timer);
     }
   };
 
-  const npmData = await tryJson(`https://registry.npmjs.org/${PACKAGE_NAME}/latest`);
-  if (npmData && typeof npmData.version === "string") {
-    return { version: npmData.version, source: "npm" };
-  }
+  const npmVersion = pickUpdateVersion(await tryJson(`https://registry.npmjs.org/-/package/${PACKAGE_NAME}/dist-tags`), currentVersion);
+  if (npmVersion) return { version: npmVersion, source: "npm" };
 
   const ghData = await tryJson(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`);
   if (ghData && typeof ghData.tag_name === "string" && /^v?\d+\.\d+\.\d+/.test(ghData.tag_name)) {
@@ -101,11 +109,11 @@ export async function checkForUpdateNotice({
         return null;
       }
     }
-  } catch {
-    // Ignore corrupt cache.
+  } catch (error) {
+    console.warn(`[update] unreadable update cache, checking again: ${error instanceof Error ? error.message : String(error)}`);
   }
 
-  const remote = await fetchLatestVersion({ fetchImpl });
+  const remote = await fetchLatestVersion({ fetchImpl, currentVersion });
   try {
     fs.mkdirSync(path.dirname(cachePath), { recursive: true });
     fs.writeFileSync(
@@ -113,18 +121,14 @@ export async function checkForUpdateNotice({
       JSON.stringify({ checkedAt: now, latest: remote?.version ?? null, source: remote?.source ?? null }),
       "utf-8",
     );
-  } catch {
-    // Non-fatal.
+  } catch (error) {
+    console.warn(`[update] could not save the update cache: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   if (remote && compareSemver(remote.version, currentVersion) > 0) {
     return `Update available: ${currentVersion} -> ${remote.version}. Run: synapse-local update`;
   }
   return null;
-}
-
-function npmCommand(platform = process.platform) {
-  return platform === "win32" ? "npm.cmd" : "npm";
 }
 
 /** Updates Synapse Local in place (git pull + rebuild if cloned, or `npm install -g` if global package). */
@@ -139,9 +143,9 @@ export async function runUpdate(root = repoRoot) {
     if (pull.status !== 0) {
       throw new Error("git pull failed (you may have local uncommitted edits). Commit or stash them, then retry.");
     }
-    const install = spawnSync(npmCommand(), ["install", "--no-audit", "--no-fund"], { cwd: root, stdio: "inherit" });
+    const install = runNpm(["install", "--no-audit", "--no-fund"], { cwd: root, stdio: "inherit" });
     if (install.status !== 0) throw new Error("npm install failed.");
-    const build = spawnSync(npmCommand(), ["run", "build"], { cwd: root, stdio: "inherit" });
+    const build = runNpm(["run", "build"], { cwd: root, stdio: "inherit" });
     if (build.status !== 0) throw new Error("npm run build failed.");
     const nextPkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf-8"));
     console.log(`[update] updated cleanly to v${nextPkg.version}.`);
@@ -149,10 +153,10 @@ export async function runUpdate(root = repoRoot) {
   }
 
   // Global npm install path: prefer npm registry if published, otherwise pull straight from GitHub.
-  const remote = await fetchLatestVersion();
-  const target = remote?.source === "npm" ? `${PACKAGE_NAME}@latest` : `github:${GITHUB_REPO}`;
+  const remote = await fetchLatestVersion({ currentVersion: pkg.version });
+  const target = remote?.source === "npm" ? `${PACKAGE_NAME}@${remote.version}` : `github:${GITHUB_REPO}`;
   console.log(`[update] installing ${target}...`);
-  const res = spawnSync(npmCommand(), ["install", "-g", target], { stdio: "inherit" });
+  const res = runNpm(["install", "-g", target], { stdio: "inherit" });
   if (res.status !== 0) {
     throw new Error(`Update failed. Try running manually: npm install -g ${target}`);
   }

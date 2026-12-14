@@ -99,92 +99,7 @@ describe("streamProviderReply provider checks", () => {
     expect(streamClaudeCodeReplyMock).not.toHaveBeenCalled();
   });
 
-  it("routes codex to its adapter with the default command 'codex' and the working folder", async () => {
-    await collect(streamProviderReply({ providerId: "codex", model: "gpt-6-luna", prompt: "hi" }, settingsPath));
-
-    expect(listProviderModelsMock).toHaveBeenCalledWith("codex", "codex");
-    expect(streamCodexReplyMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        command: "codex",
-        model: "gpt-6-luna",
-        prompt: "hi",
-        workingDirectory: expect.stringMatching(WORKDIR_PATTERN),
-      }),
-    );
-    expect(streamClaudeCodeReplyMock).not.toHaveBeenCalled();
-    expect(streamAntigravityReplyMock).not.toHaveBeenCalled();
-  });
-
-  it("starts the codex adapter with the user's own command from the settings file", async () => {
-    await writeFile(settingsPath, JSON.stringify({ codex: "/opt/codex" }), "utf8");
-
-    await collect(streamProviderReply({ providerId: "codex", model: "gpt-6-luna", prompt: "hi" }, settingsPath));
-
-    expect(streamCodexReplyMock).toHaveBeenCalledWith(expect.objectContaining({ command: "/opt/codex" }));
-  });
-
-  it("rejects an unknown codex model before starting the adapter, using its CLI model list", async () => {
-    listProviderModelsMock.mockResolvedValue({ source: "cli", models: [{ id: "gpt-6-luna", label: "GPT 6 Luna" }] });
-
-    const error = await errorFrom(streamProviderReply({ providerId: "codex", model: "no-such", prompt: "hi" }, settingsPath));
-
-    expect((error as Error).message).toContain('Codex has no model "no-such".');
-    expect((error as Error).message).toContain("Models you can pick: gpt-6-luna.");
-    expect(streamCodexReplyMock).not.toHaveBeenCalled();
-  });
-
-  it("routes Gemini CLI to its adapter with the default command 'gemini', in its own folder of settings", async () => {
-    await collect(streamProviderReply({ providerId: "gemini-cli", model: "flash", prompt: "hi" }, settingsPath));
-
-    expect(streamGeminiCliReplyMock).toHaveBeenCalledWith(
-      expect.objectContaining({ command: "gemini", model: "flash", workingDirectory: expect.stringMatching(/provider-workdir[\\/]gemini-cli[\\/]plain$/) }),
-    );
-    expect(streamClaudeCodeReplyMock).not.toHaveBeenCalled();
-  });
-});
-
-describe("streamProviderReply command", () => {
-  it("starts the adapter with the default command 'claude' when the user has set none", async () => {
-    await collect(streamProviderReply({ providerId: "claude-code", model: "haiku", prompt: "hi" }, settingsPath));
-
-    expect(listProviderModelsMock).toHaveBeenCalledWith("claude-code", "claude");
-    expect(streamClaudeCodeReplyMock).toHaveBeenCalledWith(expect.objectContaining({ command: "claude", model: "haiku", prompt: "hi" }));
-  });
-
-  it("starts the adapter in the provider working folder, never the project folder", async () => {
-    await collect(streamProviderReply({ providerId: "claude-code", model: "haiku", prompt: "hi" }, settingsPath));
-
-    expect(streamClaudeCodeReplyMock).toHaveBeenCalledWith(
-      expect.objectContaining({ workingDirectory: expect.stringMatching(WORKDIR_PATTERN) }),
-    );
-  });
-
-  it("routes antigravity to its adapter with the default command 'agy' and the working folder", async () => {
-    listProviderModelsMock.mockResolvedValue({ source: "cli", models: [{ id: ANTIGRAVITY_MODEL, label: "Gemini 3.8 Flash Low" }] });
-
-    await collect(streamProviderReply({ providerId: "antigravity", model: ANTIGRAVITY_MODEL, prompt: "hi" }, settingsPath));
-
-    expect(listProviderModelsMock).toHaveBeenCalledWith("antigravity", "agy");
-    expect(streamAntigravityReplyMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        command: "agy",
-        model: ANTIGRAVITY_MODEL,
-        prompt: "hi",
-        workingDirectory: expect.stringMatching(WORKDIR_PATTERN),
-      }),
-    );
-    expect(streamClaudeCodeReplyMock).not.toHaveBeenCalled();
-  });
-
-  it("starts the antigravity adapter with the user's own command from the settings file", async () => {
-    await writeFile(settingsPath, JSON.stringify({ antigravity: "/opt/agy" }), "utf8");
-
-    await collect(streamProviderReply({ providerId: "antigravity", model: "anything", prompt: "hi" }, settingsPath));
-
-    expect(streamAntigravityReplyMock).toHaveBeenCalledWith(expect.objectContaining({ command: "/opt/agy" }));
-  });
-
-  it("rejects an unknown antigravity model before starting the adapter, using its CLI model list", async () => {
+  it("rejects an unknown model before starting the adapter, using the CLI's model list", async () => {
     listProviderModelsMock.mockResolvedValue({ source: "cli", models: [{ id: ANTIGRAVITY_MODEL, label: "Gemini 3.8 Flash Low" }] });
 
     const error = await errorFrom(streamProviderReply({ providerId: "antigravity", model: "no-such", prompt: "hi" }, settingsPath));
@@ -193,14 +108,33 @@ describe("streamProviderReply command", () => {
     expect((error as Error).message).toContain(`Models you can pick: ${ANTIGRAVITY_MODEL}.`);
     expect(streamAntigravityReplyMock).not.toHaveBeenCalled();
   });
+});
 
-  it("starts the adapter with the user's own command from the settings file", async () => {
-    await writeFile(settingsPath, JSON.stringify({ "claude-code": "/opt/claude" }), "utf8");
+describe("streamProviderReply routing", () => {
+  const adapters = () => ({ "claude-code": streamClaudeCodeReplyMock, codex: streamCodexReplyMock, antigravity: streamAntigravityReplyMock, "gemini-cli": streamGeminiCliReplyMock });
+  const providers = [
+    { providerId: "claude-code", command: "claude", folder: WORKDIR_PATTERN },
+    { providerId: "codex", command: "codex", folder: WORKDIR_PATTERN },
+    { providerId: "antigravity", command: "agy", folder: WORKDIR_PATTERN },
+    // Gemini CLI gets its own folder of settings (see "the live workspace view" below).
+    { providerId: "gemini-cli", command: "gemini", folder: /provider-workdir[\\/]gemini-cli[\\/]plain$/ },
+  ] as const;
 
-    await collect(streamProviderReply({ providerId: "claude-code", model: "haiku", prompt: "hi" }, settingsPath));
+  it.for(providers)("starts only $providerId's adapter, with the default command $command, in the provider folder, never the project folder", async ({ providerId, command, folder }) => {
+    await collect(streamProviderReply({ providerId, model: "m1", prompt: "hi" }, settingsPath));
 
-    expect(listProviderModelsMock).toHaveBeenCalledWith("claude-code", "/opt/claude");
-    expect(streamClaudeCodeReplyMock).toHaveBeenCalledWith(expect.objectContaining({ command: "/opt/claude" }));
+    expect(listProviderModelsMock).toHaveBeenCalledWith(providerId, command);
+    expect(adapters()[providerId]).toHaveBeenCalledWith(expect.objectContaining({ command, model: "m1", prompt: "hi", workingDirectory: expect.stringMatching(folder) }));
+    for (const [id, adapter] of Object.entries(adapters())) if (id !== providerId) expect(adapter).not.toHaveBeenCalled();
+  });
+
+  it.for(providers)("starts $providerId with the user's own command from the settings file", async ({ providerId }) => {
+    await writeFile(settingsPath, JSON.stringify({ [providerId]: "/opt/own-cli" }), "utf8");
+
+    await collect(streamProviderReply({ providerId, model: "m1", prompt: "hi" }, settingsPath));
+
+    expect(listProviderModelsMock).toHaveBeenCalledWith(providerId, "/opt/own-cli");
+    expect(adapters()[providerId]).toHaveBeenCalledWith(expect.objectContaining({ command: "/opt/own-cli" }));
   });
 });
 

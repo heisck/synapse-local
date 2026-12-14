@@ -1,22 +1,16 @@
-import { refuseCrossSiteRequest } from "@/lib/http/find-cross-site-request-problem";
+import { randomUUID } from "node:crypto";
+import { serverSentEventsResponse } from "@/lib/http/server-sent-events-response";
 import { extractDocumentPages } from "@/lib/plan/extract-document-pages";
 import { PlanScreenCapturer } from "@/lib/plan/plan-board-capture";
 import { getSharedPlanStore } from "@/lib/plan/plan-store";
 import { buildPlanBoardSystemPrompt, buildPlanBoardUserPrompt } from "@/lib/plan/plan-teaching-prompt";
+import { openPlanNode } from "@/lib/plan/open-plan-node";
 import { listAllTrailNodes, type GeneratedNodeContent } from "@/lib/plan/plan-types";
-import { PROVIDER_IDS, type ProviderId } from "@/lib/providers/detect-installed-provider-clis";
+import { isProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import { streamProviderReply } from "@/lib/providers/stream-provider-reply";
 import { getSharedWorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
 import { getSharedWorkstationStore } from "@/lib/workstations/workstation-store";
 import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
-
-function sse(event: string, data: object): Uint8Array {
-  return new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-}
-
-function isProviderId(value: unknown): value is ProviderId {
-  return typeof value === "string" && (PROVIDER_IDS as readonly string[]).includes(value);
-}
 
 /**
  * Streams a live, browser-measured Plan Mode level build using the EXACT same workspace tools
@@ -27,20 +21,10 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ workstationId: string; nodeId: string }> },
 ) {
-  const refused = refuseCrossSiteRequest(request, "PlanNodeStreamRoute");
-  if (refused) return refused;
-
-  const { workstationId, nodeId } = await context.params;
-  const wsStore = getSharedWorkstationStore();
-  const workstation = await wsStore.getById(workstationId);
-  if (!workstation) return Response.json({ error: "Workstation not found." }, { status: 404 });
-
+  const opened = await openPlanNode(context);
+  if (opened instanceof Response) return opened;
+  const { workstation, map, node } = opened;
   const planStore = getSharedPlanStore();
-  const map = await planStore.getMap(workstation.fingerprint);
-  if (!map) return Response.json({ error: "Plan map has not been built yet." }, { status: 404 });
-
-  const node = listAllTrailNodes(map).find((n) => n.id === nodeId);
-  if (!node) return Response.json({ error: `Trail level "${nodeId}" not found.` }, { status: 404 });
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const force = Boolean(body.force);
@@ -53,21 +37,11 @@ export async function POST(
       : undefined;
 
   if (!force) {
-    const cached = await planStore.getNodeContent(workstation.fingerprint, nodeId);
-    if (cached && Array.isArray(cached.screens) && cached.screens.length > 0) {
-      const cachedStream = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(sse("saved", { content: cached, cached: true }));
-          controller.enqueue(sse("done", { cached: true }));
-          controller.close();
-        },
-      });
-      return new Response(cachedStream, {
-        headers: {
-          "Content-Type": "text/event-stream; charset=utf-8",
-          "Cache-Control": "no-cache, no-transform",
-          Connection: "keep-alive",
-        },
+    const cached = await planStore.getNodeContent(workstation.fingerprint, node.id);
+    if (cached && cached.kind === node.kind && Array.isArray(cached.screens) && cached.screens.length > 0) {
+      return serverSentEventsResponse(request, async (send) => {
+        send("saved", { content: cached, cached: true });
+        send("done", { cached: true });
       });
     }
   }
@@ -78,19 +52,30 @@ export async function POST(
 
   // Ensure this workstation is active for workspace tool calls (e.g. perceive_page fallback).
   if (!workstation.active) {
-    await wsStore.activate(workstation.id).catch(() => undefined);
+    await getSharedWorkstationStore().activate(workstation.id).catch((err: unknown) => {
+      console.warn("[PlanBoardStream] could not activate the workstation; page tools may miss it", {
+        workstationId: workstation.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
   }
 
   // Extract only the slides needed for this single level (instant from PageCache).
   const targetPages = node.pages.slice(0, node.kind === "recap" ? 20 : 12);
   const extractedSlides: Array<{ page: number; title: string; text: string; hasDiagram: boolean }> = [];
   for (const p of targetPages) {
-    const [pageData] = await extractDocumentPages(workstation, {
-      startPage: p,
-      endPage: p,
-      signal: request.signal,
-    });
-    if (pageData) extractedSlides.push(pageData);
+    try {
+      const [pageData] = await extractDocumentPages(workstation, { startPage: p, endPage: p, signal: request.signal });
+      if (pageData) extractedSlides.push(pageData);
+    } catch (err) {
+      if (request.signal.aborted) return new Response(null, { status: 499 });
+      console.warn("[PlanBoardStream] could not read a slide; building the level without it", {
+        workstationId: workstation.id,
+        nodeId: node.id,
+        page: p,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   }
 
   const perSlideBudget = targetPages.length > 8 ? 850 : 1_800;
@@ -107,7 +92,8 @@ export async function POST(
 
   const originUrl = new URL(request.url);
   const apiBaseUrl = `${originUrl.protocol}//${originUrl.host}`;
-  const sessionKey = `plan:${workstation.id}:${node.id}`;
+  // A fresh key per build, so two builds of one level never share a board; deleted when the stream ends.
+  const sessionKey = `plan:${workstation.id}:${node.id}:${randomUUID().slice(0, 12)}`;
   const sessionStore = getSharedWorkspaceSessionStore();
   // Start with a clean full-viewport board and slides hidden so 100% of the screen belongs to the model.
   sessionStore.syncContext(sessionKey, {
@@ -119,108 +105,96 @@ export async function POST(
   });
   sessionStore.startReply(sessionKey, { keepPlan: false });
 
-  const abortController = new AbortController();
-  const onAbort = () => abortController.abort();
-  if (request.signal.aborted) abortController.abort();
-  else request.signal.addEventListener("abort", onAbort, { once: true });
-
   const capturer = new PlanScreenCapturer();
 
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
-      let closed = false;
-      const send = (event: string, data: object) => {
-        if (closed || abortController.signal.aborted) return;
-        try {
-          controller.enqueue(sse(event, data));
-        } catch {
-          closed = true;
+  return serverSentEventsResponse(request, async (send, signal) => {
+    const unsubscribe = sessionStore.subscribe(
+      sessionKey,
+      (command) => {
+        if (command.type === "set_canvas" && command.canvas) {
+          capturer.noteCanvas(command.canvas);
         }
-      };
+        send("tool", command);
+      },
+      "voice",
+    );
 
-      const unsubscribe = sessionStore.subscribe(
-        sessionKey,
-        (command) => {
-          if (command.type === "set_canvas" && command.canvas) {
-            capturer.noteCanvas(command.canvas);
-          }
-          send("tool", command);
-        },
-        "voice",
-      );
-
-      try {
-        for await (const event of streamProviderReply({
-          providerId,
-          model,
-          systemPrompt: buildPlanBoardSystemPrompt(),
-          prompt: buildPlanBoardUserPrompt({ map, node, slidesText, earlierSummary }),
-          workspaceTools: true,
-          workspaceSessionKey: sessionKey,
-          board,
-          apiBaseUrl,
-          signal: abortController.signal,
-        })) {
-          if (event.type === "text-delta") {
-            capturer.noteText(event.text);
-            send("text", { text: event.text });
-          } else if (event.type === "done") {
-            const screens = capturer.finalize(node.title);
-            const content: GeneratedNodeContent = {
-              nodeId: node.id,
-              kind: node.kind,
-              title: node.title,
-              mentalModelHook: node.goal,
-              memoryAnchors: [],
-              screens,
-              beats: [],
-              activities: [],
-              summaryTakeaways: [],
-              generatedAt: new Date().toISOString(),
-            };
-            await planStore.saveNodeContent(workstation.fingerprint, content);
-            console.info("[PlanBoardStream] saved measured level", {
+    let finished = false;
+    try {
+      for await (const event of streamProviderReply({
+        providerId,
+        model,
+        systemPrompt: buildPlanBoardSystemPrompt(),
+        prompt: buildPlanBoardUserPrompt({ map, node, slidesText, earlierSummary }),
+        workspaceTools: true,
+        workspaceSessionKey: sessionKey,
+        board,
+        apiBaseUrl,
+        signal,
+      })) {
+        if (event.type === "text-delta") {
+          capturer.noteText(event.text);
+          send("text", { text: event.text });
+        } else if (event.type === "done") {
+          finished = true;
+          const screens = capturer.finalize(node.title);
+          if (screens.length === 0) {
+            // Saving an empty level would cache it forever; let the learner retry instead.
+            console.error("[PlanBoardStream] the model finished without building any screen", {
               workstationId: workstation.id,
               nodeId: node.id,
               provider: providerId,
               model,
-              screens: screens.length,
               durationMs: event.durationMs,
             });
-            send("saved", { content, cached: false });
-            send("done", { durationMs: event.durationMs, screens: screens.length });
+            send("error", { message: "The model finished without building this level. Try again." });
+            break;
           }
-        }
-      } catch (err) {
-        if (!abortController.signal.aborted) {
-          console.error("[PlanBoardStream] failed to author measured level", {
-            workstationId,
-            nodeId,
-            providerId,
+          const content: GeneratedNodeContent = {
+            nodeId: node.id,
+            kind: node.kind,
+            title: node.title,
+            screens,
+            activities: [],
+            summaryTakeaways: [],
+            generatedAt: new Date().toISOString(),
+          };
+          await planStore.saveNodeContent(workstation.fingerprint, content);
+          console.info("[PlanBoardStream] saved measured level", {
+            workstationId: workstation.id,
+            nodeId: node.id,
+            provider: providerId,
             model,
-            error: err instanceof Error ? err.message : String(err),
+            screens: screens.length,
+            durationMs: event.durationMs,
           });
-          send("error", { message: err instanceof Error ? err.message : "Failed to build level screens." });
-        }
-      } finally {
-        unsubscribe();
-        request.signal.removeEventListener("abort", onAbort);
-        if (!closed) {
-          closed = true;
-          controller.close();
+          send("saved", { content, cached: false });
+          send("done", { durationMs: event.durationMs, screens: screens.length });
         }
       }
-    },
-    cancel() {
-      abortController.abort();
-    },
-  });
-
-  return new Response(stream, {
-    headers: {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-    },
+      if (!finished && !signal.aborted) {
+        console.error("[PlanBoardStream] the provider stream ended without finishing the level", {
+          workstationId: workstation.id,
+          nodeId: node.id,
+          provider: providerId,
+          model,
+        });
+        send("error", { message: "The model stopped before finishing this level. Try again." });
+      }
+    } catch (err) {
+      if (!signal.aborted) {
+        console.error("[PlanBoardStream] failed to author measured level", {
+          workstationId: workstation.id,
+          nodeId: node.id,
+          providerId,
+          model,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        send("error", { message: err instanceof Error ? err.message : "Failed to build level screens." });
+      }
+    } finally {
+      unsubscribe();
+      sessionStore.deleteSession(sessionKey);
+    }
   });
 }

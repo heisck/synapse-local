@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlanMode } from "@/components/plan/plan-mode";
-import { evaluateNumericAnswer, evaluateWordClozeAnswer } from "@/components/plan/plan-activity-card";
+import { evaluateNumericAnswer } from "@/components/plan/plan-activity-card";
 import { CELEBRATION_CATALOG } from "@/lib/plan/celebration-catalog";
 import { createEmptyProgress, type CoursePlanMap, type GeneratedNodeContent } from "@/lib/plan/plan-types";
 import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
@@ -84,25 +84,6 @@ const NODE_CONTENT: GeneratedNodeContent = {
   nodeId: "node-1",
   kind: "lesson",
   title: "Binary Search",
-  mentalModelHook: "Like opening a dictionary right in the middle.",
-  memoryAnchors: [{ term: "Binary", anchor: "Bi = two halves every step." }],
-  beats: [
-    {
-      id: "b1",
-      title: "Halving the list",
-      analogy: "Checking the middle page of a phonebook.",
-      explanation: "Binary search checks the midpoint and discards half the sorted array each step.",
-      keyTerm: "Binary Search",
-      visual: {
-        kind: "walkthrough",
-        title: "Search for 7 in [1, 3, 5, 7, 9]",
-        steps: [
-          { label: "Check mid", highlight: "mid = 2 -> value 5", state: { low: 0, high: 4 }, note: "5 < 7, so move right." },
-          { label: "Found", highlight: "mid = 3 -> value 7", state: { low: 3, high: 4 }, note: "Match found in 2 steps!" },
-        ],
-      },
-    },
-  ],
   activities: [
     {
       id: "q-num",
@@ -125,7 +106,7 @@ describe("PlanMode UI & deterministic evaluators", () => {
     vi.restoreAllMocks();
   });
 
-  it("evaluates numeric fill-in strictly and word-cloze deterministically", () => {
+  it("evaluates numeric fill-in strictly", () => {
     expect(
       evaluateNumericAnswer("3.14", {
         id: "n1", type: "numeric-fill", concept: "Pi", prompt: "Pi?", answer: 3.14, tolerance: 0.01,
@@ -138,15 +119,9 @@ describe("PlanMode UI & deterministic evaluators", () => {
         formatExample: "3", formatHint: "Numbers only", explanation: "",
       }),
     ).toBe(false);
-    expect(
-      evaluateWordClozeAnswer("pil", {
-        id: "w1", type: "word-cloze", concept: "Compiler", prompt: "Fill", fullWord: "compiler",
-        maskedDisplay: "com___er", missingPart: "pil", hint: "3 letters", explanation: "",
-      }),
-    ).toBe(true);
   });
 
-  it("renders the winding trail, runs a lesson with walkthrough + numeric check, triggers Lottie celebration, and opens Ask AI", async () => {
+  it("renders the winding trail, runs a saved level's numeric check, triggers Lottie celebration, and opens Ask AI", async () => {
     const progress = createEmptyProgress(FINGERPRINT);
     const updatedProgress = {
       ...progress,
@@ -201,15 +176,11 @@ describe("PlanMode UI & deterministic evaluators", () => {
 
     // Enter Level 1 (Binary Search).
     fireEvent.click(screen.getByTestId("trail-node-1"));
-    expect(await screen.findByText("Halving the list")).toBeTruthy();
-    expect(screen.getByText(/dictionary right in the middle/)).toBeTruthy();
+    const numInput = await screen.findByLabelText("Numeric answer");
     // Mascot head is present inside the lesson with no Ask AI drawer dialog.
     expect(screen.getByRole("button", { name: "Ask Synapse AI" })).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "Ask AI about this lesson" })).toBeNull();
 
-    // Advance into practice activity.
-    fireEvent.click(screen.getByRole("button", { name: /Start Practice/i }));
-    const numInput = await screen.findByLabelText("Numeric answer");
     fireEvent.change(numInput, { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByText("Correct")).toBeTruthy();
@@ -257,7 +228,6 @@ describe("PlanMode UI & deterministic evaluators", () => {
       ...NODE_CONTENT,
       nodeId: "node-2",
       kind: "exam",
-      beats: [],
       activities: [
         {
           id: "ex-1",
@@ -286,8 +256,6 @@ describe("PlanMode UI & deterministic evaluators", () => {
       nodeId: "node-recap",
       kind: "recap",
       title: "Final Course Recap",
-      mentalModelHook: "Connected course",
-      memoryAnchors: [],
       screens: [
         {
           id: "recap-screen-1",
@@ -297,7 +265,6 @@ describe("PlanMode UI & deterministic evaluators", () => {
           widgetScenes: {},
         },
       ],
-      beats: [],
       activities: [],
       summaryTakeaways: [],
       generatedAt: "2026-12-12T00:00:00.000Z",
@@ -371,5 +338,67 @@ describe("PlanMode UI & deterministic evaluators", () => {
     fireEvent.click(startFinalBtn);
     expect(await screen.findByText("Final mastery exam check?")).toBeTruthy();
     expect(seenBodies.some((r) => r.url === "/api/plan/ws-1/nodes/node-recap" && r.body?.ensureActivities === true)).toBe(true);
+  });
+
+  /** Answers the saved-plan load with this map and records every request. */
+  function stubPlanServer(map: CoursePlanMap, deleteStatus = 200) {
+    const calls: Array<{ url: string; method: string }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        calls.push({ url, method: init?.method ?? "GET" });
+        if (url === "/api/plan/ws-1" && (init?.method ?? "GET") === "GET") {
+          return new Response(JSON.stringify({ map, progress: createEmptyProgress(FINGERPRINT), cachedNodeIds: [] }), { status: 200 });
+        }
+        if (url === "/api/plan/ws-1") return new Response("{}", { status: deleteStatus });
+        if (url === "/api/plan/ws-1/build") {
+          return new Response(`event: done\ndata: ${JSON.stringify({ map: SAVED_MAP })}\n\n`, { status: 200 });
+        }
+        return new Response("{}", { status: 404 });
+      }),
+    );
+    return calls;
+  }
+
+  it("keeps the trail open and starts no build when the provider or model changes", async () => {
+    const calls = stubPlanServer(SAVED_MAP);
+    const props = { title: WORKSTATION.name, workstation: WORKSTATION, onClose: vi.fn() };
+    const view = render(<PlanMode {...props} providerId="claude-code" model="sonnet" />);
+    expect(await screen.findByText("Binary Search")).toBeTruthy();
+
+    view.rerender(<PlanMode {...props} providerId="codex" model="gpt-5" />);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(calls.filter((c) => c.url === "/api/plan/ws-1")).toHaveLength(1);
+    expect(calls.some((c) => c.url.endsWith("/build"))).toBe(false);
+  });
+
+  it("carries on an unfinished build when the saved trail is still building", async () => {
+    const calls = stubPlanServer({ ...SAVED_MAP, status: "building", mappedThroughPage: 3 });
+    render(<PlanMode title={WORKSTATION.name} workstation={WORKSTATION} providerId="claude-code" model="sonnet" onClose={vi.fn()} />);
+
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/plan/ws-1/build")).toBe(true));
+  });
+
+  it("asks before Rebuild deletes progress, and keeps the trail when the delete fails", async () => {
+    const calls = stubPlanServer(SAVED_MAP, 500);
+    const slot = document.createElement("div");
+    document.body.appendChild(slot);
+    render(<PlanMode title={WORKSTATION.name} workstation={WORKSTATION} providerId="claude-code" model="sonnet" navigationSlot={slot} onClose={vi.fn()} />);
+    const rebuild = await screen.findByRole("button", { name: /Rebuild trail/ });
+
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
+    fireEvent.click(rebuild);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+
+    confirm.mockReturnValueOnce(true);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fireEvent.click(rebuild);
+    expect(await screen.findByText(/Could not delete the old trail/)).toBeTruthy();
+    expect(screen.getByText("Binary Search")).toBeTruthy();
+    expect(calls.some((c) => c.url.endsWith("/build"))).toBe(false);
+    slot.remove();
   });
 });

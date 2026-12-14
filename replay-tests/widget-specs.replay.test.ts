@@ -1,8 +1,7 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkWidgetSpec, shorthandSpec } from "@/lib/widgets/check-widget-spec";
 import { QUIZ_ANSWER_ALIASES } from "@/lib/widgets/widget-catalog";
+import { readCorpus } from "./replay-corpus";
 
 /**
  * Every spec a real model sent for our own components in an eval (replay-tests/spec-corpus/, filled by
@@ -11,14 +10,11 @@ import { QUIZ_ANSWER_ALIASES } from "@/lib/widgets/widget-catalog";
  * checker may repair values (a quiz answer given as its option's text becomes its index) but must not drop any prop
  * the model sent.
  */
-const CORPUS = path.resolve(__dirname, "spec-corpus");
 const COMPONENT_OF_KIND: Record<string, string> = { chart: "Chart", quiz: "Quiz", diagram: "Diagram", image: "Image", video: "Video" };
 
 interface SpecEntry { source: { run: string; step: string }; contentHash: string; box: { id: string; kind: string; data: Record<string, unknown> } }
 
-const entries = fs.existsSync(CORPUS)
-  ? fs.readdirSync(CORPUS).filter((name) => name.endsWith(".json")).sort().map((name) => ({ name, entry: JSON.parse(fs.readFileSync(path.join(CORPUS, name), "utf-8")) as SpecEntry }))
-  : [];
+const entries = readCorpus<SpecEntry>("spec-corpus");
 
 /** Quiz answer names read into `answer`, so not lost when the checked question no longer has them. */
 const READ_AS_ANSWER: ReadonlySet<string> = new Set(QUIZ_ANSWER_ALIASES);

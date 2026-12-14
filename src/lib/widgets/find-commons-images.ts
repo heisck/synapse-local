@@ -17,14 +17,14 @@ const TIMEOUT_MS = 10_000;
 /** Found pictures are kept per search for an hour, so asking again (or a model retrying) costs nothing. */
 const CACHE_MS = 60 * 60_000;
 const CACHE_MAX = 100;
-const found = new Map<string, { at: number; images: FoundImage[] }>();
+const found = new Map<string, { at: number; results: FoundImage[] }>();
 
 /**
  * Small copies the model looks at before choosing (decision 22): titles alone can't tell a clear diagram from a poor
  * one. Commons serves only standard thumbnail widths (320 was refused, 2026-12-09); 330 px is 20 to 45 KB and about
  * 0.8 s.
  */
-export const THUMBNAIL = { width: 330, maxBytes: 300_000, timeoutMs: 5_000 } as const;
+const THUMBNAIL = { width: 330, maxBytes: 300_000, timeoutMs: 5_000 } as const;
 const THUMBNAIL_TYPES = /^image\/(png|jpeg|gif|webp)$/;
 
 /**
@@ -66,6 +66,13 @@ export async function fetchThumbnailDataUrl(url: string, fetchImpl: typeof fetch
       const type = (response.headers.get("content-type") ?? "").split(";")[0].trim();
       if (!response.ok || !THUMBNAIL_TYPES.test(type)) {
         console.warn("[FindImages] thumbnail not usable", { status: response.status, type });
+        continue;
+      }
+      // The declared size first, so a huge file is never read into memory; the real size after, for a body with none.
+      const declared = Number(response.headers.get("content-length"));
+      if (declared > THUMBNAIL.maxBytes) {
+        await response.body?.cancel();
+        console.warn("[FindImages] thumbnail too large to show the model", { bytes: declared });
         continue;
       }
       const bytes = Buffer.from(await response.arrayBuffer());
@@ -118,7 +125,7 @@ const searchWords = (query: string) => [...new Set(query.toLowerCase().split(/[^
 /** Matches the word or its singular (hearts → heart, valves → valve). */
 const holdsWord = (text: string, word: string) => text.includes(word) || (word.length > 4 && word.endsWith("s") && text.includes(word.slice(0, -1)));
 
-export function shapeOf(width: number, height: number): string | undefined {
+function shapeOf(width: number, height: number): string | undefined {
   if (!(width > 0 && height > 0)) return undefined;
   const ratio = width / height;
   return ratio >= 1.25 ? `wide, ${ratio.toFixed(1)}:1` : ratio <= 0.8 ? `tall, 1:${(1 / ratio).toFixed(1)}` : "about square";
@@ -161,7 +168,7 @@ export function rankImagesForQuery<T extends FoundImage & { pixels?: [number, nu
     .map((entry) => entry.image);
 }
 
-export const plain = (html: unknown, max: number) =>
+const plain = (html: unknown, max: number) =>
   typeof html === "string" ? html.replace(/<[^>]*>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim().slice(0, max) : "";
 
 /** A short description, or a longer one when it holds a numbered key: "1. Right atrium; 2. Left atrium; …". */
@@ -193,44 +200,74 @@ export function readImageDescription(html: unknown): string {
   return text.slice(0, HAS_NUMBERED_KEY.test(text) ? DESCRIPTION_CHARS.withKey : DESCRIPTION_CHARS.usual).trim();
 }
 
-export async function findCommonsImages(query: string, fetchImpl: typeof fetch = fetch): Promise<FoundImage[]> {
+type CommonsPage = { title?: string; index?: number; imageinfo?: Array<Record<string, unknown>>; videoinfo?: Array<Record<string, unknown>> };
+type Ranked<T> = T & { pixels: [number, number] };
+
+/** The fields every found picture or video shares, read from its Commons file info. */
+export function readCommonsFile(page: CommonsPage, info: Record<string, unknown>): Omit<FoundImage, "url" | "matches"> & { pixels: [number, number] } {
+  const meta = (info.extmetadata ?? {}) as Record<string, { value?: unknown }>;
+  const credit = [plain(meta.Artist?.value, 60), plain(meta.LicenseShortName?.value, 30)].filter(Boolean).join(", ");
+  const width = Number(info.width), height = Number(info.height);
+  const shape = shapeOf(width, height);
+  return {
+    title: (page.title ?? "").replace(/^File:/, "").slice(0, 100), size: `${info.width}x${info.height}`,
+    credit: credit ? `Wikimedia Commons: ${credit}` : "Wikimedia Commons", description: readImageDescription(meta.ImageDescription?.value),
+    ...(shape ? { shape } : {}), pixels: [width, height],
+  };
+}
+
+/**
+ * One Commons file search, shared by pictures and videos: remembered per query for an hour, files read by `readPage`
+ * in Commons' order, ranked by `rank`, the best `max` returned without their pixel sizes.
+ */
+export async function searchCommons<T extends FoundImage>(search: {
+  query: string;
+  logPrefix: string;
+  cache: Map<string, { at: number; results: T[] }>;
+  cacheMax: number;
+  max: number;
+  params: Record<string, string>;
+  readPage: (page: CommonsPage) => Ranked<T> | null;
+  rank: (found: Ranked<T>[]) => Ranked<T>[];
+}, fetchImpl: typeof fetch): Promise<T[]> {
+  const { query, logPrefix, cache } = search;
   const key = query.trim().toLowerCase().replace(/\s+/g, " ");
-  const remembered = found.get(key);
+  const remembered = cache.get(key);
   if (remembered && Date.now() - remembered.at < CACHE_MS) {
-    console.info("[FindImages] reused an earlier search", { results: remembered.images.length });
-    return remembered.images;
+    console.info(`${logPrefix} reused an earlier search`, { results: remembered.results.length });
+    return remembered.results;
   }
-  const params = new URLSearchParams({
-    action: "query", format: "json", formatversion: "2", generator: "search", gsrnamespace: "6", gsrlimit: String(FIND_IMAGES_MAX * 3),
-    gsrsearch: `${query} filetype:bitmap|drawing`, prop: "imageinfo", iiprop: "url|extmetadata|size|mime", iiurlwidth: "960",
-    iiextmetadatafilter: "Artist|LicenseShortName|ImageDescription",
-  });
+  const params = new URLSearchParams({ action: "query", format: "json", formatversion: "2", generator: "search", gsrnamespace: "6", ...search.params });
   const startedAt = Date.now();
   const response = await fetchImpl(`${API}?${params}`, { headers: { "User-Agent": "SynapseLocal/0.1 (local tutoring app)" }, signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!response.ok) throw new Error(`Wikimedia Commons answered ${response.status}.`);
-  const body = (await response.json()) as { query?: { pages?: Array<{ title?: string; index?: number; imageinfo?: Array<Record<string, unknown>> }> } };
-  const searched = (body.query?.pages ?? [])
-    .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
-    .flatMap((page) => {
-      const info = page.imageinfo?.[0];
-      const meta = (info?.extmetadata ?? {}) as Record<string, { value?: unknown }>;
-      const url = typeof info?.thumburl === "string" ? info.thumburl : typeof info?.url === "string" ? info.url : "";
-      if (!url.startsWith("https://") || !String(info?.mime ?? "").startsWith("image/")) return [];
-      const credit = [plain(meta.Artist?.value, 60), plain(meta.LicenseShortName?.value, 30)].filter(Boolean).join(", ");
-      const width = Number(info?.width), height = Number(info?.height);
-      const shape = shapeOf(width, height);
-      return [{ url, title: (page.title ?? "").replace(/^File:/, "").slice(0, 100), size: `${info?.width}x${info?.height}`,
-        credit: credit ? `Wikimedia Commons: ${credit}` : "Wikimedia Commons", description: readImageDescription(meta.ImageDescription?.value),
-        ...(shape ? { shape } : {}), pixels: [width, height] as [number, number] }];
-    });
-  const images: FoundImage[] = rankImagesForQuery(searched, query).slice(0, FIND_IMAGES_MAX).map((image) => {
-    const shown: FoundImage & { pixels?: unknown } = { ...image };
+  const body = (await response.json()) as { query?: { pages?: CommonsPage[] } };
+  const searched = (body.query?.pages ?? []).sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).flatMap((page) => search.readPage(page) ?? []);
+  const results = search.rank(searched).slice(0, search.max).map((found) => {
+    const shown: T & { pixels?: unknown } = { ...found };
     delete shown.pixels;
-    return shown;
+    return shown as T;
   });
-  console.info("[FindImages] searched Wikimedia Commons", { query, searched: searched.length, results: images.map((image) => image.title), durationMs: Date.now() - startedAt });
-  found.delete(key);
-  found.set(key, { at: Date.now(), images });
-  if (found.size > CACHE_MAX) found.delete(found.keys().next().value!);
-  return images;
+  console.info(`${logPrefix} searched Wikimedia Commons`, { query, searched: searched.length, results: results.map((found) => found.title), durationMs: Date.now() - startedAt });
+  cache.delete(key);
+  cache.set(key, { at: Date.now(), results });
+  if (cache.size > search.cacheMax) cache.delete(cache.keys().next().value!);
+  return results;
+}
+
+export function findCommonsImages(query: string, fetchImpl: typeof fetch = fetch): Promise<FoundImage[]> {
+  return searchCommons<FoundImage>({
+    query, logPrefix: "[FindImages]", cache: found, cacheMax: CACHE_MAX, max: FIND_IMAGES_MAX,
+    params: {
+      gsrlimit: String(FIND_IMAGES_MAX * 3), gsrsearch: `${query} filetype:bitmap|drawing`, prop: "imageinfo", iiprop: "url|extmetadata|size|mime",
+      iiurlwidth: "960", iiextmetadatafilter: "Artist|LicenseShortName|ImageDescription",
+    },
+    readPage: (page) => {
+      const info = page.imageinfo?.[0];
+      const url = typeof info?.thumburl === "string" ? info.thumburl : typeof info?.url === "string" ? info.url : "";
+      if (!info || !url.startsWith("https://") || !String(info.mime ?? "").startsWith("image/")) return null;
+      return { url, ...readCommonsFile(page, info) };
+    },
+    rank: (images) => rankImagesForQuery(images, query),
+  }, fetchImpl);
 }

@@ -4,13 +4,13 @@
  */
 
 /** Smaller than this, a box can't be read or used: about two short lines of text and a button. */
-export const SMALLEST_USEFUL_BOX = { width: 220, height: 130 } as const;
+const SMALLEST_USEFUL_BOX = { width: 220, height: 130 } as const;
 /** Content drawn this large or larger is already as big as fitting goes (the limit is 2×). */
 const ENLARGED_SCALE = 1.9;
 /** Content filling less than this share of its box's height, even enlarged, leaves the box looking empty. */
 const EMPTY_LOOKING_FILL = 0.5;
 
-export type ScreenLayout = {
+type ScreenLayout = {
   verdict: "fine" | "fix";
   board?: string;
   /** Where the card showing the spoken words sits, and its size. */

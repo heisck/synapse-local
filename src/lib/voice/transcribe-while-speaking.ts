@@ -13,11 +13,11 @@
  */
 
 /** New speech between two previews. The recogniser takes a few hundred ms for a few seconds of speech on a CPU. */
-export const LIVE_STEP_MS = 700;
+const LIVE_STEP_MS = 700;
 /** An open stretch longer than this is closed at the next pause. */
-export const LIVE_SEGMENT_SECONDS = 8;
+const LIVE_SEGMENT_SECONDS = 8;
 /** An open stretch is closed here even with no pause, so no preview reads more. */
-export const LIVE_MAX_SECONDS = 12;
+const LIVE_MAX_SECONDS = 12;
 /** A stretch is closed at a pause only this far in, so a pause right after the last close does not make a sliver. */
 const LIVE_MIN_SEGMENT_SECONDS = 2;
 
@@ -96,6 +96,7 @@ export function transcribeWhileSpeaking({
         if (controller.signal.aborted || mine !== session) return;
         // One warning per stretch of speech: the helper may be down, and the final transcript reports that itself.
         failed = true;
+        frames = []; // nothing will read them until the next stretch; long speech would otherwise pile up audio
         console.warn("[LiveTranscript] preview failed; the words show when you stop instead", error);
       })
       .finally(() => {
@@ -118,7 +119,7 @@ export function transcribeWhileSpeaking({
     get active() { return active; },
     start() { reset(); active = true; },
     frame(frame, quiet = false) {
-      if (!active || !frame.length) return;
+      if (!active || failed || !frame.length) return;
       heard += frame.length;
       frames.push({ data: frame.slice(), end: heard });
       if (quiet) pauseAt = heard;

@@ -2,9 +2,12 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { createOneAtATimeQueue } from "../files/run-one-at-a-time";
+import { writeFileAtomic } from "../files/write-file-atomic";
 import type { DocHelperClient } from "../documents/doc-helper-client";
 import { getSharedDocHelperClient } from "../documents/doc-helper-client";
 import type { DocumentKind } from "../documents/document-types";
+import { uploadedDocumentsDir } from "../documents/save-uploaded-document";
 import { validateLocalDocumentPath } from "../documents/validate-local-path";
 
 export interface WorkstationRecord {
@@ -28,7 +31,7 @@ export interface WorkstationRecord {
 }
 
 /** What the user may change on a workstation besides its page. */
-export type WorkstationSettings = Partial<Pick<WorkstationRecord, "pinned" | "group" | "providerId" | "model" | "name">>;
+type WorkstationSettings = Partial<Pick<WorkstationRecord, "pinned" | "group" | "providerId" | "model" | "name">>;
 
 // Letters, digits, spaces and everyday punctuation; no markup or control characters.
 const SETTING_TEXT = /^[\p{L}\p{N} ._:/@()+,'&!?#-]{0,80}$/u;
@@ -75,7 +78,7 @@ function defaultStorePath(): string {
 export class WorkstationStore {
   readonly storePath: string;
   private readonly docHelper: Pick<DocHelperClient, "inspectDoc">;
-  private writeLock: Promise<void> = Promise.resolve();
+  private readonly runLocked = createOneAtATimeQueue();
 
   constructor(
     storePath: string = defaultStorePath(),
@@ -86,32 +89,42 @@ export class WorkstationStore {
   }
 
   private async readAll(): Promise<WorkstationRecord[]> {
+    let raw: string;
     try {
-      const raw = await fs.readFile(this.storePath, "utf-8");
-      const parsed = JSON.parse(raw) as Partial<WorkstationsFile>;
-      return Array.isArray(parsed.workstations) ? parsed.workstations : [];
+      raw = await fs.readFile(this.storePath, "utf-8");
     } catch (err) {
-      if ((err as NodeJS.ErrnoException)?.code !== "ENOENT") {
-        console.warn("[WorkstationStore] failed to read workstations file; starting empty", {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
+      if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return [];
+      throw err;
+    }
+    try {
+      const parsed = JSON.parse(raw) as Partial<WorkstationsFile>;
+      if (Array.isArray(parsed.workstations)) return parsed.workstations;
+      throw new Error("no workstations list in the file");
+    } catch (err) {
+      // Keep the broken file so the learner's list can be recovered by hand; the next write starts a fresh one.
+      const asideAt = `${this.storePath}.corrupt-${Date.now()}`;
+      const setAside = await fs.rename(this.storePath, asideAt).then(() => true, (renameErr) => {
+        // Another read of the same corrupt file set it aside first: nothing is left to save.
+        if ((renameErr as NodeJS.ErrnoException)?.code === "ENOENT") return false;
+        console.error("[WorkstationStore] could not set the corrupt workstations file aside", { storePath: this.storePath, error: renameErr instanceof Error ? renameErr.message : String(renameErr) });
+        throw err;
+      });
+      if (!setAside) return [];
+      console.error("[WorkstationStore] workstations file was corrupt; set it aside and started empty", {
+        asideAt,
+        error: err instanceof Error ? err.message : String(err),
+      });
       return [];
     }
   }
 
-  private async writeAll(workstations: WorkstationRecord[]): Promise<void> {
-    await fs.mkdir(path.dirname(this.storePath), { recursive: true });
-    const tmp = `${this.storePath}.${process.pid}.tmp`;
+  private writeAll(workstations: WorkstationRecord[]): Promise<void> {
     const payload: WorkstationsFile = { version: 1, workstations };
-    await fs.writeFile(tmp, JSON.stringify(payload, null, 2), "utf-8");
-    await fs.rename(tmp, this.storePath);
+    return writeFileAtomic(this.storePath, JSON.stringify(payload, null, 2));
   }
 
   private withLock<T>(fn: () => Promise<T>): Promise<T> {
-    const next = this.writeLock.then(fn, fn);
-    this.writeLock = next.then(() => undefined, () => undefined);
-    return next;
+    return this.runLocked(this.storePath, fn);
   }
 
   async list(): Promise<WorkstationRecord[]> {
@@ -226,12 +239,30 @@ export class WorkstationStore {
   async remove(id: string): Promise<boolean> {
     return this.withLock(async () => {
       const all = await this.readAll();
+      const removed = all.find((w) => w.id === id);
+      if (!removed) return false;
       const remaining = all.filter((w) => w.id !== id);
-      if (remaining.length === all.length) return false;
-      // Never auto-activate another workstation when removing? Keep explicit activation, or leave none active.
+      // No other workstation is activated in its place; the learner picks the next one.
       await this.writeAll(remaining);
+      await deleteUploadedCopyIfUnused(removed.filePath, remaining);
       return true;
     });
+  }
+}
+
+/**
+ * A file picked with the Upload button is Synapse's own copy in the documents folder, so it goes with its last
+ * workstation. A file added by path is the learner's own and is never touched.
+ */
+async function deleteUploadedCopyIfUnused(filePath: string, remaining: WorkstationRecord[]): Promise<void> {
+  const fromDocumentsDir = path.relative(uploadedDocumentsDir(), filePath);
+  if (!fromDocumentsDir || fromDocumentsDir.startsWith("..") || path.isAbsolute(fromDocumentsDir)) return;
+  if (remaining.some((w) => w.filePath === filePath)) return;
+  try {
+    await fs.rm(filePath, { force: true });
+    console.info("[WorkstationStore] deleted the uploaded copy of a removed workstation", { fileName: path.basename(filePath) });
+  } catch (err) {
+    console.error("[WorkstationStore] could not delete the uploaded copy of a removed workstation", { fileName: path.basename(filePath), error: err instanceof Error ? err.message : String(err) });
   }
 }
 

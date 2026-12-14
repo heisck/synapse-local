@@ -17,6 +17,12 @@ describe("cleanPreviewHtml", () => {
     const out = cleanPreviewHtml('<a href="javascript:alert(1)" target="_top" onclick="x()">a</a><img src="http://tracker.example/p.gif" onerror="x()"><a href="https://example.com">ok</a><img src="data:image/png;base64,AA">');
     expect(out).toBe('<a>a</a><img><a href="https://example.com">ok</a><img src="data:image/png;base64,AA">');
   });
+
+  it("checks every address attribute: SVG xlink:href, video poster and table background, and drops srcset lists", () => {
+    const out = cleanPreviewHtml('<svg><a xlink:href="javascript:alert(1)"><text>t</text></a></svg><video poster="http://tracker.example/p.jpg"></video><table background="http://tracker.example/b.png"></table><img src="https://a.example/x.png" srcset="http://tracker.example/1x.png 1x">');
+    expect(out).not.toMatch(/javascript|tracker\.example|srcset/);
+    expect(out).toContain('<img src="https://a.example/x.png">');
+  });
 });
 
 describe("cleanPreviewCss", () => {

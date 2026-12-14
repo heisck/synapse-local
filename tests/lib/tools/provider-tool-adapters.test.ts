@@ -122,6 +122,26 @@ describe("provider tool adapters and off-voice filtering", () => {
     warn.mockRestore();
   });
 
+  it("keeps session keys apart that read the same once cleaned, so no session runs with another's tools", async () => {
+    const cacheHome = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-keys-"));
+    vi.stubEnv("XDG_CACHE_HOME", cacheHome);
+    delete (globalThis as Record<string, unknown>).__synapseLocalEphemeralMcpDir__;
+    try {
+      const [dotted, underscored] = await Promise.all([writeEphemeralMcpConfig("a.b"), writeEphemeralMcpConfig("a_b")]);
+      expect(dotted).not.toBe(underscored);
+      expect(JSON.parse(await fs.readFile(dotted, "utf8")).mcpServers.synapse_workspace.env.SYNAPSE_WORKSPACE_SESSION).toBe("a.b");
+      expect(JSON.parse(await fs.readFile(underscored, "utf8")).mcpServers.synapse_workspace.env.SYNAPSE_WORKSPACE_SESSION).toBe("a_b");
+      // Two first turns at once share one private folder.
+      expect(path.dirname(dotted)).toBe(path.dirname(underscored));
+      const folders = (await fs.readdir(path.join(cacheHome, "synapse-local"))).filter((name) => name.startsWith("mcp-"));
+      expect(folders).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+      delete (globalThis as Record<string, unknown>).__synapseLocalEphemeralMcpDir__;
+      await fs.rm(cacheHome, { recursive: true, force: true });
+    }
+  });
+
   it("makes the private MCP folder again when something removed it while the app ran", async () => {
     const first = (await buildMcpServerConfig("ws-gone")).synapse_workspace.env.SYNAPSE_TOOL_TOKEN_FILE;
     await fs.rm(path.dirname(first), { recursive: true, force: true });

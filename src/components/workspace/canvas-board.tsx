@@ -25,7 +25,7 @@ const MIN_FITTED_ROW_PX = 60;
 const TEXT_ZOOM: Record<TextSize, number> = { small: 0.85, normal: 1, large: 1.25, xlarge: 1.6 };
 
 /** A learner's action in a widget, passed to the voice screen, which may start a turn with it. */
-export type WidgetEventHandler = (elementId: string, message: string) => void;
+type WidgetEventHandler = (elementId: string, message: string) => void;
 
 /**
  * The model's named boxes on a grid. On a full-width screen the boxes always fit one screen and the board never
@@ -213,6 +213,8 @@ export function CanvasBoard({
     };
   }, [hasReply, mascotCorner]);
 
+  const gridTracks = `${fitted?.columnsTemplate ?? columns}|${rowHeights?.join(",") ?? rowHeight}`;
+
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-3" data-testid="canvas">
       {/* The mascot floats over the board (owner, 2026-12-11: "put the mascot on top of the canvas so the canvas is taller"). */}
@@ -225,10 +227,14 @@ export function CanvasBoard({
         >
           {visible.map((element) => {
             const cell = placed.cells.get(element.id) ?? element.cell;
+            const slideSize = slideBox?.id === element.id ? `${slideBox.size.width}x${slideBox.size.height}` : "";
             return (
               <motion.section
                 key={element.id}
                 layout
+                // Measure for a glide only when the box can have moved: its cell, the grid's tracks or the page's size.
+                // Without this every board render (a widget event, a pointed box) measured every box.
+                layoutDependency={`${gridTracks}|${cell.column},${cell.columnSpan},${cell.row},${cell.rowSpan}|${slideSize}`}
                 transition={{ type: "spring", stiffness: 260, damping: 30 }}
                 // A layout glide moves the box by transform, which no observer sees: the card placed mid-glide read
                 // the old frames and stayed off-centre (browser test, 2026-12-12). Place it again once the box rests.
@@ -282,6 +288,8 @@ export function CanvasBoard({
         <motion.section
           ref={replyRef}
           layout="position"
+          // It glides only when it is placed somewhere new.
+          layoutDependency={replyPlace}
           transition={{ duration: 0.25, ease: "easeOut" }}
           data-scene-panel="response"
           data-caption-spot={replySpot}

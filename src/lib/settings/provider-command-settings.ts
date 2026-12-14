@@ -1,8 +1,9 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { PROVIDER_IDS, type ProviderCommands, type ProviderId } from "../providers/detect-installed-provider-clis";
+import { createOneAtATimeQueue } from "../files/run-one-at-a-time";
+import { writeFileAtomic } from "../files/write-file-atomic";
+import { isProviderId, type ProviderCommands, type ProviderId } from "../providers/detect-installed-provider-clis";
 
 /**
  * How the user starts each coding CLI (a command name on PATH, or a full path), saved as JSON in
@@ -10,7 +11,7 @@ import { PROVIDER_IDS, type ProviderCommands, type ProviderId } from "../provide
  */
 
 const MAX_COMMAND_CHARS = 1_024;
-const saveQueues = new Map<string, Promise<unknown>>();
+const runSave = createOneAtATimeQueue();
 
 export function getProviderCommandSettingsPath(): string {
   const configHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
@@ -26,15 +27,12 @@ export function findProviderCommandProblem(command: unknown): string | null {
   return null;
 }
 
-function isProviderId(value: string): value is ProviderId {
-  return (PROVIDER_IDS as string[]).includes(value);
-}
-
 /** Missing file → no user commands. Unreadable or invalid entries are skipped with a warning, never fatal. */
 export async function loadProviderCommands(settingsPath = getProviderCommandSettingsPath()): Promise<ProviderCommands> {
   let raw: string;
   try {
-    raw = await readFile(settingsPath, "utf8");
+    // The settings file lives in the user's data folder, never in the app, so the build must not trace it.
+    raw = await readFile(/*turbopackIgnore: true*/ settingsPath, "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return {};
     console.error("[ProviderCommandSettings] could not read settings file, using default commands", { settingsPath, error });
@@ -76,27 +74,13 @@ export async function saveProviderCommand(
     if (problem) throw new Error(problem);
   }
 
-  const resolvedPath = path.resolve(settingsPath);
-  const previous = saveQueues.get(resolvedPath) ?? Promise.resolve();
-  const next = previous
-    .catch(() => undefined)
-    .then(async () => {
-      const commands = await loadProviderCommands(settingsPath);
-      if (command === null) delete commands[providerId];
-      else commands[providerId] = command;
+  return runSave(path.resolve(/*turbopackIgnore: true*/ settingsPath), async () => {
+    const commands = await loadProviderCommands(settingsPath);
+    if (command === null) delete commands[providerId];
+    else commands[providerId] = command;
 
-      await mkdir(path.dirname(settingsPath), { recursive: true });
-      const tempPath = `${settingsPath}.${process.pid}.${randomUUID()}.tmp`;
-      await writeFile(tempPath, `${JSON.stringify(commands, null, 2)}\n`, "utf8");
-      await rename(tempPath, settingsPath);
-      console.info("[ProviderCommandSettings] saved", { settingsPath, providerId, cleared: command === null });
-      return commands;
-    });
-
-  saveQueues.set(resolvedPath, next);
-  try {
-    return await next;
-  } finally {
-    if (saveQueues.get(resolvedPath) === next) saveQueues.delete(resolvedPath);
-  }
+    await writeFileAtomic(settingsPath, `${JSON.stringify(commands, null, 2)}\n`);
+    console.info("[ProviderCommandSettings] saved", { settingsPath, providerId, cleared: command === null });
+    return commands;
+  });
 }

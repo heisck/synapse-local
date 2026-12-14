@@ -1,13 +1,7 @@
-import { refuseCrossSiteRequest } from "@/lib/http/find-cross-site-request-problem";
 import { authorPlanNode } from "@/lib/plan/author-plan-node";
 import { getSharedPlanStore } from "@/lib/plan/plan-store";
-import { listAllTrailNodes } from "@/lib/plan/plan-types";
-import { PROVIDER_IDS, type ProviderId } from "@/lib/providers/detect-installed-provider-clis";
-import { getSharedWorkstationStore } from "@/lib/workstations/workstation-store";
-
-function isProviderId(value: unknown): value is ProviderId {
-  return typeof value === "string" && (PROVIDER_IDS as readonly string[]).includes(value);
-}
+import { openPlanNode } from "@/lib/plan/open-plan-node";
+import { isProviderId } from "@/lib/providers/detect-installed-provider-clis";
 
 /**
  * Loads a cached lesson/activity/exam node from disk or authors it on demand using the selected CLI model.
@@ -16,29 +10,26 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ workstationId: string; nodeId: string }> },
 ) {
-  const refused = refuseCrossSiteRequest(request, "PlanNodeRoute");
-  if (refused) return refused;
-
-  const { workstationId, nodeId } = await context.params;
-  const workstation = await getSharedWorkstationStore().getById(workstationId);
-  if (!workstation) return Response.json({ error: "Workstation not found." }, { status: 404 });
-
+  const opened = await openPlanNode(context);
+  if (opened instanceof Response) return opened;
+  const { workstation, map, node } = opened;
   const planStore = getSharedPlanStore();
-  const map = await planStore.getMap(workstation.fingerprint);
-  if (!map) return Response.json({ error: "Plan map has not been built yet." }, { status: 404 });
-
-  const node = listAllTrailNodes(map).find((n) => n.id === nodeId);
-  if (!node) return Response.json({ error: `Trail level "${nodeId}" not found.` }, { status: 404 });
 
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const force = Boolean(body.force);
   const ensureActivities = Boolean(body.ensureActivities);
 
   if (!force) {
-    const cached = await planStore.getNodeContent(workstation.fingerprint, nodeId);
-    if (cached && (!ensureActivities || cached.activities.length > 0)) {
+    const cached = await planStore.getNodeContent(workstation.fingerprint, node.id);
+    // A level id can point at a different kind of level after a rebuild; only reuse content of the same kind.
+    if (cached && cached.kind === node.kind && (!ensureActivities || cached.activities.length > 0)) {
       return Response.json({ content: cached, cached: true });
     }
+  }
+
+  // Teaching levels are built on the live board by the stream route; here only questions are written for them.
+  if ((node.kind === "lesson" || node.kind === "illustration") || (node.kind === "recap" && !ensureActivities)) {
+    return Response.json({ error: "This level is built on the live board. Open it from the trail." }, { status: 409 });
   }
 
   const providerId = body.providerId;
@@ -67,8 +58,8 @@ export async function POST(
       return Response.json({ cancelled: true }, { status: 499 });
     }
     console.error("[PlanNodeRoute] failed to author node", {
-      workstationId,
-      nodeId,
+      workstationId: workstation.id,
+      nodeId: node.id,
       providerId,
       model,
       error: err instanceof Error ? err.message : String(err),
