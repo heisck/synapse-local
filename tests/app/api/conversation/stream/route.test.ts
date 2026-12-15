@@ -95,6 +95,26 @@ describe("POST /api/conversation/stream reply stream", () => {
     expect(console.error).toHaveBeenCalledWith("[ConversationStreamRoute] unexpected failure", boom);
   });
 
+  it("ends a paused provider even if the request aborts without a response reader", async () => {
+    const finished = vi.fn();
+    streamProviderReplyMock.mockImplementation(async function* () {
+      try {
+        yield { type: "text-delta", text: "first" };
+        yield { type: "text-delta", text: "queued" };
+      } finally {
+        finished();
+      }
+    });
+    const controller = new AbortController();
+    const req = new Request(postRequest({ ...VALID_BODY, workspaceTools: true }), { signal: controller.signal });
+    const response = await POST(req);
+    // Let the stream fill its internal queue without consuming it.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    controller.abort();
+    await vi.waitFor(() => expect(finished).toHaveBeenCalledOnce());
+    expect(await response.text()).not.toContain("queued");
+  });
+
   it("stops the provider stream when the browser cancels the response body", async () => {
     let finallyRan = false;
     streamProviderReplyMock.mockImplementation(async function* () {

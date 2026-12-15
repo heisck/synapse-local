@@ -51,16 +51,22 @@ export function onWidgetReady(listener: (id: string) => void): () => void {
  * new widget is drawn came back without its commands, so the model guessed one ("top" for a widget that only had
  * "scene", haiku eval 2026-12-10) and the learner saw nothing happen at that cue.
  */
-export function waitForLiveWidgetsReady(timeoutMs: number): Promise<void> {
+export function waitForLiveWidgetsReady(timeoutMs: number, signal?: AbortSignal): Promise<void> {
   const loading = () => [...live.values()].some((entry) => entry.send && !entry.ready);
-  if (!loading()) return Promise.resolve();
+  if (signal?.aborted || !loading()) return Promise.resolve();
   return new Promise((resolve) => {
-    const finish = () => { clearTimeout(timer); stop(); resolve(); };
+    const finish = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", finish);
+      stop();
+      resolve();
+    };
     const timer = setTimeout(() => {
       console.warn("[Widget] measured before every widget loaded", { loading: [...live].filter(([, e]) => e.send && !e.ready).map(([id]) => id), timeoutMs });
       finish();
     }, timeoutMs);
     const stop = onWidgetReady(() => { if (!loading()) finish(); });
+    signal?.addEventListener("abort", finish, { once: true });
   });
 }
 

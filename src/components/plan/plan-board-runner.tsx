@@ -7,21 +7,15 @@ import { detectWidgetSceneNotes } from "@/lib/plan/plan-board-capture";
 import { playStepTap } from "@/lib/plan/plan-sounds";
 import type { GeneratedNodeContent, PlanBoardScreen, PlanTrailNode } from "@/lib/plan/plan-types";
 import type { ProviderId } from "@/lib/providers/detect-installed-provider-clis";
-import { measureWorkspaceScene, waitForCanvasMedia } from "@/lib/tools/measure-workspace-scene";
+import { measureWorkspaceScene, waitForNextPaint, waitForSceneToSettle } from "@/lib/tools/measure-workspace-scene";
 import type { WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
-import { controlLiveWidget, waitForLiveWidgetsReady } from "@/lib/widgets/live-widgets";
+import { controlLiveWidget } from "@/lib/widgets/live-widgets";
 import { EMPTY_CANVAS, type CanvasState } from "@/lib/workspace/canvas-state";
 import type { NodeCompletionPayload } from "./plan-lesson-runner";
 import { PlanLessonControls } from "./plan-lesson-controls";
 import { PlanLoadingMascot } from "./plan-loading-mascot";
 import { PlanReadingStrip } from "./plan-reading-strip";
 import { PlanBackButton, PlanStepDots, PlanStepNavPill } from "./plan-step-dots";
-
-const WIDGET_MEASURE_WAIT_MS = 1_500;
-
-function nextPaint(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-}
 
 /**
  * Reuses Voice Mode's EXACT `<CanvasBoard>` and live browser-measurement loop (`inspect_scene` ->
@@ -88,7 +82,8 @@ export function PlanBoardRunner({
       setSceneStep(1);
 
       // Give the browser one paint so the CanvasBoard container has its exact pixel dimensions.
-      await nextPaint();
+      await waitForNextPaint();
+      if (controller.signal.aborted) return;
       const boardEl = document.querySelector<HTMLElement>("[data-canvas-board]");
       const rect = boardEl?.getBoundingClientRect();
       const board = rect && rect.width > 0 && rect.height > 0
@@ -125,8 +120,8 @@ export function PlanBoardRunner({
                 ...(cmd.command ? { command: cmd.command } : {}),
               });
             } else if (cmd.type === "inspect_scene") {
-              await nextPaint();
-              await Promise.all([waitForCanvasMedia(), waitForLiveWidgetsReady(WIDGET_MEASURE_WAIT_MS)]);
+              await waitForSceneToSettle(controller.signal);
+              if (controller.signal.aborted) break;
               const scene = measureWorkspaceScene(cmd.targetId);
               const replyRes = await fetch("/api/workspace/scene", {
                 method: "POST",
@@ -167,7 +162,7 @@ export function PlanBoardRunner({
   useEffect(() => {
     if (hasSavedScreens) return;
     let cancelled = false;
-    void nextPaint().then(() => {
+    void waitForNextPaint().then(() => {
       if (!cancelled) void startLiveBuild(false);
     });
     return () => {

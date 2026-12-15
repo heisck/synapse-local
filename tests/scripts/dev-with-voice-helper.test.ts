@@ -32,7 +32,9 @@ async function startHarness(app: object, helper: object) {
   const code = `
     import(${JSON.stringify(SCRIPT_URL)}).then(async (m) => {
       const stop = new AbortController();
-      const running = m.runTogether(${JSON.stringify(app)}, ${JSON.stringify(helper)}, { stopOn: stop.signal });
+      const app = ${JSON.stringify(app)};
+      if (app.env) app.env = { ...process.env, ...app.env };
+      const running = m.runTogether(app, ${JSON.stringify(helper)}, { stopOn: stop.signal });
       process.on("message", (message) => { if (message === "stop") stop.abort(); });
       process.send("ready");
       process.exit(await running);
@@ -41,7 +43,9 @@ async function startHarness(app: object, helper: object) {
       process.exit(2);
     });
   `;
-  const harness = spawn(process.execPath, ["-e", code], { stdio: ["ignore", "ignore", "inherit", "ipc"] });
+  const harness = spawn(process.execPath, ["-e", code], {
+    stdio: ["ignore", "ignore", "inherit", "ipc"], env: { ...process.env, SYNAPSE_TEST_ENV: "launcher" },
+  });
   const exited = new Promise<number | null>((resolve) => harness.once("exit", resolve));
   await new Promise<void>((resolve, reject) => {
     harness.once("message", () => resolve());
@@ -112,17 +116,21 @@ describe("dev-with-voice-helper", () => {
   }, 15_000);
 
   it("gives a process its own environment when it has one, and the launcher's otherwise", async () => {
-    const reportsToken = (name: string, ownToken = false) => ({
+    // An app exit stops the helper. Keep both alive until even a slow helper has reported its environment.
+    const reportsEnv = (name: string, ownEnv = false) => ({
       ...sleeper(name),
-      args: ["-e", `require("fs").writeFileSync(${JSON.stringify(path.join(dir, `${name}.pid`))}, String(process.env.SYNAPSE_LAUNCH_TOKEN))`],
-      ...(ownToken ? { env: { ...process.env, SYNAPSE_LAUNCH_TOKEN: "app-only" } } : {}),
+      args: ["-e", `require("fs").writeFileSync(${JSON.stringify(path.join(dir, `${name}.env`))}, String(process.env.SYNAPSE_TEST_ENV)); setTimeout(() => {}, 60_000);`],
+      ...(ownEnv ? { env: { SYNAPSE_TEST_ENV: "app-only" } } : {}),
     });
-    const { harness, exited } = await startHarness(reportsToken("app", true), reportsToken("helper"));
-    const read = (name: string) => waitFor(() => fs.readFile(path.join(dir, `${name}.pid`), "utf8"));
-    expect(await read("app")).toBe("app-only");
-    expect(await read("helper")).toBe("undefined");
-    harness.send("stop");
-    await exited;
+    const { harness, exited } = await startHarness(reportsEnv("app", true), reportsEnv("helper"));
+    const read = (name: string) => waitFor(async () => (await fs.readFile(path.join(dir, `${name}.env`), "utf8")) || undefined);
+    try {
+      expect(await read("app")).toBe("app-only");
+      expect(await read("helper")).toBe("launcher");
+    } finally {
+      harness.send("stop");
+      await exited;
+    }
   }, 15_000);
 
   it("stops the voice helper when the app exits", async () => {

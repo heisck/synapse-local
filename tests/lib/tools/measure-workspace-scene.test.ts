@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from "vitest";
-import { intersectRects, measureWorkspaceScene } from "@/lib/tools/measure-workspace-scene";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { intersectRects, measureWorkspaceScene, waitForNextPaint, waitForSceneToSettle } from "@/lib/tools/measure-workspace-scene";
+import { registerLiveWidget } from "@/lib/widgets/live-widgets";
 
 function place(el: Element, x: number, y: number, width: number, height: number) {
   el.getBoundingClientRect = () => ({ x, y, width, height, top: y, left: x, right: x + width, bottom: y + height, toJSON: () => ({}) });
@@ -38,6 +39,41 @@ function buildViewer() {
 }
 
 afterEach(() => { document.body.innerHTML = ""; });
+
+describe("waiting for the board before measurement", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("finishes in a hidden tab even when the browser pauses animation frames", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestAnimationFrame", () => 42);
+    const cancel = vi.fn();
+    vi.stubGlobal("cancelAnimationFrame", cancel);
+    const painted = waitForNextPaint();
+    await vi.advanceTimersByTimeAsync(100);
+    await painted;
+    expect(cancel).toHaveBeenCalledWith(42);
+  });
+
+  it("releases pending image and widget waits immediately when a turn is interrupted", async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<div data-canvas-board><img data-canvas-media src="/loading.png"></div>';
+    const unregister = registerLiveWidget("pending", { send: vi.fn(), ready: false });
+    try {
+      const controller = new AbortController();
+      const waiting = waitForSceneToSettle(controller.signal);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(vi.getTimerCount()).toBe(2);
+      controller.abort();
+      await waiting;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      unregister();
+    }
+  });
+});
 
 describe("measureWorkspaceScene", () => {
   it("intersects rectangles and gives an empty rectangle when they do not overlap", () => {

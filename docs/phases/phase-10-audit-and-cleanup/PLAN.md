@@ -55,6 +55,8 @@ Reports B, C, E, F, G and H are in the session scratchpad. The findings that mat
 17. **The trail backdrop is an outline of the mascot head** (owner). It replaces the trees and scenery.
 18. **A progress screen replaces the celebrations** (owner). After a level it shows the stars, the score, course progress by section, the concepts worth another look, and a Next button. The 57 Lottie files (4.87 MB), `lottie-web` and the celebration cursor are removed. The tier still sets the default XP and the length of the chime.
 19. **Simulations follow a rule, and the prompt names no subject** (owner). For behaviour over time, the prompt asks for a widget that computes every frame from the governing rule. It has labelled controls with units, a live readout, and `synapse.on` commands for its parameters and for pause. A simulation never moves the lesson on by itself. A test keeps the owner's example subjects out of the prompt.
+20. **A slow screen can pause a reply** (2026-12-15). Read incoming lines once, pause a busy CLI's output at 500 queued lines and resume at 250. Time out only while waiting for the CLI. Cancelling the request or the response stops the producer. Voice and Plan give a hidden tab 100 ms to paint and release media and widget waits on cancellation.
+21. **Keep the old file until replacement succeeds** (2026-12-15). On Windows only, retry a rename refused with EPERM, EACCES or EBUSY six times over 630 ms. Surface the final failure and remove the temporary file.
 
 ## Chunks
 
@@ -184,6 +186,12 @@ One `opus` agent runs `code-review` (high) and `security-review` over the phase 
 ### 17. Second phase review
 One `opus` agent runs `code-review` (high) and `security-review` over chunks 11 to 16.
 - **Done when** every real finding is fixed with a regression test and every gate passes.
+
+### 18. Follow the remaining release checks
+- **Goal** Follow Voice and Plan on hardware, finish real levels, interrupt a build and check long replies, the launcher and file saves.
+- **Files** Conversation stream route and reader, provider worker and Codex startup, Voice and Plan controls, scene measurement, progress overlay, atomic write helper, launcher test and README trail image.
+- **Tests** Exercise disconnects and a slow reader, Windows lock failures, cancelled transcription and measurement, and a progress screen taller than the window. Repeat the launcher tests under load.
+- **Done when** The local gates pass, verified runs are recorded and platform or account checks still needing a run are in the handoff.
 
 ## Not in this phase
 

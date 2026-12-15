@@ -5,12 +5,12 @@ import { resolveCliLaunch } from "../resolve-cli-launch";
 const PLAIN_SERVER_NAME = /^[A-Za-z0-9_-]+$/;
 const LIST_TIMEOUT_MS = 5000;
 
-type RunCodexMcpList = (command: string, cwd: string | undefined) => Promise<string>;
+type RunCodexMcpList = (command: string, cwd: string | undefined, signal?: AbortSignal) => Promise<string>;
 
-const runCodexMcpList: RunCodexMcpList = (command, cwd) =>
+const runCodexMcpList: RunCodexMcpList = (command, cwd, signal) =>
   new Promise((resolve, reject) => {
     const launch = resolveCliLaunch(command, ["mcp", "list", "--json"]);
-    execFile(launch.file, launch.args, { timeout: LIST_TIMEOUT_MS, maxBuffer: 1024 * 1024, ...(cwd ? { cwd } : {}) }, (error, stdout) =>
+    execFile(launch.file, launch.args, { signal, timeout: LIST_TIMEOUT_MS, maxBuffer: 1024 * 1024, ...(cwd ? { cwd } : {}) }, (error, stdout) =>
       error ? reject(error) : resolve(stdout),
     );
   });
@@ -32,12 +32,15 @@ function describeListFailure(error: unknown) {
  * A failed listing leaves the servers on, with a warning, rather than failing the learner's turn. `cwd` is the folder
  * the Codex worker runs in, so a project's own `.codex/config.toml` is listed for the same folder it applies to.
  */
-export async function listCodexMcpServerNames(command: string, cwd: string | undefined, run: RunCodexMcpList = runCodexMcpList): Promise<string[]> {
+export async function listCodexMcpServerNames(
+  command: string, cwd: string | undefined, run: RunCodexMcpList = runCodexMcpList, signal?: AbortSignal,
+): Promise<string[]> {
   const startedAt = Date.now();
   let output: string;
   try {
-    output = await run(command, cwd);
+    output = await run(command, cwd, signal);
   } catch (error) {
+    if (signal?.aborted) throw error;
     console.warn("[CodexReply] could not list the user's MCP servers; they stay on for this session", { command, ...describeListFailure(error) });
     return [];
   }

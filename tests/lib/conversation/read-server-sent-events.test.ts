@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readServerSentEvents } from "@/lib/conversation/read-server-sent-events";
 
 function byteStream(chunks: string[]): ReadableStream<Uint8Array> {
@@ -36,5 +36,49 @@ describe("readServerSentEvents", () => {
 
   it("yields nothing for an empty stream", async () => {
     expect(await collect([])).toEqual([]);
+  });
+
+  it("cancels the underlying response when the consumer stops after an event", async () => {
+    let cancelled = false;
+    const body = new ReadableStream({
+      start(controller) { controller.enqueue(new TextEncoder().encode("event: error\ndata: failed\n\n")); },
+      cancel() { cancelled = true; },
+    });
+    for await (const event of readServerSentEvents(body)) {
+      expect(event.event).toBe("error");
+      break;
+    }
+    expect(cancelled).toBe(true);
+    expect(body.locked).toBe(false);
+  });
+
+  it("propagates an aborted read without reporting a second failure to cancel it", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = new DOMException("Aborted", "AbortError");
+    const body = new ReadableStream<Uint8Array>({ pull(controller) { controller.error(error); } });
+    try {
+      await expect(readServerSentEvents(body).next()).rejects.toBe(error);
+      expect(warn).not.toHaveBeenCalled();
+      expect(body.locked).toBe(false);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("assembles a large board with split UTF-8 and CRLF boundaries without leaking fields into the next event", async () => {
+    const board = "重".repeat(350_000);
+    const bytes = new TextEncoder().encode(`event: tool\r\ndata: ${board}\r\n\r\ndata: tail`);
+    const body = new ReadableStream({
+      start(controller) {
+        for (let start = 0; start < bytes.length; start += 1024) controller.enqueue(bytes.subarray(start, start + 1024));
+        controller.close();
+      },
+    });
+    const events = [];
+    for await (const event of readServerSentEvents(body)) events.push(event);
+    expect(events).toEqual([{ event: "tool", data: board }, { event: "message", data: "tail" }]);
+    expect(await collect(["data: one\r", "\n\r", "\ndata: two"])).toEqual([
+      { event: "message", data: "one" }, { event: "message", data: "two" },
+    ]);
   });
 });

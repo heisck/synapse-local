@@ -69,6 +69,15 @@ describe("PlanProgressOverlay", () => {
     expect(screen.getByRole("button", { name: "Next: Practice: slopes" })).toBeTruthy();
   });
 
+  it("names a single section without repeating the course total", () => {
+    const section = { id: "s", title: "Queues", done: 1, total: 7, position: 1 };
+    renderOverlay({ ...MIDWAY, levelsDone: 1, levelsTotal: 7, sections: [section], section });
+    const progress = screen.getByLabelText("Course progress");
+    expect(progress.textContent).toContain("Queues");
+    expect(progress.textContent?.match(/1 of 7 levels/g)).toHaveLength(1);
+    expect(progress.textContent).not.toContain("Section 1 of 1");
+  });
+
   it("names the level as done while its section still has levels left", () => {
     renderOverlay({ ...MIDWAY, section: { id: "s2", title: "Methods", done: 1, total: 3, position: 2 } });
     expect(screen.getByRole("dialog", { name: "Level 2 done" })).toBeTruthy();

@@ -13,9 +13,6 @@ export async function POST(request: Request) {
   if (typeof input === "string") return Response.json({ error: input }, { status: 400 });
 
   const abortController = new AbortController();
-  const onRequestAbort = () => abortController.abort();
-  if (request.signal.aborted) abortController.abort();
-  else request.signal.addEventListener("abort", onRequestAbort, { once: true });
 
   const originUrl = new URL(request.url);
   const apiBaseUrl = `${originUrl.protocol}//${originUrl.host}`;
@@ -34,6 +31,7 @@ export async function POST(request: Request) {
     controller.enqueue(serverSentEvent("text", { text }));
   };
   let unsubscribeTools: (() => void) | null = null;
+  let onRequestAbort: () => void;
 
   const cleanup = () => {
     request.signal.removeEventListener("abort", onRequestAbort);
@@ -41,8 +39,24 @@ export async function POST(request: Request) {
     unsubscribeTools = null;
   };
 
+  // The request can abort while a full response queue has suspended the generator at a yield.
+  const stopReply = async () => {
+    if (cancelled) return;
+    cancelled = true;
+    cleanup();
+    abortController.abort();
+    console.info("[ConversationStreamRoute] client disconnected, stopping reply", { providerId: input.providerId });
+    await reply.return(undefined);
+  };
+
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
+      onRequestAbort = () => {
+        controller.close();
+        void stopReply().catch((error: unknown) => console.error("[ConversationStreamRoute] could not stop reply", error));
+      };
+      if (request.signal.aborted) return onRequestAbort();
+      request.signal.addEventListener("abort", onRequestAbort, { once: true });
       if (input.workspaceTools) {
         unsubscribeTools = getSharedWorkspaceSessionStore().subscribe(sessionKey, (command) => {
           if (!cancelled) controller.enqueue(serverSentEvent("tool", command));
@@ -81,14 +95,7 @@ export async function POST(request: Request) {
         controller.close();
       }
     },
-    // The browser went away: abort the CLI signal immediately so blocked generators exit.
-    async cancel() {
-      cancelled = true;
-      abortController.abort();
-      cleanup();
-      console.info("[ConversationStreamRoute] client disconnected, stopping reply", { providerId: input.providerId });
-      await reply.return(undefined);
-    },
+    cancel: stopReply,
   });
 
   return new Response(stream, { headers: SERVER_SENT_EVENTS_HEADERS });

@@ -12,8 +12,17 @@ describe("listCodexMcpServerNames", () => {
     const run = vi.fn(async () => JSON.stringify([{ name: "figma", enabled: true, transport: { type: "streamable_http" } }, { name: "rea", enabled: false }]));
 
     expect(await listCodexMcpServerNames("/opt/tools/codex", "/home/u/.cache/synapse-local/provider-workdir", run)).toEqual(["figma", "rea"]);
-    expect(run).toHaveBeenCalledWith("/opt/tools/codex", "/home/u/.cache/synapse-local/provider-workdir");
+    expect(run).toHaveBeenCalledWith("/opt/tools/codex", "/home/u/.cache/synapse-local/provider-workdir", undefined);
     expect(console.info).toHaveBeenCalledWith(expect.stringContaining("turning off"), expect.objectContaining({ servers: ["figma", "rea"], durationMs: expect.any(Number) }));
+  });
+
+  it("cancels a pending listing along with the turn without logging a failed lookup", async () => {
+    const controller = new AbortController();
+    const listing = listCodexMcpServerNames("codex", undefined, (_cmd, _cwd, signal) =>
+      new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason))), controller.signal);
+    controller.abort();
+    await expect(listing).rejects.toBe(controller.signal.reason);
+    expect(console.warn).not.toHaveBeenCalled();
   });
 
   it("is empty when the user has no MCP servers", async () => {

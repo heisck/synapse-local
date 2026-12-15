@@ -2,7 +2,8 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { disposeWarmProviderClis, fingerprintWarmWorkerSetup, runWarmProviderCliTurn, type WarmCliTurnSpec } from "@/lib/providers/warm-provider-cli";
+import { ProviderReplyError } from "@/lib/providers/provider-reply-stream-types";
+import { disposeWarmProviderClis, fingerprintWarmWorkerSetup, runWarmProviderCliTurn, type WarmCliTurnSpec, type WarmCliWorker } from "@/lib/providers/warm-provider-cli";
 
 describe("fingerprintWarmWorkerSetup", () => {
   it("is the same for the same instructions and changes when a setting changes them", () => {
@@ -47,7 +48,7 @@ const fakeSpec = (key: string, { delay = 0, stdin = "go", sessionId }: { delay?:
 const drain = async (spec: WarmCliTurnSpec) => {
   for await (const event of runWarmProviderCliTurn(spec)) void event;
 };
-const livePool = () => [...((globalThis as Record<string, unknown>).__synapseLocalWarmCliLruPool__ as Map<string, { dead: boolean }>).values()];
+const livePool = () => [...((globalThis as Record<string, unknown>).__synapseLocalWarmCliLruPool__ as Map<string, WarmCliWorker>).values()];
 
 describe("the warm CLI pool", () => {
   beforeEach(() => {
@@ -170,6 +171,15 @@ const say = (message) => console.log(JSON.stringify(message));
 require("readline").createInterface({ input: process.stdin }).on("line", (line) => {
   if (line === "die") { process.stderr.write("boom"); process.exit(3); }
   if (line === "error") return say({ done: true, error: "rate limited" });
+  if (line === "finish-then-noise") return process.stdout.write('{"done":true}\\n' + '{}\\n'.repeat(1000));
+  if (line === "keep-pipes") {
+    const helper = require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 15000)"], { stdio: ["ignore", "inherit", "inherit"] });
+    return say({ text: String(helper.pid) });
+  }
+  if (line === "burst") {
+    for (let i = 0; i < 3000; i++) say({ text: String(i).padStart(80, "0") });
+    return say({ done: true });
+  }
   if (line.startsWith("hang-once ")) {
     const marker = line.slice(10);
     if (!fs.existsSync(marker)) { fs.writeFileSync(marker, ""); say({ status: "connecting" }); return; }
@@ -208,6 +218,59 @@ describe("a warm CLI turn that goes wrong, or is reused", () => {
   afterEach(() => {
     disposeWarmProviderClis();
     vi.restoreAllMocks();
+  });
+
+  it("reports a cancelled reply when the provider's startup lookup is interrupted", async () => {
+    const controller = new AbortController();
+    const turn = scriptedSpec("hi", {
+      signal: controller.signal,
+      argsForNewCli: async () => {
+        controller.abort();
+        throw controller.signal.reason;
+      },
+    });
+    await expect(replyText(turn)).rejects.toThrow(ProviderReplyError);
+  });
+
+  it("settles the cancelled CLI even when a grandchild keeps both output pipes open", async () => {
+    const controller = new AbortController();
+    const turn = runWarmProviderCliTurn(scriptedSpec("keep-pipes", { signal: controller.signal }));
+    const first = await turn.next();
+    if (!first.value || first.value.type !== "text-delta") throw new Error("Missing helper pid");
+    const pid = Number(first.value.text);
+    const [worker] = livePool();
+    try {
+      controller.abort();
+      await expect(turn.next()).rejects.toThrow("Reply cancelled");
+      await worker.exited;
+      expect(process.kill(pid, 0)).toBe(true);
+    } finally {
+      try { process.kill(pid, "SIGKILL"); } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+      }
+    }
+  }, 5_000);
+
+  it("caps idle output even when the last reply and a burst of extra lines arrive together", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await replyText(scriptedSpec("finish-then-noise"));
+    let waiting = 0;
+    livePool()[0].takeWaitingLines(() => { waiting++; return true; });
+    expect(waiting).toBe(500);
+  });
+
+  it("pauses and resumes a busy CLI without timing out or losing queued output", async () => {
+    const turn = runWarmProviderCliTurn(scriptedSpec("burst", { inactivityTimeoutMs: 500 }));
+    const first = await turn.next();
+    expect(first.value).toMatchObject({ type: "text-delta", text: "0".repeat(80) });
+    const [worker] = livePool();
+    await vi.waitFor(() => expect(worker.child.stdout.isPaused()).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(worker.dead).toBe(false);
+    const rest: number[] = [];
+    for await (const event of turn) if (event.type === "text-delta") rest.push(Number(event.text));
+    expect(rest).toEqual(Array.from({ length: 2999 }, (_, i) => i + 1));
+    expect(worker.child.stdout.isPaused()).toBe(false);
   });
 
   it("says the CLI is not installed when its command does not exist", async () => {
@@ -260,11 +323,11 @@ describe("a warm CLI turn that goes wrong, or is reused", () => {
   it("stops the pooled CLIs of one provider and leaves the others", async () => {
     await replyText(scriptedSpec("hi"));
     await replyText(scriptedSpec("hi", { providerId: "claude-code" }));
-    const workers = livePool() as unknown as Array<{ providerId: string; dead: boolean; exited: Promise<unknown> }>;
+    const workers = livePool();
     const codex = workers.find((worker) => worker.providerId === "codex")!;
     disposeWarmProviderClis("codex");
     await codex.exited;
     expect(codex.dead).toBe(true);
-    expect(livePool().map((worker) => (worker as unknown as { providerId: string }).providerId)).toEqual(["claude-code"]);
+    expect(livePool().map((worker) => worker.providerId)).toEqual(["claude-code"]);
   }, 15_000);
 });

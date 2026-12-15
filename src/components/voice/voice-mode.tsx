@@ -36,7 +36,7 @@ import { useBuildCurtain } from "@/components/workspace/use-build-curtain";
 import { EMPTY_CANVAS, isCanvasActive, syncSlideElement, type CanvasState } from "@/lib/workspace/canvas-state";
 import { POINT_GLOW_MS, findBoxesToPointAt } from "@/lib/workspace/find-boxes-to-point-at";
 import type { NormalizedBox } from "@/lib/documents/document-types";
-import { measureWorkspaceScene, waitForCanvasMedia } from "@/lib/tools/measure-workspace-scene";
+import { measureWorkspaceScene, waitForNextPaint, waitForSceneToSettle } from "@/lib/tools/measure-workspace-scene";
 import type { WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
 import { KEEP_TEACHING_PROMPT, STALLED_LESSON_PROMPT } from "@/lib/tools/lesson-pacing";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
@@ -63,7 +63,7 @@ import {
 } from "@/lib/speech/split-reply-into-speech-chunks";
 import { BARGE_IN } from "@/lib/voice/barge-in";
 import { addReplyTime, pickKeepTeachingLead } from "@/lib/voice/learn-keep-teaching-lead";
-import { controlLiveWidget, waitForLiveWidgetsReady } from "@/lib/widgets/live-widgets";
+import { controlLiveWidget } from "@/lib/widgets/live-widgets";
 import { SpeechTimedControls } from "@/lib/widgets/schedule-with-speech";
 import { WidgetEventGate, widgetEventPrompt } from "@/lib/widgets/widget-events";
 import {
@@ -103,8 +103,6 @@ import {
 
 // Silence allowed between stream events. Tool turns (a web search, a big table) can think for over a minute.
 const TURN_DEADLINE_MS = 120_000;
-/** A new widget's page usually loads well under this; the measurement waits for it so it can list its commands. */
-const WIDGET_MEASURE_WAIT_MS = 1_500;
 const MAX_SAVED_TURNS = 50;
 /** Decision 48: lesson turns started by keep_teaching in a row before voice mode waits for the learner. */
 export const MAX_KEPT_GOING_TURNS = 12;
@@ -203,13 +201,6 @@ export function nextLessonStep(reply: LessonReplyFacts): LessonStep {
   if (!reply.keepGoing && !endedOnStatement && !stalled) return { next: "none" };
   if (reply.keptGoingTurns >= reply.limit) return { next: "limit" };
   return { next: "go-on", stalled, endedOnStatement };
-}
-/** Waits for the browser to paint the last change; hidden tabs pause frames, so it falls back after 100 ms. */
-function nextPaint(): Promise<void> {
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, 100);
-    requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); resolve(); }));
-  });
 }
 /** Development only: the teaching eval sets `window.synapseTestKeptGoingLimit` to stop a lesson after a few turns. */
 function keptGoingLimit(): number {
@@ -868,7 +859,6 @@ export function VoiceMode({
             throw new Error(message);
           }
 
-          let streamError: string | null = null;
           for await (const sse of readServerSentEvents(response.body)) {
             if (controller.signal.aborted || token !== turnRef.current) break;
             const payload = JSON.parse(sse.data) as {
@@ -891,9 +881,8 @@ export function VoiceMode({
               if (cmd.type !== "keep_teaching") keepGoing = false;
               if (cmd.type === "show_page" || cmd.type === "set_canvas" || cmd.type === "control_element") taughtTheDocument = true;
               if (cmd.type === "inspect_scene") {
-                await nextPaint();
-                // Side by side, so both fit in the server's measurement timeout.
-                await Promise.all([waitForCanvasMedia(), waitForLiveWidgetsReady(WIDGET_MEASURE_WAIT_MS)]);
+                await waitForSceneToSettle(controller.signal);
+                if (controller.signal.aborted) break;
                 const result = await activeFetch("/api/workspace/scene", {
                   method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
                   body: JSON.stringify({ requestId: cmd.requestId, scene: { ...measureWorkspaceScene(cmd.targetId), ...((viewerHeld > 0 || canvasHeld > 0) ? { heldForVoice: true } : {}) } }),
@@ -1064,10 +1053,9 @@ export function VoiceMode({
             } else if (sse.event === "done" && typeof payload.sessionId === "string") {
               onSession(payload.sessionId);
             } else if (sse.event === "error") {
-              streamError = typeof payload.message === "string" ? payload.message : "Provider failed.";
+              throw new Error(typeof payload.message === "string" ? payload.message : "Provider failed.");
             }
           }
-          if (streamError) throw new Error(streamError);
         };
 
         /**
@@ -1104,7 +1092,7 @@ export function VoiceMode({
           // Measured only when nothing is held for the voice: a held slide change has not reached the page yet.
           measured = "";
           if (viewerHeld === 0 && canvasHeld === 0) {
-            await nextPaint();
+            await waitForNextPaint();
             if (viewerHeld === 0 && canvasHeld === 0) measured = measureView().measured;
           }
           return replyAsked + measured;

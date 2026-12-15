@@ -15,7 +15,7 @@ const DEFAULT_INACTIVITY_TIMEOUT_MS = 120_000;
 const DEFAULT_KILL_GRACE_MS = 2_000;
 const WARM_IDLE_TTL_MS = 10 * 60_000;
 const MAX_WARM_WORKERS = 4;
-/** Lines an idle CLI may leave waiting for the next turn; older ones are dropped. */
+/** Pause a busy CLI's output at this many lines. Only idle workers may drop old lines. */
 const MAX_WAITING_LINES = 500;
 
 /**
@@ -77,6 +77,7 @@ export interface WarmCliWorker {
    * turn, in order.
    */
   takeWaitingLines: (take: (line: string) => boolean) => void;
+  markIdle: () => void;
   destroy: () => void;
   idleTimer: ReturnType<typeof setTimeout> | null;
 }
@@ -220,15 +221,17 @@ function spawnWarmWorker(
   const lineBuffer: Array<string | null> = [];
   const lineWaiters: Array<(line: string | null) => void> = [];
   let droppedLines = 0;
+  const trimIdleLines = () => {
+    if (lineBuffer.length <= MAX_WAITING_LINES) return;
+    lineBuffer.splice(0, lineBuffer.length - MAX_WAITING_LINES);
+    if (droppedLines++ === 0) console.warn(`${tag} idle CLI keeps writing; dropping its oldest waiting lines`, { max: MAX_WAITING_LINES });
+  };
   const pushLine = (line: string | null) => {
     const waiter = lineWaiters.shift();
     if (waiter) return waiter(line);
     lineBuffer.push(line);
-    // A turn reads as lines arrive; only an idle CLI that keeps writing can fill this, so keep the newest.
-    if (lineBuffer.length > MAX_WAITING_LINES && !worker.busy) {
-      lineBuffer.shift();
-      if (droppedLines++ === 0) console.warn(`${tag} idle CLI keeps writing; dropping its oldest waiting lines`, { max: MAX_WAITING_LINES });
-    }
+    if (!worker.busy) trimIdleLines();
+    else if (lineBuffer.length >= MAX_WAITING_LINES && !child.stdout.isPaused()) child.stdout.pause();
   };
 
   let exitedResolved = false;
@@ -276,6 +279,7 @@ function spawnWarmWorker(
     stderr: "",
     exited,
     nextLine: () => {
+      if (lineBuffer.length <= MAX_WAITING_LINES / 2 && child.stdout.isPaused() && !worker.dead) child.stdout.resume();
       if (lineBuffer.length > 0) return Promise.resolve(lineBuffer.shift() ?? null);
       if (worker.dead) return Promise.resolve(null);
       return new Promise((resolve) => lineWaiters.push(resolve));
@@ -284,6 +288,12 @@ function spawnWarmWorker(
       const kept = lineBuffer.filter((line) => line === null || !take(line));
       lineBuffer.splice(0, lineBuffer.length, ...kept);
     },
+    markIdle: () => {
+      worker.busy = false;
+      // readline can deliver the rest of a chunk even after stdout pauses at the limit.
+      trimIdleLines();
+      child.stdout.resume();
+    },
     destroy: () => {
       if (worker.idleTimer) {
         clearTimeout(worker.idleTimer);
@@ -291,6 +301,9 @@ function spawnWarmWorker(
       }
       worker.dead = true;
       rl.close();
+      // Descendants can keep the pipes open even after the CLI exits.
+      child.stdout.destroy();
+      child.stderr.destroy();
       if (!child.stdin.writableEnded) child.stdin.end();
       terminateChild(child, tag);
     },
@@ -345,7 +358,11 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
   let reusable = findReusable();
   let lateArgs: string[] = [];
   if (!reusable.canReuse && spec.argsForNewCli) {
-    lateArgs = await spec.argsForNewCli();
+    try {
+      lateArgs = await spec.argsForNewCli();
+    } catch (error) {
+      if (!spec.signal?.aborted) throw error;
+    }
     if (spec.signal?.aborted) throw new ProviderReplyError("Reply cancelled before it started");
     // Another turn may have started or freed a CLI for this slot meanwhile; decide on the pool as it is now.
     reusable = findReusable();
@@ -407,8 +424,6 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
     }, inactivityTimeoutMs);
     inactivityTimer.unref?.();
   };
-  resetInactivityTimer();
-
   let responded = !spec.isModelResponse;
   let neverResponded = false;
   const firstResponseTimeoutMs = spec.firstResponseTimeoutMs ?? DEFAULT_FIRST_RESPONSE_TIMEOUT_MS;
@@ -429,9 +444,12 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
   try {
     let finished: Extract<ProviderCliStreamLine, { kind: "finished" }> | null = null;
     for (;;) {
+      // Measure time waiting for the provider, excluding time a slow caller spends consuming a yield.
+      resetInactivityTimer();
       const line = await worker.nextLine();
       if (line === null) break;
-      resetInactivityTimer();
+      if (inactivityTimer) clearTimeout(inactivityTimer);
+      if (spec.signal?.aborted) throw new ProviderReplyError("Reply cancelled");
       if (!responded && spec.isModelResponse!(line)) {
         responded = true;
         clearTimeout(firstResponseTimer!);
@@ -475,6 +493,7 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
       }
     }
 
+    if (spec.signal?.aborted) throw new ProviderReplyError("Reply cancelled");
     if (spec.oneShot && finished) await worker.exited;
     if (!finished) {
       const { code, spawnError } = await worker.exited;
@@ -511,6 +530,7 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
     }
 
     turnDone = true;
+    if (inactivityTimer) clearTimeout(inactivityTimer);
     const durationMs = Date.now() - startedAt;
     console.info(`${tag} done`, { ...log, durationMs, replyChars, sessionId: worker.sessionId, reused: canReuse });
     yield { type: "done", sessionId: worker.sessionId, durationMs };
@@ -521,7 +541,7 @@ async function* runWarmProviderCliTurnOnce(spec: WarmCliTurnSpec): AsyncGenerato
     if (!turnDone || turnFailed || spec.signal?.aborted || worker.dead || !ownsPoolSlot) {
       killTurnWorker();
     } else {
-      worker.busy = false;
+      worker.markIdle();
       // Busy CLIs could not be evicted when the pool went over its cap; trim it now that this one is free.
       evictOverflow(pool);
     }

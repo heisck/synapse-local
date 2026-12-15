@@ -93,9 +93,9 @@ export function PlanProgressOverlay({
       role="dialog"
       aria-modal="true"
       aria-label={heading}
-      className="fixed inset-0 z-[95] flex items-center justify-center overflow-y-auto bg-background/95 p-6 backdrop-blur-md"
+      className="fixed inset-0 z-[95] flex overflow-y-auto bg-background p-6"
     >
-      <div className="w-full max-w-md">
+      <div className="m-auto w-full min-w-0 max-w-md wrap-anywhere">
         <h3 className="text-4xl font-bold tracking-tight text-foreground">{heading}</h3>
         <p className="mt-2 text-sm text-muted-foreground">{nodeTitle}</p>
 
@@ -112,9 +112,9 @@ export function PlanProgressOverlay({
         </div>
 
         <section className="mt-8" aria-label="Course progress">
-          <div className="flex items-baseline justify-between text-xs text-muted-foreground">
-            <span>Course</span>
-            <span className="font-medium text-foreground">
+          <div className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
+            <span>{trail.sections.length === 1 && section ? section.title : "Course"}</span>
+            <span className="shrink-0 font-medium text-foreground">
               {trail.levelsDone} of {trail.levelsTotal} levels
             </span>
           </div>
@@ -136,7 +136,7 @@ export function PlanProgressOverlay({
               </div>
             ))}
           </div>
-          {section && (
+          {section && trail.sections.length > 1 && (
             <p className="mt-2 text-xs text-muted-foreground">
               Section {section.position} of {trail.sections.length}: {section.title}, {section.done} of {section.total} levels
             </p>

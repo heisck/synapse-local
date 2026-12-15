@@ -364,7 +364,7 @@ export function streamCodexReply(request: ProviderReplyRequest): AsyncGenerator<
     logPrefix: "CodexReply",
     command,
     args: buildCodexArgs(),
-    argsForNewCli: async () => buildCodexMcpServersOffArgs(await listCodexMcpServerNames(command, request.workingDirectory)),
+    argsForNewCli: async () => buildCodexMcpServersOffArgs(await listCodexMcpServerNames(command, request.workingDirectory, undefined, request.signal)),
     key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}\0${request.workspaceTools ? `tools` : ""}\0${fingerprintWarmWorkerSetup(request.systemPrompt)}`,
     workingDirectory: request.workingDirectory,
     sessionId: request.sessionId,

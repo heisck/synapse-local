@@ -176,7 +176,7 @@ describe("PlanMode UI & deterministic evaluators", () => {
     // A correct last answer finishes the level: the progress screen says where that leaves the course.
     const finished = await screen.findByRole("dialog", { name: "Level 1 done" }, { timeout: 2500 });
     expect(finished.textContent).toContain("1 of 2 levels");
-    expect(finished.textContent).toContain("Section 1 of 1: Foundations, 1 of 2 levels");
+    expect(within(finished).getByLabelText("Course progress").textContent).toContain("Foundations");
     expect(within(finished).getByRole("button", { name: "Next: Foundations — Section Exam" })).toBeTruthy();
 
     // Back to the trail, which now shows Level 1's 3 stars.

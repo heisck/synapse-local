@@ -1,18 +1,16 @@
-# phase-10 handoff
+# Phase 10 handoff
 
-**Current** Chunks 1–17 are complete. Chunk 17 (second phase review) fixed all 9 findings, with tests, and every gate passes.
+**Current** Chunks 1–18. The local follow-up evidence is in [PROGRESS.md](PROGRESS.md#chunk-18-release-checks-and-reply-streams-2026-12-15).
 
-**Next step** Owner checks on real hardware: mic and speakers in Voice and Plan (mic click, Space hold, speaker), and the progress screen after a real level. Then move this folder to `docs/history/phases/` once the lists below are cleared or moved to BUILD's "Left to do".
+**Next** Finish the two blocked provider runs and native Windows checks below. Keep phase 10 current until the remaining checks and owner calls are resolved or moved to BUILD.
 
-**Check before release (needs the owner's machine or sign-in):**
-- One Plan lesson and one Voice lesson on Codex, Gemini CLI and Sonnet (only Claude Code with Haiku ran in this phase).
-- Regenerate `docs/screenshots/plan-trail.png` (README still shows the old trail).
-- Older checks: Claude Code `--disallowedTools`, the launcher's one-time code in a real browser, Windows `.cmd` shim and `synapse-local update`, an interrupted Plan trail build, and the new CI jobs.
+- Run one Voice and one Plan lesson with Claude Code Sonnet after the 04:20 Accra reset on December 15. Both attempts returned a usage limit. The CLI's tool list excluded Bash, Edit, Write and NotebookEdit.
+- Repeat with the standalone Gemini CLI after sign-in. Both attempts returned exit 41. Gemini 4 Neon through Antigravity passed separately.
+- Verify the Windows npm command shim, Start Menu shortcut, update and transient file locks on Windows. The Linux update used an isolated local Git remote.
+- Check the new hosted CI jobs after the owner publishes the commits. The last hosted run tested older code and failed on Windows during a canvas rename.
+- Check normal live speech with the owner, especially names. Generated speech through the laptop speaker and microphone sometimes changed Kojo and Ama.
+- If the earlier Next.js `ECONNRESET` recurs, capture the server log alongside the browser close. Neither the live Codex disconnects nor the controlled 199-second stream reproduced it.
 
-**Open, not ours as far as checked:** one eval (p10h) logged `uncaughtException: Error: aborted` (ECONNRESET) from Next.js frames when the page dropped a 3.3-minute reply stream. It did not recur in p10i.
+**Owner decisions** Whether to migrate stores to XDG paths and whether to enable GitHub private vulnerability reporting.
 
-**Owner calls open:**
-- Page cache, workstation and plan stores ignore `XDG_*` while the other stores honour it; unifying would move users' data.
-- Turn on GitHub's private vulnerability reporting, which `SECURITY.md` points to (it is off).
-
-**Peer:** another session may share this checkout. Don't share its dev server, and commit with explicit paths.
+**Peer** Another session may share this checkout. Use a separate server and commit with explicit paths.

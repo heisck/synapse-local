@@ -14,7 +14,7 @@ const mockTranscribe = vi.fn();
 
 vi.mock("@/lib/voice/local-mic-vad", () => ({
   openNoiseSuppressedMic: () => mockOpenMic(),
-  transcribeSpeechUtterance: (pcm: Float32Array) => mockTranscribe(pcm),
+  transcribeSpeechUtterance: (pcm: Float32Array, options: { signal: AbortSignal }) => mockTranscribe(pcm, options),
 }));
 
 const FINGERPRINT = "f".repeat(64);
@@ -494,6 +494,21 @@ describe("Plan lesson controls", () => {
     expect(fireEvent.keyDown(window, { key: " ", code: "Space", repeat: true })).toBe(false);
     expect(fireEvent.keyUp(window, { key: " ", code: "Space" })).toBe(false);
     expect(await screen.findByTestId("plan-ai-answer-stage")).toBeTruthy();
+  });
+
+  it("stops a pending transcription when the learner leaves the lesson", async () => {
+    installMockAudioContext();
+    mockTranscribe.mockClear().mockImplementationOnce(() => new Promise(() => {}));
+    await openLesson();
+    fireEvent.keyDown(window, { key: " ", code: "Space" });
+    await screen.findByRole("button", { name: "Send voice question" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.keyUp(window, { key: " ", code: "Space" });
+    await waitFor(() => expect(mockTranscribe).toHaveBeenCalledOnce());
+    const { signal } = mockTranscribe.mock.calls[0][1];
+    expect(signal.aborted).toBe(false);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(signal.aborted).toBe(true);
   });
 
   it("lets Space press a control reached with Tab", async () => {

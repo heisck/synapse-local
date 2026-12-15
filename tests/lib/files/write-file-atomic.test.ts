@@ -46,6 +46,36 @@ describe("writeFileAtomic", () => {
     expect(await fs.readdir(dir)).toEqual(["data.json"]);
   });
 
+  it("retries a transient file lock on Windows without losing the write", async () => {
+    const file = path.join(dir, "data.json");
+    await fs.writeFile(file, "old");
+    vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+    const rename = vi.spyOn(fs, "rename");
+    for (const code of ["EPERM", "EACCES", "EBUSY"]) rename.mockRejectedValueOnce(Object.assign(new Error("in use"), { code }));
+    await writeFileAtomic(file, "new");
+    expect(await fs.readFile(file, "utf-8")).toBe("new");
+    expect(await fs.readdir(dir)).toEqual(["data.json"]);
+  });
+
+  it("gives up on a persistent Windows lock and leaves only the old file", async () => {
+    const file = path.join(dir, "data.json");
+    await fs.writeFile(file, "old");
+    vi.spyOn(process, "platform", "get").mockReturnValue("win32");
+    const locked = Object.assign(new Error("still in use"), { code: "EPERM" });
+    const rename = vi.spyOn(fs, "rename").mockRejectedValue(locked);
+    await expect(writeFileAtomic(file, "new")).rejects.toBe(locked);
+    expect(rename).toHaveBeenCalledTimes(7);
+    expect(await fs.readFile(file, "utf-8")).toBe("old");
+    expect(await fs.readdir(dir)).toEqual(["data.json"]);
+  });
+
+  it("does not retry a refused rename on other systems, where it is a real permission problem", async () => {
+    const rename = vi.spyOn(fs, "rename").mockRejectedValue(Object.assign(new Error("not permitted"), { code: "EPERM" }));
+    vi.spyOn(process, "platform", "get").mockReturnValue("linux");
+    await expect(writeFileAtomic(path.join(dir, "data.json"), "new")).rejects.toThrow("not permitted");
+    expect(rename).toHaveBeenCalledTimes(1);
+  });
+
   it("gives two writes at once their own temp files, so the last rename wins whole", async () => {
     const file = path.join(dir, "data.json");
     await Promise.all([writeFileAtomic(file, "first".repeat(1000)), writeFileAtomic(file, "second".repeat(1000))]);

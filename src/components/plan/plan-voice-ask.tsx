@@ -8,12 +8,12 @@ import { detectWidgetSceneCounts, detectWidgetSceneNotes } from "@/lib/plan/plan
 import { playStepTap } from "@/lib/plan/plan-sounds";
 import type { ProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import { HELPER_STT_SAMPLE_RATE } from "@/lib/speech/pocket-tts-client";
-import { MEDIA_WAIT_MS, measureWorkspaceScene, waitForCanvasMedia } from "@/lib/tools/measure-workspace-scene";
+import { measureWorkspaceScene, waitForNextPaint, waitForSceneToSettle } from "@/lib/tools/measure-workspace-scene";
 import type { WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
 import { describeMicError } from "@/lib/voice/describe-mic-error";
 import { openNoiseSuppressedMic, transcribeSpeechUtterance } from "@/lib/voice/local-mic-vad";
 import type { LearnerInputVia } from "@/lib/conversation/note-how-learner-answered";
-import { controlLiveWidget, waitForLiveWidgetsReady } from "@/lib/widgets/live-widgets";
+import { controlLiveWidget } from "@/lib/widgets/live-widgets";
 import { EMPTY_CANVAS, type CanvasState } from "@/lib/workspace/canvas-state";
 import { createValueStore, sameFields, useStoreValue, type ValueStore } from "@/lib/state/create-value-store";
 import { PlanLessonControls } from "./plan-lesson-controls";
@@ -22,12 +22,7 @@ import { PlanReadingStrip } from "./plan-reading-strip";
 import { PlanRichText } from "./plan-rich-text";
 import { PlanBackButton, PlanStepNavPill } from "./plan-step-dots";
 
-const WIDGET_MEASURE_WAIT_MS = 1_500;
 const WAVE_BAR_COUNT = 11;
-
-function nextPaint(): Promise<void> {
-  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-}
 
 /** Downsamples arbitrary browser mic sample rate to 16 kHz mono Float32Array for local Parakeet STT. */
 function resampleTo16k(chunks: Float32Array[], sourceRate: number): Float32Array {
@@ -282,8 +277,11 @@ export function usePlanVoiceAsk({
 
   // Permission and transcription can resolve after release, cancel, unmount or a level change.
   const recordingId = useRef(0);
+  const transcription = useRef<AbortController | null>(null);
   const stopMicResources = useCallback(() => {
     recordingId.current++;
+    transcription.current?.abort();
+    transcription.current = null;
     const rec = recorderRef.current;
     recorderRef.current = null;
     analyserRef.current = null;
@@ -336,7 +334,8 @@ export function usePlanVoiceAsk({
       setStreaming(true);
 
       // Let the full-screen answer stage mount & paint so we measure the exact canvas rectangle.
-      await nextPaint();
+      await waitForNextPaint();
+      if (controller.signal.aborted) return;
       const boardEl = stageRef.current?.querySelector<HTMLElement>("[data-canvas-board]");
       const rect = boardEl?.getBoundingClientRect();
       const board =
@@ -387,11 +386,8 @@ export function usePlanVoiceAsk({
                 ...(cmd.command ? { command: cmd.command } : {}),
               });
             } else if (cmd.type === "inspect_scene") {
-              await nextPaint();
-              await Promise.all([
-                waitForCanvasMedia(MEDIA_WAIT_MS, stageRef.current ?? document),
-                waitForLiveWidgetsReady(WIDGET_MEASURE_WAIT_MS),
-              ]);
+              await waitForSceneToSettle(controller.signal, stageRef.current ?? document);
+              if (controller.signal.aborted) break;
               const scene = measureWorkspaceScene(cmd.targetId, stageRef.current);
               await fetch("/api/workspace/scene", {
                 method: "POST",
@@ -491,18 +487,23 @@ export function usePlanVoiceAsk({
     // Transcribing ends when the words are back, not when the answer finishes streaming: while it is on,
     // Up/Down cannot switch between the answer and the lesson.
     const id = recordingId.current;
+    const controller = new AbortController();
+    transcription.current = controller;
     setTranscribing(true);
     let transcript: string;
     try {
       const pcm16k = resampleTo16k(captured.chunks, captured.sampleRate);
-      transcript = await transcribeSpeechUtterance(pcm16k);
+      transcript = await transcribeSpeechUtterance(pcm16k, { signal: controller.signal });
     } catch (err) {
       if (id !== recordingId.current) return;
       console.error("[PlanVoiceAsk] transcription failed", err);
       setAiError(err instanceof Error ? err.message : "Local Parakeet STT failed. Is the voice helper running?");
       return;
     } finally {
-      if (id === recordingId.current) setTranscribing(false);
+      if (id === recordingId.current) {
+        transcription.current = null;
+        setTranscribing(false);
+      }
     }
     if (id !== recordingId.current) return;
     if (!transcript.trim()) {

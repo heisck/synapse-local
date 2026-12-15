@@ -1,6 +1,6 @@
 import { findBrokenValues } from "../widgets/find-broken-values";
 import type { NormalizedBox } from "../documents/document-types";
-import { describeLiveWidget } from "../widgets/live-widgets";
+import { describeLiveWidget, waitForLiveWidgetsReady } from "../widgets/live-widgets";
 import { measureDrawnExtent } from "../workspace/centre-drawn-content";
 import { overlapArea, placeCaptionOnBoard, type CaptionSpot } from "../workspace/pick-caption-spot";
 
@@ -159,22 +159,49 @@ function measureCanvas(surface: HTMLElement, viewport: SceneRect) {
   };
 }
 
-export const MEDIA_WAIT_MS = 4000;
+/** Two frames let React paint a board change. Hidden tabs pause frames, so never wait on them indefinitely. */
+export function waitForNextPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      cancelAnimationFrame(frame);
+      resolve();
+    }, 100);
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => { clearTimeout(timer); resolve(); });
+    });
+  });
+}
 
-/**
- * Waits (up to `timeoutMs`) until every picture and video file on the canvas has loaded or failed, so the measurement
- * can tell the model about a dead link in the same turn instead of reporting it as still loading.
- */
-export async function waitForCanvasMedia(timeoutMs = MEDIA_WAIT_MS, root: ParentNode = document): Promise<void> {
+/** The tutor needs the painted board, including widget commands and failed media, before its next change. */
+export async function waitForSceneToSettle(signal: AbortSignal, root: ParentNode = document): Promise<void> {
+  await waitForNextPaint();
+  if (signal.aborted) return;
+  await Promise.all([waitForCanvasMedia(root, signal), waitForLiveWidgetsReady(1500, signal)]);
+}
+
+function waitForCanvasMedia(root: ParentNode, signal: AbortSignal): Promise<void> {
   const media = Array.from(root.querySelectorAll<HTMLImageElement | HTMLVideoElement>("[data-canvas-board] [data-canvas-media]"));
   const pending = media.filter((item) => (item instanceof HTMLImageElement ? !item.complete : item.readyState < HTMLMediaElement.HAVE_METADATA && !item.error));
-  if (!pending.length) return;
-  const settled = pending.map((item) => new Promise<void>((resolve) => {
-    for (const event of ["load", "loadedmetadata", "error"]) item.addEventListener(event, () => resolve(), { once: true });
-  }));
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([Promise.all(settled), new Promise<void>((resolve) => { timer = setTimeout(resolve, timeoutMs); })]);
-  clearTimeout(timer);
+  if (!pending.length) return Promise.resolve();
+  return new Promise((resolve) => {
+    const listeners = new AbortController();
+    const finish = () => {
+      clearTimeout(timer);
+      listeners.abort();
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, 4000);
+    signal.addEventListener("abort", finish, { once: true });
+    const waiting = new Set(pending);
+    for (const item of pending) {
+      const settled = () => {
+        waiting.delete(item);
+        if (!waiting.size) finish();
+      };
+      for (const event of ["load", "loadedmetadata", "error"]) item.addEventListener(event, settled, { signal: listeners.signal });
+    }
+  });
 }
 
 export function measureWorkspaceScene(targetId?: string, surfaceRoot?: HTMLElement | null) {
