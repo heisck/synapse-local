@@ -25,6 +25,19 @@ function parseDataUrlImage(dataUrl) {
   return { type: "image", mimeType: match[1], data: match[2] };
 }
 
+function normalizeArgs(args) {
+  if (typeof args === "string") {
+    try {
+      const parsed = JSON.parse(args);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+    } catch {
+      // Forward malformed JSON string as-is so executeWorkspaceTool returns a clear parse error.
+    }
+    return args;
+  }
+  return args ?? {};
+}
+
 async function callTool(name, args) {
   const res = await fetch(`${API_BASE}/api/tools/execute`, {
     method: "POST",
@@ -32,7 +45,7 @@ async function callTool(name, args) {
       "content-type": "application/json",
       "x-synapse-tool-token": TOKEN,
     },
-    body: JSON.stringify({ sessionKey: SESSION_KEY, name, arguments: args ?? {} }),
+    body: JSON.stringify({ sessionKey: SESSION_KEY, name, arguments: normalizeArgs(args) }),
   });
   const payload = await res.json().catch(() => ({ ok: false, result: { error: "Invalid tool bridge response." } }));
   const content = [{ type: "text", text: JSON.stringify(payload.result ?? payload) }];

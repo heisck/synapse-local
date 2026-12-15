@@ -52,6 +52,7 @@ export async function POST(request: Request) {
     durationMs: Number((performance.now() - started).toFixed(1)),
     ...(dispatchedAt !== undefined ? { dispatchMs: Number((dispatchedAt - started).toFixed(1)) } : {}),
     ...(Array.isArray(elements) ? { boxes: elements.length } : {}),
+    ...(!out.ok && (typeof body.arguments !== "object" || body.arguments === null) ? { rawArgType: typeof body.arguments } : {}),
   });
 
   return Response.json(out, { status: out.ok ? 200 : 400 });

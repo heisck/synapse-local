@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CanvasBoard } from "@/components/workspace/canvas-board";
 import { readServerSentEvents } from "@/lib/conversation/read-server-sent-events";
-import { detectWidgetSceneNotes } from "@/lib/plan/plan-board-capture";
+import { detectWidgetSceneNotes, resolveScreenWidgetScenes } from "@/lib/plan/plan-board-capture";
 import { playStepTap } from "@/lib/plan/plan-sounds";
 import type { GeneratedNodeContent, PlanBoardScreen, PlanTrailNode } from "@/lib/plan/plan-types";
 import type { ProviderId } from "@/lib/providers/detect-installed-provider-clis";
@@ -174,30 +174,36 @@ export function PlanBoardRunner({
   const activeScreen = !building ? screens[screenIdx] ?? screens[0] ?? null : null;
   const displayedCanvas = building ? liveCanvas : activeScreen?.canvas ?? EMPTY_CANVAS;
 
-  // Detect any multi-scene animation widgets on the current screen.
+  // Separate new/updated multi-scene widgets from unchanged carry-overs so an illustration never replays on later screens.
+  const screenScenes = useMemo(() => resolveScreenWidgetScenes(screens), [screens]);
+  const activeScreenScenes = useMemo(
+    () => screenScenes[screenIdx] ?? { active: {}, settled: {} },
+    [screenScenes, screenIdx],
+  );
   const sceneWidgetIds = useMemo(
-    () => (activeScreen ? Object.keys(activeScreen.widgetScenes) : []),
-    [activeScreen],
+    () => Object.keys(activeScreenScenes.active),
+    [activeScreenScenes],
   );
   const maxSceneCount = useMemo(() => {
-    if (!activeScreen) return 1;
-    const counts = Object.values(activeScreen.widgetScenes);
+    const counts = Object.values(activeScreenScenes.active);
     return counts.length ? Math.max(...counts) : 1;
-  }, [activeScreen]);
+  }, [activeScreenScenes]);
   const sceneNotes = useMemo(
-    () => (activeScreen ? detectWidgetSceneNotes(activeScreen.canvas) : {}),
-    [activeScreen],
+    () => (activeScreen && sceneWidgetIds.length > 0 ? detectWidgetSceneNotes(activeScreen.canvas, new Set(sceneWidgetIds)) : {}),
+    [activeScreen, sceneWidgetIds],
   );
 
-  // Drive every multi-scene widget on the current board when the reader clicks Next/Prev step!
+  // Drive every multi-scene widget on the current board: active widgets follow sceneStep, carried-over widgets stay on their final scene.
   useEffect(() => {
-    if (building || maxSceneCount <= 1) return;
-    for (const widgetId of sceneWidgetIds) {
-      const cap = activeScreen?.widgetScenes[widgetId] ?? 1;
+    if (building || !activeScreen) return;
+    for (const [widgetId, cap] of Object.entries(activeScreenScenes.active)) {
       const targetScene = Math.min(sceneStep, cap);
       controlLiveWidget(widgetId, { command: { name: "scene", args: { n: targetScene } } });
     }
-  }, [building, maxSceneCount, sceneWidgetIds, sceneStep, activeScreen]);
+    for (const [widgetId, finalScene] of Object.entries(activeScreenScenes.settled)) {
+      controlLiveWidget(widgetId, { command: { name: "scene", args: { n: finalScene } } });
+    }
+  }, [building, activeScreen, activeScreenScenes, sceneStep]);
 
   const currentReadingText = building
     ? liveText.trim()
@@ -227,8 +233,11 @@ export function PlanBoardRunner({
       return;
     }
     if (screenIdx > 0) {
-      setScreenIdx((i) => i - 1);
-      setSceneStep(1);
+      const prevIdx = screenIdx - 1;
+      const prevCounts = Object.values(screenScenes[prevIdx]?.active ?? {});
+      const prevMaxScene = prevCounts.length ? Math.max(...prevCounts) : 1;
+      setScreenIdx(prevIdx);
+      setSceneStep(prevMaxScene);
     }
   };
 
@@ -252,18 +261,18 @@ export function PlanBoardRunner({
     });
   };
 
-  // Flatten every screen + its animation scenes into one continuous dot timeline for the right stepper.
+  // Flatten every screen + its active animation scenes into one continuous dot timeline for the right stepper.
   const flatSteps = useMemo(() => {
     const out: Array<{ screenIdx: number; sceneStep: number }> = [];
-    screens.forEach((s, idx) => {
-      const counts = Object.values(s.widgetScenes ?? {});
+    screens.forEach((_, idx) => {
+      const counts = Object.values(screenScenes[idx]?.active ?? {});
       const scenes = counts.length ? Math.max(...counts) : 1;
       for (let n = 1; n <= scenes; n++) {
         out.push({ screenIdx: idx, sceneStep: n });
       }
     });
     return out;
-  }, [screens]);
+  }, [screens, screenScenes]);
 
   const currentFlatIdx = useMemo(() => {
     const found = flatSteps.findIndex((s) => s.screenIdx === screenIdx && s.sceneStep === sceneStep);

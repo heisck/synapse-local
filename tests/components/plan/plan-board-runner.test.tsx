@@ -174,4 +174,82 @@ describe("PlanBoardRunner (live measured CanvasBoard loop)", () => {
 
     expect(await screen.findByText(/stopped building before it finished/)).toBeTruthy();
   });
+
+  it("does not replay scenes or notes of an unchanged carried-over widget on later screens", async () => {
+    const widgetHtml = `<div data-scene="1" data-scene-note="Scene 1 note">S1</div><div data-scene="2" data-scene-note="Scene 2 note">S2</div>`;
+    const storyEl = {
+      id: "hci_story",
+      kind: "widget" as const,
+      title: "Story",
+      content: widgetHtml,
+      cell: { column: 1, row: 1, columnSpan: 2, rowSpan: 6 },
+    };
+    const labEl = {
+      id: "hci_lab",
+      kind: "text" as const,
+      title: "Lab",
+      content: "Interactive comparison",
+      cell: { column: 3, row: 1, columnSpan: 2, rowSpan: 6 },
+    };
+    const savedContent: GeneratedNodeContent = {
+      nodeId: "node-1",
+      kind: "lesson",
+      title: "What Is HCI",
+      screens: [
+        {
+          id: "screen-1",
+          title: "Story",
+          canvas: { grid: { columns: 2, rows: 6 }, elements: [storyEl] },
+          explanation: "",
+          widgetScenes: { hci_story: 2 },
+        },
+        {
+          id: "screen-2",
+          title: "Lab",
+          canvas: { grid: { columns: 4, rows: 6 }, elements: [storyEl, labEl] },
+          explanation: "Now compare both lenses side by side.",
+          // Saved lessons on disk may still carry the duplicate widgetScenes count.
+          widgetScenes: { hci_story: 2 },
+        },
+      ],
+      activities: [],
+      summaryTakeaways: [],
+      generatedAt: "2026-12-15T03:19:00.000Z",
+    };
+
+    const onComplete = vi.fn();
+    render(
+      <PlanBoardRunner
+        workstationId="ws-1"
+        node={NODE}
+        providerId="antigravity"
+        model="gemini-4-hydrogen-medium"
+        initialContent={savedContent}
+        onBack={vi.fn()}
+        onSaved={vi.fn()}
+        onComplete={onComplete}
+      />,
+    );
+
+    // 2 scenes on Screen 1 + 1 step on Screen 2 = 3 steps total (not 4).
+    const dots = screen.getByTestId("plan-step-dots").querySelectorAll("button");
+    expect(dots).toHaveLength(3);
+
+    expect(await screen.findByText("Scene 1 note")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Scene 2 note")).toBeTruthy();
+
+    // Advancing to Screen 2 shows Screen 2's own explanation (not Scene 1 note again) and offers Complete.
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Now compare both lenses side by side.")).toBeTruthy();
+    expect(screen.queryByText("Scene 1 note")).toBeNull();
+
+    // Stepping Back returns to Screen 1's final scene (Scene 2), not Scene 1.
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByText("Scene 2 note")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Complete" }));
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
 });

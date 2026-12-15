@@ -472,8 +472,10 @@ function computeFocusViewport(element: DocumentElement): {
 export function describeToolsForGenericCaller(reader = false): string {
   return [
     "Use call_mcp_tool on synapse_workspace directly, with exactly these arguments (? means optional).",
+    // Gemini 4 Hydrogen wrapped the whole Arguments field in quotes (2026-12-15), so every tool arrived as {}.
+    'Pass Arguments itself as a JSON object (e.g. {"page": 2}), NEVER as a quoted string — a string Arguments arrives empty ({}) and fails.',
     // google-antigravity/antigravity-cli#1529: nested objects in Arguments arrive as null or [] (hydrogen-low, 2026-12-09).
-    'call_mcp_tool loses objects nested inside Arguments (they arrive as null or []), so send every list or object argument as one JSON string: {"elements": "[{\\"id\\":\\"stack_demo\\",\\"kind\\":\\"ui\\",...}]"}, {"set": "{\\"/step\\": 2}"}. Plain text, numbers and true/false go as they are.',
+    'call_mcp_tool loses objects nested inside Arguments (they arrive as null or []), so send every list or object argument inside Arguments as one JSON string: {"elements": "[{\\"id\\":\\"stack_demo\\",\\"kind\\":\\"ui\\",...}]"}, {"set": "{\\"/step\\": 2}"}. Plain text, numbers and true/false go as they are.',
     "The tools:",
     ...workspaceToolsFor(reader).map((tool) => `- ${describeToolSignature(tool)}: ${tool.description}`),
   ].join("\n");
@@ -620,14 +622,67 @@ async function readShownPageWords(deps: ToolExecutionDeps, active: WorkstationRe
   }
 }
 
+/**
+ * Unpacks top-level `rawArgs` when a provider sends the whole Arguments object as a JSON string (Gemini 4 Hydrogen
+ * sent `Arguments: '{"page": 2}'` and `'{"elements": ...}'`, 2026-12-15). Non-JSON strings fail loudly instead of
+ * silently becoming `{}`.
+ */
+function unpackRawArgs(toolName: string, rawArgs: unknown): { ok: true; record: Record<string, unknown> } | { ok: false; error: string } {
+  if (typeof rawArgs !== "string") return { ok: true, record: asRecord(rawArgs) };
+  if (!rawArgs.trim()) return { ok: true, record: {} };
+  const parsed = parseJson(rawArgs);
+  if (parsed.ok && isRecord(parsed.value)) {
+    console.info("[WorkspaceTools] unpacked JSON string arguments", { toolName });
+    return { ok: true, record: parsed.value };
+  }
+  if (!parsed.ok) {
+    const detail = describeBadJson(rawArgs);
+    console.warn("[WorkspaceTools] arguments arrived as invalid JSON text", { toolName, ...detail });
+    return { ok: false, error: `Arguments arrived as text that is not valid JSON (${detail.reason}; near ${JSON.stringify(detail.around)}). Pass Arguments as a JSON object (e.g. {"page": 2}), never as a quoted string.` };
+  }
+  return { ok: false, error: `Arguments must be a JSON object (e.g. {"page": 2}), not a JSON ${Array.isArray(parsed.value) ? "list" : typeof parsed.value}.` };
+}
+
+const EMPTY_ARGS_HINT =
+  'No arguments arrived (received {}). If you used call_mcp_tool, pass Arguments as a JSON object (e.g. {"page": 2}), never as a quoted string.';
+
+const TOOLS_REQUIRING_AT_LEAST_ONE_ARG = new Set(["put_elements", "arrange_elements", "set_layout"]);
+
+function toolRequiresArguments(toolName: string): boolean {
+  if (TOOLS_REQUIRING_AT_LEAST_ONE_ARG.has(toolName)) return true;
+  const spec = WORKSPACE_TOOLS.find((tool) => tool.name === toolName);
+  return Boolean(spec?.parameters.required?.length);
+}
+
 export async function executeWorkspaceTool(
   toolName: string,
   rawArgs: unknown,
   deps: ToolExecutionDeps,
 ): Promise<ToolExecutionResult> {
+  const unpacked = unpackRawArgs(toolName, rawArgs);
+  if (!unpacked.ok) return { ok: false, result: { error: unpacked.error } };
+  const rawRecord = unpacked.record;
+  const result = await executeWorkspaceToolWithRecord(toolName, rawRecord, deps);
+  if (
+    !result.ok &&
+    Object.keys(rawRecord).length === 0 &&
+    toolRequiresArguments(toolName) &&
+    typeof result.result.error === "string" &&
+    !result.result.error.includes("received {}")
+  ) {
+    return { ...result, result: { ...result.result, error: `${result.result.error} ${EMPTY_ARGS_HINT}` } };
+  }
+  return result;
+}
+
+async function executeWorkspaceToolWithRecord(
+  toolName: string,
+  rawRecord: Record<string, unknown>,
+  deps: ToolExecutionDeps,
+): Promise<ToolExecutionResult> {
   // A misnamed argument used to be ignored silently, so a model asking for page 21 got page 1 again and looped.
   const spec = WORKSPACE_TOOLS.find((tool) => tool.name === toolName);
-  const { args: decodedArgs, notJson } = spec ? decodeJsonTextArguments(spec, asRecord(rawArgs)) : { args: asRecord(rawArgs), notJson: [] };
+  const { args: decodedArgs, notJson } = spec ? decodeJsonTextArguments(spec, rawRecord) : { args: rawRecord, notJson: [] };
   let args = decodedArgs;
   if (notJson.length) return { ok: false, result: { error: notJson.join(" ") } };
   const unknownArgs = spec ? Object.keys(args).filter((key) => !Object.hasOwn(spec.parameters.properties, key)) : [];

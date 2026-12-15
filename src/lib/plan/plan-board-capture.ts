@@ -22,10 +22,11 @@ export function detectWidgetSceneCounts(canvas: CanvasState): Record<string, num
 }
 
 /** Extracts optional `data-scene-note="..."` or `data-scene-title="..."` per scene from widget HTML. */
-export function detectWidgetSceneNotes(canvas: CanvasState): Record<number, string> {
+export function detectWidgetSceneNotes(canvas: CanvasState, widgetIds?: ReadonlySet<string>): Record<number, string> {
   const notes: Record<number, string> = {};
   for (const el of canvas.elements) {
     if (el.hidden || el.kind !== "widget" || !el.content) continue;
+    if (widgetIds && !widgetIds.has(el.id)) continue;
     // A note may contain apostrophes or an inequality. Only the opening quote ends the value.
     for (const [tag] of el.content.matchAll(/<[a-z][^<>"']*(?:(?:"[^"]*"|'[^']*')[^<>"']*)*>/gi)) {
       const scene = tag.match(/\sdata-scene\s*=\s*["']?\s*(\d+)/i);
@@ -39,6 +40,40 @@ export function detectWidgetSceneNotes(canvas: CanvasState): Record<number, stri
     }
   }
   return notes;
+}
+
+interface ResolvedScreenWidgetScenes {
+  /** Multi-scene widgets that are new or updated on this screen and should step through 1..N here. */
+  active: Record<string, number>;
+  /** Unchanged multi-scene widgets carried over from an earlier screen; park on their final scene N without replaying. */
+  settled: Record<string, number>;
+}
+
+/**
+ * Splits each screen's multi-scene widgets into `active` (first appearance or updated content) and `settled`
+ * (identical widget carried over from an earlier screen). Prevents a carried-over multi-scene widget from
+ * replaying all its scenes on every later screen of a progressive lesson, including lessons already saved on disk.
+ */
+export function resolveScreenWidgetScenes(screens: readonly PlanBoardScreen[]): ResolvedScreenWidgetScenes[] {
+  const seenContent = new Map<string, string>();
+  return screens.map((screen) => {
+    const detected = detectWidgetSceneCounts(screen.canvas);
+    const active: Record<string, number> = {};
+    const settled: Record<string, number> = {};
+    for (const el of screen.canvas.elements) {
+      if (el.hidden || el.kind !== "widget") continue;
+      const count = Math.max(detected[el.id] ?? 0, screen.widgetScenes?.[el.id] ?? 0);
+      if (count <= 1) continue;
+      const content = el.content ?? "";
+      if (seenContent.get(el.id) === content) {
+        settled[el.id] = count;
+      } else {
+        active[el.id] = count;
+        seenContent.set(el.id, content);
+      }
+    }
+    return { active, settled };
+  });
 }
 
 function visibleIds(canvas: CanvasState): Set<string> {
@@ -95,14 +130,13 @@ export class PlanScreenCapturer {
 
     const currentIds = visibleIds(current.canvas);
     const hasOverlap = [...nextIds].some((id) => currentIds.has(id));
-    const hasNewBoxes = [...nextIds].some((id) => !currentIds.has(id));
     const hadExplanationSinceLastBoard = this.textSinceLastCanvas.trim().length > 0;
 
-    // Repairing an unexplained draft replaces in place; otherwise a new topic OR a progressive add after
-    // explaining the previous component creates the next clickable step for the reader.
-    const isRepairInPlace = hasOverlap && !hadExplanationSinceLastBoard && !hasNewBoxes;
+    // Repairing an unexplained draft or assembling one screen across several put_elements calls replaces in place;
+    // a new topic (no overlapping boxes) or a progressive add after explaining the previous step creates the next step.
+    const isRepairOrAssemblyInPlace = hasOverlap && !hadExplanationSinceLastBoard;
 
-    if (isRepairInPlace) {
+    if (isRepairOrAssemblyInPlace) {
       current.canvas = canvas;
       current.title = deriveScreenTitle(canvas, this.screens.length);
       current.widgetScenes = detectWidgetSceneCounts(canvas);
@@ -131,11 +165,16 @@ export class PlanScreenCapturer {
   }
 
   finalize(fallbackTitle: string): PlanBoardScreen[] {
-    const cleaned = this.screens.map((s, idx) => ({
+    const raw = this.screens.map((s, idx) => ({
       ...s,
       id: `screen-${idx + 1}`,
       title: s.title.trim() || `${fallbackTitle} (${idx + 1})`,
       explanation: s.explanation.replace(/\s+\n/g, "\n").trim(),
+    }));
+    const resolved = resolveScreenWidgetScenes(raw);
+    const cleaned = raw.map((s, idx) => ({
+      ...s,
+      widgetScenes: resolved[idx]?.active ?? {},
     }));
 
     if (cleaned.length === 0 && this.pendingIntro.trim()) {

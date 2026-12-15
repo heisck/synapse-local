@@ -418,10 +418,65 @@ describe("describeToolsForGenericCaller", () => {
   });
 
   it("tells it to send lists and objects as JSON text, in an example that is itself valid JSON", () => {
-    const line = describeToolsForGenericCaller().split("\n").find((text) => text.includes("one JSON string"))!;
+    const text = describeToolsForGenericCaller();
+    expect(text).toContain("Pass Arguments itself as a JSON object");
+    const line = text.split("\n").find((row) => row.includes("one JSON string"))!;
     const example = JSON.parse(line.match(/(\{"elements": .*?\}\]"\})/)![1]) as { elements: string };
     expect(JSON.parse(example.elements.replace("...", "\"title\":\"t\""))).toEqual([{ id: "stack_demo", kind: "ui", title: "t" }]);
     expect(JSON.parse(JSON.parse(line.match(/(\{"set": .*?\})(?=\.)/)![1]).set)).toEqual({ "/step": 2 });
+  });
+});
+
+describe("stringified and empty tool arguments (Antigravity / Gemini 4 Hydrogen regression)", () => {
+  function makeToolDeps() {
+    const session = new WorkspaceSessionStore();
+    const setWorkstationPage = vi.fn(async (_id: string, page: number) => ({ ...PHYSIOLOGY_WORKSTATION, currentPage: page }));
+    const applyCommand = vi.fn((cmd: Parameters<WorkspaceSessionStore["applyCommand"]>[1]) => session.applyCommand("s-str", cmd));
+    return {
+      setWorkstationPage,
+      applyCommand,
+      deps: {
+        getActiveWorkstation: async () => PHYSIOLOGY_WORKSTATION,
+        setWorkstationPage,
+        processPage: async () => ACTION_POTENTIAL_PAGE,
+        getUiState: () => session.getState("s-str"),
+        applyCommand,
+      },
+    };
+  }
+
+  it("unpacks a JSON string passed as top-level rawArgs so show_page and put_elements succeed", async () => {
+    const { deps, setWorkstationPage, applyCommand } = makeToolDeps();
+    const shown = await executeWorkspaceTool("show_page", '{"page": 2}', deps);
+    expect(shown.ok).toBe(true);
+    expect(setWorkstationPage).toHaveBeenCalledWith(PHYSIOLOGY_WORKSTATION.id, 2);
+
+    const put = await executeWorkspaceTool(
+      "put_elements",
+      JSON.stringify({ elements: JSON.stringify([{ id: "note", kind: "text", title: "Note", content: "Hello" }]) }),
+      deps,
+    );
+    expect(put.ok).toBe(true);
+    expect(applyCommand).toHaveBeenCalledWith(expect.objectContaining({ type: "set_canvas" }));
+  });
+
+  it("rejects malformed or non-object JSON strings passed as rawArgs with a clear error", async () => {
+    const { deps } = makeToolDeps();
+    const badJson = await executeWorkspaceTool("show_page", '{"page": ', deps);
+    expect(badJson.ok).toBe(false);
+    expect(String(badJson.result.error)).toMatch(/not valid JSON/i);
+
+    const listJson = await executeWorkspaceTool("show_page", "[1, 2]", deps);
+    expect(listJson.ok).toBe(false);
+    expect(String(listJson.result.error)).toMatch(/must be a JSON object/i);
+  });
+
+  it("adds an empty-arguments hint when a required-arg tool fails on {}", async () => {
+    const { deps } = makeToolDeps();
+    const emptyShow = await executeWorkspaceTool("show_page", {}, deps);
+    expect(emptyShow.ok).toBe(false);
+    expect(String(emptyShow.result.error)).toMatch(/received \{\}/);
+    expect(String(emptyShow.result.error)).toMatch(/never as a quoted string/i);
   });
 });
 

@@ -3,6 +3,7 @@ import {
   detectWidgetSceneCounts,
   detectWidgetSceneNotes,
   PlanScreenCapturer,
+  resolveScreenWidgetScenes,
 } from "@/lib/plan/plan-board-capture";
 import type { CanvasState } from "@/lib/workspace/canvas-state";
 
@@ -84,4 +85,66 @@ it("keeps short explained steps and reads math and apostrophes in scene notes", 
   cap.noteText("Halve it.");
   cap.noteCanvas({ ...board, elements: [{ ...board.elements[0], content: "L = 3" }] });
   expect(cap.finalize("Work").map(s => s.explanation)).toEqual(["Halve it.", ""]);
+});
+
+it("merges multi-box screen assembly before any explanation text instead of creating repeated empty screens", () => {
+  const cap = new PlanScreenCapturer();
+  const story = {
+    id: "hci_story",
+    kind: "widget" as const,
+    title: "From Code to Human Experience",
+    content: `<div data-scene="1" data-scene-note="Scene 1">A</div><div data-scene="2" data-scene-note="Scene 2">B</div>`,
+    cell: { column: 1, row: 1, columnSpan: 2, rowSpan: 12 },
+  };
+  const lab = {
+    id: "hci_lab",
+    kind: "text" as const,
+    title: "Compare Both Lenses",
+    content: "Compare",
+    cell: { column: 3, row: 1, columnSpan: 2, rowSpan: 6 },
+  };
+  const takeaways = {
+    id: "takeaways",
+    kind: "text" as const,
+    title: "Key Takeaways",
+    content: "Summary",
+    cell: { column: 3, row: 7, columnSpan: 2, rowSpan: 6 },
+  };
+
+  cap.noteCanvas(makeCanvas([story]));
+  cap.noteCanvas(makeCanvas([story, lab]));
+  cap.noteCanvas(makeCanvas([story, lab, takeaways]));
+  cap.noteText("One complete explanation for the assembled board.");
+
+  const screens = cap.finalize("What Is HCI");
+  expect(screens).toHaveLength(1);
+  expect(screens[0].canvas.elements.map((e) => e.id)).toEqual(["hci_story", "hci_lab", "takeaways"]);
+  expect(screens[0].widgetScenes).toEqual({ hci_story: 2 });
+  expect(screens[0].explanation).toBe("One complete explanation for the assembled board.");
+});
+
+it("does not replay unchanged carried-over multi-scene widgets on later screens, but plays updated ones", () => {
+  const cap = new PlanScreenCapturer();
+  const v1 = `<div data-scene="1" data-scene-note="First">1</div><div data-scene="2" data-scene-note="Second">2</div>`;
+  const v2 = `<div data-scene="1" data-scene-note="Updated 1">1b</div><div data-scene="2" data-scene-note="Updated 2">2b</div>`;
+  const story1 = { id: "story", kind: "widget" as const, title: "Story", content: v1, cell: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 } };
+  const side = { id: "side", kind: "text" as const, title: "Side", content: "Extra", cell: { column: 2, row: 1, columnSpan: 1, rowSpan: 1 } };
+
+  cap.noteCanvas(makeCanvas([story1]));
+  cap.noteText("Step 1 explanation.");
+  cap.noteCanvas(makeCanvas([story1, side]));
+  cap.noteText("Step 2 explanation.");
+  cap.noteCanvas(makeCanvas([{ ...story1, content: v2 }, side]));
+  cap.noteText("Step 3 explanation.");
+
+  const screens = cap.finalize("Story");
+  expect(screens).toHaveLength(3);
+  expect(screens[0].widgetScenes).toEqual({ story: 2 });
+  expect(screens[1].widgetScenes).toEqual({});
+  expect(screens[2].widgetScenes).toEqual({ story: 2 });
+
+  const resolved = resolveScreenWidgetScenes(screens);
+  expect(resolved[0]).toEqual({ active: { story: 2 }, settled: {} });
+  expect(resolved[1]).toEqual({ active: {}, settled: { story: 2 } });
+  expect(resolved[2]).toEqual({ active: { story: 2 }, settled: {} });
 });

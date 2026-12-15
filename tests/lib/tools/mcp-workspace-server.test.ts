@@ -87,6 +87,14 @@ describe("mcp-workspace-server", () => {
     expect(reply).toMatchObject({ result: { content: [{ type: "text", text: JSON.stringify({ done: true }) }], isError: false } });
   });
 
+  it("unpacks JSON-stringified arguments before posting, and forwards malformed strings intact", async () => {
+    const mcp = startMcpServer();
+    await mcp.call("tools/call", { name: "show_page", arguments: '{"page": 2}' });
+    await mcp.call("tools/call", { name: "show_page", arguments: "{not json" });
+    expect(received[0].body).toEqual({ sessionKey: "ws-1", name: "show_page", arguments: { page: 2 } });
+    expect(received[1].body).toEqual({ sessionKey: "ws-1", name: "show_page", arguments: "{not json" });
+  });
+
   it("reads the token from the token file when one is named, so it never sits in the CLI's settings", async () => {
     const fs = await import("node:fs/promises");
     const os = await import("node:os");

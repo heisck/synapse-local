@@ -262,6 +262,7 @@ function spawnWarmWorker(
   rl.on("line", (line) => pushLine(line));
   rl.once("close", () => pushLine(null));
 
+  let destroyed = false;
   const worker: WarmCliWorker = {
     providerId: spec.providerId,
     slotKey,
@@ -295,6 +296,8 @@ function spawnWarmWorker(
       child.stdout.resume();
     },
     destroy: () => {
+      if (destroyed) return;
+      destroyed = true;
       if (worker.idleTimer) {
         clearTimeout(worker.idleTimer);
         worker.idleTimer = null;

@@ -330,4 +330,14 @@ describe("a warm CLI turn that goes wrong, or is reused", () => {
     expect(codex.dead).toBe(true);
     expect(livePool().map((worker) => worker.providerId)).toEqual(["claude-code"]);
   }, 15_000);
+
+  it("terminates a worker only once when destroy is called repeatedly (e.g. abort + finally)", async () => {
+    await replyText(scriptedSpec("hi"));
+    const worker = livePool()[0]!;
+    const killSpy = vi.spyOn(worker.child, "kill");
+    worker.destroy();
+    worker.destroy();
+    await worker.exited;
+    expect(killSpy.mock.calls.filter(([sig]) => sig === "SIGTERM")).toHaveLength(1);
+  }, 15_000);
 });
