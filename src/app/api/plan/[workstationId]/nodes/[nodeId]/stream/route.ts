@@ -103,7 +103,7 @@ export async function POST(
     slidesHiddenByLearner: true,
     page: targetPages[0] ?? 1,
   });
-  sessionStore.startReply(sessionKey, { keepPlan: false });
+  sessionStore.startReply(sessionKey);
 
   const capturer = new PlanScreenCapturer();
 
@@ -116,7 +116,6 @@ export async function POST(
         }
         send("tool", command);
       },
-      "voice",
     );
 
     let finished = false;
@@ -127,12 +126,15 @@ export async function POST(
         systemPrompt: buildPlanBoardSystemPrompt(),
         prompt: buildPlanBoardUserPrompt({ map, node, slidesText, earlierSummary }),
         workspaceTools: true,
+        reader: true,
         workspaceSessionKey: sessionKey,
         board,
         apiBaseUrl,
         signal,
       })) {
         if (event.type === "text-delta") {
+          // The written explanation is this lesson's speech: counted so a scene cue right after it is not refused.
+          sessionStore.noteSpokenText(sessionKey, event.text.length);
           capturer.noteText(event.text);
           send("text", { text: event.text });
         } else if (event.type === "done") {

@@ -282,7 +282,7 @@ describe("MinimalVoiceWorkspace", () => {
               },
             ],
           },
-          progress: { version: 1, fingerprint: "f".repeat(64), xp: 0, streak: 0, completedNodes: {}, conceptStats: {}, celebrationCursor: { lesson: 0, activity: 0, milestone: 0 }, updatedAt: "2026-12-12T00:00:00Z" },
+          progress: { version: 1, fingerprint: "f".repeat(64), xp: 0, streak: 0, completedNodes: {}, conceptStats: {}, updatedAt: "2026-12-12T00:00:00Z" },
           cachedNodeIds: [],
         });
       }

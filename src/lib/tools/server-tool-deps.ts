@@ -3,25 +3,21 @@ import { getSharedDocHelperClient } from "@/lib/documents/doc-helper-client";
 import { getSharedPageScheduler } from "@/lib/workstations/page-scheduler";
 import { getSharedWorkstationStore } from "@/lib/workstations/workstation-store";
 import { getSharedWorkspaceSessionStore } from "./workspace-session-store";
-import type { ToolExecutionDeps, ToolRole } from "./workspace-tools";
+import type { ToolExecutionDeps } from "./workspace-tools";
 import { checkYouTubeVideo } from "@/lib/widgets/check-youtube-video";
 import { correctCommonsImageFolder } from "@/lib/widgets/correct-commons-image-folder";
 import { fetchThumbnailDataUrl, findCommonsImages } from "@/lib/widgets/find-commons-images";
 import { findCommonsVideos } from "@/lib/widgets/find-commons-videos";
 
-/**
- * Builds shared ToolExecutionDeps wired to server singletons, propagating optional request AbortSignal. `role` is who
- * calls (phase 8 decision 11): it limits the tools and sends each screen command over that caller's own stream.
- */
-export function createServerToolExecutionDeps(sessionKey: string, signal?: AbortSignal, role?: ToolRole): ToolExecutionDeps {
+/** Builds shared ToolExecutionDeps wired to server singletons for one session, passing on the request's AbortSignal. */
+export function createServerToolExecutionDeps(sessionKey: string, signal?: AbortSignal): ToolExecutionDeps {
   const wsStore = getSharedWorkstationStore();
   const scheduler = getSharedPageScheduler();
   const sessionStore = getSharedWorkspaceSessionStore();
   const docHelper = getSharedDocHelperClient();
 
   return {
-    role,
-    inspectScene: (targetId) => sessionStore.inspectScene(sessionKey, targetId, role),
+    inspectScene: (targetId) => sessionStore.inspectScene(sessionKey, targetId),
     waitForVoice: () => sessionStore.waitForVoice(sessionKey, signal),
     readPageIndex: (ws, start) => getSharedPageCache().readIndex(ws.fingerprint, ws.pageCount, start),
     getActiveWorkstation: async () => {
@@ -37,14 +33,8 @@ export function createServerToolExecutionDeps(sessionKey: string, signal?: Abort
       return `data:${rendered.mimeType};base64,${rendered.imageBase64}`;
     },
     getUiState: () => sessionStore.getState(sessionKey),
-    applyCommand: (command) => sessionStore.applyCommand(sessionKey, command, role),
-    planParts: (parts) => sessionStore.planParts(sessionKey, parts),
-    plannedParts: () => sessionStore.plannedParts(sessionKey),
-    unshownParts: () => sessionStore.unshownParts(sessionKey),
-    markPartShown: (id) => sessionStore.markPartShown(sessionKey, id),
-    markPartsBuilt: (ids) => sessionStore.markPartsBuilt(sessionKey, ids),
-    waitForPartBuilt: (id, timeoutMs) => sessionStore.waitForPartBuilt(sessionKey, id, timeoutMs, signal),
-    recordCue: (boxId) => sessionStore.recordCue(sessionKey, boxId),
+    applyCommand: (command) => sessionStore.applyCommand(sessionKey, command),
+    weighCue: (boxId, minChars) => sessionStore.weighCue(sessionKey, boxId, minChars),
     charsSpokenSinceScreenChange: () => sessionStore.charsSpokenSinceScreenChange(sessionKey),
     claimUnspokenChangeAnswer: () => sessionStore.claimUnspokenChangeAnswer(sessionKey),
     countPartInReply: () => sessionStore.countPartInReply(sessionKey),

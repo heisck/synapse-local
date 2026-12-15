@@ -33,9 +33,9 @@ const MAX_SAVED_SESSIONS = 8;
 const listeners = new Set<() => void>();
 let cached: { raw: string | null; prefs: WorkspacePrefs } | null = null;
 
-/** One saved conversation per provider, model and reply style: Talk & build's voice has other tools (phase 8 review). */
-export function sessionKeyFor(providerId: ProviderId, model: string, style: { partsMode?: boolean } = {}): string {
-  return `${providerId}:${model.trim()}${style.partsMode ? ":parts" : ""}`;
+/** One saved conversation per provider, model. */
+export function sessionKeyFor(providerId: ProviderId, model: string): string {
+  return `${providerId}:${model.trim()}`;
 }
 
 function clampSessions(raw: unknown): Record<string, string> {

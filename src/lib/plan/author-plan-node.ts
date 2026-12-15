@@ -56,18 +56,20 @@ Choose the visual medium based on what the concept needs — NEVER use a fixed t
 - Connect technical terms to their meanings using recognizable letters, roots, or words INSIDE the terms themselves (e.g., "Design -> Decide the plan").
 - Use a consistent memory pattern across related terms. Avoid forced mnemonics that add extra stuff to memorize.
 
-4. VARIED, HIGH-STANDARD INTERACTIVE PRACTICE (NEVER MEDIOCRE, NEVER ALL MCQs)
+4. HIGH-STANDARD PRACTICE, SIZED AND SHAPED BY THE CONTENT
 - STRICT SYLLABUS GROUNDING: Test ONLY concepts, terminology, rules, formulas, and distinctions that appear in <what_was_taught> or <source_material>. NEVER pull in unrelated topics or invented code snippets from another subject!
 - SELF-CONTAINED & FRESH SCENARIO RULE:
   - NEVER reference an earlier lesson's story, character, or worked example from memory (e.g. NEVER ask "In Kofi's business earlier, how much did he invest?" or "From the example in Lesson 1..."). The learner CANNOT see previous lessons while answering a quiz!
   - ALWAYS create FRESH scenarios, fresh numbers, and fresh phrasing rather than copy-pasting the lesson's exact example or sentence verbatim.
-  - Whenever a question involves a transaction list, case scenario, diagram, table, chart, code trace, or live interactive lab, attach a \`visual\` field directly to the activity item (\`visual: {"kind":"ui","spec":...}\` or \`{"kind":"widget","html":...,"sceneCount":1}\`). On wide screens, \`visual\` renders on the LEFT half of the full viewport beside the question on the RIGHT half so learners inspect rich scenarios side-by-side without scrolling!
+- EVERYTHING IN THE QUESTION: Put what the learner needs to answer inside the question itself: the scenario, its numbers, and any small table (a markdown pipe table in \`prompt\`, one row per line). Attach a \`visual\` only when the learner must inspect something words and a small table cannot carry: a graph or chart to read, a diagram to label or trace, code longer than a few lines, or a live lab to try. A visual never repeats what the question already says. Most questions need none; a whole quiz may need none.
 - HARD QUALITY BAR & CLOSED-BOOK STRANGER TEST: Every question must genuinely test understanding, application, calculation, error-spotting, prediction, or comparison. Before keeping any question, ask: "Could someone who NEVER studied this subject guess the right answer from everyday common sense, option length, formatting clues, or word overlap?" If yes, discard it and write a real subject-level question.
   - NEVER write giveaway questions where the answer is already stated in the prompt.
   - NEVER ask rote wording or definition-spotting questions (e.g. NEVER ask "which of these words appears in the definition of X?").
   - NEVER write common-sense \`classify\` or \`matching\` questions that anyone could answer from everyday English without learning the course (e.g. NEVER sort "Smart thermostat" into "Home" vs "Classroom platform" into "School"). Every category and item MUST test a real conceptual distinction from the material.
-- FORMATTING HARD RULE: NEVER use em-dashes ("—"), clause en-dashes ("–"), or decorative horizontal dashes ("---") anywhere in prompts, options, or explanations. Use standard commas, colons, or short sentences instead. Format mathematical expressions, fractions, and formulas with KaTeX syntax ($...$ inline, $$...$$ block, e.g. $\\frac{\\text{Assets}}{\\text{Liabilities}}$) and use **bold** cleanly when emphasizing a key term.
-- CHOOSE THE BEST INTERACTIVE FORMAT dynamically for each concept (uncapped — pick whatever makes THAT exact concept stick best; attach \`visual\` to ANY item whenever a diagram, table, ledger, chart, code, or custom visual enriches the question):
+- FORMATTING HARD RULE: NEVER use em-dashes ("—"), clause en-dashes ("–"), or decorative horizontal dashes ("---") anywhere in prompts, options, or explanations. Use standard commas, colons, or short sentences instead. Format mathematical expressions, fractions, and formulas with KaTeX syntax ($...$ inline, $$...$$ block, e.g. $\\frac{\\text{Assets}}{\\text{Liabilities}}$) and use **bold** cleanly when emphasizing a key term. A $ sign always opens maths, so write money as a code or word (USD 30, GHS 30, 30 dollars), never as $30.
+- HOW MANY: as many questions as the taught ideas need to be checked, and no more. Each question checks something no other question in the set already checks. Never pad to reach a number; a small section may need four questions and a dense one fifteen.
+- WHICH FORMAT: pick each question's format from what it checks, never from a rotation or a quota. Ask: what would the learner do with this idea in real work? Compute it (numeric-fill), order it (ordering), tell confusable cases apart (classify, matching), catch a mistake (spot-error), fill a structure (table-fill), choose between near-misses (mcq), judge an edge case (true-false), or manipulate a system (interactive-widget). Repeating a format is fine when the ideas call for it; a set where every format appears once is a sign of box-ticking, not teaching.
+- Formats:
   - "mcq": multiple-choice (4 options, varied answer positions across 0-3, concise explanation of why wrong answers fail). BALANCED OPTION LENGTH RULE: ALL 4 options MUST be roughly equal in length, grammar, and detail (within ~25% of each other in word count). NEVER make the correct answer noticeably longer, more specific, or more nuanced than the distractors, and NEVER use lazy absolute giveaways ("Only...", "Always...", "Never...", "Replacing X entirely...", "All/None of the above"). Every distractor must be a plausible, specific misconception of comparable depth.
   - "true-false": non-obvious conceptual or edge-case statement + boolean answer + concise reasoning.
   - "numeric-fill": STRICTLY for real multi-step numeric calculations (never copying a number straight from the prompt!). ALWAYS provide formatHint (e.g. "Enter numbers only, no commas") and a dummy formatExample (e.g. "15" or "3.5") that illustrates number style ONLY — formatExample MUST NEVER equal or be close to the actual answer.
@@ -90,8 +92,8 @@ function buildWidgetSpecGuide(): string {
 
 function buildActivitySchemaGuide(): string {
   return [
-    "Supported `activities` item shapes (every item MUST have `id`, `concept`, `explanation`, optional `isRevision: true`, and optional `visual` matching `ui` / `widget` / `walkthrough` above to display on the LEFT side of the screen beside the question!):",
-    '- `{"id":"q1","type":"mcq","concept":"...","prompt":"...","options":["Option A of similar length","Option B of similar length","Option C of similar length","Option D of similar length"],"correctIndex":2,"visual":{"kind":"ui","spec":{...}},"explanation":"..."}` (`visual` optional on any item)',
+    "Supported `activities` item shapes (every item MUST have `id`, `concept`, `explanation`, optional `isRevision: true`, and an optional `visual` matching `ui` / `widget` / `walkthrough` above, shown beside the question, only for something the learner must inspect that the question text cannot carry):",
+    '- `{"id":"q1","type":"mcq","concept":"...","prompt":"A shop sells two items:\\n\\n| Item | Price | Units |\\n|---|---|---|\\n| A | 4 | 10 |\\n| B | 6 | 5 |\\n\\nWhich ...?","options":["Option A of similar length","Option B of similar length","Option C of similar length","Option D of similar length"],"correctIndex":2,"explanation":"..."}` (a small table lives in the prompt like this)',
     '- `{"id":"q2","type":"true-false","concept":"...","statement":"...","answer":false,"explanation":"..."}`',
     '- `{"id":"q3","type":"numeric-fill","concept":"...","prompt":"...","answer":42,"tolerance":0,"unit":"ms","formatExample":"15","formatHint":"Enter numbers only, no commas.","explanation":"..."}` (NOTE: `formatExample` MUST be a different dummy number like `"15"`, NEVER the actual `answer`!)',
     '- `{"id":"q4","type":"matching","concept":"...","prompt":"Match each stage to its output:","pairs":[{"left":"Lexer","right":"Tokens"},{"left":"Parser","right":"AST"},{"left":"Codegen","right":"Machine code"}],"explanation":"..."}`',
@@ -103,10 +105,13 @@ function buildActivitySchemaGuide(): string {
   ].join("\n");
 }
 
-/** Computes appropriate exam question count (15–30) scaled by section breadth. */
-export function targetExamQuestionCount(node: PlanTrailNode): number {
-  const signal = node.concepts.length * 2 + node.pages.length;
-  return Math.max(15, Math.min(30, Math.round(12 + signal * 0.45)));
+/**
+ * The most questions an exam may hold (6 to 30), scaled by how many concepts and pages the section
+ * covers. A ceiling, not a target: the prompt asks for as many as the content needs.
+ */
+export function maxExamQuestionCount(node: PlanTrailNode): number {
+  const signal = node.concepts.length * 2.5 + node.pages.length * 0.2;
+  return Math.max(6, Math.min(30, Math.round(signal)));
 }
 
 
@@ -264,10 +269,31 @@ export function summarizeTaughtNodes(taughtNodes: readonly GeneratedNodeContent[
   return blocks.join("\n\n");
 }
 
+/**
+ * Lists the question stems earlier quizzes already asked, so a new quiz checks the same ideas from
+ * a new angle instead of repeating them. Newest quizzes first, capped by characters. The stems are
+ * model output going back into a prompt, so angle brackets are escaped: none can close the
+ * `<already_asked>` block or open a tag of its own (review 2026-12-15).
+ */
+export function listAskedQuestions(quizzes: readonly GeneratedNodeContent[], maxChars = 3_000): string {
+  const lines: string[] = [];
+  let total = 0;
+  for (const quiz of [...quizzes].reverse()) {
+    for (const act of quiz.activities) {
+      const stem = (act.type === "true-false" ? act.statement : act.prompt).replace(/\s+/g, " ").trim();
+      if (!stem) continue;
+      const line = `- ${stem.slice(0, 160).replace(/</g, "&lt;").replace(/>/g, "&gt;")}`;
+      if (total + line.length > maxChars) return lines.join("\n");
+      lines.push(line);
+      total += line.length + 1;
+    }
+  }
+  return lines.join("\n");
+}
+
 function minExpectedActivities(kind: PlanTrailNode["kind"]): number {
-  if (kind === "activity") return 5;
-  if (kind === "exam") return 10;
-  if (kind === "recap") return 8;
+  if (kind === "activity") return 3;
+  if (kind === "exam" || kind === "recap") return 5;
   return 0;
 }
 
@@ -470,6 +496,12 @@ export function sanitizeGeneratedNode(node: PlanTrailNode, raw: Record<string, u
     const clean = sanitizeActivityItem(a, `act-${activities.length + 1}`, node.concepts[0] ?? node.title);
     if (clean) activities.push(clean);
   }
+  // The prompt names the exam's ceiling; a model that runs past it must not hand the learner a longer exam (review 2026-12-15).
+  const cap = node.kind === "exam" || node.kind === "recap" ? maxExamQuestionCount(node) : Infinity;
+  if (activities.length > cap) {
+    console.warn("[PlanAuthor] exam ran past its cap; kept the first questions", { nodeId: node.id, returned: activities.length, cap });
+    activities.length = cap;
+  }
 
   const summaryTakeaways = Array.isArray(raw.summaryTakeaways)
     ? raw.summaryTakeaways.map((t) => String(t).trim()).filter(Boolean).slice(0, 6)
@@ -492,29 +524,29 @@ function buildAuthorPrompt(
   earlierSummary: string,
   taughtDigest: string,
   weakConcepts: string[],
+  askedBefore = "",
 ): string {
   const isExam = node.kind === "exam";
   const isActivity = node.kind === "activity";
-  const examCount = isActivity ? 0 : targetExamQuestionCount(node);
+  const examCap = isActivity ? 0 : maxExamQuestionCount(node);
 
   const taskBlock = isActivity
       ? [
-          `Build a RIGOROUS, HIGH-STANDARD INTERACTIVE PRACTICE DRILL for "${node.title}" (goal: ${node.goal}).`,
-          "Generate AT LEAST 10 varied, exam-grade interactive questions in `activities` (10 to 14 depending on chapter difficulty), mixing AT LEAST 4 DIFFERENT activity types (`mcq`, `true-false`, `matching`, `ordering`, `classify`, `spot-error`, `table-fill`, `numeric-fill` for real multi-step calculations, and custom `interactive-widget` when hands-on interaction makes a concept stick — NEVER a slider-matching toy).",
-          "USE THE FULL SCREEN: On 2 to 4 items where a diagram, transaction list, table, chart, code snippet, or live visual helps the learner reason, attach a `visual` field (`ui` or `widget`) directly on the activity so it renders on the LEFT half of the screen beside the question on the RIGHT half.",
-          "STRICT GROUNDING & FRESH SCENARIOS: Only test concepts actually covered in `<what_was_taught>` and `<source_material>`. NEVER reference an earlier lesson's story/character from memory (the learner cannot see earlier lessons while taking the quiz); always write fresh, self-contained scenarios (or display the scenario in the item's left-side `visual`).",
-          "NO MEDIOCRE QUESTIONS: every question must pass the Closed-Book Stranger Test — keep all 4 MCQ options balanced in length and detail, never ask rote definition word-spotting, never write common-sense sorting, and never put the answer in `formatExample`.",
+          `Build a practice drill for "${node.title}" (goal: ${node.goal}).`,
+          "Write its questions in `activities`: enough to check every idea this level taught, each one checking something the others do not (see HOW MANY and WHICH FORMAT). Never a slider-matching toy.",
+          "STRICT GROUNDING & FRESH SCENARIOS: Only test concepts actually covered in `<what_was_taught>` and `<source_material>`. NEVER reference an earlier lesson's story/character from memory (the learner cannot see earlier lessons while taking the quiz); write fresh, self-contained scenarios with their data inside the question.",
+          "NO MEDIOCRE QUESTIONS: every question must pass the Closed-Book Stranger Test: keep all MCQ options balanced in length and detail, never ask rote definition word-spotting, never write common-sense sorting, and never put the answer in `formatExample`.",
           weakConcepts.length
             ? `CUMULATIVE REVISION: Include 2 to 3 revision items (marked \`isRevision: true\`) testing these earlier/weak concepts in fresh self-contained contexts: ${weakConcepts.join(", ")}.`
-            : "Include recognition, application, error-spotting, prediction, calculation, and comparison questions.",
+            : "Favour applying, predicting, calculating and spotting mistakes over recalling wording.",
         ].join("\n")
       : isExam
         ? [
-            `Build an END-OF-SECTION COMPREHENSIVE EXAMINATION for "${node.title}".`,
-            `Generate approximately ${examCount} high-quality exam questions in \`activities\` (between 15 and 30) covering EVERY examinable concept in this section: ${node.concepts.join(", ")}.`,
-            "Mix straightforward, application-based, tricky comparison, error-spotting, table-completion, calculation, and visual-reasoning questions across AT LEAST 4 DIFFERENT activity types (`mcq`, `true-false`, `numeric-fill`, `matching`, `ordering`, `classify`, `spot-error`, `table-fill`, and custom `interactive-widget` when hands-on interaction genuinely fits — never a slider-matching toy). Attach a left-side `visual` on items that benefit from inspecting a diagram, ledger, table, chart, or code side-by-side.",
-            "STRICT GROUNDING & FRESH SCENARIOS: Stay strictly inside `<what_was_taught>` and `<source_material>`. Invent fresh, self-contained scenarios (never ask the learner to recall a story/character from an earlier lesson).",
-            "For every MCQ, keep all 4 options similar in length and detail (never make the longest option the correct answer) and vary `correctIndex` evenly across 0-3. For every `numeric-fill`, `formatExample` must be a dummy number different from `answer`.",
+            `Build an END-OF-SECTION EXAM for "${node.title}".`,
+            `Check every examinable concept in this section at least once: ${node.concepts.join(", ")}. Size it by what the section holds, adding questions only where an idea has several distinct ways to go wrong, and stop at ${examCap}.`,
+            "Mix straightforward, application, comparison, error-spotting and calculation questions as the ideas call for, choosing each question's format from what it checks (never a slider-matching toy).",
+            "STRICT GROUNDING & FRESH SCENARIOS: Stay strictly inside `<what_was_taught>` and `<source_material>`. Invent fresh, self-contained scenarios with their data inside the question (never ask the learner to recall a story/character from an earlier lesson).",
+            "For every MCQ, keep all options similar in length and detail (never make the longest option the correct answer). For every `numeric-fill`, `formatExample` must be a dummy number different from `answer`.",
             weakConcepts.length
               ? `CUMULATIVE REVISION: Weave in 3 to 5 revision questions (marked \`isRevision: true\`) revisiting these earlier/weak concepts in fresh self-contained scenarios: ${weakConcepts.join(", ")}.`
               : "Include cumulative questions connecting earlier foundations to this section.",
@@ -523,8 +555,8 @@ function buildAuthorPrompt(
           [
               `Build the FINAL COURSE RECAP & CUMULATIVE MASTERY EXAM for "${map.title}".`,
               "The learner just finished the live visual recap boards and is entering the final mastery exam.",
-              `Create ${examCount} cumulative final exam questions in \`activities\` spanning all sections across at least 4 different activity types (\`mcq\`, \`true-false\`, \`matching\`, \`ordering\`, \`classify\`, \`spot-error\`, \`table-fill\`, \`numeric-fill\`, plus \`visual\` side-panels or \`interactive-widget\` where hands-on reasoning fits).`,
-              "Stay strictly inside `<what_was_taught>` and `<source_material>`, using fresh self-contained scenarios and balanced-length MCQ options.",
+              `Write the cumulative final exam in \`activities\`: every section's key ideas checked at least once, each question's format chosen by what it checks, stopping at ${examCap}.`,
+              "Stay strictly inside `<what_was_taught>` and `<source_material>`, using fresh self-contained scenarios with their data inside the question and balanced-length MCQ options.",
               weakConcepts.length ? `Explicitly target these weakest topics: ${weakConcepts.join(", ")}.` : "",
             ].filter(Boolean).join("\n");
 
@@ -547,9 +579,19 @@ function buildAuthorPrompt(
     parts.push(
       "",
       "<what_was_taught>",
-      "SYLLABUS CONTEXT ONLY — use this to stay strictly within the concepts and depth taught. Do NOT ask questions from memory about characters/stories used below; invent fresh self-contained scenarios or show any scenario data in a left-side `visual`.",
+      "SYLLABUS CONTEXT ONLY — use this to stay strictly within the concepts and depth taught. Do NOT ask questions from memory about characters/stories used below; invent fresh self-contained scenarios and put their data inside the question.",
       taughtDigest,
       "</what_was_taught>",
+    );
+  }
+
+  if (askedBefore) {
+    parts.push(
+      "",
+      "<already_asked>",
+      "Earlier quizzes already asked these. Do not ask them again; when an idea needs checking again, use a new scenario and a new angle.",
+      askedBefore,
+      "</already_asked>",
     );
   }
 
@@ -623,6 +665,22 @@ export async function authorPlanNode(options: AuthorPlanNodeOptions): Promise<Ge
   }
   const taughtDigest = summarizeTaughtNodes(taughtContents);
 
+  // Earlier quizzes in this section (the whole course for the recap), plus this level's own last
+  // set when regenerating, so the new questions do not repeat old ones.
+  const quizCandidates = allNodes.filter(
+    (n) =>
+      n.index < options.node.index &&
+      (n.kind === "activity" || n.kind === "exam") &&
+      (options.node.kind === "recap" || n.sectionId === options.node.sectionId),
+  );
+  const earlierQuizzes: GeneratedNodeContent[] = [];
+  for (const prev of quizCandidates.slice(-6)) {
+    const prevContent = await store.getNodeContent(options.workstation.fingerprint, prev.id);
+    if (prevContent?.activities.length) earlierQuizzes.push(prevContent);
+  }
+  if (cached?.activities.length) earlierQuizzes.push(cached);
+  const askedBefore = listAskedQuestions(earlierQuizzes);
+
   const callModel =
     options.callModelJson ??
     (<T>(req: { systemPrompt: string; prompt: string; label: string }) =>
@@ -645,6 +703,7 @@ export async function authorPlanNode(options: AuthorPlanNodeOptions): Promise<Ge
     earlierSummary,
     taughtDigest,
     weakConcepts,
+    askedBefore,
   );
 
   const raw = await callModel<Record<string, unknown>>({
@@ -669,7 +728,7 @@ export async function authorPlanNode(options: AuthorPlanNodeOptions): Promise<Ge
     const repairReasons: string[] = [];
     if (content.activities.length < minFloor) {
       repairReasons.push(
-        `Only ${content.activities.length} valid questions passed validation (minimum required: ${minFloor}). Generate a complete, valid set of questions.`,
+        `Only ${content.activities.length} valid questions came back, too few to check what this level taught. Return the whole set again with every item complete and valid.`,
       );
     }
     if (biasIssues.length >= 2) {

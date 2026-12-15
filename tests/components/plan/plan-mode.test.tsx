@@ -1,23 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlanMode } from "@/components/plan/plan-mode";
 import { evaluateNumericAnswer } from "@/components/plan/plan-activity-card";
-import { CELEBRATION_CATALOG } from "@/lib/plan/celebration-catalog";
 import { createEmptyProgress, type CoursePlanMap, type GeneratedNodeContent } from "@/lib/plan/plan-types";
 import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
-
-vi.mock("lottie-web", () => ({
-  default: {
-    loadAnimation: vi.fn(() => ({
-      totalFrames: 60,
-      addEventListener: vi.fn(),
-      goToAndStop: vi.fn(),
-      destroy: vi.fn(),
-    })),
-  },
-}));
 
 const FINGERPRINT = "e".repeat(64);
 
@@ -121,7 +109,7 @@ describe("PlanMode UI & deterministic evaluators", () => {
     ).toBe(false);
   });
 
-  it("renders the winding trail, runs a saved level's numeric check, triggers Lottie celebration, and opens Ask AI", async () => {
+  it("renders the winding trail, runs a saved level's numeric check, shows where the finished level leaves the course, and opens Ask AI", async () => {
     const progress = createEmptyProgress(FINGERPRINT);
     const updatedProgress = {
       ...progress,
@@ -146,7 +134,7 @@ describe("PlanMode UI & deterministic evaluators", () => {
           return new Response(JSON.stringify({ content: { ...NODE_CONTENT, nodeId: "node-2" }, cached: false }), { status: 200 });
         }
         if (url === "/api/plan/ws-1/progress") {
-          return new Response(JSON.stringify({ progress: updatedProgress, celebration: CELEBRATION_CATALOG[27] }), { status: 200 });
+          return new Response(JSON.stringify({ progress: updatedProgress }), { status: 200 });
         }
         return new Response("{}", { status: 404 });
       }),
@@ -185,16 +173,61 @@ describe("PlanMode UI & deterministic evaluators", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByText("Correct")).toBeTruthy();
 
-    // Auto-advances on correct answer -> triggers studio Lottie celebration (no XP clutter, no boxed card enclosure)!
-    const lottieStage = await screen.findByTestId("plan-celebration-lottie", {}, { timeout: 2500 });
-    expect(lottieStage.getAttribute("data-lottie-file")).toBe(CELEBRATION_CATALOG[27].file);
-    const celebrationDialog = screen.getByRole("dialog", { name: /Celebration:/i });
-    expect(celebrationDialog.querySelector(".rounded-3xl")).toBeNull();
-    expect(celebrationDialog.querySelector(".bg-card")).toBeNull();
+    // A correct last answer finishes the level: the progress screen says where that leaves the course.
+    const finished = await screen.findByRole("dialog", { name: "Level 1 done" }, { timeout: 2500 });
+    expect(finished.textContent).toContain("1 of 2 levels");
+    expect(finished.textContent).toContain("Section 1 of 1: Foundations, 1 of 2 levels");
+    expect(within(finished).getByRole("button", { name: "Next: Foundations — Section Exam" })).toBeTruthy();
 
-    // Dismiss celebration and return to updated trail with 3 stars unlocked on Level 1!
-    fireEvent.click(screen.getByRole("button", { name: /Continue trail/i }));
+    // Back to the trail, which now shows Level 1's 3 stars.
+    fireEvent.click(within(finished).getByRole("button", { name: "Back to trail" }));
     await waitFor(() => expect(screen.getByLabelText(/completed with 3 stars/i)).toBeTruthy());
+  });
+
+  it("keeps a save that returns after the learner left the level, without opening its progress screen", async () => {
+    const progress = createEmptyProgress(FINGERPRINT);
+    const updatedProgress = {
+      ...progress,
+      completedNodes: {
+        "node-1": { completedAt: "2026-12-12T00:00:00.000Z", stars: 3 as const, scorePercent: 100, xpEarned: 45, missedConcepts: [] },
+      },
+    };
+    let finishSave: (res: Response) => void = () => {};
+    let saveStarted = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/plan/ws-1") {
+          return new Response(JSON.stringify({ workstation: WORKSTATION, map: SAVED_MAP, progress, cachedNodeIds: ["node-1"] }), { status: 200 });
+        }
+        if (url === "/api/plan/ws-1/nodes/node-1") {
+          return new Response(JSON.stringify({ content: NODE_CONTENT, cached: true }), { status: 200 });
+        }
+        if (url === "/api/plan/ws-1/progress") {
+          saveStarted = true;
+          return new Promise<Response>((resolve) => {
+            finishSave = resolve;
+          });
+        }
+        return new Response("{}", { status: 404 });
+      }),
+    );
+    render(
+      <PlanMode title={WORKSTATION.name} workstation={WORKSTATION} providerId="claude-code" model="sonnet" onOpenNavigation={vi.fn()} onClose={vi.fn()} />,
+    );
+
+    fireEvent.click(await screen.findByTestId("trail-node-1"));
+    fireEvent.change(await screen.findByLabelText("Numeric answer"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(saveStarted).toBe(true), { timeout: 2500 });
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to trail" }));
+    await screen.findByTestId("trail-node-2");
+    finishSave(new Response(JSON.stringify({ progress: updatedProgress }), { status: 200 }));
+
+    await waitFor(() => expect(screen.getByLabelText(/completed with 3 stars/i)).toBeTruthy());
+    expect(screen.queryByRole("dialog", { name: "Level 1 done" })).toBeNull();
   });
 
   it("regenerates a single exam node with force:true and transitions a recap board into its cumulative mastery exam", async () => {

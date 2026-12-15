@@ -18,7 +18,7 @@ Synapse Local turns your PDFs, PowerPoint decks (`.pptx`), and slide images into
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/plan-trail.png" alt="Plan Mode winding learning trail" width="49%" />
+  <img src="docs/screenshots/plan-trail.png" alt="Plan Mode learning trail" width="49%" />
   <img src="docs/screenshots/plan-lesson.png" alt="Full-viewport visual lesson canvas with bottom reading strip" width="49%" />
 </p>
 
@@ -131,14 +131,14 @@ npm install -g github:heisck/synapse-local
 - **Local TTS & STT** via a lightweight Python sidecar managed automatically by `uv`:
   - **Pocket TTS** (fast streaming CPU speech, ~0.45s first audio) and **Kokoro-82M** (27 voices).
   - **NVIDIA Parakeet TDT 0.6B v2** (via `onnx-asr`) for fast local speech recognition.
-- **Talk-while-building spatial canvas:** The tutor speaks immediately while drawing diagrams, charts, tables, syntax-highlighted code, KaTeX equations, live interactive HTML/SVG/JS widgets, and curated images/videos on a non-scrolling fitted viewport grid — with live browser measurement (`inspect_scene`) so the model sees and fixes any overflow or clipping itself.
+- **Spoken, step-by-step canvas:** The tutor speaks while it draws, showing every step on the board and highlighting each new or changed line: it draws diagrams, charts, tables, syntax-highlighted code, KaTeX equations, live interactive HTML/SVG/JS widgets, and curated images/videos on a non-scrolling fitted viewport grid, including rule-driven simulations with labelled sliders it can change as it talks — with live browser measurement (`inspect_scene`) so the model sees and fixes any overflow or clipping itself.
 
 ### 2. Plan Mode (Adaptive Course Trail)
-- Upload any **PDF**, **PowerPoint (`.pptx`)**, or **image** deck and Plan Mode maps every examinable slide in chronological order into a winding scenic learning trail (lessons, worked illustrations, practice drills, end-of-section exams, and final course recap + mastery exam).
+- Upload any **PDF**, **PowerPoint (`.pptx`)**, or **image** deck and Plan Mode maps every examinable slide in chronological order into a learning trail where every level is open from the start (lessons, worked illustrations, practice drills, end-of-section exams, and final course recap + mastery exam).
 - **Zero-AI replay:** Every completed lesson and practice drill is saved permanently under `~/.local/share/synapse-local/plans/` for instant offline replay.
-- **Inline voice questions mid-lesson:** Tap the mascot head (or press `Space`) to ask a spoken question right inside the bottom pill; the model answers directly on the full-screen interactive canvas with diagrams + bottom explanation strip, and a top-right **Switch** button (`↑`/`↓`) flips seamlessly back to your exact lesson step.
+- **Inline voice questions mid-lesson:** Click the mic (or hold `Space`) to ask a spoken question; the speaker button reads the lesson aloud right inside the bottom pill; the model answers directly on the full-screen interactive canvas with diagrams + bottom explanation strip, and a top-right **Switch** button (`↑`/`↓`) flips seamlessly back to your exact lesson step.
 - **Varied, grounded interactive practice:**
-  - Mixes MCQs (balanced option length, deterministic shuffle), True/False, multi-step Numeric Fill (with anti-leak format examples), Matching, Ordering, Classify, Spot-the-Error, Table-Fill, full-viewport split-screen visual questions, and uncapped custom interactive widgets.
+  - Mixes MCQs (balanced option length, deterministic shuffle), True/False, multi-step Numeric Fill (with anti-leak format examples), Matching, Ordering, Classify, Spot-the-Error, Table-Fill, and custom interactive widgets. Each question holds everything it needs, a picture appears only when there is something to inspect, and drill length follows the material, with no repeats of recent questions.
   - Wrong answers flip the card in place with Your Answer vs Correct Answer + Explanation, plus a back/forward arrow to flip back and re-read the question.
   - Per-level **Regenerate** button refreshes a single quiz without wiping the trail.
 
@@ -165,9 +165,9 @@ Synapse Local runs your **own, unmodified official CLI binary**, signed in by yo
 ## Project Status — What Works & What's Left
 
 ### Ready today
-- Full Voice Mode with local Pocket TTS / Kokoro-82M, Parakeet STT, Silero VAD barge-in, talk-while-building spatial canvas, and live `inspect_scene` self-repair.
+- Full Voice Mode with local Pocket TTS / Kokoro-82M, Parakeet STT, Silero VAD barge-in, voice-synchronized spatial canvas, and live `inspect_scene` self-repair.
 - Local PDF, PPTX, and image workstations with local PP-OCRv6 + layout indexing.
-- Full Plan Mode: winding scenic trail, live browser-measured lessons, inline mascot voice asking with full-screen Answer/Lesson switching, grounded interactive quizzes (10 activity types + split-screen visuals), offline Lottie celebrations, and keyboard navigation.
+- Full Plan Mode: an open trail, live browser-measured lessons, inline voice asking with full-screen Answer/Lesson switching, grounded interactive quizzes (10 activity types), a progress screen after each level showing the course by section and the next level, and keyboard navigation.
 - Cross-platform CLI (`synapse-local`), one-command `setup` / `update` / `doctor`, standalone app-window launch, and GitHub Actions CI/Release workflows.
 - About 1,700 automated unit and component tests, plus real-browser and saved-widget replay tests, run in CI on Linux, macOS and Windows.
 

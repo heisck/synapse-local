@@ -7,22 +7,20 @@ import {
   ClipboardCheck,
   Crown,
   Loader2,
-  Lock,
   Presentation,
   Star,
   Trophy,
 } from "lucide-react";
 import { playStepTap } from "@/lib/plan/plan-sounds";
 import {
-  findNextUnlockedNodeId,
+  findNextIncompleteNodeId,
   listAllTrailNodes,
   type CoursePlanMap,
   type PlanProgress,
   type PlanTrailNode,
 } from "@/lib/plan/plan-types";
-import { pickTrailWorld } from "@/lib/plan/trail-scenery";
 import { cn } from "@/lib/utils";
-import { PlanTrailScenery } from "./plan-trail-scenery";
+import { PlanTrailBackdrop, trailWavePhase } from "./plan-trail-backdrop";
 
 const NODE_SPACING_X = 192;
 const TRAIL_PADDING_X = 156;
@@ -74,9 +72,8 @@ function kindMeta(kind: PlanTrailNode["kind"]) {
 }
 
 /**
- * Full-bleed scenic winding trail using exact 1:1 SVG/CSS coordinates:
- * - Deterministically selects one of 28 theme-obeying illustrated SVG worlds (sky, sun/moon, birds, clouds, trees)
- *   per uploaded document fingerprint.
+ * Full-bleed winding trail over a faint mascot-outline backdrop, using exact 1:1 SVG/CSS coordinates:
+ * - The backdrop's mascot-head outlines are placed from the document fingerprint, so a course always looks the same.
  * - Every 3D circular pedestal sits mathematically centered on `(x, y)` of the SVG road.
  * - Every Section checkpoint stem touches the exact outer rim of its circular pedestal on one end,
  *   and terminates cleanly at the dot on the touching border of the Section checkpoint card on the other end.
@@ -84,41 +81,24 @@ function kindMeta(kind: PlanTrailNode["kind"]) {
 export function PlanTrailMap({
   map,
   progress,
-  cachedNodeIds = [],
   loadingNodeId,
   onSelectNode,
 }: {
   map: CoursePlanMap;
   progress: PlanProgress;
-  cachedNodeIds?: readonly string[];
   loadingNodeId: string | null;
   onSelectNode: (node: PlanTrailNode) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const world = useMemo(() => pickTrailWorld(map.fingerprint || map.title), [map.fingerprint, map.title]);
+  const seed = map.fingerprint || map.title;
+  const wavePhase = useMemo(() => trailWavePhase(seed), [seed]);
   const allNodes = useMemo(() => listAllTrailNodes(map), [map]);
-  const nextUnlockedId = useMemo(() => findNextUnlockedNodeId(map, progress), [map, progress]);
-  const cachedSet = useMemo(() => new Set(cachedNodeIds), [cachedNodeIds]);
+  // Every level opens on click; the first unfinished one is only marked as the place to start.
+  const nextIncompleteId = useMemo(() => findNextIncompleteNodeId(map, progress), [map, progress]);
 
-  const positions = useMemo(() => computeNodePositions(allNodes, world.wavePhaseOffset), [allNodes, world.wavePhaseOffset]);
+  const positions = useMemo(() => computeNodePositions(allNodes, wavePhase), [allNodes, wavePhase]);
   const totalWidth = Math.max(1080, TRAIL_PADDING_X * 2 + Math.max(0, allNodes.length - 1) * NODE_SPACING_X);
   const svgPath = useMemo(() => buildSmoothSvgPath(positions), [positions]);
-
-  // Unlock up to the next incomplete node, plus one step past the furthest already-built node so testing
-  // level-by-level (1 -> 2 -> 3) works smoothly without wasting calls on untouched nodes.
-  const unlockedBoundaryIndex = useMemo(() => {
-    let boundary = 0;
-    if (nextUnlockedId) {
-      const found = allNodes.findIndex((n) => n.id === nextUnlockedId);
-      if (found >= 0) boundary = Math.max(boundary, found);
-    }
-    for (let i = 0; i < allNodes.length; i++) {
-      if (cachedSet.has(allNodes[i].id)) {
-        boundary = Math.max(boundary, Math.min(allNodes.length - 1, i + 1));
-      }
-    }
-    return boundary;
-  }, [allNodes, nextUnlockedId, cachedSet]);
 
   // Anchor every Section checkpoint directly to its first circular pedestal with identical edge-to-edge geometry.
   const sectionCheckpoints = useMemo(() => {
@@ -147,14 +127,13 @@ export function PlanTrailMap({
   return (
     <div
       ref={scrollRef}
-      data-trail-world={world.id}
       onWheel={(e) => {
         if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && scrollRef.current) {
           scrollRef.current.scrollLeft += e.deltaY;
         }
       }}
       style={{
-        background: `linear-gradient(180deg, color-mix(in oklch, ${world.skyTint} 15%, var(--background)) 0%, color-mix(in oklch, ${world.skyTint} 5%, var(--background)) 38%, var(--background) 66%, color-mix(in oklch, var(--primary) 9%, var(--background)) 100%)`,
+        background: "linear-gradient(180deg, color-mix(in oklch, var(--primary) 7%, var(--background)) 0%, var(--background) 55%, color-mix(in oklch, var(--primary) 9%, var(--background)) 100%)",
       }}
       className="relative flex h-full w-full items-center overflow-x-auto overflow-y-hidden"
     >
@@ -178,8 +157,7 @@ export function PlanTrailMap({
             </linearGradient>
           </defs>
 
-          {/* One of 28 distinct sky + birds + sun/moon + clouds + layered trees SVG worlds */}
-          <PlanTrailScenery world={world} width={totalWidth} />
+          <PlanTrailBackdrop width={totalWidth} height={STAGE_HEIGHT} seed={seed} />
 
           {/* Tactile 3D-edged winding trail road */}
           {svgPath && (
@@ -270,10 +248,9 @@ export function PlanTrailMap({
         ))}
 
         {/* 3D-Beveled Sculpted Circular Pedestals — button center locked to exact (x, y) */}
-        {positions.map(({ node, x, y }, idx) => {
+        {positions.map(({ node, x, y }) => {
           const done = progress.completedNodes[node.id];
-          const isCurrent = node.id === nextUnlockedId;
-          const isLocked = !done && idx > unlockedBoundaryIndex;
+          const isCurrent = node.id === nextIncompleteId;
           const isLoading = loadingNodeId === node.id;
           const isMilestone = Boolean(node.milestone);
           const meta = kindMeta(node.kind);
@@ -312,14 +289,14 @@ export function PlanTrailMap({
               <button
                 type="button"
                 data-testid={`trail-node-${node.index}`}
-                disabled={isLocked || loadingNodeId !== null}
+                disabled={loadingNodeId !== null}
                 onClick={() => {
-                  if (isLocked || loadingNodeId !== null) return;
+                  if (loadingNodeId !== null) return;
                   playStepTap();
                   onSelectNode(node);
                 }}
                 title={`${node.title} · ${meta.label}`}
-                aria-label={`Level ${node.index}: ${node.title} (${meta.label}${isLocked ? ", locked" : done ? `, completed with ${done.stars} stars` : ", unlocked"})`}
+                aria-label={`Level ${node.index}: ${node.title} (${meta.label}${done ? `, completed with ${done.stars} stars` : isCurrent ? ", start here" : ""})`}
                 className={cn(
                   "group relative flex items-center justify-center rounded-full border-2 transition-all duration-150 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/40",
                   isMilestone ? "h-[82px] w-[82px]" : "h-[68px] w-[68px]",
@@ -330,10 +307,7 @@ export function PlanTrailMap({
                     "border-primary bg-gradient-to-b from-card to-secondary text-primary ring-4 ring-primary/25 shadow-[0_7px_0_0_color-mix(in_oklch,var(--primary)_72%,black),0_14px_22px_rgba(0,0,0,0.22),inset_0_2px_2px_rgba(255,255,255,0.45)] hover:-translate-y-0.5 hover:scale-[1.03] active:translate-y-1 active:shadow-[0_2px_0_0_color-mix(in_oklch,var(--primary)_72%,black)]",
                   !done &&
                     !isCurrent &&
-                    !isLocked &&
                     "border-primary/65 bg-gradient-to-b from-card to-secondary text-foreground shadow-[0_7px_0_0_var(--border),0_11px_16px_rgba(0,0,0,0.18),inset_0_2px_1px_rgba(255,255,255,0.3)] hover:-translate-y-0.5 active:translate-y-1",
-                  isLocked &&
-                    "cursor-not-allowed border-border bg-gradient-to-b from-secondary to-muted text-muted-foreground shadow-[0_7px_0_0_color-mix(in_oklch,var(--border)_75%,black),0_10px_14px_rgba(0,0,0,0.18),inset_0_1px_1px_rgba(255,255,255,0.15)]",
                 )}
               >
                 <span
@@ -343,8 +317,6 @@ export function PlanTrailMap({
 
                 {isLoading ? (
                   <Loader2 className="h-6 w-6 animate-spin" />
-                ) : isLocked ? (
-                  <Lock className="h-5 w-5" />
                 ) : isMilestone ? (
                   <Icon className="h-7 w-7 drop-shadow-xs" />
                 ) : (
@@ -355,11 +327,7 @@ export function PlanTrailMap({
                 <span
                   className={cn(
                     "absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-card shadow-sm",
-                    done
-                      ? "bg-emerald-500 text-white"
-                      : isLocked
-                        ? "bg-muted text-muted-foreground"
-                        : "bg-card text-primary",
+                    done ? "bg-emerald-500 text-white" : "bg-card text-primary",
                   )}
                 >
                   {done ? <Check className="h-3.5 w-3.5" strokeWidth={2.75} /> : <Icon className="h-3.5 w-3.5" />}

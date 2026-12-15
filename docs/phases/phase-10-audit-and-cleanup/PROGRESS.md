@@ -157,3 +157,48 @@ One opus agent reviewed the working tree against `aa6fd26` (code-review high and
 - Gentle is the default. The same 45 words took about 14 seconds at Original, 17 at Gentle and 20 at Slow. The tutor introduces the everyday action before its technical name. Pause holds speech and the slide clock. Replay uses the last ten seconds locally. Explain again uses the last words reached. Teach me and typed answers also work with mic access denied.
 - Corrected a clipped diagram and control overlap. Start preparing the next slide earlier. One real run still had a 108-second gap before the next spoken part. Show progress after three seconds and offer a manual retry after fifteen. A simulated stalled stream in Chromium confirmed exactly one replacement request after tapping Try again.
 - Passed 1,736 unit and integration tests with one skip, 32 browser tests, 1,759 replays and four voice-helper checks covering three Pocket TTS round trips and origin rejection. Type checking, lint, documentation and unused-code checks passed. Physical microphone, speakers, subjective listening quality and the full provider suite remain unchecked.
+
+## Chunk 12. Follow the work on screen (2026-12-15)
+
+- **One model is the only mode.** One trial per mode on the same ticket problem, timing generation before audio: One model showed its first visual at 9.8 s and finished the solution and both checks at 24 s. Talk & build took 17.3 s and 41.6 s. Fast replies stopped after setting up the equations. The Fast and Talk & build files and their tests are deleted.
+- The teaching prompt asks for every step on the board, one solving step per line from the original equation, and the new or changed line highlighted (scene `reveal`). Voice's Type, Back and Continue are icon-only circles. Plan lost the mascot head: the mic and speaker sit left of the step arrows and the keyboard sits right. Click the mic or hold Space to ask, and the speaker narrates the step.
+- **Silent cues (decision 13).** In two Sonnet traces, a cue came about 2.5 s after the one before it with no words in between. The graph lesson's shaded region and corners, and a second equation, went unexplained. `weighCue` now refuses that cue once.
+- **Review of the controls** (a read-only peer agent) found 5 problems, all fixed with tests. Space pressed a clicked button again, held Space scrolled the page, and quiz summaries and building lessons had no Ask or Type. A one-scene note replaced the answer text, and Send during a Space hold left "Listening…" stuck.
+- **Trap:** a tool result's wording is prompt too. The refusal text has to say the same thing as the scene-cue rules in the teaching prompt.
+
+## Chunk 13. Know how the learner answered (2026-12-15)
+
+- Each turn carries how it arrived. The tutor can call `open_typing_box`, which opens and focuses the box as its voice finishes asking. The Plan reader's never-call list includes it.
+- Three stale expectations failed on the first full run (3 failed, 1633 passed). They were updated, and those files then passed 95 of 95.
+
+## Chunk 14. Practice that fits the material (2026-12-15)
+
+- The "at least 10 items", "at least 4 types" and "visual on 2 to 4 items" rules are gone (decision 15). The prompt also forbids `$` for money, because the quiz view renders it as maths.
+- **Real run** (`model-tests/lib/plan/author-plan-node-quiz.test.ts`, Claude Code with Haiku): two drills on one 3-slide circuits deck took 120.6 s. Each had 8 questions, in 5 and 6 different formats. There were 0 visuals and no repeated question, and money was written as "USD 0.18".
+
+## Chunk 15. An open trail and a progress screen (2026-12-15)
+
+- Every level opens (decision 16), and the backdrop is the mascot outline (decision 17).
+- The level-complete screen (decision 18) is built around one question: where does this leave me in the course? Its one strong visual is a bar split by section. Screenshots at 390 and 1440 px in light and dark caught two faults, both fixed. The Next button collapsed to zero height in the phone column, and its desktop label was cut off. Buttons now stack, wrap, are 44 px tall and have a visible focus ring.
+- `describeTrailProgress` reads with `Object.hasOwn`, so a level named `toString` counts correctly. The progress route returns `{ progress }`, and the store no longer moves a celebration cursor.
+
+## Chunk 16. Explanations and simulations (2026-12-15)
+
+- The Plan reader prompt says every word written outside a tool call is the lesson. The reader sees it beside its step and can hear it, so it holds only teaching.
+- The simulation rule (decision 19) is in the live and reader prompts. Replay passed 6 files and 1759 tests, and the browser tests passed 7 files and 33 tests.
+
+## Chunk 17. Second phase review (2026-12-15)
+
+- One `opus` reviewer (code and security, chunks 11 to 16) found 9 real problems. All 9 are fixed, each with a regression test that fails without its fix.
+  1. The progress screen took Enter for Next even when Back had focus, acted on held-key repeats and let Tab leave the dialog. It now has a focus trap, ignores repeats and leaves Enter on a button to that button.
+  2. A level save that came back after the learner had left still opened that level's progress screen. It now saves the stars silently.
+  3. The Type box stayed open when the learner answered aloud instead, and a held `open_typing_box` from a turn the learner cut off could still open it. Both are closed.
+  4. The Plan lesson stream never counted its written words, so a scene cue there was refused as silent. It now counts them like Voice does.
+  5. A cue could be refused more than once for the same silence. The refusal is now keyed to the previous cue, so there is exactly one refusal per cue.
+  6. Plan was still offered the four voice-only tools and its questions had no spoken/typed tag. `workspaceToolsFor(reader)` now filters every provider's list (MCP, Codex `dynamicTools`, Antigravity's written list), so the never-call rule left both Plan prompts. Plan questions now send `via` and get the same note as Voice (decision 14).
+  7. The exam cap was only in the prompt. `sanitizeGeneratedNode` now keeps an exam or recap to its cap and logs the cut; drills stay uncapped.
+  8. Earlier question stems went back into the prompt raw. `<` and `>` are now escaped, so a stem cannot close `<already_asked>`.
+  9. Four stale comments named removed things (the talker, `show_part`, roles, 28 SVG worlds). They now describe the current code.
+- Gates: vitest passed 171 files with 1669 tests (1 skipped). tsc, lint, check:docs (0 problems in 41 docs) and check:unused were clean. Replay passed 6 files and 1759 tests, and the browser tests passed 7 files and 33 tests.
+- **Real run, before and after** (`spoken-teaching-sequence.mjs`, Claude Code with Haiku, compilers deck): both steps passed both times. In the deck step, refused scene cues went from 9 to 1, the step took 491 s instead of 517 s, and first speech came at 4155 ms instead of 4812 ms. 16 cues were held for speech, and none went through silently. The run's 8 boxes went into the replay corpus, and replay then passed 1799 tests.
+- **Trap:** a test for a held tool callback has to cut the turn off the way the app does. With a frozen audio clock the aborted turn never flushed, and with a spoken turn the mic path flushed before the clear. Only two typed turns in a row (`askByText` interrupts, then runs) reproduced it.

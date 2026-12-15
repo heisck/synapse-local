@@ -12,19 +12,16 @@ export interface ProviderReplyRequest {
   systemPrompt?: string;
   /** Enable Synapse workspace tools for this turn. */
   workspaceTools?: boolean;
-  /** The fast voice of a two-model turn (decision 16): it speaks first and builds nothing, so it asks for low effort. */
-  talker?: boolean;
-  /**
-   * Phase 8 decision 11: a "voice" session talks and plans parts, a "builder" session builds them. Each gets only its
-   * own tools, and its own warm worker. Left out, one model talks and builds.
-   */
-  toolRole?: "voice" | "builder";
+  /** Request low effort for a background course map. */
+  lowEffort?: boolean;
   /** Workspace session key for live UI command routing. */
   workspaceSessionKey?: string;
   /** Ephemeral MCP config path for Claude Code when workspaceTools is enabled. */
   mcpConfigPath?: string;
   /** Ephemeral MCP servers map for Antigravity when workspaceTools is enabled. */
   mcpServers?: Record<string, unknown>;
+  /** A Plan lesson: Codex's dynamicTools leave out the voice-only tools (Claude and Antigravity get them through their MCP config). */
+  reader?: boolean;
   /** In-process tool executor (used by Codex dynamicTools). */
   onToolCall?: (
     name: string,

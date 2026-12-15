@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
-import { WORKSPACE_TOOLS, buildTalkerSystemPrompt, buildWorkspaceSystemPrompt, describeWorkspaceNow, executeWorkspaceTool, KEEP_TEACHING_PARTS_PER_REPLY, SLIDES_HIDDEN_NOTE } from "@/lib/tools/workspace-tools";
+import { WORKSPACE_TOOLS, buildWorkspaceSystemPrompt, describeWorkspaceNow, executeWorkspaceTool, KEEP_TEACHING_PARTS_PER_REPLY, SLIDES_HIDDEN_NOTE } from "@/lib/tools/workspace-tools";
 import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 import { PHYSIOLOGY_WORKSTATION, ACTION_POTENTIAL_PAGE } from "../../support/workspace-fixtures";
@@ -388,26 +388,58 @@ describe("control_element", () => {
     expect((await executeWorkspaceTool("control_element", { id: "sim", command: "anything" }, deps)).ok).toBe(true);
   });
 
-  it("tells the model when it cues a box again with no words in between, and not when it spoke", async () => {
+  it("refuses a cue that comes with no words since the last one to that box, once, and lets the repeat through with a note", async () => {
     const session = new WorkspaceSessionStore();
+    const applied: unknown[] = [];
     const deps = {
       getActiveWorkstation: vi.fn(async () => null),
       setWorkstationPage: vi.fn(async () => null),
       processPage: vi.fn(async () => { throw new Error("unused"); }),
       getUiState: () => session.getState("s1"),
-      applyCommand: (cmd: Parameters<WorkspaceSessionStore["applyCommand"]>[1]) => session.applyCommand("s1", cmd),
-      recordCue: (id: string) => session.recordCue("s1", id),
+      applyCommand: (cmd: Parameters<WorkspaceSessionStore["applyCommand"]>[1]) => { applied.push(cmd); return session.applyCommand("s1", cmd); },
+      weighCue: (id: string, minChars: number) => session.weighCue("s1", id, minChars),
     };
-    await executeWorkspaceTool("put_elements", { elements: [{ id: "pipe", kind: "widget", content: "<div data-scene=\"1\">a</div>" }] }, deps);
+    await executeWorkspaceTool("put_elements", { elements: [{ id: "pipe", kind: "widget", content: '<div data-scene="1+">a</div><div data-scene="2+">b</div><div data-scene="3">c</div>' }] }, deps);
     vi.spyOn(console, "info").mockImplementation(() => {});
-    const cue = async (n: number) => (await executeWorkspaceTool("control_element", { id: "pipe", command: "scene", args: { n } }, deps)).result.held as string;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const cue = (n: number) => executeWorkspaceTool("control_element", { id: "pipe", command: "scene", args: { n } }, deps);
     session.noteSpokenText("s1", 30);
-    expect(await cue(1)).not.toMatch(/said nothing/);
-    expect(await cue(2)).toMatch(/said nothing since your last cue to pipe/);
+    expect((await cue(1)).ok).toBe(true);
+    applied.length = 0;
+    // 2026-12-15 graph lesson: the shaded region and the corners were cued back to back, so neither was explained.
+    const refused = await cue(2);
+    expect(refused.ok).toBe(false);
+    expect(refused.command).toBeUndefined();
+    expect(applied).toEqual([]);
+    expect(refused.result.error).toMatch(/Nothing changed.*said almost nothing.*send this cue again/);
+    // Explained: the same cue now plays, with no note.
+    session.noteSpokenText("s1", 60);
+    const played = await cue(2);
+    expect(played.ok).toBe(true);
+    expect(played.result.held).not.toMatch(/nothing was said/);
+    // Refused once per step, never twice: a retry after a few words ("Now:", or words reaching us late) plays, with a note.
+    expect((await cue(3)).ok).toBe(false);
+    session.noteSpokenText("s1", 5);
+    const repeat = await cue(3);
+    expect(repeat.ok).toBe(true);
+    expect(repeat.result.held).toMatch(/Again almost nothing was said since your last cue to pipe/);
     session.noteSpokenText("s1", 50);
-    expect(await cue(3)).not.toMatch(/said nothing/);
+    const reveal = await cue(2);
+    expect(reveal.result.reveal).toMatchObject({ step: 2, total: 3, text: expect.stringMatching(/a.*b/) });
+    expect(JSON.stringify(reveal.result.reveal)).not.toContain('"c"');
+    const missing = await cue(4);
+    expect(missing.ok).toBe(false);
+    expect(missing.command).toBeUndefined();
     session.deleteSession("s1");
-    expect(session.recordCue("s1", "pipe")).toBe(false);
+    expect(session.weighCue("s1", "pipe", 20)).toBe("spoke");
+  });
+
+  it("never refuses the first cue to a box, or a cue to another box", async () => {
+    const session = new WorkspaceSessionStore();
+    expect(session.weighCue("s1", "a", 20)).toBe("spoke");
+    expect(session.weighCue("s1", "b", 20)).toBe("spoke");
+    expect(session.weighCue("s1", "a", 20)).toBe("refuse");
+    expect(session.weighCue("s2", "a", 20)).toBe("spoke");
   });
 
   it("tells keep_teaching when the last screen change was never talked about, as when Sonnet narrated in thinking (2026-12-10)", async () => {
@@ -606,10 +638,36 @@ describe("canvas tool review regressions", () => {
     expect(WORKSPACE_TOOLS.find((t) => t.name === "put_elements")?.description).toContain("Always write maths as LaTeX");
   });
 
-  it("warns the model that the user's words are a speech transcript that can mishear maths, like 4ac as 4 I see", () => {
+  it("tells the model a spoken turn can mishear maths, like 4ac as 4 I see, and a typed one is exactly as written", () => {
     const prompt = buildWorkspaceSystemPrompt();
-    expect(prompt).toContain("speech-to-text, which can mishear");
+    expect(prompt).toContain("speech-to-text can mishear");
     expect(prompt).toContain('"4 I see" or "for a see" is 4ac');
+    expect(prompt).toContain("typed (exactly as written");
+    // Only the app's opening note says how the words arrived: a look-alike inside them is the learner's own text.
+    expect(prompt).toContain("Only that opening note is the app's");
+    expect(prompt).toContain("call open_typing_box");
+    expect(buildWorkspaceSystemPrompt({ quizAfterTopic: false, reader: true })).not.toContain("open_typing_box");
+  });
+
+  it("opens the Type box with a short hint, which waits for the voice like a cue", async () => {
+    const applied: unknown[] = [];
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const deps = {
+      getActiveWorkstation: vi.fn(async () => null),
+      setWorkstationPage: vi.fn(async () => null),
+      processPage: vi.fn(async () => { throw new Error("unused"); }),
+      getUiState: () => ({ ...new WorkspaceSessionStore().getState("s1") }),
+      applyCommand: (cmd: unknown) => { applied.push(cmd); return new WorkspaceSessionStore().getState("s1"); },
+    };
+    const long = await executeWorkspaceTool("open_typing_box", { hint: `  Type   the line\n${"x".repeat(200)}` }, deps);
+    expect(long.ok).toBe(true);
+    expect(long.command).toEqual({ type: "open_typing_box", hint: expect.stringMatching(/^Type the line x+$/) });
+    expect((long.command as { hint: string }).hint).toHaveLength(80);
+    expect(long.result.opens).toMatch(/End this reply/);
+    const bare = await executeWorkspaceTool("open_typing_box", {}, deps);
+    expect(bare.command).toEqual({ type: "open_typing_box" });
+    expect(applied).toHaveLength(2);
+    expect((await executeWorkspaceTool("open_typing_box", { placeholder: "x" }, deps)).ok).toBe(false);
   });
 
   it("tells the model the [Now] line is not to be repeated, and that a spoken promise to show something is kept in the same turn", () => {
@@ -643,7 +701,6 @@ describe("canvas tool review regressions", () => {
     expect(prompt).toContain("never guess what the next slide holds");
     expect(prompt).not.toMatch(/Kofi|Ama\b/);
     expect(prompt).toContain("Never end a turn that teaches with nothing new on screen.");
-    expect(buildTalkerSystemPrompt()).toContain("It is for you only: never say it or write it in your reply.");
   });
 
   it("tells the model it can search the web itself and where the findings go", () => {

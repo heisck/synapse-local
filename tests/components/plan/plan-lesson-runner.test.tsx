@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PlanControlsContext } from "@/components/plan/plan-lesson-controls";
 import { CORRECT_AUTO_ADVANCE_MS, PlanLessonRunner } from "@/components/plan/plan-lesson-runner";
 import type { GeneratedNodeContent, PlanTrailNode } from "@/lib/plan/plan-types";
 
@@ -59,6 +60,19 @@ describe("PlanLessonRunner quiz flow", () => {
   afterEach(() => {
     vi.useRealTimers();
     cleanup();
+  });
+
+  it("keeps asking and typing on the score summary, where there is no step to move to", () => {
+    const controls = { narrating: false, toggleNarration: vi.fn(), speak: vi.fn(), type: vi.fn(), onError: vi.fn() };
+    render(
+      <PlanControlsContext value={controls}>
+        <PlanLessonRunner node={PRACTICE_NODE} content={{ ...PRACTICE_CONTENT, activities: [] }} onBack={vi.fn()} onComplete={vi.fn()} />
+      </PlanControlsContext>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Ask Synapse AI" }));
+    fireEvent.click(screen.getByRole("button", { name: "Type a message" }));
+    expect(controls.speak).toHaveBeenCalledOnce();
+    expect(controls.type).toHaveBeenCalledOnce();
   });
 
   it("auto-advances on correct answers, flips on wrong answers with a Next question button, supports Previous, and hides the summary mistakes list", () => {

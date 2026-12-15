@@ -19,7 +19,7 @@ import { WorkstationRail } from "@/components/workspace/workstation-rail";
 import { FadeScrollArea } from "@/components/workspace/fade-scroll-area";
 import { usePageHeartbeat } from "@/hooks/use-page-heartbeat";
 import { clearLocalTurns, historyKeyFor } from "@/lib/conversation/local-turn-history";
-import { keepVoiceScreenFor, readVoiceScreen, subscribeVoiceScreen } from "@/lib/voice/voice-screen";
+import { keepVoiceScreenFor, readVoiceScreen } from "@/lib/voice/voice-screen";
 import type { DetectedProviderCli, ProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import type { ProviderModelList } from "@/lib/providers/list-provider-models";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
@@ -44,8 +44,6 @@ import {
 import { cn } from "@/lib/utils";
 
 const subscribeNoop = () => () => {};
-const readPartsMode = () => readVoiceScreen().partsMode;
-const readNoPartsMode = () => false;
 const getClientOrigin = () => window.location.origin;
 const getServerOrigin = () => "http://127.0.0.1:3000";
 
@@ -659,12 +657,8 @@ export function MinimalVoiceWorkspace() {
     }
   }
 
-  // Talk & build gives the voice other tools, and a Codex thread keeps the tools it started with, so each reply style
-  // keeps its own session (phase 8 review). Parts mode needs a workstation, like the voice's turn.
-  const partsReplies = useSyncExternalStore(subscribeVoiceScreen, readPartsMode, readNoPartsMode);
-  const sessionKeyForStyle = (style: { partsMode: boolean }) =>
-    `${sessionKeyFor(providerId, model, { partsMode: style.partsMode && Boolean(activeWorkstation) })}${activeWorkstation ? `:${activeWorkstation.id}` : ""}`;
-  const activeSessionKey = sessionKeyForStyle({ partsMode: partsReplies });
+  const activeSessionKey = `${sessionKeyFor(providerId, model)}${activeWorkstation ? `:${activeWorkstation.id}` : ""}`;
+
   const activeSessionId = model.trim() ? prefs.sessionIdsByKey[activeSessionKey] : undefined;
   const providerItems: PickerItem[] = providers.map((p) => ({
     value: p.id,
@@ -1142,10 +1136,10 @@ export function MinimalVoiceWorkspace() {
           }}
           origin={origin}
           helperProbe={helperProbe}
-          onSessionIdChange={(nextId, style) => {
+          onSessionIdChange={(nextId) => {
             updateWorkspacePrefs((prev) => ({
               ...prev,
-              sessionIdsByKey: { ...prev.sessionIdsByKey, [sessionKeyForStyle(style)]: nextId },
+              sessionIdsByKey: { ...prev.sessionIdsByKey, [activeSessionKey]: nextId },
             }));
           }}
           onClose={() => {
@@ -1161,6 +1155,8 @@ export function MinimalVoiceWorkspace() {
           workstation={activeWorkstation ?? selectedWorkstation ?? null}
           providerId={providerId}
           model={model.trim()}
+          voice={voice}
+          speechEngine={speechEngine}
           navigationSlot={planNavigationSlot}
           onOpenNavigation={() => setRailOpen(true)}
           onSwitchToVoice={() => {

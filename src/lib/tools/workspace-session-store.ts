@@ -1,4 +1,4 @@
-import type { PartPlan, PartWaitOutcome, ToolRole, WorkspaceUiCommand, WorkspaceUiState } from "./workspace-tools";
+import type { WorkspaceUiCommand, WorkspaceUiState } from "./workspace-tools";
 import { CanvasFileStore } from "../workspace/canvas-file-store";
 import { EMPTY_CANVAS, isCanvasActive, syncSlideElement } from "../workspace/canvas-state";
 
@@ -18,8 +18,7 @@ const DEFAULT_UI_STATE: WorkspaceUiState = {
 };
 
 type CommandListener = (command: WorkspaceUiCommand) => void;
-/** A stream that relays commands to the page, and whose tool calls it relays: the voice's (or the only one) or the builder's. */
-interface Listener { fn: CommandListener; role: ToolRole }
+interface Listener { fn: CommandListener }
 
 export const MEASUREMENT_TIMEOUT_MS = 6000;
 /**
@@ -79,7 +78,7 @@ export class WorkspaceSessionStore {
     return entry && element?.content === entry.content ? entry.commands : undefined;
   }
 
-  inspectScene(sessionKey: string, targetId?: string, origin?: ToolRole): Promise<Record<string, unknown>> {
+  inspectScene(sessionKey: string, targetId?: string): Promise<Record<string, unknown>> {
     if (!this.listeners.get(sessionKey)?.size) return Promise.resolve({ status: "workspace_disconnected" });
     const requestId = crypto.randomUUID();
     return new Promise((resolve) => {
@@ -92,7 +91,7 @@ export class WorkspaceSessionStore {
       // A busy page (KaTeX in many boxes, speech starting) can take a few seconds to paint and measure.
       const timer = setTimeout(() => finish({ status: "measurement_timeout" }), MEASUREMENT_TIMEOUT_MS);
       this.measurements.set(requestId, finish);
-      this.deliver(sessionKey, { type: "inspect_scene", requestId, targetId }, origin);
+      this.deliver(sessionKey, { type: "inspect_scene", requestId, targetId });
     });
   }
 
@@ -116,7 +115,7 @@ export class WorkspaceSessionStore {
       const timer = setTimeout(() => finish("still_speaking"), VOICE_WAIT_TIMEOUT_MS);
       signal?.addEventListener("abort", onAbort, { once: true });
       this.measurements.set(requestId, (scene) => finish(scene.status === "interrupted" ? "cancelled" : "voice_caught_up"));
-      this.deliver(sessionKey, { type: "keep_teaching", requestId }, "voice");
+      this.deliver(sessionKey, { type: "keep_teaching", requestId });
     });
   }
 
@@ -131,99 +130,8 @@ export class WorkspaceSessionStore {
   private canvasVersion = 0;
   private listeners = new Map<string, Set<Listener>>();
 
-  /**
-   * Sends a command to the page once, over the stream whose model made it (phase 8 decision 11): the voice's and the
-   * builder's replies run side by side on one session, and the page would otherwise get each command twice. When that
-   * stream is gone, every stream on the session carries it, as before roles.
-   */
-  private deliver(sessionKey: string, command: WorkspaceUiCommand, origin: ToolRole | undefined): void {
-    const all = [...(this.listeners.get(sessionKey) ?? [])];
-    const want = origin === "builder" ? "builder" : "voice";
-    const mine = all.filter((listener) => listener.role === want);
-    (mine.length ? mine : all).forEach((listener) => listener.fn(command));
-  }
-
-  /** Each session's planned parts in plan order, and whether the builder has built and the voice shown each (phase 8 decision 11). */
-  private parts = new Map<string, { part: PartPlan; shown: boolean; built: boolean }[]>();
-  /** show_part calls waiting for their part to be built. */
-  private partWaiters = new Map<string, Set<{ id: string; done: (outcome: "built" | "timeout" | "cancelled") => void }>>();
-
-  private clearParts(sessionKey: string): void {
-    this.parts.delete(sessionKey);
-    const waiters = this.partWaiters.get(sessionKey);
-    this.partWaiters.delete(sessionKey);
-    waiters?.forEach((waiter) => waiter.done("cancelled"));
-  }
-
-  /**
-   * Adds the voice's planned parts to this reply's plan; an error when an id is already planned and not yet shown, so
-   * one id never names two parts at once. A shown part's id may be planned again to rebuild that box.
-   */
-  planParts(sessionKey: string, parts: PartPlan[]): string | undefined {
-    const plan = (this.parts.get(sessionKey) ?? []).filter((entry) => !parts.some((part) => part.id === entry.part.id && entry.shown));
-    const taken = parts.filter((part) => plan.some((entry) => entry.part.id === part.id));
-    if (taken.length) return `${taken.map((part) => part.id).join(", ")} ${taken.length === 1 ? "is" : "are"} already planned and not shown yet: show ${taken.length === 1 ? "it" : "them"} with show_part, or pick another id.`;
-    this.parts.set(sessionKey, [...plan, ...parts.map((part) => ({ part, shown: false, built: false }))]);
-    return undefined;
-  }
-
-  plannedParts(sessionKey: string): PartPlan[] {
-    return (this.parts.get(sessionKey) ?? []).map((entry) => entry.part);
-  }
-
-  unshownParts(sessionKey: string): PartPlan[] {
-    return (this.parts.get(sessionKey) ?? []).filter((entry) => !entry.shown).map((entry) => entry.part);
-  }
-
-  /** The builder wrote these boxes: planned parts among them are built, and a show_part waiting for one goes on. */
-  markPartsBuilt(sessionKey: string, ids: readonly string[]): void {
-    const entries = (this.parts.get(sessionKey) ?? []).filter((entry) => ids.includes(entry.part.id));
-    entries.forEach((entry) => { entry.built = true; });
-    [...(this.partWaiters.get(sessionKey) ?? [])].forEach((waiter) => {
-      if (entries.some((entry) => entry.part.id === waiter.id)) waiter.done("built");
-    });
-  }
-
-  /**
-   * Waits until the builder has built a planned part, so the voice talks about it only once it exists (decision 11).
-   * It asks the page (part_waiting) to answer before the voice's speech runs out: "voice_needs_words" then. "timeout"
-   * after `timeoutMs`; "cancelled" when the request stops, the learner stopped the turn, or a new reply drops the plan.
-   */
-  waitForPartBuilt(sessionKey: string, id: string, timeoutMs: number, signal?: AbortSignal): Promise<PartWaitOutcome> {
-    const entry = this.parts.get(sessionKey)?.find((each) => each.part.id === id);
-    if (!entry) return Promise.resolve("cancelled");
-    if (entry.built) return Promise.resolve("built");
-    if (signal?.aborted) return Promise.resolve("cancelled");
-    const requestId = crypto.randomUUID();
-    return new Promise((resolve) => {
-      let waiters = this.partWaiters.get(sessionKey);
-      if (!waiters) this.partWaiters.set(sessionKey, (waiters = new Set()));
-      const waiter = {
-        id,
-        done: (outcome: PartWaitOutcome) => {
-          clearTimeout(timer);
-          signal?.removeEventListener("abort", onAbort);
-          this.partWaiters.get(sessionKey)?.delete(waiter);
-          this.measurements.delete(requestId);
-          resolve(outcome);
-        },
-      };
-      const onAbort = () => waiter.done("cancelled");
-      const timer = setTimeout(() => waiter.done("timeout"), timeoutMs);
-      signal?.addEventListener("abort", onAbort, { once: true });
-      waiters.add(waiter);
-      // The voice's model is stuck in this call and writes no words; the page answers before its speech runs out, so the
-      // voice talks on instead of going quiet (p1l eval: 6 s silences while gpt-6-luna waited 6-10 s for the builder).
-      this.measurements.set(requestId, (scene) => waiter.done(scene.status === "interrupted" ? "cancelled" : "voice_needs_words"));
-      this.deliver(sessionKey, { type: "part_waiting", id, requestId }, "voice");
-    });
-  }
-
-  markPartShown(sessionKey: string, id: string): boolean {
-    const entry = this.parts.get(sessionKey)?.find((each) => each.part.id === id && !each.shown);
-    if (!entry) return false;
-    entry.shown = true;
-    return true;
+  private deliver(sessionKey: string, command: WorkspaceUiCommand): void {
+    for (const listener of this.listeners.get(sessionKey) ?? []) listener.fn(command);
   }
 
   getState(sessionKey = "default"): WorkspaceUiState {
@@ -250,8 +158,8 @@ export class WorkspaceSessionStore {
     this.answeredAtOnceSincePart.delete(sessionKey);
     this.partsInReply.delete(sessionKey);
     this.endedReplies.delete(sessionKey);
-    this.clearParts(sessionKey);
     this.lastCues.delete(sessionKey);
+    this.refusedCues.delete(sessionKey);
     this.loadedCanvases.delete(sessionKey);
     void this.canvasFiles?.save(sessionKey, null);
     this.listeners.delete(sessionKey);
@@ -267,14 +175,29 @@ export class WorkspaceSessionStore {
     this.spokenChars.set(sessionKey, (this.spokenChars.get(sessionKey) ?? 0) + Math.max(0, chars));
   }
 
-  /** Records a cue to a box; true when the session said nothing since the previous cue to that same box. */
-  recordCue(sessionKey: string, boxId: string): boolean {
+  private refusedCues = new Map<string, Map<string, number>>();
+
+  /**
+   * Weighs a cue to a box before it plays. "spoke": its first cue, or at least minChars said since the previous cue to
+   * it. "refuse": not, and only once per previous cue. "silent": the retry after that refusal, still short of minChars,
+   * so a model that cannot speak, or whose words reach us late, is refused once and never loops. Every cue that is not
+   * refused is recorded.
+   */
+  weighCue(sessionKey: string, boxId: string, minChars: number): "spoke" | "refuse" | "silent" {
     const spoken = this.spokenChars.get(sessionKey) ?? 0;
     const cues = this.lastCues.get(sessionKey) ?? new Map<string, number>();
-    const silent = cues.has(boxId) && cues.get(boxId) === spoken;
+    const refused = this.refusedCues.get(sessionKey) ?? new Map<string, number>();
+    const last = cues.get(boxId);
+    const quiet = last !== undefined && spoken - last < minChars;
+    if (quiet && refused.get(boxId) !== last) {
+      refused.set(boxId, last);
+      this.refusedCues.set(sessionKey, refused);
+      return "refuse";
+    }
+    refused.delete(boxId);
     cues.set(boxId, spoken);
     this.lastCues.set(sessionKey, cues);
-    return silent;
+    return quiet ? "silent" : "spoke";
   }
 
   /**
@@ -311,17 +234,10 @@ export class WorkspaceSessionStore {
 
   private answeredAtOnceSincePart = new Set<string>();
 
-  /**
-   * The conversation route starts each reply's part count at zero. A new learner turn drops the plan; the page's next
-   * lesson reply in the same turn keeps it (`keepPlan`), because the builder may still be building the last reply's
-   * parts and the page still shows them: dropped, the builder's box was refused as outside the plan and the voice planned
-   * it again (p11h eval, phase 8 decision 13).
-   */
-  startReply(sessionKey: string, options: { keepPlan?: boolean } = {}): void {
+  startReply(sessionKey: string): void {
     this.answeredAtOnceSincePart.delete(sessionKey);
     this.partsInReply.delete(sessionKey);
     this.endedReplies.delete(sessionKey);
-    if (!options.keepPlan) this.clearParts(sessionKey);
   }
 
   /** keep_teaching ended this reply at the part cap: later calls in it are refused (phase 7, r4 eval). */
@@ -363,18 +279,13 @@ export class WorkspaceSessionStore {
     return next;
   }
 
-  /**
-   * `origin` is who made the command. The builder's boxes stay out of sight until the voice shows them, so they are no
-   * screen change: the voice's show_part is (phase 8 decision 11). A plan shows nothing either.
-   */
-  applyCommand(sessionKey: string, command: WorkspaceUiCommand, origin?: ToolRole): WorkspaceUiState {
+  applyCommand(sessionKey: string, command: WorkspaceUiCommand): WorkspaceUiState {
     const cur = this.getState(sessionKey);
     let next: WorkspaceUiState;
-    const seen = origin !== "builder" && command.type !== "build_parts";
-    if (seen && command.type !== "inspect_scene") this.changeCounts.set(sessionKey, this.countScreenChanges(sessionKey) + 1);
+    if (command.type !== "inspect_scene") this.changeCounts.set(sessionKey, this.countScreenChanges(sessionKey) + 1);
     // A point (control_element with only an id) shows nothing new: it is said first, then called, so no words follow it.
     // A page turned out of sight (keepHidden) shows nothing new either (review).
-    if (seen && (command.type === "set_canvas" || command.type === "show_part" || (command.type === "show_page" && !command.keepHidden) || (command.type === "control_element" && !command.point))) {
+    if ((command.type === "set_canvas" || (command.type === "show_page" && !command.keepHidden) || (command.type === "control_element" && !command.point))) {
       this.spokenAtScreenChange.set(sessionKey, this.spokenChars.get(sessionKey) ?? 0);
       this.screenChangeSerials.set(sessionKey, (this.screenChangeSerials.get(sessionKey) ?? 0) + 1);
     }
@@ -426,27 +337,23 @@ export class WorkspaceSessionStore {
       case "preview_canvas":
       case "end_session":
       case "keep_teaching":
-      case "build_parts":
-      case "show_part":
-      case "part_waiting":
+      case "open_typing_box":
         // Live only in the browser (a widget's state, boxes still streaming in); nothing to keep here.
         next = cur;
         break;
     }
     this.states.set(sessionKey, next);
-    // Each board change carries its order: the page gets the voice's and the builder's over two streams (decision 11).
-    this.deliver(sessionKey, command.type === "set_canvas" ? { ...command, version: ++this.canvasVersion } : command, origin);
+    this.deliver(sessionKey, command.type === "set_canvas" ? { ...command, version: ++this.canvasVersion } : command);
     return next;
   }
 
-  /** `role` says whose tool calls this stream carries to the page; the voice's when left out. */
-  subscribe(sessionKey: string, listener: CommandListener, role: ToolRole = "voice"): () => void {
+  subscribe(sessionKey: string, listener: CommandListener): () => void {
     let set = this.listeners.get(sessionKey);
     if (!set) {
       set = new Set();
       this.listeners.set(sessionKey, set);
     }
-    const entry: Listener = { fn: listener, role };
+    const entry: Listener = { fn: listener };
     set.add(entry);
     return () => {
       set?.delete(entry);

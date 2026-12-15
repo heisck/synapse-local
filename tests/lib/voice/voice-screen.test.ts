@@ -58,18 +58,10 @@ describe("voice-screen offer a quiz after each topic", () => {
     expect(readVoiceScreen()).toMatchObject({ offerQuiz: false, showText: false });
   });
 
-  it("keeps fast replies (two models) off by default and remembers it when turned on", () => {
-    expect(readVoiceScreen().fastReplies).toBe(false);
-    saveVoiceScreen({ fastReplies: true });
-    expect(readVoiceScreen().fastReplies).toBe(true);
-  });
-
-  it("keeps talking while building (phase 8 parts) off by default, remembers it, and ignores a malformed saved value", () => {
-    expect(readVoiceScreen().partsMode).toBe(false);
-    saveVoiceScreen({ partsMode: true });
-    expect(readVoiceScreen().partsMode).toBe(true);
-    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ partsMode: "yes" }));
-    expect(readVoiceScreen().partsMode).toBe(false);
+  it("ignores retired reply styles saved by previous versions", () => {
+    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ partsMode: true, fastReplies: true }));
+    expect(readVoiceScreen()).not.toHaveProperty("partsMode");
+    expect(readVoiceScreen()).not.toHaveProperty("fastReplies");
   });
 
   it("shows the slides by default, remembers the learner turning them off, and ignores a malformed saved value", () => {

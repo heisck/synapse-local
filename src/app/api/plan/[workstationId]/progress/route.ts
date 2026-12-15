@@ -1,9 +1,8 @@
-import { pickCelebration } from "@/lib/plan/celebration-catalog";
 import { getSharedPlanStore } from "@/lib/plan/plan-store";
-import type { CelebrationTier } from "@/lib/plan/plan-types";
+import type { CompletionTier } from "@/lib/plan/plan-types";
 import { getSharedWorkstationStore } from "@/lib/workstations/workstation-store";
 
-function isTier(value: unknown): value is CelebrationTier {
+function isTier(value: unknown): value is CompletionTier {
   return value === "lesson" || value === "activity" || value === "milestone";
 }
 
@@ -41,17 +40,15 @@ export async function POST(request: Request, context: { params: Promise<{ workst
     : [];
 
   try {
-    const { progress, celebrationSlot } = await getSharedPlanStore().recordNodeCompletion(workstation.fingerprint, {
+    const progress = await getSharedPlanStore().recordNodeCompletion(workstation.fingerprint, {
       nodeId: body.nodeId,
-      tier: body.tier,
       stars,
       scorePercent,
       xpEarned,
       conceptResults,
       missedConcepts,
     });
-    const celebration = pickCelebration(body.tier, celebrationSlot);
-    return Response.json({ progress, celebration });
+    return Response.json({ progress });
   } catch (err) {
     console.error("[PlanProgressRoute] failed to save progress", {
       workstationId,

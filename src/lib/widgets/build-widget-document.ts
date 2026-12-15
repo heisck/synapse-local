@@ -72,6 +72,9 @@ input[type=range]{width:100%}label{display:block;font-size:.9em;color:var(--mute
 :where(div[data-scene]){max-width:100%}
 [data-scene]{transition:opacity .45s ease}.synapse-scene-off{opacity:0!important;pointer-events:none}
 .synapse-scene-off,.synapse-scene-off *{animation:none!important}
+/* Persistent rows stay legible while the newest row carries a non-colour cue. No layout shift. */
+:where(div,p,li,tr,section,span).synapse-current-step{background-color:color-mix(in srgb,var(--primary,#168052) 12%,transparent);box-shadow:inset 3px 0 var(--primary,#168052)}
+svg text.synapse-current-step,svg g.synapse-current-step text{text-decoration:underline;text-decoration-color:var(--primary,#168052);text-underline-offset:.14em}
 .scenes{display:grid}.scenes>[data-scene]{grid-area:1/1}
 `;
 
@@ -174,6 +177,7 @@ const RUNTIME = `(() => {
       const on = m[2] ? n >= Number(m[1]) : n === Number(m[1]);
       el.classList.toggle("synapse-scene-off", !on);
       el.classList.toggle("on", on);
+      el.classList.toggle("synapse-current-step", Boolean(m[2]) && n === Number(m[1]));
       if (on) reveal(el);
       else if (el.hasAttribute("data-synapse-shown")) { el.removeAttribute("data-synapse-shown"); el.style.removeProperty("display"); }
     }

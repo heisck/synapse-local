@@ -2,6 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlanMode } from "@/components/plan/plan-mode";
+import { PlanAiAnswerStage } from "@/components/plan/plan-voice-ask";
+import { createValueStore, type ValueStore } from "@/lib/state/create-value-store";
+import type { CanvasState } from "@/lib/workspace/canvas-state";
 import { createEmptyProgress, type CoursePlanMap, type GeneratedNodeContent } from "@/lib/plan/plan-types";
 import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
@@ -12,17 +15,6 @@ const mockTranscribe = vi.fn();
 vi.mock("@/lib/voice/local-mic-vad", () => ({
   openNoiseSuppressedMic: () => mockOpenMic(),
   transcribeSpeechUtterance: (pcm: Float32Array) => mockTranscribe(pcm),
-}));
-
-vi.mock("lottie-web", () => ({
-  default: {
-    loadAnimation: vi.fn(() => ({
-      totalFrames: 60,
-      addEventListener: vi.fn(),
-      goToAndStop: vi.fn(),
-      destroy: vi.fn(),
-    })),
-  },
 }));
 
 const FINGERPRINT = "f".repeat(64);
@@ -168,14 +160,14 @@ function makeSseStream(events: Array<{ event: string; data: object }>) {
   });
 }
 
-describe("PlanMode inline mascot voice ask & full-screen AI answer switch", () => {
+describe("PlanMode inline questions & full-screen AI answer switch", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
-  it("swaps the bottom nav pill into the inline voice waveform pill on mascot click, answers on the full canvas, and switches back to the lesson", async () => {
+  it("swaps the bottom nav pill into the inline voice waveform pill on microphone click, answers on the full canvas, and switches back to the lesson", async () => {
     installMockAudioContext();
     mockTranscribe.mockResolvedValue("Why do we divide by the pivot?");
     const progress = createEmptyProgress(FINGERPRINT);
@@ -246,7 +238,7 @@ describe("PlanMode inline mascot voice ask & full-screen AI answer switch", () =
     fireEvent.click(await screen.findByTestId("trail-node-1"));
     expect(await screen.findByText(/stays fixed while rows below are updated/i)).toBeTruthy();
 
-    // Clicking the mascot head swaps the bottom < | > pill in-place to the inline voice pill (NO Ask AI dialog!).
+    // Clicking the microphone swaps the bottom < | > pill in-place to the inline voice pill (NO Ask AI dialog!).
     fireEvent.click(screen.getByRole("button", { name: "Ask Synapse AI" }));
     expect(await screen.findByTestId("plan-voice-ask-pill")).toBeTruthy();
     expect(screen.getByTestId("plan-voice-waveform")).toBeTruthy();
@@ -267,7 +259,7 @@ describe("PlanMode inline mascot voice ask & full-screen AI answer switch", () =
     expect(await screen.findByText(/Scaling cancels the leading term/i)).toBeTruthy();
     expect(await screen.findByText(/cancels the target entry to zero/i)).toBeTruthy();
     expect(askBodies).toHaveLength(1);
-    expect(askBodies[0].question).toBe("Why do we divide by the pivot?");
+    expect(askBodies[0]).toMatchObject({ question: "Why do we divide by the pivot?", via: "speech" });
     expect(askBodies[0].board).toBeTruthy();
 
     // Top-right Switch button flips cleanly back to the lesson (with < | > nav intact) and back to the AI answer.
@@ -281,7 +273,7 @@ describe("PlanMode inline mascot voice ask & full-screen AI answer switch", () =
     expect(await screen.findByTestId("plan-ai-answer-stage")).toBeTruthy();
   });
 
-  it("supports keyboard shortcuts: ArrowRight/ArrowLeft navigate slides, Space toggles voice, Escape cancels, Enter sends, and ArrowUp/ArrowDown switch between AI answer and lesson", async () => {
+  it("supports keyboard shortcuts: ArrowRight/ArrowLeft navigate slides, Space records until release, Escape cancels, Enter sends, and ArrowUp/ArrowDown switch between AI answer and lesson", async () => {
     installMockAudioContext();
     mockTranscribe.mockResolvedValue("Explain the multiplier.");
     const progress = createEmptyProgress(FINGERPRINT);
@@ -352,10 +344,10 @@ describe("PlanMode inline mascot voice ask & full-screen AI answer switch", () =
     await waitFor(() => expect(screen.queryByTestId("plan-voice-ask-pill")).toBeNull());
     expect(screen.getByText(/stays fixed while rows below are updated/i)).toBeTruthy();
 
-    // Space opens again; Enter sends the voice question and displays the AI answer stage.
+    // Space opens again; release sends the voice question and displays the AI answer stage.
     fireEvent.keyDown(window, { key: " ", code: "Space" });
     expect(await screen.findByTestId("plan-voice-ask-pill")).toBeTruthy();
-    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyUp(window, { key: " ", code: "Space" });
     expect(await screen.findByTestId("plan-ai-answer-stage")).toBeTruthy();
     expect(await screen.findByText(/target entry divided by the pivot/i)).toBeTruthy();
 
@@ -413,5 +405,142 @@ describe("PlanMode inline mascot voice ask & full-screen AI answer switch", () =
     await waitFor(() => expect(screen.queryByTestId("plan-ai-answer-stage")).toBeNull());
     fireEvent.keyDown(window, { key: "ArrowDown" });
     expect(await screen.findByTestId("plan-ai-answer-stage")).toBeTruthy();
+  });
+});
+
+describe("Plan lesson controls", () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function openLesson() {
+    const questions: unknown[] = [];
+    const speech: { input: string; voice: string; engine: string; signal: AbortSignal }[] = [];
+    const lesson = { ...CACHED_LESSON, screens: [
+      CACHED_LESSON.screens![0],
+      { ...CACHED_LESSON.screens![0], id: "second", explanation: "Now subtract." },
+    ] };
+    vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
+      if (url.endsWith("/v1/audio/speech")) {
+        speech.push({ ...JSON.parse(String(options?.body)), signal: options?.signal });
+        return new Promise<Response>((_, reject) => options?.signal?.addEventListener("abort", () => reject(new Error("stopped"))));
+      }
+      if (url.endsWith("/ask")) {
+        questions.push(JSON.parse(String(options?.body)));
+        return new Response(makeSseStream([
+          { event: "tool", data: { type: "set_canvas", canvas: { grid: { columns: 1, rows: 1 }, elements: [
+            { id: "answer", kind: "widget", title: "Working", cell: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 },
+              content: '<div data-scene="1+" data-scene-note="First operation">A</div><div data-scene="2+" data-scene-note="Second operation">B</div>' },
+          ] } } },
+          { event: "text", data: { text: "General explanation." } },
+          { event: "done", data: { durationMs: 20 } },
+        ]));
+      }
+      return Response.json(url.endsWith("/lesson-1") ? { content: lesson, cached: true } :
+        { workstation: WORKSTATION, map: MAP, progress: createEmptyProgress(FINGERPRINT), cachedNodeIds: ["lesson-1"] });
+    }));
+    render(<PlanMode workstation={WORKSTATION} providerId="claude-code" model="sonnet" voice="af_heart" speechEngine="kokoro-chunked" onClose={vi.fn()} />);
+    fireEvent.click(await screen.findByTestId("trail-node-1"));
+    await screen.findByText(/stays fixed while rows below are updated/i);
+    return { questions, speech };
+  }
+
+  it("types into the same grounded answer canvas, keeps Space for typing and pairs scene notes with navigation", async () => {
+    mockOpenMic.mockClear();
+    const { questions } = await openLesson();
+    fireEvent.click(screen.getByRole("button", { name: "Type a message" }));
+    const input = screen.getByRole("textbox", { name: "Message to tutor" });
+    fireEvent.keyDown(input, { key: " ", code: "Space" });
+    expect(mockOpenMic).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: "  Why divide?  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    expect(await screen.findByText("First operation")).toBeTruthy();
+    expect(questions).toEqual([expect.objectContaining({
+      question: "Why divide?", via: "keyboard", lessonContext: expect.stringContaining("pivot row"),
+    })]);
+    fireEvent.click(screen.getByRole("button", { name: "Next scene" }));
+    expect(await screen.findByText("Second operation")).toBeTruthy();
+  });
+
+  it("reads the visible step with the chosen voice, stops on navigation and stops on mute", async () => {
+    installMockAudioContext();
+    const { speech } = await openLesson();
+    expect(speech).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Read steps aloud" }));
+    await waitFor(() => expect(speech).toHaveLength(1));
+    expect(speech[0]).toMatchObject({ input: "The pivot row stays fixed while rows below are updated.", engine: "kokoro-chunked", voice: "af_heart" });
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(speech[1]?.input).toBe("Now subtract."));
+    expect(speech[0].signal.aborted).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Stop narration" }));
+    expect(speech[1].signal.aborted).toBe(true);
+  });
+
+  it("asks when Space is held after clicking Next, instead of pressing Next again or scrolling the page", async () => {
+    installMockAudioContext();
+    mockOpenMic.mockClear();
+    mockTranscribe.mockResolvedValue("Why subtract?");
+    await openLesson();
+    const next = screen.getByRole("button", { name: "Next" });
+    fireEvent.pointerDown(next);
+    fireEvent.click(next);
+    next.focus();
+    // A keydown that is not prevented would press the focused button on release.
+    expect(fireEvent.keyDown(next, { key: " ", code: "Space" })).toBe(false);
+    expect(await screen.findByTestId("plan-voice-ask-pill")).toBeTruthy();
+    expect(mockOpenMic).toHaveBeenCalledOnce();
+    expect(fireEvent.keyDown(window, { key: " ", code: "Space", repeat: true })).toBe(false);
+    expect(fireEvent.keyUp(window, { key: " ", code: "Space" })).toBe(false);
+    expect(await screen.findByTestId("plan-ai-answer-stage")).toBeTruthy();
+  });
+
+  it("lets Space press a control reached with Tab", async () => {
+    mockOpenMic.mockClear();
+    await openLesson();
+    fireEvent.keyDown(window, { key: "Tab" });
+    const next = screen.getByRole("button", { name: "Next" });
+    expect(fireEvent.keyDown(next, { key: " ", code: "Space" })).toBe(true);
+    expect(mockOpenMic).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("plan-voice-ask-pill")).toBeNull();
+  });
+
+  it("still answers when Send is clicked while Space is held", async () => {
+    installMockAudioContext();
+    mockTranscribe.mockResolvedValue("Why divide?");
+    const { questions } = await openLesson();
+    fireEvent.keyDown(window, { key: " ", code: "Space" });
+    const send = await screen.findByRole("button", { name: "Send voice question" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.click(send);
+    fireEvent.keyUp(window, { key: " ", code: "Space" });
+    await waitFor(() => expect(questions).toEqual([expect.objectContaining({ question: "Why divide?" })]));
+    expect(await screen.findByTestId("plan-ai-answer-stage")).toBeTruthy();
+    expect(screen.queryByTestId("plan-voice-ask-pill")).toBeNull();
+  });
+
+  it("keeps the answer text when the only scene carries a note", () => {
+    const canvas = { grid: { columns: 1, rows: 1 }, elements: [
+      { id: "answer", kind: "widget" as const, title: "Working", cell: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 },
+        content: '<div data-scene="1" data-scene-note="Only part">A</div>' },
+    ] };
+    const answer = createValueStore<Parameters<typeof PlanAiAnswerStage>[0]["answer"] extends ValueStore<infer T> ? T : never>({ text: "The whole answer.", canvas: canvas as CanvasState });
+    render(<PlanAiAnswerStage stageRef={{ current: null }} answer={answer} streaming={false} onBack={vi.fn()} />);
+    expect(screen.getByText("The whole answer.")).toBeTruthy();
+    expect(screen.queryByText("Only part")).toBeNull();
+  });
+
+  it("discards the microphone when Space is released before permission arrives", async () => {
+    const { questions } = await openLesson();
+    const pending = Promise.withResolvers<MediaStream>();
+    mockOpenMic.mockReturnValueOnce(pending.promise);
+    fireEvent.keyDown(window, { key: " ", code: "Space" });
+    fireEvent.keyUp(window, { key: " ", code: "Space" });
+    const stop = vi.fn();
+    pending.resolve({ getTracks: () => [{ stop }] } as unknown as MediaStream);
+    await waitFor(() => expect(stop).toHaveBeenCalledOnce());
+    expect(screen.queryByTestId("plan-voice-ask-pill")).toBeNull();
+    expect(questions).toEqual([]);
   });
 });

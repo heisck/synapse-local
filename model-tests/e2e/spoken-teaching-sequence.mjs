@@ -221,18 +221,6 @@ for (const [name, phrase, check] of SET_STEPS.filter(([n]) => !only || only.spli
   // that was counted against the model (round 4 fast runs). They only touch the top page.
   // The page keeps its conversation id in localStorage; a fresh browser per step would start a new conversation.
   if (carriedStorage) await p.addInitScript((saved) => { if (window !== window.top) return; for (const [k, v] of Object.entries(saved)) localStorage.setItem(k, v); }, carriedStorage);
-  // FAST=1: the two-model turn (decision 16), a fast talker plus the chosen model building from its brief.
-  // PARTS=1: talk while building (decision 11), the voice releases each part a second session builds.
-  const prefs = { ...(process.env.FAST === "1" ? { fastReplies: true } : {}), ...(process.env.PARTS === "1" ? { partsMode: true } : {}) };
-  if (Object.keys(prefs).length) {
-    await p.addInitScript((set) => {
-      if (window !== window.top) return;
-      const key = "synapse-local-voice-screen";
-      let saved = {};
-      try { saved = JSON.parse(localStorage.getItem(key) ?? "{}"); } catch { saved = {}; }
-      localStorage.setItem(key, JSON.stringify({ ...saved, ...set }));
-    }, prefs);
-  }
   const errors = [], t0 = Date.now();
   p.on("pageerror", (e) => errors.push(String(e).slice(0, 200)));
   const voiceLog = [], sent = [], spoken = [], caughtUp = [];

@@ -2,7 +2,7 @@ import { loadProviderCommands } from "../settings/provider-command-settings";
 import { antigravityWorkspaceDirectory, buildMcpServerConfig, geminiCliWorkspaceDirectory, writeEphemeralMcpConfig } from "../tools/provider-tool-adapters";
 import { createServerToolExecutionDeps } from "../tools/server-tool-deps";
 import { getSharedWorkspaceSessionStore } from "../tools/workspace-session-store";
-import { buildBuilderSystemPrompt, buildTalkerSystemPrompt, buildVoiceSystemPrompt, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool, type BoardSize } from "../tools/workspace-tools";
+import { buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool, type BoardSize } from "../tools/workspace-tools";
 import { getSharedWorkstationStore } from "../workstations/workstation-store";
 import { syncSlideElement } from "../workspace/canvas-state";
 import { streamAntigravityReply } from "./antigravity/stream-antigravity-reply";
@@ -34,12 +34,7 @@ export interface StreamProviderReplyInput extends Omit<ProviderReplyRequest, "co
   board?: BoardSize;
   /** The learner's "Offer a quiz after each topic" setting; off when the page doesn't say (decision 40). */
   quizAfterTopic?: boolean;
-  /**
-   * "talker" (decision 16): answer aloud fast with no screen tools, ending with a <brief> for the builder. The talker
-   * still sees the document and the screen. "voice" and "builder" (phase 8 decision 11): the voice talks and plans
-   * parts while a builder session of the same model builds them. Leave out for the one-model turn that talks and builds.
-   */
-  role?: "talker" | "voice" | "builder";
+  reader?: boolean;
 }
 
 const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => AsyncGenerator<ProviderReplyEvent>>> = {
@@ -55,7 +50,7 @@ const ADAPTERS: Partial<Record<ProviderId, (request: ProviderReplyRequest) => As
  * - otherwise, a failure before any text, for a model not in the known list, gets the list appended.
  */
 export async function* streamProviderReply(input: StreamProviderReplyInput, settingsPath?: string): AsyncGenerator<ProviderReplyEvent> {
-  const { providerId, apiBaseUrl, workspaceView: view, board: boardNow, quizAfterTopic, role, ...request } = input;
+  const { providerId, apiBaseUrl, workspaceView: view, board: boardNow, quizAfterTopic, reader, ...request } = input;
   // The board size goes into this turn's [Now:] only; the rest is the learner's place in the document, kept per session.
   const { board: viewBoard, ...place } = view ?? {};
   const board = boardNow ?? viewBoard;
@@ -74,8 +69,7 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
     throw new ProviderReplyError(`${cli.displayName} has no model "${request.model}". ${describeAvailableModels(modelList)}`);
   }
 
-  const toolRole = role === "voice" || role === "builder" ? role : undefined;
-  let enrichedRequest: ProviderReplyRequest = { ...request, ...(toolRole ? { toolRole } : {}) };
+  let enrichedRequest: ProviderReplyRequest = request;
   const sessionStore = getSharedWorkspaceSessionStore();
   const sessionKey = request.workspaceSessionKey || "default";
   if (request.workspaceTools) {
@@ -94,44 +88,37 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
       const withoutSlide = syncSlideElement(uiState.canvas, false);
       if (withoutSlide !== uiState.canvas) uiState = sessionStore.syncContext(sessionKey, { canvas: withoutSlide });
     }
-    const teaching = { quizAfterTopic: quizAfterTopic ?? false };
+    const teaching = { quizAfterTopic: quizAfterTopic ?? false, reader };
     // What is on screen goes with the message, so a reused CLI process never works from an old screen.
     enrichedRequest = { ...enrichedRequest, prompt: `${describeWorkspaceNow(activeWs, uiState, board)}\n\n${request.prompt}` };
-    if (role === "talker") {
-      const talkerPrompt = [buildTalkerSystemPrompt(teaching), request.systemPrompt].filter(Boolean).join("\n\n");
-      return yield* runAdapter({ ...enrichedRequest, workspaceTools: false, talker: true, systemPrompt: talkerPrompt });
-    }
-    // Each role has its own prompt (decision 11), which also keeps a voice's warm worker apart from a builder's.
-    const rolePrompt = toolRole === "builder" ? buildBuilderSystemPrompt() : toolRole === "voice" ? buildVoiceSystemPrompt(teaching) : buildWorkspaceSystemPrompt(teaching);
-    const systemPrompt = [rolePrompt, request.systemPrompt].filter(Boolean).join("\n\n");
+    const systemPrompt = [buildWorkspaceSystemPrompt(teaching), request.systemPrompt].filter(Boolean).join("\n\n");
     const baseUrl = apiBaseUrl || "http://127.0.0.1:3000";
 
     enrichedRequest = {
       ...enrichedRequest,
       // Antigravity's models reach MCP tools through a generic call_mcp_tool and see neither schemas nor descriptions.
-      systemPrompt: cli.id === "antigravity" ? `${systemPrompt}\n\n${describeToolsForGenericCaller(toolRole)}` : systemPrompt,
+      systemPrompt: cli.id === "antigravity" ? `${systemPrompt}\n\n${describeToolsForGenericCaller(reader)}` : systemPrompt,
       ...(cli.id === "codex"
         ? {
             // Codex calls run here, not through /api/tools/execute, so they log the same line as Claude's (l9 eval:
             // a Luna lesson left no trace of its page turns or keep_teaching calls).
+            ...(reader ? { reader: true } : {}),
             onToolCall: async (name, args) => {
               const started = performance.now();
-              const out = await executeWorkspaceTool(name, args, createServerToolExecutionDeps(sessionKey, request.signal, toolRole));
+              const out = await executeWorkspaceTool(name, args, createServerToolExecutionDeps(sessionKey, request.signal));
               console.info("[ToolExecute] done", {
-                tool: name.slice(0, 60), ok: out.ok, durationMs: Number((performance.now() - started).toFixed(1)), provider: "codex", ...(toolRole ? { role: toolRole } : {}),
+                tool: name.slice(0, 60), ok: out.ok, durationMs: Number((performance.now() - started).toFixed(1)), provider: "codex",
               });
               return out;
             },
           }
         : {}),
-      ...(cli.id === "claude-code" ? { mcpConfigPath: await writeEphemeralMcpConfig(sessionKey, baseUrl, toolRole) } : {}),
-      ...(cli.id === "antigravity" || cli.id === "gemini-cli" ? { mcpServers: await buildMcpServerConfig(sessionKey, baseUrl, toolRole) } : {}),
+      ...(cli.id === "claude-code" ? { mcpConfigPath: await writeEphemeralMcpConfig(sessionKey, baseUrl, reader) } : {}),
+      ...(cli.id === "antigravity" || cli.id === "gemini-cli" ? { mcpServers: await buildMcpServerConfig(sessionKey, baseUrl, reader) } : {}),
     };
   }
 
   if (!request.workspaceTools) return yield* runAdapter(enrichedRequest);
-  // The builder is never heard, so it makes no spoken promise to keep; its parts are checked by the page (decision 11).
-  if (toolRole === "builder") return yield* runAdapter(enrichedRequest);
   const boardRequest = enrichedRequest;
   return yield* askAgainWhenScreenPromiseUnkept(
     (followUp) => runAdapter(followUp ? { ...boardRequest, ...followUp } : boardRequest),
@@ -146,8 +133,7 @@ export async function* streamProviderReply(input: StreamProviderReplyInput, sett
   async function* runAdapter(finalRequest: ProviderReplyRequest): AsyncGenerator<ProviderReplyEvent> {
     let sentText = false;
     try {
-      // The voice and the builder of one session run at once with different tools, so each has its own folder.
-      const folderKey = `${request.workspaceSessionKey || "default"}${toolRole ? `-${toolRole}` : ""}`;
+      const folderKey = request.workspaceSessionKey || "default";
       const workingDirectory = cli!.id === "gemini-cli"
         ? await geminiCliWorkspaceDirectory(folderKey, finalRequest.mcpServers)
         : cli!.id === "antigravity" && finalRequest.mcpServers

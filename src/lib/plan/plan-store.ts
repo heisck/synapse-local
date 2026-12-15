@@ -3,7 +3,6 @@ import os from "node:os";
 import path from "node:path";
 import {
   createEmptyProgress,
-  type CelebrationTier,
   type CompletedNodeRecord,
   type CoursePlanMap,
   type GeneratedNodeContent,
@@ -63,7 +62,6 @@ async function readJsonOrNull<T>(filePath: string, label: string): Promise<T | n
 
 interface NodeCompletionInput {
   nodeId: string;
-  tier: CelebrationTier;
   stars: 1 | 2 | 3;
   scorePercent?: number;
   xpEarned: number;
@@ -147,7 +145,7 @@ export class PlanStore {
   async recordNodeCompletion(
     fingerprint: string,
     input: NodeCompletionInput,
-  ): Promise<{ progress: PlanProgress; celebrationSlot: number }> {
+  ): Promise<PlanProgress> {
     assertSafeNodeId(input.nodeId);
     // Two completions at once (a double click, two tabs) must not both read the old file and both add XP.
     return this.runProgressWrite(fingerprint, () => this.writeNodeCompletion(fingerprint, input));
@@ -156,7 +154,7 @@ export class PlanStore {
   private async writeNodeCompletion(
     fingerprint: string,
     input: NodeCompletionInput,
-  ): Promise<{ progress: PlanProgress; celebrationSlot: number }> {
+  ): Promise<PlanProgress> {
     const progress = await this.getProgress(fingerprint);
     const now = new Date().toISOString();
     // Own keys only: a node id or concept such as "constructor" must not read Object.prototype (phase 10 review).
@@ -193,12 +191,10 @@ export class PlanStore {
       progress.conceptStats[key] = cur;
     }
 
-    const celebrationSlot = progress.celebrationCursor[input.tier] ?? 0;
-    progress.celebrationCursor[input.tier] = celebrationSlot + 1;
     progress.updatedAt = now;
 
     await atomicWriteJson(this.progressPath(fingerprint), progress);
-    return { progress, celebrationSlot };
+    return progress;
   }
 
   async deletePlan(fingerprint: string): Promise<void> {

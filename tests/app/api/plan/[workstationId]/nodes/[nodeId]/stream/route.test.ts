@@ -100,6 +100,15 @@ describe("POST /api/plan/[workstationId]/nodes/[nodeId]/stream", () => {
     expect(await postAndReadEvents()).toEqual(["text", "error"]);
   });
 
+  it("counts the written explanation as the lesson's speech, so a scene cue after it is not refused as silent", async () => {
+    providerStreams({ type: "text-delta", text: "The shaded region is every point that obeys both rules." }, { type: "done", sessionId: null, durationMs: 5 });
+    const noteSpokenText = vi.spyOn(sessionStore, "noteSpokenText");
+
+    await postAndReadEvents();
+
+    expect(noteSpokenText).toHaveBeenCalledWith(expect.stringMatching(/^plan:ws-1:node-1:/), 55);
+  });
+
   it("deletes its board session when the stream ends", async () => {
     providerStreams({ type: "done", sessionId: null, durationMs: 5 });
     const deleteSession = vi.spyOn(sessionStore, "deleteSession");

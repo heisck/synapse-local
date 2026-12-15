@@ -29,35 +29,26 @@ describe("provider tool adapters and off-voice filtering", () => {
       "find_videos",
       "control_element",
       "end_session",
+      "open_typing_box",
       "keep_teaching",
     ]);
   });
 
-  it("gives a voice session no box writing and a builder session only box building, and parts only to the voice (phase 8)", () => {
-    const voice = toMcpToolDefinitions("voice").map((t) => t.name);
-    expect(voice).toEqual(expect.arrayContaining(["show_page", "control_element", "keep_teaching", "build_parts", "show_part"]));
-    for (const name of ["put_elements", "arrange_elements", "remove_elements", "find_images", "find_videos"]) expect(voice).not.toContain(name);
-    expect(toCodexDynamicTools("builder").map((t) => t.name)).toEqual(["get_workspace_state", "get_page_index", "perceive_page", "put_elements", "find_images", "find_videos"]);
-    expect(toMcpToolDefinitions().map((t) => t.name)).not.toContain("build_parts");
+  it("leaves the voice-only tools out of a Plan reader's lists for Codex and MCP", async () => {
+    const voiceOnly = ["show_page", "keep_teaching", "end_session", "open_typing_box"];
+    const codex = toCodexDynamicTools(true).map((t) => t.name);
+    expect(codex).toEqual(toMcpToolDefinitions(true).map((t) => t.name));
+    expect(codex).toEqual(toCodexDynamicTools().map((t) => t.name).filter((name) => !voiceOnly.includes(name)));
+    const servers = await buildMcpServerConfig("plan:ws-1:node-1:x", "http://127.0.0.1:3000", true);
+    const listed = (JSON.parse(servers.synapse_workspace.env.SYNAPSE_MCP_TOOLS_JSON) as Array<{ name: string }>).map((t) => t.name);
+    expect(listed).toEqual(codex);
   });
 
-  it("tells the tool route who calls through the MCP server's environment, and keeps one Claude config file per role", async () => {
-    const voice = await buildMcpServerConfig("ws-test", "http://127.0.0.1:3000", "voice");
-    expect(voice.synapse_workspace.env).toMatchObject({ SYNAPSE_TOOL_ROLE: "voice", SYNAPSE_WORKSPACE_SESSION: "ws-test" });
-    expect(JSON.parse(voice.synapse_workspace.env.SYNAPSE_MCP_TOOLS_JSON).map((t: { name: string }) => t.name)).toContain("build_parts");
+  it("gives the selected tutor both canvas and speech controls", async () => {
+    const names = toMcpToolDefinitions().map(t => t.name);
+    expect(names).toEqual(expect.arrayContaining(["show_page", "put_elements", "control_element", "keep_teaching"]));
+    expect(names).not.toContain("build_parts");
     expect((await buildMcpServerConfig("ws-test")).synapse_workspace.env).not.toHaveProperty("SYNAPSE_TOOL_ROLE");
-    const cacheHome = await fs.mkdtemp(path.join(os.tmpdir(), "mcp-role-"));
-    vi.stubEnv("XDG_CACHE_HOME", cacheHome);
-    try {
-      const voicePath = await writeEphemeralMcpConfig("ws-test", "http://127.0.0.1:3000", "voice");
-      const builderPath = await writeEphemeralMcpConfig("ws-test", "http://127.0.0.1:3000", "builder");
-      expect(voicePath).not.toBe(builderPath);
-      const builder = JSON.parse(await fs.readFile(builderPath, "utf8"));
-      expect(builder.mcpServers.synapse_workspace.env.SYNAPSE_TOOL_ROLE).toBe("builder");
-    } finally {
-      vi.unstubAllEnvs();
-      await fs.rm(cacheHome, { recursive: true, force: true });
-    }
   });
 
   it("handles Codex item/tool/call in-process when workspaceTools is enabled", async () => {

@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-15"
+  },
+  "contentHash": "8dc117e8a10b3598",
+  "knownModelFaults": [],
+  "box": {
+    "id": "architecture",
+    "title": "Inside a compiler: front end, then back end",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1d2433}.wrap{display:flex;flex-direction:column;gap:14px;height:100%;padding:12px;box-sizing:border-box;justify-content:center}.row{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}.box{border-radius:12px;padding:12px 14px;background:#f4f6fb;border:2px solid #9aa6c4;min-width:180px;text-align:center;font-size:17px}.box small{display:block;font-size:14px;color:#4a5a8a;margin-top:4px}.fe{background:#eef4ff;border-color:#4a7bd0}.ir{background:#fff4e0;border-color:#e0a44a;font-weight:bold}.be{background:#eef7ee;border-color:#7fb27f}.arr{font-size:30px;color:#4a5a8a}.note{font-size:17px;text-align:center}.code{font-family:ui-monospace,monospace;font-size:15px;white-space:pre}</style><div class=\"wrap\"><div class=\"row\"><div class=\"box\" data-scene=\"1\">Source<div class=\"code\">total = price * 2</div></div><div class=\"arr\" data-scene=\"1\">&rarr;</div><div class=\"box fe\" data-scene=\"1\">Front end<small>depends on the language</small></div><div class=\"arr\" data-scene=\"1\">&rarr;</div><div class=\"box ir\" data-scene=\"1\">Intermediate language<small>same for every machine</small></div><div class=\"arr\" data-scene=\"2\">&rarr;</div><div class=\"box be\" data-scene=\"2\">Back end<small>depends on the machine</small></div><div class=\"arr\" data-scene=\"2\">&rarr;</div><div class=\"box\" data-scene=\"2\">Target<small>machine code for one CPU</small></div></div><div class=\"note\" data-scene=\"3\">New machine? Write only a new back end. The front end and the intermediate language stay the same. This is retargeting.</div></div>"
+  }
+}

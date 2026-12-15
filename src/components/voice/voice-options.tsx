@@ -4,24 +4,6 @@ import type { ReactNode } from "react";
 import type { VoiceScreenPrefs } from "@/lib/voice/voice-screen";
 import { cn } from "@/lib/utils";
 
-/** How a reply is made. One choice: a talker turn and a parts turn never run together (voice-mode's `talkerModel`). */
-type ReplyStyle = "one-model" | "fast-replies" | "talk-while-building";
-
-export function replyStyleOf(prefs: Pick<VoiceScreenPrefs, "fastReplies" | "partsMode">): ReplyStyle {
-  if (prefs.partsMode) return "talk-while-building";
-  return prefs.fastReplies ? "fast-replies" : "one-model";
-}
-
-export function prefsForReplyStyle(style: ReplyStyle): Pick<VoiceScreenPrefs, "fastReplies" | "partsMode"> {
-  return { fastReplies: style === "fast-replies", partsMode: style === "talk-while-building" };
-}
-
-const REPLY_STYLES: ReadonlyArray<{ style: ReplyStyle; label: string; explains: string }> = [
-  { style: "one-model", label: "One model", explains: "Your model talks and builds the screen itself. It may pause while it builds." },
-  { style: "fast-replies", label: "Fast replies", explains: "A small, quick model answers aloud at once. Your model then builds the screen from what it said." },
-  { style: "talk-while-building", label: "Talk & build", explains: "Your model keeps talking while a second session builds. Each part appears when the voice reaches it." },
-];
-
 /** An on/off row: the label says what it does, the switch on the right says whether it is on. */
 function SwitchRow({ label, hint, on, onToggle, testId }: { label: string; hint: string; on: boolean; onToggle: () => void; testId?: string }) {
   return (
@@ -77,8 +59,6 @@ export function VoiceOptions({
   onToggleHandsFree?: () => void;
   onChange: (patch: Partial<VoiceScreenPrefs>) => void;
 }) {
-  const replyStyle = replyStyleOf(prefs);
-  const chosen = REPLY_STYLES.find((option) => option.style === replyStyle)!;
   return (
     <div className="flex flex-col gap-2">
       <Group label="Speaking pace">
@@ -102,28 +82,6 @@ export function VoiceOptions({
       <Group label="Conversation">
         {onToggleHandsFree && <SwitchRow label="Hands-free" hint="Automatic turn-taking" on={handsFree} onToggle={onToggleHandsFree} />}
         <SwitchRow label="Offer a quiz after each topic" hint="Luna asks first; the quiz plays itself" on={prefs.offerQuiz} onToggle={() => onChange({ offerQuiz: !prefs.offerQuiz })} />
-      </Group>
-      <Group label="How replies are made">
-        <div className="px-2.5 pb-1">
-          <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-muted p-0.5" data-testid="reply-style">
-            {REPLY_STYLES.map((option) => (
-              <button
-                key={option.style}
-                type="button"
-                role="menuitemradio"
-                aria-checked={option.style === replyStyle}
-                onClick={() => option.style !== replyStyle && onChange(prefsForReplyStyle(option.style))}
-                className={cn(
-                  "min-h-8 rounded-md px-1 text-xs font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 pointer-coarse:min-h-11",
-                  option.style === replyStyle ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-          <p className="pt-1.5 text-xs leading-snug text-muted-foreground" data-testid="reply-style-explained">{chosen.explains}</p>
-        </div>
       </Group>
     </div>
   );

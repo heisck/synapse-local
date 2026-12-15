@@ -106,14 +106,11 @@ export function buildCodexTurnStartLine(
 
 /**
  * Board turns at medium (decision 27): at low, gpt-6-luna more often said it would show something and ended the turn.
- * The talker builds nothing, so it speaks at low; other turns keep the CLI's default.
- * The builder (phase 8 decision 11) never speaks and only writes the planned parts, so it runs at low: at medium,
- * gpt-6-luna took 20-34 s for one box and no part was built by the time the voice reached it (p4l eval, 2026-12-11).
+ * Course mapping runs at low effort; other turns keep the CLI's default.
  */
-export function codexTurnEffort(request: Pick<ProviderReplyRequest, "workspaceTools" | "talker" | "toolRole">): "low" | "medium" | undefined {
-  if (request.toolRole === "builder") return "low";
+export function codexTurnEffort(request: Pick<ProviderReplyRequest, "workspaceTools" | "lowEffort">): "low" | "medium" | undefined {
   if (request.workspaceTools) return "medium";
-  return request.talker ? "low" : undefined;
+  return request.lowEffort ? "low" : undefined;
 }
 
 const PICTURES_STEER_ID = "synapse-pictures-";
@@ -142,7 +139,7 @@ function buildPicturesSteerLine(callId: number | string, threadId: string, turnI
 
 /** What `thread/start` (no session) or `thread/resume` (with one) sends; a spare thread uses the same as a new one. */
 export function buildCodexThreadParams(
-  request: Pick<ProviderReplyRequest, "model" | "sessionId" | "systemPrompt" | "workingDirectory" | "workspaceTools" | "toolRole">,
+  request: Pick<ProviderReplyRequest, "model" | "sessionId" | "systemPrompt" | "workingDirectory" | "workspaceTools" | "reader">,
 ): Record<string, unknown> {
   const includeInstructions = Boolean(request.systemPrompt && (!request.sessionId || request.workspaceTools));
   return {
@@ -158,7 +155,7 @@ export function buildCodexThreadParams(
         ? { baseInstructions: `${CODEX_BOARD_TURN_RULES}\n\n${request.systemPrompt}` }
         : { developerInstructions: request.systemPrompt }
       : {}),
-    ...(request.workspaceTools && !request.sessionId ? { dynamicTools: toCodexDynamicTools(request.toolRole) } : {}),
+    ...(request.workspaceTools && !request.sessionId ? { dynamicTools: toCodexDynamicTools(request.reader) } : {}),
   };
 }
 
@@ -204,7 +201,7 @@ export function keepCodexSpareThread(
 export function createCodexAppServerHandler(
   request: Pick<
     ProviderReplyRequest,
-    "model" | "prompt" | "sessionId" | "systemPrompt" | "workingDirectory" | "workspaceTools" | "talker" | "onToolCall"
+    "model" | "prompt" | "sessionId" | "systemPrompt" | "workingDirectory" | "workspaceTools" | "lowEffort" | "onToolCall"
   >,
   keepWarm = false,
 ): (line: string, sendToStdin: (text: string) => void, closeStdin: () => void) => void {
@@ -368,7 +365,7 @@ export function streamCodexReply(request: ProviderReplyRequest): AsyncGenerator<
     command,
     args: buildCodexArgs(),
     argsForNewCli: async () => buildCodexMcpServersOffArgs(await listCodexMcpServerNames(command, request.workingDirectory)),
-    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}\0${request.workspaceTools ? `tools${request.toolRole ? `:${request.toolRole}` : ""}` : ""}\0${fingerprintWarmWorkerSetup(request.systemPrompt)}`,
+    key: `${command}\0${request.model}\0${request.workingDirectory ?? ""}\0${request.workspaceTools ? `tools` : ""}\0${fingerprintWarmWorkerSetup(request.systemPrompt)}`,
     workingDirectory: request.workingDirectory,
     sessionId: request.sessionId,
     initialStdin: buildCodexInitializeLine(Boolean(request.workspaceTools)),

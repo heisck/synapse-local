@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-15"
+  },
+  "contentHash": "386a8aaeff89de5d",
+  "knownModelFaults": [],
+  "box": {
+    "id": "mistake_check",
+    "title": "The compiler also reports your mistakes",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1d2433}.wrap{display:flex;flex-direction:column;gap:18px;justify-content:center;height:100%;padding:14px;box-sizing:border-box}.box{border-radius:12px;padding:16px 18px;background:#f4f6fb;border:2px solid #9aa6c4}.code{font-family:ui-monospace,monospace;font-size:21px;line-height:1.6}.bad{background:#fdecec;border-color:#d9534f}.msg{background:#fff4e0;border-color:#e0a44a;font-size:19px}.hl{background:#ffd6d3;border-radius:4px;padding:0 3px}.step{font-size:18px;color:#4a5a8a}</style><div class=\"wrap\"><div class=\"box\"><div class=\"step\">Program written by a person (high-level)</div><div class=\"code\">total = price *</div></div><div class=\"box msg\" data-scene=\"2\"><b>Compiler report:</b><br>line 1: the * needs a number after it, but the line ends here.</div><div class=\"box bad\" data-scene=\"3\"><div class=\"step\">Machine code is not written, because the source is broken.</div></div></div>"
+  }
+}

@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { writeFileAtomic } from "../files/write-file-atomic";
-import { workspaceToolsForRole, type ToolRole } from "./workspace-tools";
+import { workspaceToolsFor } from "./workspace-tools";
 
 const GLOBAL_TOKEN_KEY = "__synapseLocalToolExecToken__";
 const GLOBAL_MCP_DIR_KEY = "__synapseLocalEphemeralMcpDir__";
@@ -109,9 +109,9 @@ async function ensureTokenFile(): Promise<string> {
   return tokenPath;
 }
 
-/** Codex app-server `thread/start` `dynamicTools` schema adapter. */
-export function toCodexDynamicTools(role?: ToolRole) {
-  return workspaceToolsForRole(role).map((tool) => ({
+/** Codex app-server `thread/start` `dynamicTools` schema adapter; a Plan reader gets no voice-only tools. */
+export function toCodexDynamicTools(reader = false) {
+  return workspaceToolsFor(reader).map((tool) => ({
     type: "function",
     name: tool.name,
     description: tool.description,
@@ -119,17 +119,16 @@ export function toCodexDynamicTools(role?: ToolRole) {
   }));
 }
 
-/** Standard MCP `tools/list` schema adapter (shared by Claude Code & Antigravity). */
-export function toMcpToolDefinitions(role?: ToolRole) {
-  return workspaceToolsForRole(role).map((tool) => ({
+/** Standard MCP `tools/list` schema adapter (shared by Claude Code & Antigravity); a Plan reader gets no voice-only tools. */
+export function toMcpToolDefinitions(reader = false) {
+  return workspaceToolsFor(reader).map((tool) => ({
     name: tool.name,
     description: tool.description,
     inputSchema: tool.parameters,
   }));
 }
 
-/** `role` gives a voice or builder session only its own tools, and tells the tool route who calls (phase 8 decision 11). */
-export async function buildMcpServerConfig(sessionKey = "default", apiBaseUrl = "http://127.0.0.1:3000", role?: ToolRole) {
+export async function buildMcpServerConfig(sessionKey = "default", apiBaseUrl = "http://127.0.0.1:3000", reader = false) {
   const serverScript = path.join(process.cwd(), "src", "lib", "tools", "mcp-workspace-server.mjs");
   const tokenFile = await ensureTokenFile();
   return {
@@ -140,21 +139,19 @@ export async function buildMcpServerConfig(sessionKey = "default", apiBaseUrl = 
         SYNAPSE_TOOL_API_URL: apiBaseUrl,
         SYNAPSE_TOOL_TOKEN_FILE: tokenFile,
         SYNAPSE_WORKSPACE_SESSION: sessionKey,
-        SYNAPSE_MCP_TOOLS_JSON: JSON.stringify(toMcpToolDefinitions(role)),
-        ...(role ? { SYNAPSE_TOOL_ROLE: role } : {}),
+        SYNAPSE_MCP_TOOLS_JSON: JSON.stringify(toMcpToolDefinitions(reader)),
       },
     },
   };
 }
 
 /** Writes an ephemeral session-only MCP config JSON inside a private user-cache dir for Claude Code. */
-export async function writeEphemeralMcpConfig(sessionKey = "default", apiBaseUrl = "http://127.0.0.1:3000", role?: ToolRole): Promise<string> {
+export async function writeEphemeralMcpConfig(sessionKey = "default", apiBaseUrl = "http://127.0.0.1:3000", reader = false): Promise<string> {
   const dir = await ensurePrivateRuntimeDir();
-  // One file per role: the voice and the builder of one session run at once with different tools.
   // The hash keeps keys apart that read the same once cleaned ("a.b" and "a_b"), so no session gets another's tools.
   const keyHash = createHash("sha256").update(sessionKey).digest("hex").slice(0, 12);
-  const filePath = path.join(dir, `mcp-${sessionKey.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60)}-${keyHash}${role ? `-${role}` : ""}.json`);
-  const servers = await buildMcpServerConfig(sessionKey, apiBaseUrl, role);
+  const filePath = path.join(dir, `mcp-${sessionKey.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60)}-${keyHash}.json`);
+  const servers = await buildMcpServerConfig(sessionKey, apiBaseUrl, reader);
   await fs.writeFile(filePath, JSON.stringify({ mcpServers: servers }), {
     encoding: "utf-8",
     mode: 0o600,

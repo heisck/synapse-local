@@ -18,20 +18,3 @@ export function sseStream(events: Array<{ event: string; data: unknown }>, signa
     },
   });
 }
-
-/** A provider reply the test writes event by event, as a model still building. Aborting `signal` errors it. */
-export function liveReply(signal?: AbortSignal | null) {
-  let controller!: ReadableStreamDefaultController<Uint8Array>;
-  const state = { aborted: false };
-  const stream = new ReadableStream<Uint8Array>({ start(c) { controller = c; } });
-  signal?.addEventListener("abort", () => {
-    state.aborted = true;
-    try { controller.error(new DOMException("Aborted", "AbortError")); } catch { /* already closed */ }
-  }, { once: true });
-  return {
-    stream,
-    state,
-    send: (event: string, data: unknown) => controller.enqueue(sseEvent(event, data)),
-    end: () => controller.close(),
-  };
-}

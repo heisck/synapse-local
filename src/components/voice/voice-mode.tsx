@@ -34,17 +34,13 @@ import { CanvasBoard } from "@/components/workspace/canvas-board";
 import { measureBoardForModel } from "@/lib/workspace/measure-board-for-model";
 import { useBuildCurtain } from "@/components/workspace/use-build-curtain";
 import { EMPTY_CANVAS, isCanvasActive, syncSlideElement, type CanvasState } from "@/lib/workspace/canvas-state";
-import { takeReadyBuilderBoard, type BuilderBoard } from "@/lib/voice/take-ready-builder-board";
 import { POINT_GLOW_MS, findBoxesToPointAt } from "@/lib/workspace/find-boxes-to-point-at";
 import type { NormalizedBox } from "@/lib/documents/document-types";
 import { measureWorkspaceScene, waitForCanvasMedia } from "@/lib/tools/measure-workspace-scene";
-import type { PartPlan, WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
+import type { WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
 import { KEEP_TEACHING_PROMPT, STALLED_LESSON_PROMPT } from "@/lib/tools/lesson-pacing";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 import { readServerSentEvents } from "@/lib/conversation/read-server-sent-events";
-import { describeBuilderTask, pickTalkerModel } from "@/lib/conversation/pick-talker-model";
-import { describePartsForBuilder } from "@/lib/conversation/describe-parts-for-builder";
-import { briefKeepsBuild, describeAsideForTalker, describeAsidesForBuilder, type BuildAside } from "@/lib/conversation/talk-while-building";
 import type { ProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import {
   DEFAULT_SPEECH_ENGINE,
@@ -95,6 +91,7 @@ import {
   subscribeVoiceScreen,
 } from "@/lib/voice/voice-screen";
 import { usePushToTalk } from "@/hooks/use-push-to-talk";
+import { noteHowLearnerAnswered, type LearnerInputVia } from "@/lib/conversation/note-how-learner-answered";
 import {
   VoiceControls,
   VoiceMascot,
@@ -108,24 +105,6 @@ import {
 const TURN_DEADLINE_MS = 120_000;
 /** A new widget's page usually loads well under this; the measurement waits for it so it can list its commands. */
 const WIDGET_MEASURE_WAIT_MS = 1_500;
-/** The talker's conversation id per workspace and provider (decision 16), so a page reload keeps its memory. */
-const TALKER_SESSION_KEY_PREFIX = "synapse-local-talker-session:";
-function readStoredTalkerSession(key: string): string | undefined {
-  try {
-    return window.localStorage.getItem(key) ?? undefined;
-  } catch (error) {
-    console.warn("[voice-mode] could not read the talker's conversation id", error);
-    return undefined;
-  }
-}
-function storeTalkerSession(key: string, id: string): void {
-  try {
-    window.localStorage.setItem(key, id);
-  } catch (error) {
-    console.warn("[voice-mode] could not save the talker's conversation id", error);
-  }
-}
-
 const MAX_SAVED_TURNS = 50;
 /** Decision 48: lesson turns started by keep_teaching in a row before voice mode waits for the learner. */
 export const MAX_KEPT_GOING_TURNS = 12;
@@ -241,8 +220,6 @@ function keptGoingLimit(): number {
 /** What the learner sees as their line for a lesson turn the page started (the model gets KEEP_TEACHING_PROMPT). */
 const KEPT_GOING_SHOWN = "(going on with the lesson)";
 const CONTROL_TICK_MS = 50;
-/** How long the build's words wait for the learner who talked over the voice to finish speaking (chunk 34). */
-const LEARNER_FLOOR_MS = 12_000;
 /** States where the tutor is waiting for the learner, so a click in a box can start a turn. */
 const TUTOR_IDLE_STATES: ReadonlySet<OrbState> = new Set(["listening", "error"]);
 
@@ -282,8 +259,7 @@ interface VoiceModeProps {
   onWorkstationPageChange?: (page: number) => void;
   origin: string;
   helperProbe: HelperProbe;
-  /** partsMode: the reply style the session was started in; the page keeps one session per style (phase 8 review). */
-  onSessionIdChange?: (sessionId: string, style: { partsMode: boolean }) => void;
+  onSessionIdChange?: (sessionId: string) => void;
   onTurnComplete?: (turn: { userText: string; assistantText: string; shown: string }) => void;
   onClose: () => void;
   /** Opens the workstation navigation, which stays hidden during voice until asked for. Clicking the mascot calls it. */
@@ -339,8 +315,6 @@ export function VoiceMode({
   const [live] = useState(createLiveCaptionStore);
   const hasReplyText = useStoreValue(live, (caption) => caption.text !== "");
   const [shown, setShown] = useState("");
-  /** Fast replies: the learner's model is building the screen after the talker answered. */
-  const [building, setBuilding] = useState(false);
   const historyKey = historyKeyFor(activeWorkstation?.id);
   // liveSaved: the latest turn is already in `turns` while its caption is still on screen.
   const [saved, setSaved] = useState(() => ({ key: historyKey, turns: readLocalTurns(historyKey), liveSaved: false }));
@@ -360,6 +334,9 @@ export function VoiceMode({
   const [menuOpen, setMenuOpen] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [speechWarning, setSpeechWarning] = useState<string | null>(null);
+  /** The tutor asked for a typed answer (open_typing_box); serial opens the box again for the next ask. */
+  const [typingAsk, setTypingAsk] = useState<{ hint?: string; serial: number } | null>(null);
+  const typingAskSerial = useRef(0);
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [along, setAlong] = useState<ReadAlong | null>(null);
   const [viewerVisible, setViewerVisible] = useState(Boolean(activeWorkstation));
@@ -378,8 +355,6 @@ export function VoiceMode({
   const [focusBox, setFocusBox] = useState<NormalizedBox | null>(null);
   const [screenSharingEnabled, setScreenSharingEnabled] = useState(false);
   const [canvas, setCanvas] = useState<CanvasState>(EMPTY_CANVAS);
-  /** Parts the builder made that the voice has not reached yet (phase 8 decision 11). */
-  const [waitingParts, setWaitingParts] = useState<ReadonlySet<string>>(() => new Set());
   // The canvas as last set, read inside a turn; and a board the model emptied mid-turn, shown only once the turn ends.
   const canvasNowRef = useRef(canvas);
   useLayoutEffect(() => { canvasNowRef.current = canvas; }, [canvas]);
@@ -402,8 +377,7 @@ export function VoiceMode({
   // The curtain covers only a board with boxes; over an empty one the pill still says a build is on its way (review).
   const waiting = playback === "ready" && state === "speaking" ? lessonWait : null;
   const floatingActivity = waiting ? (waiting === "long" ? "Still waiting for the tutor" : "Preparing the next part…")
-    : curtainUp && canvasActive ? null : building
-    ? "Putting it on screen…"
+    : curtainUp && canvasActive ? null
     : canvasActive && (state === "transcribing" || state === "thinking") ? STATE_LABEL[state] : null;
 
   const mounted = useSyncExternalStore(subscribeNoop, () => true, () => false);
@@ -456,18 +430,7 @@ export function VoiceMode({
   const menuRef = useRef<HTMLDivElement>(null);
   const turnRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
-  /**
-   * Chunk 34: the running turn while it builds out of sight. `quiet`: building with the voice silent, so the learner's
-   * words go to the talker and the build goes on. `answering`: the talker is answering them; `hush` stops only that.
-   */
-  const asideRef = useRef<{
-    quiet: () => boolean; answering: () => boolean; hush: () => void; cut: () => boolean; settle: () => void; ask: (words: string) => void;
-  } | null>(null);
-  /** What the learner said during builds and what the voice answered, told to the learner's model on its next turn. */
-  const asidesRef = useRef<BuildAside[]>([]);
   const queueRef = useRef<PcmQueue | null>(null);
-  /** Speech chunks taken from a feed whose audio is still being made (not yet in the queue). */
-  const speechInFlightRef = useRef(0);
   const vadRef = useRef<VadHandle | null>(null);
   const micRef = useRef<Promise<MediaStream> | null>(null);
   const stateRef = useRef<OrbState>("connecting");
@@ -478,13 +441,6 @@ export function VoiceMode({
   const tutorStoppedAtRef = useRef(0);
   const timingRef = useRef<ReadTiming | null>(null);
   const sessionIdRef = useRef<string | undefined>(sessionId);
-  /** The talker's own conversation (decision 16), separate from the builder's; kept while voice mode is open. */
-  const talkerSessionRef = useRef<string | undefined>(undefined);
-  /**
-   * The parts builder's own conversation (phase 8 decision 11), separate from the voice's; kept while voice mode is
-   * open, for the provider and model that started it: another provider cannot resume it (phase 8 review).
-   */
-  const partsBuilderSessionRef = useRef<{ key: string; id: string } | undefined>(undefined);
   /** How long this provider and model took to speak again after a keep_teaching answer (learn-keep-teaching-lead). */
   const replyTimesRef = useRef<{ key: string; seconds: number[] }>({ key: "", seconds: [] });
 
@@ -622,96 +578,88 @@ export function VoiceMode({
           continue;
         }
         // Words taken but not yet playing: the voice is not idle (chunk 34 lets the learner talk only when it is).
-        speechInFlightRef.current += 1;
-        try {
-          const upTo = feed.takenUpTo;
-          const pace = readVoiceScreen().pace;
-          const units = unchunked ? [] : pace === "original" ? splitSpeechUnits(text) : lessonSpeechUnits(text);
-          const pieces = unchunked ? [text] : units;
-          if (!timing || pieces.length === 0) {
-            onChunkScheduled?.(upTo, queue.scheduledEnd);
-            continue;
-          }
-
-          const first = timing.pieces.length;
-          timing.pieces.push(...pieces);
-          setAlong(readAlongOf(timing.pieces));
-
-          const marked = { next: -1 };
-          let current = first;
-          const skips = feed.skips;
-          const stream = await helperSpeechStream(text, {
-            engine: activeEngine,
-            pace,
-            voice: activeVoice,
-            origin: activeOrigin,
-            fetchImpl: activeFetch,
-            signal: controller.signal,
-            ...(unchunked
-              ? {}
-              : {
-                  units,
-                  onUnit: (unit) => {
-                    if (unit < units.length) marked.next = first + unit;
-                  },
-                }),
-          });
-
-          // Phase 8: per-chunk timing, so a late "talk on" answer can be traced to slow speech synthesis (the voice
-          // running dry mid-chunk) rather than guessed at.
-          const synthStart = performance.now();
-          let audioS = 0;
-          let dryS = 0;
-          let waitedS = 0;
-          for await (const chunk of stream.chunks) {
-            if (token !== turnRef.current || controller.signal.aborted) return;
-            // The learner talked over these words during a build: they are dropped, the rest of the reply goes on.
-            if (feed.skips !== skips) break;
-            // Quiet before this chunk's first sound is the voice waiting for words; quiet after it is synthesis too slow.
-            const quietS = started ? Math.max(0, queue.currentTime - queue.scheduledEnd) : 0;
-            if (quietS >= 3) setLessonWait(null);
-            if (audioS === 0) waitedS = quietS;
-            else dryS += quietS;
-            const unitStart = marked.next >= 0 ? marked.next : audioS === 0 ? first : -1;
-            audioS += chunk.length / stream.sampleRate;
-            const breath = unitStart > 0 ? lessonBreathSeconds(timing.pieces[unitStart - 1], pace) : 0;
-            queue.enqueue(chunk, stream.sampleRate, breath);
-            const at = queue.scheduledEnd - chunk.length / stream.sampleRate;
-            if (marked.next >= 0) {
-              const previous = timing.marks[current];
-              if (previous && current !== marked.next) previous.end = at;
-              current = marked.next;
-              marked.next = -1;
-              timing.marks[current] = { start: at, end: null };
-            } else if (!timing.marks[current]) {
-              timing.marks[current] = {
-                start: at,
-                end: null,
-                through: first + pieces.length - 1,
-              };
-            }
-            addVoicedSpans((timing.voiced[current] ??= []), chunk, stream.sampleRate, at);
-            if (!started) {
-              started = true;
-              onFirstAudio();
-            }
-            if (stateRef.current !== "speaking") setVoiceState("speaking");
-          }
-          const mark = timing.marks[current];
-          if (mark) mark.end = queue.scheduledEnd;
-          console.info("[Speech] chunk queued", {
-            upTo,
-            chars: text.length,
-            audioS: Number(audioS.toFixed(2)),
-            synthMs: Math.round(performance.now() - synthStart),
-            aheadS: Number((queue.scheduledEnd - queue.currentTime).toFixed(2)),
-            waitedS: Number(waitedS.toFixed(2)),
-            dryS: Number(dryS.toFixed(2)),
-          });
+        const upTo = feed.takenUpTo;
+        const pace = readVoiceScreen().pace;
+        const units = unchunked ? [] : pace === "original" ? splitSpeechUnits(text) : lessonSpeechUnits(text);
+        const pieces = unchunked ? [text] : units;
+        if (!timing || pieces.length === 0) {
           onChunkScheduled?.(upTo, queue.scheduledEnd);
-        } finally {
-          speechInFlightRef.current -= 1;
+          continue;
         }
+        const first = timing.pieces.length;
+        timing.pieces.push(...pieces);
+        setAlong(readAlongOf(timing.pieces));
+        const marked = { next: -1 };
+        let current = first;
+        const skips = feed.skips;
+        const stream = await helperSpeechStream(text, {
+          engine: activeEngine,
+          pace,
+          voice: activeVoice,
+          origin: activeOrigin,
+          fetchImpl: activeFetch,
+          signal: controller.signal,
+          ...(unchunked
+            ? {}
+            : {
+                units,
+                onUnit: (unit) => {
+                  if (unit < units.length) marked.next = first + unit;
+                },
+              }),
+        });
+        // Phase 8: per-chunk timing, so a late "talk on" answer can be traced to slow speech synthesis (the voice
+        // running dry mid-chunk) rather than guessed at.
+        const synthStart = performance.now();
+        let audioS = 0;
+        let dryS = 0;
+        let waitedS = 0;
+        for await (const chunk of stream.chunks) {
+          if (token !== turnRef.current || controller.signal.aborted) return;
+          // The learner talked over these words during a build: they are dropped, the rest of the reply goes on.
+          if (feed.skips !== skips) break;
+          // Quiet before this chunk's first sound is the voice waiting for words; quiet after it is synthesis too slow.
+          const quietS = started ? Math.max(0, queue.currentTime - queue.scheduledEnd) : 0;
+          if (quietS >= 3) setLessonWait(null);
+          if (audioS === 0) waitedS = quietS;
+          else dryS += quietS;
+          const unitStart = marked.next >= 0 ? marked.next : audioS === 0 ? first : -1;
+          audioS += chunk.length / stream.sampleRate;
+          const breath = unitStart > 0 ? lessonBreathSeconds(timing.pieces[unitStart - 1], pace) : 0;
+          queue.enqueue(chunk, stream.sampleRate, breath);
+          const at = queue.scheduledEnd - chunk.length / stream.sampleRate;
+          if (marked.next >= 0) {
+            const previous = timing.marks[current];
+            if (previous && current !== marked.next) previous.end = at;
+            current = marked.next;
+            marked.next = -1;
+            timing.marks[current] = { start: at, end: null };
+          } else if (!timing.marks[current]) {
+            timing.marks[current] = {
+              start: at,
+              end: null,
+              through: first + pieces.length - 1,
+            };
+          }
+          addVoicedSpans((timing.voiced[current] ??= []), chunk, stream.sampleRate, at);
+          if (!started) {
+            started = true;
+            onFirstAudio();
+          }
+          if (stateRef.current !== "speaking") setVoiceState("speaking");
+        }
+        const mark = timing.marks[current];
+        if (mark) mark.end = queue.scheduledEnd;
+        console.info("[Speech] chunk queued", {
+          upTo,
+          chars: text.length,
+          audioS: Number(audioS.toFixed(2)),
+          synthMs: Math.round(performance.now() - synthStart),
+          aheadS: Number((queue.scheduledEnd - queue.currentTime).toFixed(2)),
+          waitedS: Number(waitedS.toFixed(2)),
+          dryS: Number(dryS.toFixed(2)),
+        });
+        onChunkScheduled?.(upTo, queue.scheduledEnd);
       }
 
       await queue.drained(controller.signal);
@@ -720,9 +668,11 @@ export function VoiceMode({
   );
 
   const runTurn = useCallback(
-    /** shownAs: what the learner sees for this turn, when the model gets more (a box event's "Not spoken" note). */
-    /** builderTask: the prompt for the learner's model when the talker already answered (chunk 34). */
-    async (userText: string, shownAs: string = userText, keptGoing = false, builderTask?: string, fromMic = false) => {
+    /**
+     * shownAs: what the learner sees for this turn, when the model gets more (a box event's "Not spoken" note).
+     * via: how the learner's own words arrived; none for the app's buttons and its own turns.
+     */
+    async (userText: string, shownAs: string = userText, keptGoing = false, via?: LearnerInputVia) => {
       const {
         providerId: activeProvider,
         model: activeModel,
@@ -737,10 +687,12 @@ export function VoiceMode({
       }
 
       const token = ++turnRef.current;
-      // The learner spoke or acted: keep_teaching's count starts again.
+      // The learner spoke or acted: keep_teaching's count starts again, and a Type box the tutor
+      // opened for an earlier question closes (an answer said out loud still answers it).
       if (!keptGoing) {
         keptGoingRef.current = 0;
         stalledTurnsRef.current = 0;
+        setTypingAsk(null);
       }
       abortRef.current?.abort();
       const controller = new AbortController();
@@ -833,40 +785,8 @@ export function VoiceMode({
       const waitLead = () => pickKeepTeachingLead(replyTimesRef.current.seconds);
       /** When keep_teaching was told the voice caught up; cleared by the model's next spoken words. */
       let answeredKeepTeachingAt: number | null = null;
-      // Chunk 34: a put_elements call being written (or the fast builder running) is a build the learner may talk over.
-      let drafting = false;
-      let inBuilder = false;
-      // One model speaks and builds: once it has spoken and its voice ran out while the reply goes on, it is building
-      // (a put_elements call arrives whole, only after it is written; Haiku live check).
-      let inReply = false;
-      // The talker's brief asked for something new: the rest of this reply is dropped while the new turn starts.
-      let superseded = false;
-      let asideBusy: Promise<void> | null = null;
-      // The builder's words that arrive while the talker answers; spoken after it.
-      let heldText = "";
-      // Open from the moment the learner talks over the voice during a build until their words are answered.
-      let floor: { closed: Promise<void>; close: () => void } | null = null;
-      // Phase 8 decision 11: the voice plans parts and a builder session builds them over a second stream. A part the
-      // builder changed stays unseen until the voice reaches its show_part. Each board change carries the server's
-      // order (version): a builder board waits behind an earlier voice change still held for speech, so that change does
-      // not show early, and a board older than the one shown is dropped.
-      let partsMode = false;
-      let builderRuns: Promise<void> = Promise.resolve();
-      const unreleased = new Set<string>();
-      /** Parts whose show_part arrived: they release at the voice's place, even if that comes after the reply ends. */
-      const showCalled = new Set<string>();
-      const builtThisTurn = new Set<string>();
-      const heldVoiceVersions = new Set<number>();
       let shownVersion = 0;
-      let builderStash: BuilderBoard[] = [];
-      const showWaiting = () => setWaitingParts(new Set([...unreleased].filter((id) => builtThisTurn.has(id))));
-      const releasePart = (id: string, why: string) => {
-        if (!unreleased.delete(id)) return;
-        console.info("[Parts] released", { id, why, built: builtThisTurn.has(id) });
-        showWaiting();
-        if (builtThisTurn.has(id)) pointAtBoxes([id], "landed");
-      };
-      const spokenAt = () => feed.caption.spoken.trimEnd().length + heldText.length;
+      const spokenAt = () => feed.caption.spoken.trimEnd().length;
       // Phase 7 chunk 1: a held change also cuts the speech there, so it fires as the voice reaches it, not when a long
       // speech chunk that ran on past it ends.
       const holdForVoice = (at: number, run: () => void, box?: string, lead?: number) => {
@@ -894,16 +814,10 @@ export function VoiceMode({
 
       try {
         const activeWs = configRef.current.activeWorkstation;
-        // Recognition can turn a course term into a homophone. Only the speaking model needs this context.
-        const question = fromMic && activeWs
-          ? userText + `\n\n(Not spoken: transcribed from audio. The learner is studying ${JSON.stringify(activeWs.name)}, page ${viewerPageRef.current}. Interpret their question in that subject. Prefer a same-sounding term from the document title or slide over an unrelated dictionary meaning, even if an earlier answer used the wrong spelling. If still ambiguous, ask briefly.)`
+        const question = via
+          ? noteHowLearnerAnswered(userText, via, activeWs ? { name: activeWs.name, page: viewerPageRef.current } : undefined)
           : userText;
-        partsMode = Boolean(activeWs) && readVoiceScreen().partsMode;
-        // The voice's conversation for this turn's reply style, fixed for the turn: a Codex thread gets its tools only
-        // when it starts, so a session started in one style is never resumed in the other (phase 8 review). A style
-        // switch mid-turn changes the page's session for the next turn, not this one.
         let voiceSession = sessionIdRef.current;
-        const turnPartsMode = partsMode;
         const measureView = () => {
           const scene = activeWs ? measureWorkspaceScene("") : null;
           const geometry = scene?.status === "measured" && scene.documentSize ? {
@@ -922,7 +836,6 @@ export function VoiceMode({
         let measured = turnStartView.measured;
         const quizAfterTopic = readVoiceScreen().offerQuiz;
         const workspaceSessionKey = activeWs ? configRef.current.workspaceSessionKey || activeWs.id : "";
-        // Read when each request is sent: the learner may switch Slides off while the talker answers (review).
         const workspaceFieldsNow = () => activeWs
           ? {
               workspaceTools: true,
@@ -933,16 +846,12 @@ export function VoiceMode({
                 mode: geometry?.mode ?? "fit", zoom: geometry?.zoom ?? 1, ...((board) => (board ? { board } : {}))(boardNow()) },
             }
           : {};
-        // An aside runs while the builder's reply changes the screen, so it sends no view: the turn-start page and
-        // Slides switch would overwrite the live session and undo a mid-reply change (review).
-        const asideWorkspaceFields = activeWs ? { workspaceTools: true, workspaceSessionKey } : {};
-        const builderSession = (id: string) => {
+        const onSession = (id: string) => {
           voiceSession = id;
           sessionIdRef.current = id;
-          notifySession?.(id, { partsMode: turnPartsMode });
+          notifySession?.(id);
         };
-        /** Streams one provider reply into this turn's speech and screen; returns a talker's brief, if it sent one. */
-        const streamReply = async (body: Record<string, unknown>, onSession: (id: string) => void, fromBuilder = false): Promise<string | null> => {
+        const streamReply = async (body: Record<string, unknown>) => {
           const response = await activeFetch("/api/conversation/stream", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -960,26 +869,18 @@ export function VoiceMode({
           }
 
           let streamError: string | null = null;
-          let brief: string | null = null;
           for await (const sse of readServerSentEvents(response.body)) {
             if (controller.signal.aborted || token !== turnRef.current) break;
-            if (superseded) continue;
             const payload = JSON.parse(sse.data) as {
               text?: unknown;
               sessionId?: unknown;
               message?: unknown;
               type?: unknown;
-              brief?: unknown;
             };
             if (sse.event === "tool" && typeof payload.type === "string") {
               armDeadline();
               const cmd = payload as unknown as WorkspaceUiCommand;
-              // The builder's own events: its boards, its screen checks; nothing it does ends or continues the lesson.
-              if (fromBuilder && cmd.type !== "inspect_scene") {
-                onBuilderCommand(cmd);
-                continue;
-              }
-              if (replyEnded && !fromBuilder) {
+              if (replyEnded) {
                 // The server refuses tool calls after keep_teaching ended the reply, but the board previews of a refused
                 // put_elements still stream; they must neither stop the lesson going on nor raise the curtain (review).
                 console.info("[voice-mode] keep_teaching ended the reply: dropped a tool event after it", { type: cmd.type });
@@ -987,7 +888,7 @@ export function VoiceMode({
               }
               // Only a reply that ends at keep_teaching goes on by itself: after a waited call the model may close the
               // lesson or ask a question (review: Haiku closed after slide 53 and a kept turn still started).
-              if (cmd.type !== "keep_teaching" && !fromBuilder) keepGoing = false;
+              if (cmd.type !== "keep_teaching") keepGoing = false;
               if (cmd.type === "show_page" || cmd.type === "set_canvas" || cmd.type === "control_element") taughtTheDocument = true;
               if (cmd.type === "inspect_scene") {
                 await nextPaint();
@@ -995,7 +896,7 @@ export function VoiceMode({
                 await Promise.all([waitForCanvasMedia(), waitForLiveWidgetsReady(WIDGET_MEASURE_WAIT_MS)]);
                 const result = await activeFetch("/api/workspace/scene", {
                   method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-                  body: JSON.stringify({ requestId: cmd.requestId, scene: { ...measureWorkspaceScene(cmd.targetId), ...((fromBuilder ? builderStash.length > 0 : viewerHeld > 0 || canvasHeld > 0) ? { heldForVoice: true } : {}) } }),
+                  body: JSON.stringify({ requestId: cmd.requestId, scene: { ...measureWorkspaceScene(cmd.targetId), ...((viewerHeld > 0 || canvasHeld > 0) ? { heldForVoice: true } : {}) } }),
                 });
                 if (!result.ok) console.warn("[WorkspaceScene] measurement expired", { status: result.status });
               } else if (cmd.type === "show_page" || cmd.type === "hide_page" || cmd.type === "set_viewport") {
@@ -1044,18 +945,16 @@ export function VoiceMode({
               } else if (cmd.type === "set_screen_sharing") {
                 setScreenSharingEnabled(cmd.enabled);
               } else if (cmd.type === "preview_canvas" || cmd.type === "set_canvas") {
-                drafting = cmd.type === "preview_canvas" && Boolean(cmd.canvas);
                 const applyCanvas = () => {
                   // A stopped turn's held previews are flushed: a call cut off after its start must not raise the curtain (review).
                   if (cmd.type === "preview_canvas") return controller.signal.aborted || token !== turnRef.current ? undefined : curtainComposing(Boolean(cmd.canvas));
                   const before = canvasNowRef.current;
                   if (cmd.version !== undefined && cmd.version < shownVersion) {
-                    console.info("[Parts] dropped a board change older than the one shown", { version: cmd.version, shownVersion });
+                    console.info("[WorkspaceCanvas] dropped a board change older than the one shown", { version: cmd.version, shownVersion });
                     return;
                   }
                   shownVersion = cmd.version ?? shownVersion;
-                  // With parts, the voice clears the board for the next topic on purpose; the builder fills it.
-                  if (!partsMode && !isCanvasActive(cmd.canvas) && isCanvasActive(before)) {
+                  if (!isCanvasActive(cmd.canvas) && isCanvasActive(before)) {
                     // Hiding everything before the next part is built: the last boxes stay until new ones come or the turn ends.
                     heldEmptyRef.current = { canvas: cmd.canvas, over: before };
                     curtainComposing(false);
@@ -1079,50 +978,10 @@ export function VoiceMode({
                 const at = spokenAt();
                 if (cmd.type === "set_canvas" && (controls.pending > 0 || at > feed.takenUpTo || audioNow() < aheadUntil)) console.info("[WorkspaceCanvas] board change held for speech", { at });
                 canvasHeld += 1;
-                const version = cmd.type === "set_canvas" ? cmd.version : undefined;
-                if (version !== undefined) heldVoiceVersions.add(version);
                 holdForVoice(at, () => {
                   canvasHeld -= 1;
-                  if (version !== undefined) heldVoiceVersions.delete(version);
                   applyCanvas();
-                  applyBuilderStash();
                 });
-              } else if (cmd.type === "build_parts") {
-                taughtTheDocument = true;
-                // A shown part planned again is rebuilt and needs its own show_part (the server allows it): the old
-                // show and build must not release or hold the new box (phase 8 review).
-                cmd.parts.forEach((part) => {
-                  unreleased.add(part.id);
-                  showCalled.delete(part.id);
-                  builtThisTurn.delete(part.id);
-                });
-                // Read now, not when the queued builder starts: a chained lesson reply changes both meanwhile (review).
-                const brief = { voiceSaid: fullText.slice(replyStart), continued: replyKeptGoing };
-                console.info("[Parts] the voice planned parts; starting the builder", { ids: cmd.parts.map((part) => part.id) });
-                builderRuns = builderRuns.then(() => runBuilder(cmd.parts, brief));
-              } else if (cmd.type === "part_waiting") {
-                // show_part is waiting for the builder and the voice's model writes nothing meanwhile. Answer as the
-                // voice's speech nears its end, like keep_teaching, so it talks on instead of going quiet (p1l eval).
-                feed.push("\n");
-                startSpeaking();
-                const at = spokenAt();
-                const { id, requestId } = cmd;
-                holdForVoice(at, () => {
-                  const interrupted = controller.signal.aborted || token !== turnRef.current;
-                  void activeFetch("/api/workspace/scene", {
-                    method: "POST", headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ requestId, scene: { status: interrupted ? "interrupted" : "voice_needs_words" } }),
-                  }).then((answer) => {
-                    // 409: the part was built first and show_part already answered; nothing is wrong.
-                    if (answer.ok) console.info("[Parts] the voice was running out of words; show_part told it to talk on", { id, at });
-                    else if (answer.status !== 409) console.warn("[Parts] could not end show_part's wait", { id, status: answer.status });
-                  }).catch((error: unknown) => console.warn("[Parts] could not end show_part's wait", { id, error }));
-                }, undefined, pickKeepTeachingLead(replyTimesRef.current.seconds, "box"));
-              } else if (cmd.type === "show_part") {
-                // The server answers show_part once the part is built (or after its timeout): release it as the voice gets there.
-                showCalled.add(cmd.id);
-                const at = spokenAt();
-                holdForVoice(at, () => releasePart(cmd.id, "the voice reached it"));
               } else if (cmd.type === "end_session") {
                 endRequested = true;
                 saidBeforeEnd = fullText.slice(replyStart).trim().length > 0;
@@ -1159,6 +1018,18 @@ export function VoiceMode({
                     }).catch((error: unknown) => console.warn("[voice-mode] keep_teaching: could not tell the tool the voice caught up", error));
                   }, undefined, lead);
                 }
+              } else if (cmd.type === "open_typing_box") {
+                // The box opens as the voice finishes asking, like a teacher handing over the pen.
+                const at = spokenAt();
+                holdForVoice(at, () => {
+                  // A stopped turn flushes what it held; its question was never finished, so no box.
+                  if (controller.signal.aborted || token !== turnRef.current) {
+                    console.info("[voice-mode] typing box dropped: its turn was stopped", { at });
+                    return;
+                  }
+                  console.info("[voice-mode] typing box opened for an answer", { at, hint: cmd.hint ?? "" });
+                  setTypingAsk({ hint: cmd.hint, serial: ++typingAskSerial.current });
+                });
               } else if (cmd.type === "control_element") {
                 const at = spokenAt();
                 console.info("[WidgetControl] held for speech", { id: cmd.id, at });
@@ -1170,11 +1041,6 @@ export function VoiceMode({
               }
             } else if (sse.event === "text" && typeof payload.text === "string") {
               armDeadline();
-              // The builder is never heard (decision 11).
-              if (fromBuilder) {
-                builderChars += payload.text.length;
-                continue;
-              }
               if (replyEnded) {
                 if (payload.text.trim()) console.info("[voice-mode] keep_teaching ended the reply: dropped words after it", { chars: payload.text.length });
                 continue;
@@ -1191,16 +1057,10 @@ export function VoiceMode({
                 continue;
               }
               fullText += payload.text;
-              if (asideBusy || floor) {
-                heldText += payload.text;
-                continue;
-              }
               feed.push(payload.text);
               live.setText(feed.caption.spoken);
               setShown(feed.caption.shown);
               if (!unchunked) startSpeaking();
-            } else if (sse.event === "brief") {
-              brief = typeof payload.brief === "string" ? payload.brief : null;
             } else if (sse.event === "done" && typeof payload.sessionId === "string") {
               onSession(payload.sessionId);
             } else if (sse.event === "error") {
@@ -1208,238 +1068,8 @@ export function VoiceMode({
             }
           }
           if (streamError) throw new Error(streamError);
-          return brief;
         };
 
-        let builderChars = 0;
-        /** A builder board applies at once unless an earlier voice change is still held for speech (decision 11). */
-        const applyBuilderCanvas = (next: CanvasState, version: number) => {
-          const before = canvasNowRef.current;
-          next.elements.forEach((element) => {
-            if (!unreleased.has(element.id)) return;
-            const old = before.elements.find((each) => each.id === element.id);
-            if (!old || JSON.stringify({ ...old, cell: undefined }) !== JSON.stringify({ ...element, cell: undefined })) builtThisTurn.add(element.id);
-          });
-          shownVersion = version;
-          showWaiting();
-          canvasNowRef.current = next;
-          heldEmptyRef.current = null;
-          setCanvas(next);
-          console.info("[Parts] builder board applied", { version, waiting: [...unreleased].filter((id) => builtThisTurn.has(id)) });
-        };
-        const applyBuilderStash = () => {
-          const { ready, waiting } = takeReadyBuilderBoard(builderStash, heldVoiceVersions);
-          builderStash = waiting;
-          if (!ready || ready.version < shownVersion) return;
-          applyBuilderCanvas(ready.canvas, ready.version);
-        };
-        const onBuilderCommand = (cmd: WorkspaceUiCommand) => {
-          if (cmd.type !== "set_canvas") {
-            // Previews would raise the curtain over what the voice is showing; other tools are not the builder's.
-            if (cmd.type !== "preview_canvas") console.info("[Parts] ignored a builder event", { type: cmd.type });
-            return;
-          }
-          const version = cmd.version ?? shownVersion;
-          if (version < shownVersion) {
-            console.info("[Parts] dropped a builder board older than the one shown", { version, shownVersion });
-            return;
-          }
-          if ([...heldVoiceVersions].some((held) => held < version)) {
-            console.info("[Parts] builder board waits for an earlier voice change", { version });
-            builderStash = [...builderStash, { canvas: cmd.canvas, version }];
-            return;
-          }
-          applyBuilderCanvas(cmd.canvas, version);
-        };
-        const runBuilder = async (parts: PartPlan[], brief: { voiceSaid: string; continued: boolean }) => {
-          if (controller.signal.aborted || token !== turnRef.current) return;
-          const startedAt = performance.now();
-          const ids = parts.map((part) => part.id);
-          const builderKey = `${activeProvider}:${activeModel.trim()}`;
-          const saved = partsBuilderSessionRef.current;
-          if (saved && saved.key !== builderKey) console.info("[Parts] the provider or model changed; the builder starts a new conversation", { from: saved.key, to: builderKey });
-          const builderSessionId = saved?.key === builderKey ? saved.id : undefined;
-          try {
-            await streamReply({
-              providerId: activeProvider, model: activeModel.trim(), role: "builder", quizAfterTopic,
-              // No page geometry: the builder lays out boxes, and the turn-start page JSON was stale by then. It gets
-              // the board read-only instead, never as a view that could move the learner's place (aside, review).
-              // A turn the page started (keptGoing) has the lesson prompt as its userText, not learner words.
-              prompt: describePartsForBuilder(parts, keptGoing ? "" : userText, brief.voiceSaid, brief.continued),
-              ...(builderSessionId ? { sessionId: builderSessionId } : {}), ...asideWorkspaceFields,
-              ...((board) => (board && activeWs ? { board } : {}))(measureBoardForModel()),
-            }, (id) => { partsBuilderSessionRef.current = { key: builderKey, id }; }, true);
-            console.info("[Parts] builder done", { ids, providerId: activeProvider, model: activeModel, durationMs: Math.round(performance.now() - startedAt), textChars: builderChars });
-          } catch (error) {
-            if (controller.signal.aborted || token !== turnRef.current) return;
-            console.error("[Parts] builder failed", { ids, providerId: activeProvider, model: activeModel, durationMs: Math.round(performance.now() - startedAt), error });
-          }
-        };
-
-        // Fast replies (decision 16): the small talker answers aloud at once; the learner's model builds from its brief
-        // and then speaks about what it built. Both feed the same speech queue, so the builder follows the talker.
-        const talkerModel = activeWs && readVoiceScreen().fastReplies && !partsMode ? pickTalkerModel(activeProvider) : null;
-        const talkerKey = `${TALKER_SESSION_KEY_PREFIX}${configRef.current.workspaceSessionKey || activeWs?.id || "default"}:${activeProvider}`;
-        // Chunk 34: the learner speaks while the next part is built. The talker answers at once and the build goes on,
-        // unless its brief asks for something new: then this reply stops and the learner's model gets the brief.
-        // Idle: everything written so far was said (none left to take, none being made, none still playing).
-        const voiceIdle = () => (queueRef.current?.remainingSeconds ?? 0) <= 0.05 && speechInFlightRef.current === 0
-          && !feed.caption.spoken.slice(feed.takenUpTo).trim();
-        const flushHeld = () => {
-          if (!heldText || superseded || floor) return;
-          feed.push(heldText);
-          heldText = "";
-          live.setText(feed.caption.spoken);
-          setShown(feed.caption.shown);
-          if (!unchunked) startSpeaking();
-        };
-        const closeFloor = () => {
-          const open = floor;
-          if (!open) return;
-          floor = null;
-          open.close();
-          if (!asideBusy) flushHeld();
-        };
-        const openFloor = () => {
-          if (floor) return;
-          let close!: () => void;
-          const closed = new Promise<void>((resolve) => { close = resolve; });
-          // Barge-in needs 300 ms of speech, so the words normally arrive; this only covers words that never do.
-          const timer = setTimeout(() => {
-            console.info("[voice-mode] no words came after the learner talked over the build; it goes on");
-            closeFloor();
-          }, LEARNER_FLOOR_MS);
-          floor = { closed, close: () => { clearTimeout(timer); close(); } };
-        };
-        controller.signal.addEventListener("abort", closeFloor, { once: true });
-        const stillAnswering = () => asideBusy ?? floor?.closed;
-        const buildGoing = () => drafting || inBuilder || (inReply && fullText.slice(replyStart).trim().length > 0);
-        let asideController: AbortController | null = null;
-        const askTalker = async (words: string) => {
-          if (superseded || controller.signal.aborted || token !== turnRef.current) return;
-          const asideModel = pickTalkerModel(activeProvider);
-          const startedAt = performance.now();
-          const escalate = (task: string | undefined, why: string) => {
-            superseded = true;
-            heldText = "";
-            console.info("[voice-mode] stopping the build for what the learner said", { why });
-            void runTurnRef.current(words, words, false, task);
-          };
-          if (!asideModel) return escalate(undefined, "no talker for this provider");
-          console.info("[voice-mode] the learner spoke during a build; the talker answers", { providerId: activeProvider, model: asideModel });
-          const ownController = new AbortController();
-          asideController = ownController;
-          const stopAside = () => ownController.abort();
-          controller.signal.addEventListener("abort", stopAside, { once: true });
-          const asideFeed = new SpeechFeed(unchunked ? HELPER_MAX_SPEECH_CHARS : MAX_SPEECH_CHUNK_CHARS);
-          timingRef.current ??= { pieces: [], marks: [], voiced: [] };
-          live.setHearing("");
-          setUserCaption(words);
-          const speakingAside = speakFeed(asideFeed, token, ownController, () => {
-            console.info("[voice-mode] the talker's first audio during the build", { ms: Math.round(performance.now() - startedAt) });
-          }).catch((error: unknown) => console.warn("[voice-mode] could not speak the talker's answer", error));
-          let said = "";
-          let brief: string | null = null;
-          let failed = false;
-          try {
-            const talkerSession = talkerSessionRef.current ?? readStoredTalkerSession(talkerKey);
-            const response = await activeFetch("/api/conversation/stream", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              signal: ownController.signal,
-              body: JSON.stringify({
-                providerId: activeProvider, model: asideModel, prompt: describeAsideForTalker(words), role: "talker", quizAfterTopic,
-                ...(talkerSession ? { sessionId: talkerSession } : {}), ...asideWorkspaceFields,
-              }),
-            });
-            if (!response.ok || !response.body) throw new Error(`Request failed (${response.status}).`);
-            for await (const sse of readServerSentEvents(response.body)) {
-              if (ownController.signal.aborted) break;
-              const payload = JSON.parse(sse.data) as { text?: unknown; brief?: unknown; sessionId?: unknown; message?: unknown };
-              // The talker's stream also carries the builder's screen commands (same session); this turn's own stream applies them.
-              if (sse.event === "text" && typeof payload.text === "string") {
-                said += payload.text;
-                asideFeed.push(payload.text);
-                live.setText(asideFeed.caption.spoken);
-              } else if (sse.event === "brief") {
-                brief = typeof payload.brief === "string" ? payload.brief : null;
-              } else if (sse.event === "done" && typeof payload.sessionId === "string") {
-                talkerSessionRef.current = payload.sessionId;
-                storeTalkerSession(talkerKey, payload.sessionId);
-              } else if (sse.event === "error") {
-                throw new Error(typeof payload.message === "string" ? payload.message : "Provider failed.");
-              }
-            }
-          } catch (error) {
-            if (!ownController.signal.aborted) {
-              failed = true;
-              console.error("[voice-mode] the talker could not answer during the build", { providerId: activeProvider, model: asideModel, error });
-            }
-          } finally {
-            asideFeed.finish();
-            await speakingAside;
-            controller.signal.removeEventListener("abort", stopAside);
-            if (asideController === ownController) asideController = null;
-          }
-          if (superseded || controller.signal.aborted || token !== turnRef.current) return;
-          if (ownController.signal.aborted) {
-            console.info("[voice-mode] the learner cut the talker short; the build goes on");
-            return;
-          }
-          if (failed || !said.trim()) return escalate(undefined, "the talker gave no answer");
-          if (!briefKeepsBuild(brief)) return escalate(describeBuilderTask(words, said, brief ?? ""), "the brief asks for something new");
-          asidesRef.current.push({ words, said });
-          console.info("[voice-mode] the talker answered; the build goes on", { ms: Math.round(performance.now() - startedAt) });
-        };
-        const aside = {
-          quiet: () => !superseded && !asideBusy && (floor !== null || (buildGoing() && voiceIdle()))
-            && token === turnRef.current && !controller.signal.aborted,
-          answering: () => asideBusy !== null,
-          hush: () => {
-            asideController?.abort();
-            queueRef.current?.stop();
-            openFloor();
-          },
-          // The learner talked over the voice during a build: only the voice stops, and the build goes on.
-          cut: () => {
-            if (superseded || asideBusy || !buildGoing() || token !== turnRef.current || controller.signal.aborted) return false;
-            feed.skip();
-            // What was dropped will not be heard: the controls timed to it run now.
-            controls.chunkScheduled(feed.caption.spoken.length, audioNow(), audioNow());
-            queueRef.current?.stop();
-            openFloor();
-            return true;
-          },
-          // The learner's words came to nothing (silence or noise): the build's words are spoken again.
-          settle: closeFloor,
-          ask: (words: string) => {
-            const run: Promise<void> = (asideBusy ?? Promise.resolve()).then(() => askTalker(words)).finally(() => {
-              if (asideBusy !== run) return;
-              asideBusy = null;
-              flushHeld();
-            });
-            asideBusy = run;
-            closeFloor();
-          },
-        };
-        if (activeWs) asideRef.current = aside;
-        // Told once to the learner's model: what was said during its last build.
-        const heardMeanwhile = () => describeAsidesForBuilder(asidesRef.current.splice(0));
-        /** After a reply: the builder may still be finishing parts the voice already reached; it shows them as they land. */
-        /**
-         * Shows the parts a finished reply planned but never reached, once the builder has built them. Only that reply's
-         * parts: the next, chained reply may already have planned its own, which its voice will still reach.
-         */
-        const settleParts = async (planned: readonly string[] = [...unreleased]) => {
-          await builderRuns;
-          // Parts whose show_part came are still queued behind the voice and release there; only the rest are leftovers.
-          const neverShown = planned.filter((id) => unreleased.has(id) && !showCalled.has(id));
-          if (neverShown.length && !controller.signal.aborted && token === turnRef.current) {
-            console.warn("[Parts] the voice ended without showing these parts; they show as it finishes", { ids: neverShown });
-            neverShown.forEach((id) => showCalled.add(id));
-            holdForVoice(spokenAt(), () => neverShown.forEach((id) => releasePart(id, "the turn ended")));
-          }
-        };
         /**
          * Phase 8 decision 13: when a lesson reply ends and the lesson goes on (nextLessonStep), the next lesson reply is
          * asked for at once, while the voice still says this one, and its words join the same speech. Started only after
@@ -1449,8 +1079,6 @@ export function VoiceMode({
          */
         const chainLessonReply = async (): Promise<string | null> => {
           if (unchunked || timedOut || token !== turnRef.current || controller.signal.aborted) return null;
-          // The learner is talking over a build: their words are answered first, then the turn ends as before.
-          if (asideBusy || floor || heldText) return null;
           const step = lessonStepNow();
           if (step.next !== "go-on") return null;
           logLessonStep(step);
@@ -1472,7 +1100,6 @@ export function VoiceMode({
           textAfterKeepTeaching = "";
           replyEnded = false;
           taughtTheDocument = false;
-          drafting = false;
           armDeadline();
           // Measured only when nothing is held for the voice: a held slide change has not reached the page yet.
           measured = "";
@@ -1480,79 +1107,24 @@ export function VoiceMode({
             await nextPaint();
             if (viewerHeld === 0 && canvasHeld === 0) measured = measureView().measured;
           }
-          return replyAsked + heardMeanwhile() + measured;
+          return replyAsked + measured;
         };
         try {
-          if (talkerModel && !builderTask) {
-            const talkerSession = talkerSessionRef.current ?? readStoredTalkerSession(talkerKey);
-            const brief = await streamReply({
-              providerId: activeProvider, model: talkerModel, prompt: question, role: "talker", quizAfterTopic,
-              ...(talkerSession ? { sessionId: talkerSession } : {}), ...workspaceFieldsNow(),
-            }, (id) => {
-              talkerSessionRef.current = id;
-              storeTalkerSession(talkerKey, id);
+          let prompt = question + measured;
+          let view: Record<string, unknown> = workspaceFieldsNow();
+          for (;;) {
+            await streamReply({
+              providerId: activeProvider, model: activeModel.trim(), prompt, quizAfterTopic,
+              ...(voiceSession ? { sessionId: voiceSession } : {}), ...view,
             });
-            console.info("[voice-mode] talker answered", { providerId: activeProvider, talkerModel, briefChars: brief?.length ?? 0 });
-            if (brief && token === turnRef.current && !controller.signal.aborted) {
-              setBuilding(true);
-              inBuilder = true;
-              try {
-                await streamReply({
-                  providerId: activeProvider, model: activeModel.trim(), prompt: describeBuilderTask(userText, fullText, brief) + heardMeanwhile() + measured,
-                  quizAfterTopic, ...(voiceSession ? { sessionId: voiceSession } : {}), ...workspaceFieldsNow(),
-                }, builderSession);
-              } catch (error) {
-                if (controller.signal.aborted || token !== turnRef.current) throw error;
-                // The learner already heard the answer: say the screen part failed instead of replacing it with an error.
-                console.error("[voice-mode] builder failed after the talker answered", { providerId: activeProvider, model: activeModel, error });
-                const note = " I couldn't put that on the screen just now; ask me again to try.";
-                fullText += note;
-                feed.push(note);
-                live.setText(feed.caption.spoken);
-                setShown(feed.caption.shown);
-                if (!unchunked) startSpeaking();
-              } finally {
-                setBuilding(false);
-                inBuilder = false;
-              }
-            }
-          } else {
-            let prompt = (builderTask ?? question) + heardMeanwhile() + measured;
-            // The first reply sends the view the learner sees; a chained one sends none, like the builder: the voice may
-            // not have reached a slide change or zoom the last reply made, and the page's view would undo it on the
-            // server (the Slides switch reaches the server by itself).
-            let view: Record<string, unknown> = workspaceFieldsNow();
-            // A reply's leftover parts settle beside the next reply: waiting for the builder before asking for the next
-            // lesson turn left a 16.8 s silence in p9l (the request went 14.1 s after the voice ended).
-            const settling: Promise<void>[] = [];
-            for (;;) {
-              inReply = true;
-              try {
-                await streamReply({
-                  providerId: activeProvider, model: activeModel.trim(), prompt, quizAfterTopic,
-                  ...(partsMode ? { role: "voice" } : {}),
-                  ...(voiceSession ? { sessionId: voiceSession } : {}), ...view,
-                }, builderSession);
-              } finally {
-                inReply = false;
-              }
-              settling.push(settleParts([...unreleased]));
-              const next = await chainLessonReply();
-              if (next === null) break;
-              prompt = next;
-              // The server keeps the last reply's plan: its builder may still be building a part (p11h eval).
-              view = { ...asideWorkspaceFields, ...(partsMode ? { continuesLesson: true } : {}) };
-            }
-            await Promise.all(settling);
+            const next = await chainLessonReply();
+            if (next === null) break;
+            prompt = next;
+            // A queued slide change may not have reached the browser. Keep the server's view.
+            view = activeWs ? { workspaceTools: true, workspaceSessionKey } : {};
           }
-          if (talkerModel && !builderTask) await settleParts();
         } finally {
           clearTimeout(deadline);
-          drafting = false;
-          // The talker may still be answering what the learner said during the build: its words come before the end.
-          // ...or still talking after talking over the voice: their words get answered before the turn ends.
-          for (let waiting = stillAnswering(); waiting; waiting = stillAnswering()) await waiting;
-          if (asideRef.current === aside) asideRef.current = null;
           feed.finish();
           // A reply that ended (or broke) mid-call leaves no curtain behind.
           curtainComposing(false);
@@ -1586,11 +1158,6 @@ export function VoiceMode({
         clearInterval(controlClock);
         if (controller.signal.aborted || token !== turnRef.current) controls.flush();
         else await controls.drain(audioNow, undefined, undefined, () => controller.signal.aborted || token !== turnRef.current);
-        if (unreleased.size) {
-          console.warn("[Parts] the turn stopped with parts unseen; showing them", { ids: [...unreleased] });
-          unreleased.clear();
-          showWaiting();
-        }
         // Held previews ran just now: one from a call the reply never finished would leave the curtain up (review).
         if (token === turnRef.current) curtainComposing(false);
         if (abortRef.current === controller) abortRef.current = null;
@@ -1649,22 +1216,11 @@ export function VoiceMode({
     if (process.env.NODE_ENV === "production") return;
     const testWindow = window as typeof window & {
       synapseTestTurn?: (text: string) => Promise<void>;
-      synapseTestAside?: (text: string) => "quiet" | "over-voice" | "";
     };
     // Resolves when the turn is over: the reply streamed, its tools ran and its speech finished.
     testWindow.synapseTestTurn = (text) => runTurnRef.current(text);
-    // Chunk 34: says something while a box is built, in a quiet moment or over the voice (as a barge-in would);
-    // "" when nothing is being built now.
-    testWindow.synapseTestAside = (text) => {
-      const building = asideRef.current;
-      if (!building) return "";
-      const how = building.quiet() ? "quiet" : building.cut() ? "over-voice" : "";
-      if (how) building.ask(text);
-      return how;
-    };
     return () => {
       delete testWindow.synapseTestTurn;
-      delete testWindow.synapseTestAside;
     };
   }, []);
 
@@ -1682,29 +1238,7 @@ export function VoiceMode({
 
   const transcribeAndRun = useCallback(
     async (audio: Float32Array) => {
-      const askFromMic = (text: string) => void runTurnRef.current(text, text, false, undefined, true);
-      // Chunk 34: words heard while the next part is built go to the talker; the build is not stopped.
-      const building = asideRef.current;
-      if (building?.quiet()) {
-        try {
-          const text = await transcribeSpeechUtterance(audio, {
-            origin: configRef.current.origin,
-            fetchImpl: configRef.current.fetchImpl,
-          });
-          if (!text) {
-            live.setHearing("");
-            building.settle();
-            return;
-          }
-          if (asideRef.current === building) building.ask(text);
-          else askFromMic(text);
-        } catch (error) {
-          console.warn("[voice-mode] could not hear what was said during the build; the build goes on", error);
-          live.setHearing("");
-          building.settle();
-        }
-        return;
-      }
+      const askFromMic = (text: string) => void runTurnRef.current(text, text, false, "speech");
       interrupt();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -1757,14 +1291,13 @@ export function VoiceMode({
           signal: initController.signal,
           isMuted: () => mutedRef.current,
           isHolding: () => holdingRef.current,
-          // A quiet build is not the tutor holding the floor: the learner can talk to the talker meanwhile (chunk 34).
-          isTutorSpeaking: () => handsFreeRef.current && stateRef.current === "speaking" && !asideRef.current?.quiet(),
-          isTutorThinking: () => handsFreeRef.current && stateRef.current === "thinking" && !asideRef.current?.quiet(),
+          isTutorSpeaking: () => handsFreeRef.current && stateRef.current === "speaking",
+          isTutorThinking: () => handsFreeRef.current && stateRef.current === "thinking",
           tutorStoppedAt: () => tutorStoppedAtRef.current,
           canAcceptUtterance: () => {
             if (!handsFreeRef.current) return false;
             const current = stateRef.current;
-            return current === "listening" || current === "thinking" || current === "error" || Boolean(asideRef.current?.quiet());
+            return current === "listening" || current === "thinking" || current === "error";
           },
           // The detector's speech probability, every 32 ms frame, drives the "Listening to you…" cue.
           onVadLevel: (level) => {
@@ -1772,16 +1305,6 @@ export function VoiceMode({
             setIsVoiceActive(!mutedRef.current && level > 0.3);
           },
           onBargeIn: () => {
-            if (asideRef.current?.answering()) {
-              // Talking over the talker's answer during a build stops that answer only; the build goes on.
-              console.info("[voice-mode] barge-in during a build: the talker stops, the build goes on");
-              asideRef.current.hush();
-              return;
-            }
-            if (asideRef.current?.cut()) {
-              console.info("[voice-mode] barge-in during a build: the voice stops, the build goes on");
-              return;
-            }
             console.info("[voice-mode] barge-in: user talked over the assistant", {
               holdMs: BARGE_IN.holdMs,
               redemptionMs: SILERO_VAD_CONFIG.redemptionMs,
@@ -2076,7 +1599,6 @@ export function VoiceMode({
   const visual = canvasActive ? (
     <CanvasBoard
       canvas={boardCanvas}
-      waiting={waitingParts}
       curtain={curtainUp ? (
         <>
           <VoiceMascot state={state} small={false} />
@@ -2107,9 +1629,9 @@ export function VoiceMode({
   const startLabel = activeWorkstation && idle && !talk.holding && !(handsFree && isVoiceActive)
     ? !hasTurn ? "Teach me" : viewerPage < activeWorkstation.pageCount ? "Continue" : undefined
     : undefined;
-  const askByText = (text: string, shownAs = text) => {
+  const askByText = (text: string, shownAs = text, via?: LearnerInputVia) => {
     interrupt();
-    void runTurnRef.current(text, shownAs);
+    void runTurnRef.current(text, shownAs, false, via);
   };
   // The provider may already be writing the next slide. Anchor recovery to what actually played.
   const lastHeard = () => {
@@ -2225,7 +1747,7 @@ export function VoiceMode({
             </p>
           </>
         }
-        controlsVisible={controlsAwake || muted || talk.holding || paused || (idle && !micAvailable)}
+        controlsVisible={controlsAwake || muted || talk.holding || paused || (idle && !micAvailable) || typingAsk !== null}
         controls={
           <VoiceControls
             muted={muted}
@@ -2241,7 +1763,7 @@ export function VoiceMode({
                   : `Teach me by ear from page ${viewerPage} through page ${activeWorkstation?.pageCount}. I'm a complete beginner. Put me inside the example. Walk me through one small change at a time and explain why it happens. Keep teaching without waiting for me. Work through any questions aloud yourself, except an exercise on the very last page. Let me try that one and wait for my answer.`,
                 hasTurn ? "Continue" : `Teach me from page ${viewerPage}`,
               ),
-              onAsk: askByText,
+              onAsk: (text) => askByText(text, text, "keyboard"),
               onExplain: () => {
                 const topic = lastHeard();
                 askByText(
@@ -2258,6 +1780,8 @@ export function VoiceMode({
                 });
               },
             }}
+            typingRequest={typingAsk ?? undefined}
+            onTypingClosed={() => setTypingAsk(null)}
             onEnd={onClose}
           />
         }
@@ -2272,12 +1796,11 @@ export function VoiceMode({
         navigationSlot,
       )}
       {/* Over the boxes, what's happening floats at the top: a line above the board would shrink and rescale every box
-          each turn. Fast replies: after the quick spoken answer, it says the screen part is coming. */}
+          each turn. */}
       {floatingActivity && createPortal(
         <p
           aria-live="polite"
           data-testid="voice-activity"
-          data-building={building || undefined}
           className="pointer-events-none fixed left-1/2 top-3 z-[90] flex -translate-x-1/2 items-center gap-2 rounded-full border border-border/70 bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-sm backdrop-blur"
         >
           <span className="h-2 w-2 animate-pulse rounded-full bg-primary motion-reduce:animate-none" aria-hidden />

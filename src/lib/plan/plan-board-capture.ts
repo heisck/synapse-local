@@ -10,7 +10,7 @@ export function detectWidgetSceneCounts(canvas: CanvasState): Record<string, num
   for (const el of canvas.elements) {
     if (el.hidden || el.kind !== "widget" || !el.content) continue;
     let maxScene = 0;
-    for (const match of el.content.matchAll(/data-scene\s*=\s*["'](\d+)/gi)) {
+    for (const match of el.content.matchAll(/data-scene\s*=\s*["']?\s*(\d+)/gi)) {
       const n = Number(match[1]);
       if (Number.isInteger(n) && n > maxScene) maxScene = n;
     }
@@ -26,12 +26,15 @@ export function detectWidgetSceneNotes(canvas: CanvasState): Record<number, stri
   const notes: Record<number, string> = {};
   for (const el of canvas.elements) {
     if (el.hidden || el.kind !== "widget" || !el.content) continue;
-    const tagRe = /<[^>]*\bdata-scene\s*=\s*["'](\d+)[^>]*>/gi;
-    for (const match of el.content.matchAll(tagRe)) {
-      const n = Number(match[1]);
-      const noteMatch = match[0].match(/\bdata-scene-(?:note|title|caption)\s*=\s*["']([^"']+)["']/i);
-      if (Number.isInteger(n) && noteMatch?.[1]?.trim() && !notes[n]) {
-        notes[n] = noteMatch[1].trim();
+    // A note may contain apostrophes or an inequality. Only the opening quote ends the value.
+    for (const [tag] of el.content.matchAll(/<[a-z][^<>"']*(?:(?:"[^"]*"|'[^']*')[^<>"']*)*>/gi)) {
+      const scene = tag.match(/\sdata-scene\s*=\s*["']?\s*(\d+)/i);
+      if (!scene) continue;
+      const n = Number(scene[1]);
+      const note = tag.match(/\sdata-scene-(?:note|title|caption)\s*=\s*(["'])([\s\S]*?)\1/i)?.[2].trim();
+      if (n > 0 && note && !notes[n]) {
+        notes[n] = note.replace(/&(?:lt|gt|quot|apos|#39|amp);/g, entity =>
+          ({ "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'", "&#39;": "'", "&amp;": "&" })[entity] ?? entity);
       }
     }
   }
@@ -93,7 +96,7 @@ export class PlanScreenCapturer {
     const currentIds = visibleIds(current.canvas);
     const hasOverlap = [...nextIds].some((id) => currentIds.has(id));
     const hasNewBoxes = [...nextIds].some((id) => !currentIds.has(id));
-    const hadExplanationSinceLastBoard = this.textSinceLastCanvas.trim().length >= 12;
+    const hadExplanationSinceLastBoard = this.textSinceLastCanvas.trim().length > 0;
 
     // Repairing an unexplained draft replaces in place; otherwise a new topic OR a progressive add after
     // explaining the previous component creates the next clickable step for the reader.

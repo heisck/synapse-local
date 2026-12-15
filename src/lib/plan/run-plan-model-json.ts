@@ -72,7 +72,7 @@ export async function runPlanModelJson<T>(request: PlanModelJsonRequest): Promis
     systemPrompt: request.systemPrompt,
     prompt: request.prompt,
     workspaceTools: false,
-    talker: request.fast ?? false,
+    lowEffort: request.fast ?? false,
     signal: request.signal,
   })) {
     if (event.type === "text-delta") {

@@ -7,7 +7,7 @@ import type { StartLocalMicVadOptions } from "@/lib/voice/local-mic-vad";
 import { makeFakeAudioContext, makeFakeMediaStream, wallClockSeconds } from "../../support/fake-audio-output";
 import { sseStream } from "../../support/server-sent-event-streams";
 
-/** Building the board out of sight: fast replies, the build curtain and the saved canvas. */
+/** Building the board out of sight: the build curtain and the saved canvas. */
 
 describe("VoiceMode build curtain", () => {
   afterEach(() => {
@@ -17,118 +17,6 @@ describe("VoiceMode build curtain", () => {
   /** Timers run on with the clock, so the page works as usual, and a test can skip a long wait at once. */
   const useSkippableTimers = () => vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setTimeout", "clearTimeout"] });
   const skip = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-  async function runFastReplyTurn(builderFails = false, builderHeld?: Promise<void>, builderEvents?: Array<{ event: string; data: unknown }>) {
-    vi.stubGlobal("AudioContext", makeFakeAudioContext());
-    let vadOptions: StartLocalMicVadOptions | undefined;
-    const spokenTexts: string[] = [];
-    const turnBodies: Array<Record<string, unknown>> = [];
-    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.endsWith("/v1/audio/transcriptions")) return new Response(JSON.stringify({ text: "What is a register?" }), { status: 200 });
-      if (url.startsWith("/api/workspace/canvas")) return new Response(JSON.stringify({ canvas: { grid: { columns: 2, rows: 2 }, elements: [] } }), { status: 200 });
-      if (url === "/api/conversation/stream") {
-        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-        turnBodies.push(body);
-        if (body.role !== "talker" && builderHeld) await builderHeld;
-        if (body.role !== "talker" && builderFails) return new Response(JSON.stringify({ error: "Claude Code is not signed in." }), { status: 502 });
-        const events = body.role === "talker"
-          ? [{ event: "text", data: { text: "A register is a tiny fast slot." } }, { event: "brief", data: { brief: "Draw the processor." } }, { event: "done", data: { sessionId: "talker-1" } }]
-          : builderEvents ?? [{ event: "text", data: { text: "Here it is." } }, { event: "done", data: { sessionId: "builder-1" } }];
-        return new Response(sseStream(events, init?.signal), { status: 200, headers: { "Content-Type": "text/event-stream" } });
-      }
-      if (url.endsWith("/v1/audio/speech")) {
-        spokenTexts.push((JSON.parse(String(init?.body)) as { input: string }).input);
-        return new Response(new ReadableStream<Uint8Array>({ start(c) { c.enqueue(new Uint8Array(4800)); c.close(); } }),
-          { status: 200, headers: { "Content-Type": "audio/pcm", "X-Sample-Rate": "24000" } });
-      }
-      return new Response("{}", { status: 200 });
-    }) as unknown as typeof fetch;
-
-    render(
-      <VoiceMode
-        providerId="claude-code"
-        model="sonnet"
-        voice="eponine"
-        origin="http://localhost:3000"
-        helperProbe={{ status: "ready", version: 1, stt: true }}
-        activeWorkstation={{ id: "ws-1", name: "Computing", filePath: "/tmp/c.pdf", format: "pdf", fingerprint: "a".repeat(64), pageCount: 3, currentPage: 1, active: true, createdAt: "2026-11-18T00:00:00Z", lastOpenedAt: "2026-11-18T00:00:00Z" }}
-        onClose={vi.fn()}
-        openMic={async () => makeFakeMediaStream()}
-        startVad={async (opts) => {
-          vadOptions = opts;
-          return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() };
-        }}
-        fetchImpl={fetchImpl}
-      />,
-    );
-    await waitFor(() => expect(vadOptions).toBeDefined());
-    fireEvent.click(screen.getByTestId("voice-menu-button"));
-    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
-    await act(async () => {
-      vadOptions!.onUtterance(new Float32Array(3200));
-    });
-    await waitFor(() => expect(turnBodies).toHaveLength(2));
-    return { spokenTexts, turnBodies };
-  }
-
-  it("with fast replies on, a talker on the small model answers first and the chosen model builds from its brief", async () => {
-    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ fastReplies: true }));
-    window.localStorage.setItem("synapse-local-talker-session:ws-1:claude-code", "talker-0");
-    const { spokenTexts, turnBodies } = await runFastReplyTurn();
-    expect(turnBodies[0]).toMatchObject({
-      role: "talker",
-      model: "haiku",
-      prompt: expect.stringMatching(/^What is a register\?\n\n.*transcribed from audio.*"Computing", page 1/),
-      sessionId: "talker-0",
-    });
-    expect(turnBodies[1].role).toBeUndefined();
-    expect(turnBodies[1].model).toBe("sonnet");
-    expect(String(turnBodies[1].prompt)).toContain("[Its brief for you: Draw the processor.]");
-    expect(String(turnBodies[1].prompt)).toContain('already answered aloud: "A register is a tiny fast slot."');
-    await waitFor(() => expect(spokenTexts.join(" ")).toContain("Here it is."));
-    expect(spokenTexts.join(" ").indexOf("A register")).toBeLessThan(spokenTexts.join(" ").indexOf("Here it is."));
-    expect(window.localStorage.getItem("synapse-local-talker-session:ws-1:claude-code")).toBe("talker-1");
-    window.localStorage.clear();
-  });
-
-  it("keeps saying the screen is being built while the curtain is up over an empty board, which shows no curtain (review)", async () => {
-    useSkippableTimers();
-    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ fastReplies: true }));
-    await runFastReplyTurn(false, undefined, [
-      { event: "tool", data: { type: "preview_canvas", canvas: { grid: { columns: 1, rows: 1 }, elements: [] } } },
-      { event: "hang", data: {} },
-    ]);
-    const pill = () => document.querySelector<HTMLElement>("[data-testid=voice-activity][data-building]");
-    await waitFor(() => expect(pill()?.textContent).toContain("Putting it on screen"));
-    await skip(CURTAIN_DELAY_MS + 200);
-    expect(pill()?.textContent).toContain("Putting it on screen");
-    window.localStorage.clear();
-  });
-
-  it("shows that the screen is being built while the chosen model works after the talker answered, and clears it after", async () => {
-    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ fastReplies: true }));
-    let release!: () => void;
-    const { spokenTexts } = await runFastReplyTurn(false, new Promise<void>((resolve) => { release = resolve; }));
-    const pill = () => document.querySelector<HTMLElement>("[data-testid=voice-activity][data-building]");
-    await waitFor(() => expect(pill()?.textContent).toContain("Putting it on screen"));
-    expect(pill()!.getAttribute("aria-live")).toBe("polite");
-    release();
-    await waitFor(() => expect(spokenTexts.join(" ")).toContain("Here it is."));
-    await waitFor(() => expect(pill()).toBeNull());
-    window.localStorage.clear();
-  });
-
-  it("when the builder fails after the talker answered, says the screen part failed instead of showing an error", async () => {
-    window.localStorage.setItem("synapse-local-voice-screen", JSON.stringify({ fastReplies: true }));
-    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { spokenTexts } = await runFastReplyTurn(true);
-    await waitFor(() => expect(spokenTexts.join(" ")).toContain("couldn't put that on the screen"));
-    expect(spokenTexts.join(" ")).toContain("A register is a tiny fast slot.");
-    expect(screen.queryByText(/not signed in/)).toBeNull();
-    expect(errorLog).toHaveBeenCalledWith("[voice-mode] builder failed after the talker answered", expect.objectContaining({ model: "sonnet" }));
-    window.localStorage.clear();
-  });
-
   it("loads the saved canvas, applies set_canvas from the model, and hosts its options in the navigation slot", async () => {
     vi.stubGlobal("AudioContext", makeFakeAudioContext());
     let vadOptions: StartLocalMicVadOptions | undefined;

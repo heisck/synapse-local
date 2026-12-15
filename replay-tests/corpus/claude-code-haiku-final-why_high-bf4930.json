@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-15"
+  },
+  "contentHash": "bf49308db56f66c2",
+  "knownModelFaults": [],
+  "box": {
+    "id": "why_high",
+    "title": "Why people write in high-level languages",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1d2433}.wrap{display:flex;flex-direction:column;gap:16px;height:100%;padding:14px;box-sizing:border-box;justify-content:center}.cmp{display:flex;gap:16px;justify-content:center}.box{border-radius:12px;padding:14px 16px;background:#f4f6fb;border:2px solid #9aa6c4;min-width:250px}.code{font-family:ui-monospace,monospace;font-size:19px;line-height:1.6;white-space:pre}.hi{border-color:#4a7bd0;background:#eef4ff}.lo{border-color:#9aa6c4}.cnt{font-size:20px;margin-top:8px;font-weight:bold}.reasons{font-size:18px;line-height:1.6}</style><div class=\"wrap\"><div class=\"cmp\"><div class=\"box hi\" data-scene=\"1\"><b>High-level</b><div class=\"code\">total = price * 2</div><div class=\"cnt\">1 line</div></div><div class=\"box lo\" data-scene=\"2\"><b>Machine language</b><div class=\"code\">LOAD price\nMUL 2\nSTORE total</div><div class=\"cnt\">3 lines</div></div></div><div class=\"reasons\" data-scene=\"3\"><b>1.</b> Closer to how people think about problems.<br><b>2.</b> The compiler can spot some obvious mistakes.<br><b>3.</b> Programs are shorter than the machine-language version.</div></div>"
+  }
+}

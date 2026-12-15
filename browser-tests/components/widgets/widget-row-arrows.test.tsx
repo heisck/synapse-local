@@ -63,3 +63,26 @@ it("keeps both ends of a centred queue visible in the narrow box beside a slide"
     frame.remove();
   }
 });
+
+it("marks the current line while retaining earlier working and moves the mark back on review", async () => {
+  const frame = document.createElement("iframe");
+  const loaded = new Promise<void>(resolve => { frame.onload = () => resolve(); });
+  frame.srcdoc = buildWidgetDocument('<div data-scene="1+">2x = 6</div><div data-scene="2+">x = 3</div>');
+  document.body.append(frame);
+  try {
+    await loaded;
+    const [first, second] = frame.contentDocument!.querySelectorAll<HTMLElement>("[data-scene]");
+    const api = frame.contentWindow as Window & { synapse: { scene: (n: number) => void } };
+    const marker = (el: HTMLElement) => getComputedStyle(el).boxShadow;
+    expect(marker(first)).not.toBe("none");
+    api.synapse.scene(2);
+    expect(first.classList.contains("synapse-scene-off")).toBe(false);
+    expect(marker(first)).toBe("none");
+    expect(marker(second)).not.toBe("none");
+    api.synapse.scene(1);
+    expect(marker(first)).not.toBe("none");
+    expect(second.classList.contains("synapse-scene-off")).toBe(true);
+  } finally {
+    frame.remove();
+  }
+});

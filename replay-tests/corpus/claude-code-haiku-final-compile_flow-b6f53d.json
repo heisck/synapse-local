@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-15"
+  },
+  "contentHash": "b6f53d880c147b14",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compile_flow",
+    "title": "Compilation: translate first, then run",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1d2433}.wrap{display:flex;align-items:center;justify-content:center;gap:14px;height:100%;padding:12px;box-sizing:border-box;flex-wrap:wrap}.box{border-radius:12px;padding:14px 16px;background:#f4f6fb;border:2px solid #9aa6c4;min-width:170px;text-align:center;font-size:18px}.box small{display:block;font-size:15px;color:#4a5a8a;margin-top:4px}.code{font-family:ui-monospace,monospace;font-size:17px;line-height:1.5;white-space:pre}.comp{background:#fff4e0;border-color:#e0a44a;font-weight:bold;font-size:20px}.tgt{background:#eef7ee;border-color:#7fb27f}.err{background:#fdecec;border-color:#d9534f}.arr{font-size:34px;color:#4a5a8a}.note{font-size:18px;text-align:center;width:100%}</style><div class=\"wrap\"><div class=\"box\" data-scene=\"1\">Input: source program<div class=\"code\">total = price * 2</div></div><div class=\"arr\" data-scene=\"1\">&rarr;</div><div class=\"box comp\" data-scene=\"1\">Compiler</div><div class=\"arr\" data-scene=\"2\">&rarr;</div><div class=\"box tgt\" data-scene=\"2\">Target program<div class=\"code\">LOAD price\nMUL 2\nSTORE total</div></div><div class=\"arr\" data-scene=\"3\">&rarr;</div><div class=\"box\" data-scene=\"3\">Output<small>result when the target program runs</small></div><div class=\"box err\" data-scene=\"2\">Error messages<small>only if the source has mistakes</small></div><div class=\"note\" data-scene=\"3\">Same meaning in the target program, so the output matches what the source meant.</div></div>"
+  }
+}

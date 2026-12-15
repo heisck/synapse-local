@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-15"
+  },
+  "contentHash": "afa0544821422ec2",
+  "knownModelFaults": [],
+  "box": {
+    "id": "source_prog",
+    "title": "1. The source program",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1d2433}.wrap{display:flex;flex-direction:column;gap:14px;height:100%;padding:14px;box-sizing:border-box;justify-content:center}.r{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}.b{border-radius:12px;padding:14px 16px;background:#f4f6fb;border:2px solid #4a7bd0;min-width:230px}.lab{font-weight:bold;font-size:18px;margin-bottom:6px}.code{font-family:ui-monospace,monospace;font-size:19px;white-space:pre}.n{font-size:18px;text-align:center}</style><div class=\"wrap\"><div class=\"r\"><div class=\"b\" data-scene=\"1\"><div class=\"lab\">C</div><div class=\"code\">total = price * 2;</div></div><div class=\"b\" data-scene=\"1\"><div class=\"lab\">Python</div><div class=\"code\">total = price * 2</div></div><div class=\"b\" data-scene=\"1\"><div class=\"lab\">Java</div><div class=\"code\">total = price * 2;</div></div></div><div class=\"n\" data-scene=\"2\">Any of these is a source program: high-level text that a person wrote. It has to be compiled into machine code before the computer can run it.</div></div>"
+  }
+}

@@ -17,7 +17,7 @@ import {
   type ReactNode,
 } from "react";
 import { LayoutGroup, motion } from "framer-motion";
-import { ArrowUp, Keyboard, Mic, MicOff, Pause, PhoneOff, Play, RotateCcw, X } from "lucide-react";
+import { ArrowUp, CircleHelp, Keyboard, Mic, MicOff, Pause, PhoneOff, Play, RotateCcw, X } from "lucide-react";
 import type { PlaybackState } from "@/lib/speech/pocket-tts-client";
 import { SynapseMascot } from "@/components/mascot/synapse-mascot";
 import type { MascotCorner, VoiceLayout, VoiceScreenPrefs } from "@/lib/voice/voice-screen";
@@ -430,6 +430,8 @@ export function VoiceControls({
   onToggleMute,
   onEnd,
   lesson,
+  typingRequest,
+  onTypingClosed,
 }: {
   muted: boolean;
   handsFree?: boolean;
@@ -437,6 +439,9 @@ export function VoiceControls({
   talkHandlers?: HTMLAttributes<HTMLButtonElement>;
   onToggleMute?: () => void;
   onEnd: () => void;
+  /** The tutor asked for a typed answer: the Type box is open with this hint until the learner sends or cancels. */
+  typingRequest?: { hint?: string; serial: number };
+  onTypingClosed?: () => void;
   lesson?: {
     startLabel?: string;
     onStart: () => void;
@@ -452,6 +457,7 @@ export function VoiceControls({
   const keyboard = useRef<HTMLButtonElement>(null);
   const backToControls = () => {
     setTyping(false);
+    onTypingClosed?.();
     requestAnimationFrame(() => keyboard.current?.focus());
   };
   const circle =
@@ -459,9 +465,9 @@ export function VoiceControls({
   const paused = lesson?.playback === "paused";
   const replaying = lesson?.playback === "replaying";
   const playLabel = replaying ? "Return to lesson" : paused ? "Resume lesson" : "Pause lesson";
-  if (typing && lesson) {
+  if ((typing || typingRequest) && lesson) {
     return (
-      <form className="flex w-[min(26rem,76vw)] items-center gap-1.5" onSubmit={(event) => {
+      <form className="flex w-[min(30rem,80vw)] items-end gap-1.5" onSubmit={(event) => {
         event.preventDefault();
         if (!draft.trim()) return;
         lesson.onAsk(draft.trim());
@@ -469,13 +475,17 @@ export function VoiceControls({
         backToControls();
       }}>
         <button type="button" aria-label="Cancel typing" onClick={backToControls} className={circle}><X size={18} /></button>
-        <input autoFocus aria-label="Message to tutor" placeholder="Ask or answer…" maxLength={4000}
-          className="h-11 min-w-0 flex-1 rounded-full border border-border bg-background px-4 text-base"
+        {/* A textarea, so an answer in code or several lines keeps its line breaks: Enter sends, Shift+Enter adds a line. */}
+        <textarea autoFocus aria-label="Message to tutor" placeholder={typingRequest?.hint || "Ask or answer…"} maxLength={4000} rows={1}
+          className="field-sizing-content max-h-40 min-h-11 min-w-0 flex-1 resize-none rounded-3xl border border-border bg-background px-4 py-2.5 text-base leading-6"
           value={draft} onChange={event => setDraft(event.target.value)}
           onKeyDown={event => {
             if (event.key === "Escape") {
               event.stopPropagation();
               backToControls();
+            } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
             }
           }} />
         <button type="submit" disabled={!draft.trim()} aria-label="Send message" className={cn(circle, "bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40")}>
@@ -490,15 +500,15 @@ export function VoiceControls({
         <>
           {lesson.startLabel && !replaying && !paused && (
             <button type="button" data-voice-action="" onClick={lesson.onStart}
-              className={cn(circle, "w-auto gap-1.5 bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 sm:w-auto sm:px-5")}>
-              <Play size={16} fill="currentColor" />{lesson.startLabel}
+              aria-label={lesson.startLabel} title={lesson.startLabel}
+              className={cn(circle, "bg-primary text-primary-foreground hover:bg-primary/90")}>
+              <Play size={19} fill="currentColor" />
             </button>
           )}
           {(lesson.speaking || paused || replaying) && (
-            <button type="button" aria-label={playLabel} title={playLabel} className={cn(circle, "sm:w-auto sm:gap-2 sm:px-4 sm:text-sm", (paused || replaying) && "bg-primary text-primary-foreground hover:bg-primary/90")}
+            <button type="button" aria-label={playLabel} title={playLabel} className={cn(circle, (paused || replaying) && "bg-primary text-primary-foreground hover:bg-primary/90")}
               onClick={() => lesson.onPlayback(paused || replaying ? "resume" : "pause")}>
               {paused || replaying ? <Play size={20} /> : <Pause size={20} />}
-              <span className="hidden sm:inline">{replaying ? "Back to lesson" : paused ? "Resume" : "Pause"}</span>
             </button>
           )}
           {(lesson.playback === "ready" || paused) && (
@@ -508,12 +518,12 @@ export function VoiceControls({
             </button>
           )}
           {paused && (
-            <button type="button" onClick={lesson.onExplain} className={cn(circle, "w-auto px-3 text-sm font-medium sm:w-auto sm:px-4")}>
-              Explain again
+            <button type="button" onClick={lesson.onExplain} className={circle} aria-label="Explain again" title="Explain again">
+              <CircleHelp size={20} />
             </button>
           )}
-          <button type="button" ref={keyboard} data-voice-action="" aria-label="Type a message" title="Type a message" className={cn(circle, "sm:w-auto sm:gap-2 sm:px-4 sm:text-sm")}
-            onClick={() => setTyping(true)}><Keyboard size={21} /><span className="hidden sm:inline">Type</span></button>
+          <button type="button" ref={keyboard} data-voice-action="" aria-label="Type a message" title="Type a message" className={circle}
+            onClick={() => setTyping(true)}><Keyboard size={21} /></button>
         </>
       )}
       {!handsFree && talkHandlers && (

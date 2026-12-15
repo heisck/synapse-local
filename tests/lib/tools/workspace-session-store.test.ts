@@ -227,98 +227,15 @@ describe("WorkspaceSessionStore: what counts as a new screen, and one reply's pa
   });
 });
 
-describe("WorkspaceSessionStore with a voice and a builder on one session (phase 8 decision 11)", () => {
-  it("sends each command once, over the stream of the model that made it, and over any stream when that one is gone", async () => {
-    const store = new WorkspaceSessionStore();
-    const voice: string[] = [], builder: string[] = [];
-    store.subscribe("s", (cmd) => voice.push(cmd.type));
-    const stopBuilder = store.subscribe("s", (cmd) => builder.push(cmd.type), "builder");
-    store.applyCommand("s", { type: "set_canvas", canvas: EMPTY_CANVAS }, "builder");
-    store.applyCommand("s", { type: "show_part", id: "lexer" }, "voice");
-    void store.inspectScene("s", undefined, "builder");
-    expect(builder).toEqual(["set_canvas", "inspect_scene"]);
-    expect(voice).toEqual(["show_part"]);
-    stopBuilder();
-    store.applyCommand("s", { type: "set_canvas", canvas: EMPTY_CANVAS }, "builder");
-    expect(voice).toEqual(["show_part", "set_canvas"]);
-  });
-
-  it("counts the voice's show_part as the screen change, not the builder's unseen box or the plan", () => {
-    const store = new WorkspaceSessionStore();
-    store.noteSpokenText("s", 10);
-    store.applyCommand("s", { type: "build_parts", parts: [{ id: "lexer", title: "Lexer", shows: "Tokens" }] }, "voice");
-    store.applyCommand("s", { type: "set_canvas", canvas: EMPTY_CANVAS }, "builder");
-    expect(store.countScreenChanges("s")).toBe(0);
-    expect(store.charsSpokenSinceScreenChange("s")).toBe(Infinity);
-    store.applyCommand("s", { type: "show_part", id: "lexer" }, "voice");
-    expect(store.countScreenChanges("s")).toBe(1);
-    expect(store.charsSpokenSinceScreenChange("s")).toBe(0);
-  });
-
-  it("keeps a reply's plan in order, refuses an id planned twice before it shows, and forgets the plan at the next reply", () => {
-    const store = new WorkspaceSessionStore();
-    const part = (id: string) => ({ id, title: id, shows: `${id} box` });
-    expect(store.planParts("s", [part("a"), part("b")])).toBeUndefined();
-    expect(store.planParts("s", [part("b")])).toContain("b is already planned and not shown yet");
-    expect(store.markPartShown("s", "a")).toBe(true);
-    expect(store.markPartShown("s", "a")).toBe(false);
-    expect(store.unshownParts("s").map((p) => p.id)).toEqual(["b"]);
-    // A shown part may be planned again, to rebuild its box.
-    expect(store.planParts("s", [part("a")])).toBeUndefined();
-    expect(store.plannedParts("s").map((p) => p.id)).toEqual(["b", "a"]);
-    store.startReply("s");
-    expect(store.plannedParts("s")).toEqual([]);
-  });
-
-  it("answers a wait for a part at once when it is built, when the builder builds it, on timeout, on abort, and for an unplanned id", async () => {
-    const store = new WorkspaceSessionStore();
-    const part = (id: string) => ({ id, title: id, shows: `${id} box` });
-    store.planParts("s", [part("a"), part("b"), part("c"), part("d")]);
-    store.markPartsBuilt("s", ["a", "notes"]);
-    await expect(store.waitForPartBuilt("s", "a", 1000)).resolves.toBe("built");
-    const b = store.waitForPartBuilt("s", "b", 1000);
-    store.markPartsBuilt("s", ["b"]);
-    await expect(b).resolves.toBe("built");
-    await expect(store.waitForPartBuilt("s", "c", 10)).resolves.toBe("timeout");
-    const stop = new AbortController();
-    const d = store.waitForPartBuilt("s", "d", 1000, stop.signal);
-    stop.abort();
-    await expect(d).resolves.toBe("cancelled");
-    await expect(store.waitForPartBuilt("s", "zzz", 1000)).resolves.toBe("cancelled");
-  });
-
-  it("asks the voice's page to end a part wait before its speech runs out, and ignores the answer once the part is built", async () => {
-    const store = new WorkspaceSessionStore();
-    const voice: WorkspaceUiCommand[] = [], builder: WorkspaceUiCommand[] = [];
-    store.subscribe("s", (cmd) => voice.push(cmd));
-    store.subscribe("s", (cmd) => builder.push(cmd), "builder");
-    store.planParts("s", [{ id: "a", title: "A", shows: "a box" }, { id: "b", title: "B", shows: "b box" }, { id: "c", title: "C", shows: "c box" }]);
-    const a = store.waitForPartBuilt("s", "a", 1000);
-    const asked = voice.find((cmd) => cmd.type === "part_waiting");
-    expect(asked).toMatchObject({ type: "part_waiting", id: "a" });
-    expect(builder.some((cmd) => cmd.type === "part_waiting")).toBe(false);
-    expect(store.receiveScene((asked as { requestId: string }).requestId, { status: "voice_needs_words" })).toBe(true);
-    await expect(a).resolves.toBe("voice_needs_words");
-    const b = store.waitForPartBuilt("s", "b", 1000);
-    const askedB = voice.filter((cmd) => cmd.type === "part_waiting")[1] as { requestId: string };
-    store.markPartsBuilt("s", ["b"]);
-    await expect(b).resolves.toBe("built");
-    expect(store.receiveScene(askedB.requestId, { status: "voice_needs_words" })).toBe(false);
-    const c = store.waitForPartBuilt("s", "c", 1000);
-    const askedC = voice.filter((cmd) => cmd.type === "part_waiting")[2] as { requestId: string };
-    store.receiveScene(askedC.requestId, { status: "interrupted" });
-    await expect(c).resolves.toBe("cancelled");
-  });
-
-  it("stamps each board change it sends with a rising version, across the voice's and the builder's streams", () => {
+describe("canvas ordering", () => {
+  it("stamps each board change it sends with a rising version", () => {
     const store = new WorkspaceSessionStore();
     const versions: (number | undefined)[] = [];
     const take = (cmd: WorkspaceUiCommand) => { if (cmd.type === "set_canvas") versions.push(cmd.version); };
     store.subscribe("s", take);
-    store.subscribe("s", take, "builder");
-    store.applyCommand("s", { type: "set_canvas", canvas: EMPTY_CANVAS }, "builder");
-    store.applyCommand("s", { type: "set_canvas", canvas: EMPTY_CANVAS }, "voice");
-    store.applyCommand("s", { type: "set_canvas", canvas: EMPTY_CANVAS }, "builder");
+    store.applyCommand("s", { type: "set_canvas", canvas: EMPTY_CANVAS });
+    store.applyCommand("s", { type: "set_canvas", canvas: EMPTY_CANVAS });
+    store.applyCommand("s", { type: "set_canvas", canvas: EMPTY_CANVAS });
     expect(versions).toHaveLength(3);
     expect(versions[0]! < versions[1]! && versions[1]! < versions[2]!).toBe(true);
   });

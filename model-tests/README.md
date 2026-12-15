@@ -5,6 +5,14 @@ so `npx vitest run` skips them. Run them with `npm run test:models`.
 
 Mirror `src/` paths here the same way `tests/` does.
 
+## Plan practice drills
+
+`npx vitest run --config vitest.model-tests.config.ts model-tests/lib/plan/author-plan-node-quiz.test.ts` authors two
+drills for one small circuits section with the Claude Code CLI (`PLAN_QUIZ_MODEL`, default `haiku`). It checks that
+each drill is sized by its content (3 to 15 questions), that most questions carry no visual, that money is never
+written as `$30`, and that the second drill repeats no question from the first. `PLAN_QUIZ_OUT=<file>` keeps both
+drills for reading by eye. Two Haiku drills took 121 s on 2026-12-15.
+
 ## Spoken end-to-end canvas run
 
 `e2e/spoken-canvas-sequence.mjs` is the whole user path in a real browser. The local voice helper speaks each
@@ -35,4 +43,4 @@ workstation list, so it never touches the owner's canvases:
 beside the owner's app on the default 18230 and audio streams as it does for a learner. Without it the eval shares
 the one helper; set `HELPER_ORIGIN` to the origin that helper was started for, and audio is relayed whole.
 
-Turns are injected through `window.synapseTestTurn` (the reply is still spoken); `SPOKEN=1` uses the fake microphone. `FAST=1` turns on the fast talker; `PARTS=1` turns on "Talk while building" (a second session builds each part, the voice shows it).
+Turns are injected through `window.synapseTestTurn` (the reply is still spoken). `SPOKEN=1` uses the fake microphone. A single tutor speaks and controls the canvas.

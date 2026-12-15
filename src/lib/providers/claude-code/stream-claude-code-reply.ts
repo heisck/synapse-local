@@ -4,7 +4,7 @@ import { describeBadJson } from "../../tools/describe-bad-json";
 import { parseClaudeCodeStreamLine } from "./parse-claude-code-stream-line";
 
 export function buildClaudeCodeArgs(
-  request: Pick<ProviderReplyRequest, "model" | "sessionId" | "systemPrompt" | "mcpConfigPath" | "talker">,
+  request: Pick<ProviderReplyRequest, "model" | "sessionId" | "systemPrompt" | "mcpConfigPath" | "lowEffort">,
 ): string[] {
   return [
     "--print",
@@ -18,9 +18,8 @@ export function buildClaudeCodeArgs(
     "--allowedTools", "WebSearch", "WebFetch",
     ...(request.mcpConfigPath ? ["mcp__synapse_workspace__*", "--mcp-config", request.mcpConfigPath] : []),
     "--disallowedTools", "Bash", "Edit", "Write", "NotebookEdit",
-    // Voice turns with the board, and the talker of a two-model turn: at the default effort haiku thought for up to 33 s
-    // before its first word (2026-12-09 eval), and the talker without it was no faster than one model. A documented flag.
-    ...(request.mcpConfigPath || request.talker ? ["--effort", "low"] : []),
+    // Keep board latency and the cost of background course mapping low.
+    ...(request.mcpConfigPath || request.lowEffort ? ["--effort", "low"] : []),
     "--strict-mcp-config",
     "--setting-sources", "", // ignore the user's own hooks, CLAUDE.md and settings
     ...(request.sessionId ? ["--resume", request.sessionId] : []),
@@ -125,8 +124,8 @@ function toolResultText(content: unknown): string {
  * Which warm worker a turn may reuse: same command, folder, env and every flag but the session to resume. Built from
  * the flags themselves, so a flag added later (2026-12-09: `--effort low`) can never reuse a worker started without it.
  */
-export function claudeCodeWarmWorkerKey(command: string, request: Pick<ProviderReplyRequest, "model" | "systemPrompt" | "mcpConfigPath" | "talker" | "workingDirectory">): string {
-  // The whole request but the session, so no flag can be left out of the key (2026-12-13: `talker` was).
+export function claudeCodeWarmWorkerKey(command: string, request: Pick<ProviderReplyRequest, "model" | "systemPrompt" | "mcpConfigPath" | "lowEffort" | "workingDirectory">): string {
+  // The whole request but the session, so no flag can be left out of the key (2026-12-13: `lowEffort` was).
   const flags = buildClaudeCodeArgs({ ...request, sessionId: undefined });
   return `${command}\0${request.workingDirectory ?? ""}\0${fingerprintWarmWorkerSetup(JSON.stringify([flags, CLAUDE_CODE_ENV]))}`;
 }

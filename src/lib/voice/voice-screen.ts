@@ -28,13 +28,6 @@ export interface VoiceScreenPrefs {
    * new name from "quizAfterTopic" so the old default-on value saved with every other setting does not carry over.
    */
   offerQuiz: boolean;
-  /** Two models per turn (decision 16): a fast talker answers aloud while the chosen model builds. Off until evals pass. */
-  fastReplies: boolean;
-  /**
-   * Phase 8 decision 11: the chosen model talks while a second session of it builds, and each part shows when the voice
-   * reaches it. Off until the live check (P6) passes.
-   */
-  partsMode: boolean;
   /**
    * The learner hid the document's slides with the Slides option (phase 7). It sticks, per document: the tutor may
    * still turn the page, but only the learner shows the slides again (2026-12-10: the model kept bringing them back).
@@ -60,8 +53,6 @@ export const DEFAULT_VOICE_SCREEN: VoiceScreenPrefs = {
   visualWidth: null,
   mascotCorner: "bottom-left",
   offerQuiz: false,
-  fastReplies: false,
-  partsMode: false,
   hideSlides: false,
 };
 
@@ -100,8 +91,6 @@ function parse(raw: string | null): VoiceScreenPrefs {
         ? (saved.mascotCorner as MascotCorner)
         : DEFAULT_VOICE_SCREEN.mascotCorner,
       offerQuiz: typeof saved.offerQuiz === "boolean" ? saved.offerQuiz : DEFAULT_VOICE_SCREEN.offerQuiz,
-      fastReplies: typeof saved.fastReplies === "boolean" ? saved.fastReplies : DEFAULT_VOICE_SCREEN.fastReplies,
-      partsMode: typeof saved.partsMode === "boolean" ? saved.partsMode : DEFAULT_VOICE_SCREEN.partsMode,
       hideSlides: typeof saved.hideSlides === "boolean" ? saved.hideSlides : DEFAULT_VOICE_SCREEN.hideSlides,
     };
   } catch (error) {

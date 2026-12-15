@@ -4,7 +4,6 @@ import { addReplyTime, MAX_KEEP_TEACHING_LEAD_S, MIN_KEEP_TEACHING_LEAD_S, pickK
 describe("pickKeepTeachingLead", () => {
   it("allows time for page reads on the first transition while keeping the shorter box wait", () => {
     expect(pickKeepTeachingLead([])).toBe(12);
-    expect(pickKeepTeachingLead([], "box")).toBe(MIN_KEEP_TEACHING_LEAD_S);
   });
 
   it("follows the median reply time plus a 2 s synthesis margin, so one stall is outvoted", () => {

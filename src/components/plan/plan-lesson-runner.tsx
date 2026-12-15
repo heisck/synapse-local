@@ -13,7 +13,7 @@ import { WidgetFrame } from "@/components/widgets/widget-frame";
 import { playStepTap } from "@/lib/plan/plan-sounds";
 import { controlLiveWidget } from "@/lib/widgets/live-widgets";
 import type {
-  CelebrationTier,
+  CompletionTier,
   GeneratedNodeContent,
   PlanActivityItem,
   PlanTrailNode,
@@ -24,6 +24,7 @@ import {
   PlanActivityCard,
   type ActivityEvaluation,
 } from "./plan-activity-card";
+import { PlanLessonControls } from "./plan-lesson-controls";
 import { PlanInlineText } from "./plan-rich-text";
 import { PlanBackButton, PlanStepDots, PlanStepNavPill } from "./plan-step-dots";
 import { PlanWalkthroughView } from "./plan-walkthrough-view";
@@ -33,7 +34,7 @@ export const CORRECT_AUTO_ADVANCE_MS = 650;
 
 export interface NodeCompletionPayload {
   nodeId: string;
-  tier: CelebrationTier;
+  tier: CompletionTier;
   stars: 1 | 2 | 3;
   scorePercent?: number;
   /** Left out when the runner has no score; the server then gives the tier's standard XP. */
@@ -141,7 +142,7 @@ export function PlanLessonRunner({
     return { total, correctCount, scorePercent, stars, understoodOnly, needRevision, missedRecords, xpEarned };
   }, [answers, node.milestone, node.kind]);
 
-  const tier: CelebrationTier = node.milestone ? "milestone" : node.kind === "activity" ? "activity" : "lesson";
+  const tier: CompletionTier = node.milestone ? "milestone" : node.kind === "activity" ? "activity" : "lesson";
 
   const finishNode = () => {
     const records = Object.values(answers);
@@ -367,6 +368,8 @@ export function PlanLessonRunner({
               <div className="flex items-center justify-center pt-1">
                 {bottomPillOverride ?? (
                   <PlanStepNavPill
+                    reading={[currentActivity.type === "true-false" ? currentActivity.statement : currentActivity.prompt,
+                      currentActivityVisual?.kind === "widget" ? currentActivityVisual.sceneCaptions?.[activitySceneStep - 1] : ""].filter(Boolean).join(" ")}
                     canPrev={actIdx > 0}
                     canNext={canNextActivity}
                     isLast={isLastActivity && Boolean(currentAnswer)}
@@ -500,6 +503,17 @@ export function PlanLessonRunner({
                   Proceed
                 </button>
               </div>
+            </div>
+          )}
+
+          {phase === "summary" && (
+            <div className="flex items-center justify-center pt-1">
+              {bottomPillOverride ?? (
+                <PlanLessonControls
+                  active={keyboardNavEnabled}
+                  reading={summaryStats.total > 0 ? `You got ${summaryStats.correctCount} of ${summaryStats.total} right.` : ""}
+                />
+              )}
             </div>
           )}
         </div>

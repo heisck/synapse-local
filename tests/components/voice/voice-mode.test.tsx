@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { VoiceMode } from "@/components/voice/voice-mode";
 import { FRAMED_SPEECH_TYPE } from "@/lib/speech/pocket-tts-client";
 import type { StartLocalMicVadOptions, VadHandle } from "@/lib/voice/local-mic-vad";
-import { makeFakeAudioContext, makeFakeMediaStream, speechFrame } from "../../support/fake-audio-output";
+import { makeFakeAudioContext, makeFakeMediaStream, speechFrame, wallClockSeconds } from "../../support/fake-audio-output";
 import { sseStream } from "../../support/server-sent-event-streams";
 import { PHYSIOLOGY_WORKSTATION } from "../../support/workspace-fixtures";
 
@@ -28,12 +28,14 @@ describe("VoiceMode", () => {
       return vadHandle;
     });
 
-    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+    const spokenPrompts: string[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/v1/audio/transcriptions")) {
         return new Response(JSON.stringify({ text: "Show me a loop" }), { status: 200 });
       }
       if (url === "/api/conversation/stream") {
+        spokenPrompts.push(JSON.parse(String(init?.body)).prompt);
         return new Response(
           sseStream([
             { event: "text", data: { text: "Here is one.\n\n```ts\nfor (let i = 0; i < 3; i++) {}\n```" } },
@@ -77,7 +79,9 @@ describe("VoiceMode", () => {
     });
 
     await waitFor(() => expect(onTurnComplete).toHaveBeenCalledTimes(1));
-    expect(onSessionIdChange).toHaveBeenCalledWith("sess-voice-1", { partsMode: false });
+    expect(onSessionIdChange).toHaveBeenCalledWith("sess-voice-1");
+    // The app, not the learner's words, says the words were heard through speech recognition.
+    expect(spokenPrompts[0]).toMatch(/^\(Not spoken: the learner said this aloud and speech recognition wrote it down[^)]*\)\n\nShow me a loop/);
     expect(onTurnComplete).toHaveBeenCalledWith({
       userText: "Show me a loop",
       assistantText: "Here is one.\n\n```ts\nfor (let i = 0; i < 3; i++) {}\n```",
@@ -285,6 +289,8 @@ describe("VoiceMode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Teach me" }));
     await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
     expect(prompts[0]).toContain("page 3");
+    // A button press is the app's own request, not the learner's typing.
+    expect(prompts[0]).not.toContain("the learner typed this");
     fireEvent.click(screen.getByRole("button", { name: "Type a message" }));
     const field = screen.getByRole("textbox", { name: "Message to tutor" });
     fireEvent.change(field, { target: { value: "   " } });
@@ -293,8 +299,158 @@ describe("VoiceMode", () => {
     fireEvent.change(field, { target: { value: "  I lost my place  " } });
     fireEvent.click(screen.getByRole("button", { name: "Send message" }));
     await waitFor(() => expect(done).toHaveBeenCalledTimes(2));
-    expect(prompts[1]).toMatch(/^I lost my place/);
+    expect(prompts[1]).toMatch(/^\(Not spoken: the learner typed this[^)]*\)\n\nI lost my place$/);
     expect(speech).toEqual(["gentle", "gentle"]);
+  });
+
+  it("opens the Type box with the tutor's hint when it asks for a typed answer, and sends the answer as typed", async () => {
+    vi.stubGlobal("AudioContext", makeFakeAudioContext({ currentTime: wallClockSeconds() }));
+    const prompts: string[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      if (input === "/api/conversation/stream") {
+        prompts.push(JSON.parse(String(init?.body)).prompt);
+        return new Response(sseStream(prompts.length === 1 ? [
+          { event: "text", data: { text: "Write the line that prints each item." } },
+          { event: "tool", data: { type: "open_typing_box", hint: "Type the missing line" } },
+          { event: "done", data: { sessionId: "lesson" } },
+        ] : [
+          { event: "text", data: { text: "Exactly right." } },
+          { event: "done", data: { sessionId: "lesson" } },
+        ]));
+      }
+      if (String(input).endsWith("/speech")) {
+        return new Response(new Uint8Array(4800), { status: 200, headers: { "Content-Type": "audio/pcm", "X-Sample-Rate": "24000" } });
+      }
+      return new Response("{}", { status: 404 });
+    };
+    const done = vi.fn();
+    render(
+      <VoiceMode providerId="claude-code" model="haiku" voice="eponine" origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }} onClose={vi.fn()}
+        openMic={async () => { throw new Error("Permission denied"); }} startVad={vi.fn()} fetchImpl={fetchImpl}
+        activeWorkstation={{ ...PHYSIOLOGY_WORKSTATION, currentPage: 3 }} onTurnComplete={done} />,
+    );
+    await waitFor(() => expect(screen.getByText("Permission denied")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: "Teach me" }));
+    const field = await screen.findByRole("textbox", { name: "Message to tutor" }, { timeout: 4000 });
+    expect(field.getAttribute("placeholder")).toBe("Type the missing line");
+    // An answer in code keeps its line breaks: Shift+Enter is a new line, Enter sends.
+    fireEvent.change(field, { target: { value: "for item in items:\n    print(item)" } });
+    fireEvent.keyDown(field, { key: "Enter", shiftKey: true });
+    expect(prompts).toHaveLength(1);
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(done).toHaveBeenCalledTimes(2));
+    expect(prompts[1]).toMatch(/the learner typed this[^)]*\)\n\nfor item in items:\n    print\(item\)$/);
+    // Sent: the box closes and the controls come back.
+    expect(screen.queryByRole("textbox", { name: "Message to tutor" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Type a message" })).toBeTruthy();
+  });
+
+  it("closes the tutor's Type box when the learner answers out loud instead", async () => {
+    vi.stubGlobal("AudioContext", makeFakeAudioContext({ currentTime: wallClockSeconds() }));
+    let vadOptions: StartLocalMicVadOptions | undefined;
+    const prompts: string[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/v1/audio/transcriptions")) {
+        return new Response(JSON.stringify({ text: prompts.length === 0 ? "Quiz me" : "print each item" }), { status: 200 });
+      }
+      if (url === "/api/conversation/stream") {
+        prompts.push(JSON.parse(String(init?.body)).prompt);
+        return new Response(sseStream(prompts.length === 1 ? [
+          { event: "text", data: { text: "Write the line that prints each item." } },
+          { event: "tool", data: { type: "open_typing_box", hint: "Type the missing line" } },
+          { event: "done", data: { sessionId: "lesson" } },
+        ] : [
+          { event: "text", data: { text: "Exactly right." } },
+          { event: "done", data: { sessionId: "lesson" } },
+        ]));
+      }
+      if (url.endsWith("/speech")) {
+        return new Response(new Uint8Array(4800), { status: 200, headers: { "Content-Type": "audio/pcm", "X-Sample-Rate": "24000" } });
+      }
+      return new Response("{}", { status: 404 });
+    };
+    const done = vi.fn();
+    render(
+      <VoiceMode providerId="claude-code" model="haiku" voice="eponine" origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }} onClose={vi.fn()}
+        openMic={async () => makeFakeMediaStream()}
+        startVad={async (options) => {
+          vadOptions = options;
+          return { start: vi.fn(), pause: vi.fn(), destroy: vi.fn() };
+        }}
+        fetchImpl={fetchImpl} onTurnComplete={done} />,
+    );
+    await waitFor(() => expect(vadOptions).toBeDefined());
+    fireEvent.click(screen.getByTestId("voice-menu-button"));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: /Hands-free/i }));
+
+    await act(async () => {
+      vadOptions!.onUtterance(new Float32Array(3200));
+    });
+    await screen.findByRole("textbox", { name: "Message to tutor" }, { timeout: 4000 });
+    await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      vadOptions!.onUtterance(new Float32Array(3200));
+    });
+    await waitFor(() => expect(prompts).toHaveLength(2));
+    expect(prompts[1]).toContain("print each item");
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Message to tutor" })).toBeNull());
+  });
+
+  it("never opens a Type box from a turn the learner cut off before its question was spoken", async () => {
+    // The audio clock stands still until the learner cuts in, so the question is never heard.
+    let clock = 0;
+    vi.stubGlobal("AudioContext", makeFakeAudioContext({ currentTime: () => clock }));
+    const prompts: string[] = [];
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url === "/api/conversation/stream") {
+        prompts.push(JSON.parse(String(init?.body)).prompt);
+        return new Response(sseStream(prompts.length === 1 ? [
+          { event: "text", data: { text: "Here is a long build up before the question. Write the line that prints each item." } },
+          { event: "tool", data: { type: "open_typing_box", hint: "Type the missing line" } },
+          { event: "hang", data: {} },
+        ] : [
+          { event: "text", data: { text: "Sure, back we go." } },
+          { event: "done", data: { sessionId: "lesson" } },
+        ], init?.signal));
+      }
+      if (url.endsWith("/speech")) {
+        return new Response(new Uint8Array(4800), { status: 200, headers: { "Content-Type": "audio/pcm", "X-Sample-Rate": "24000" } });
+      }
+      return new Response("{}", { status: 404 });
+    };
+    const done = vi.fn();
+    render(
+      <VoiceMode providerId="claude-code" model="haiku" voice="eponine" origin="http://localhost:3000"
+        helperProbe={{ status: "ready", version: 1, stt: true }} onClose={vi.fn()}
+        openMic={async () => { throw new Error("Permission denied"); }} startVad={vi.fn()}
+        fetchImpl={fetchImpl} onTurnComplete={done} />,
+    );
+    const typeOnce = async (words: string) => {
+      fireEvent.click(await screen.findByRole("button", { name: "Type a message" }));
+      fireEvent.change(screen.getByRole("textbox", { name: "Message to tutor" }), { target: { value: words } });
+      fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    };
+
+    await typeOnce("Quiz me");
+    await waitFor(() => expect(prompts).toHaveLength(1));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 100));
+    });
+    expect(screen.queryByRole("textbox", { name: "Message to tutor" })).toBeNull();
+
+    await typeOnce("Wait, go back");
+    clock = 100;
+    await waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 500));
+    });
+    expect(prompts).toHaveLength(2);
+    expect(screen.queryByRole("textbox", { name: "Message to tutor" })).toBeNull();
   });
 
   it("lets the learner retry a stalled slide from the last words without making automatic requests", async () => {

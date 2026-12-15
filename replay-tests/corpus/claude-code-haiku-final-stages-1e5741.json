@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-15"
+  },
+  "contentHash": "1e574156b660c78d",
+  "knownModelFaults": [],
+  "box": {
+    "id": "stages",
+    "title": "The stages, following total = price * 2",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1d2433}.wrap{display:flex;flex-direction:column;gap:10px;height:100%;padding:12px;box-sizing:border-box;justify-content:center}.st{display:flex;gap:14px;align-items:center;border-radius:12px;padding:10px 14px;background:#f4f6fb;border:2px solid #9aa6c4}.name{min-width:200px;font-size:18px;font-weight:bold}.out{font-family:ui-monospace,monospace;font-size:17px;line-height:1.4;white-space:pre}.fe{border-color:#4a7bd0;background:#eef4ff}.be{border-color:#7fb27f;background:#eef7ee}.ir{border-color:#e0a44a;background:#fff4e0}.tbl{font-size:16px;color:#4a5a8a}</style><div class=\"wrap\"><div class=\"st fe\" data-scene=\"1+\"><div class=\"name\">1. Scanner<br><small>lexical analysis</small></div><div class=\"out\">tokens: total  =  price  *  2</div></div><div class=\"st fe\" data-scene=\"2+\"><div class=\"name\">2. Parser<br><small>syntax analysis</small></div><div class=\"out\">tree: = (total, * (price, 2))</div></div><div class=\"st fe\" data-scene=\"3+\"><div class=\"name\">3. Semantic analysis</div><div class=\"out\">checks meaning: price is known, * is valid</div></div><div class=\"st ir\" data-scene=\"4+\"><div class=\"name\">4. Intermediate code generator</div><div class=\"out\">t1 = price * 2\ntotal = t1</div></div><div class=\"st be\" data-scene=\"5+\"><div class=\"name\">5. Optimizer, then code generator</div><div class=\"out\">LOAD price / MUL 2 / STORE total</div></div><div class=\"tbl\" data-scene=\"5+\">Symbol table: records that price and total exist, through every stage.</div></div>"
+  }
+}

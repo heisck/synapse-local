@@ -12,6 +12,7 @@ import type { WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
 import { controlLiveWidget, waitForLiveWidgetsReady } from "@/lib/widgets/live-widgets";
 import { EMPTY_CANVAS, type CanvasState } from "@/lib/workspace/canvas-state";
 import type { NodeCompletionPayload } from "./plan-lesson-runner";
+import { PlanLessonControls } from "./plan-lesson-controls";
 import { PlanLoadingMascot } from "./plan-loading-mascot";
 import { PlanReadingStrip } from "./plan-reading-strip";
 import { PlanBackButton, PlanStepDots, PlanStepNavPill } from "./plan-step-dots";
@@ -329,10 +330,12 @@ export function PlanBoardRunner({
       {currentReadingText && !building && <PlanReadingStrip text={currentReadingText} />}
 
       {/* Clean joined split < | > navigation pill (or inline mascot voice pill in the exact same spot) */}
-      {!building && (bottomPillOverride || screens.length > 0) && (
+      {(bottomPillOverride || building || screens.length > 0) && (
         <div className="flex shrink-0 items-center justify-center px-4 py-3">
-          {bottomPillOverride ?? (
+          {/* While the lesson builds there is nothing to step through yet, but asking and typing still work. */}
+          {bottomPillOverride ?? (building ? <PlanLessonControls active={keyboardNavEnabled} reading="" /> : (
             <PlanStepNavPill
+              reading={currentReadingText || activeScreen?.title || ""}
               canPrev={!isFirstStep}
               isLast={isLastStep}
               onPrev={handleBack}
@@ -342,7 +345,7 @@ export function PlanBoardRunner({
               finishLabel={finishLabel}
               keyboardEnabled={keyboardNavEnabled}
             />
-          )}
+          ))}
         </div>
       )}
     </div>

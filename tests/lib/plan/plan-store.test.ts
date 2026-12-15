@@ -16,14 +16,13 @@ describe("PlanStore", () => {
     }
   });
 
-  it("persists progress, ranks weak concepts, and advances tier celebration cursors", async () => {
+  it("persists progress, ranks weak concepts, and adds XP and streak per first completion", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-plan-store-"));
     tempDirs.push(dir);
     const store = new PlanStore(dir);
 
     const first = await store.recordNodeCompletion(FINGERPRINT, {
       nodeId: "node-1",
-      tier: "lesson",
       stars: 2,
       scorePercent: 75,
       xpEarned: 45,
@@ -34,32 +33,28 @@ describe("PlanStore", () => {
       ],
       missedConcepts: ["Recursion"],
     });
-    expect(first.celebrationSlot).toBe(0);
-    expect(first.progress.xp).toBe(45);
-    expect(first.progress.streak).toBe(1);
-    expect(getWeakConcepts(first.progress)).toEqual(["Recursion"]);
+    expect(first.xp).toBe(45);
+    expect(first.streak).toBe(1);
+    expect(getWeakConcepts(first)).toEqual(["Recursion"]);
 
     const second = await store.recordNodeCompletion(FINGERPRINT, {
       nodeId: "node-2",
-      tier: "lesson",
       stars: 3,
       scorePercent: 100,
       xpEarned: 55,
       conceptResults: [{ concept: "Loops", correct: true }],
       missedConcepts: [],
     });
-    expect(second.celebrationSlot).toBe(1);
-    expect(second.progress.xp).toBe(100);
-    expect(second.progress.streak).toBe(2);
+    expect(second.xp).toBe(100);
+    expect(second.streak).toBe(2);
   });
 
   it("counts concepts and levels named like Object.prototype members as ordinary ones, never touching the prototype", async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-plan-store-"));
     tempDirs.push(dir);
     const store = new PlanStore(dir);
-    const { progress } = await store.recordNodeCompletion(FINGERPRINT, {
+    const progress = await store.recordNodeCompletion(FINGERPRINT, {
       nodeId: "constructor",
-      tier: "lesson",
       stars: 3,
       xpEarned: 40,
       conceptResults: [
@@ -81,12 +76,13 @@ describe("PlanStore", () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "synapse-plan-store-"));
     tempDirs.push(dir);
     const store = new PlanStore(dir);
-    const finish = () => store.recordNodeCompletion(FINGERPRINT, { nodeId: "node-1", tier: "lesson", stars: 3, xpEarned: 40 });
+    const finish = () => store.recordNodeCompletion(FINGERPRINT, { nodeId: "node-1", stars: 3, xpEarned: 40 });
 
     const results = await Promise.all([finish(), finish(), finish()]);
 
     expect((await store.getProgress(FINGERPRINT)).xp).toBe(40);
-    expect(results.map((r) => r.celebrationSlot)).toEqual([0, 1, 2]);
+    // Each write saw the one before it: only the first counted as a first completion.
+    expect(results.map((r) => [r.xp, r.streak])).toEqual([[40, 1], [40, 1], [40, 1]]);
     expect(await fs.readdir(path.join(dir, FINGERPRINT))).toEqual(["progress.json"]);
   });
 
@@ -99,7 +95,7 @@ describe("PlanStore", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     expect((await store.getProgress(FINGERPRINT)).xp).toBe(0);
-    await store.recordNodeCompletion(FINGERPRINT, { nodeId: "node-1", tier: "lesson", stars: 3, xpEarned: 40 });
+    await store.recordNodeCompletion(FINGERPRINT, { nodeId: "node-1", stars: 3, xpEarned: 40 });
 
     const files = await fs.readdir(path.join(dir, FINGERPRINT));
     const kept = files.find((name) => name.startsWith("progress.json.corrupt-"));

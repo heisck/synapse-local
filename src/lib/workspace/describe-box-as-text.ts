@@ -1,7 +1,7 @@
 /**
  * What a box says, in plain words, built from its content in code (decision 18): never written by the model, so it
- * can't drift from the screen. Shown in place of a box that fails to draw, and read by the model and the talker so
- * they can speak about what is actually on screen.
+ * can't drift from the screen. Shown in place of a box that fails to draw, and read by the model so it can speak
+ * about what is actually on screen.
  */
 import type { CanvasElement } from "./canvas-state";
 import { asRecord as record } from "../is-record";
@@ -64,8 +64,8 @@ const VOID_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "i
 /**
  * What a widget page shows in one scene, and its controls. Parts marked data-scene="N" show only in scene N and
  * "N+" from scene N on (the widget runtime's rule), so the other scenes' parts are dropped before reading the words.
- * p4g (2026-12-12): show_part read every scene's words at once, so Hydrogen talked through all four compiler stages
- * while the screen stayed on the first, and it never moved the scenes on. `scenes` is the highest scene number;
+ * p4g (2026-12-12): reading every scene's words at once made Hydrogen talk through all four compiler stages while
+ * the screen stayed on the first, and it never moved the scenes on. `scenes` is the highest scene number;
  * `commands` are "scene" plus the names the widget's script listens for (`synapse.on("name", …)`).
  */
 export function describeWidgetScene(html: string, scene = 1, maxChars = 240): { text: string; scenes: number; commands: string[] } {

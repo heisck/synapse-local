@@ -12,9 +12,11 @@ import { MEDIA_WAIT_MS, measureWorkspaceScene, waitForCanvasMedia } from "@/lib/
 import type { WorkspaceUiCommand } from "@/lib/tools/workspace-tools";
 import { describeMicError } from "@/lib/voice/describe-mic-error";
 import { openNoiseSuppressedMic, transcribeSpeechUtterance } from "@/lib/voice/local-mic-vad";
+import type { LearnerInputVia } from "@/lib/conversation/note-how-learner-answered";
 import { controlLiveWidget, waitForLiveWidgetsReady } from "@/lib/widgets/live-widgets";
 import { EMPTY_CANVAS, type CanvasState } from "@/lib/workspace/canvas-state";
 import { createValueStore, sameFields, useStoreValue, type ValueStore } from "@/lib/state/create-value-store";
+import { PlanLessonControls } from "./plan-lesson-controls";
 import { PlanLoadingMascot } from "./plan-loading-mascot";
 import { PlanReadingStrip } from "./plan-reading-strip";
 import { PlanRichText } from "./plan-rich-text";
@@ -229,6 +231,8 @@ interface PlanVoiceAskController {
   aiError: string | null;
   analyserRef: RefObject<AnalyserNode | null>;
   stageRef: RefObject<HTMLDivElement | null>;
+  /** via says how the question arrived, so the tutor reads it as typed or as speech recognition's guess (decision 14). */
+  askModel: (question: string, via: LearnerInputVia) => Promise<void>;
   startRecording: () => Promise<void>;
   cancelRecording: () => void;
   confirmAndSend: () => Promise<void>;
@@ -276,7 +280,10 @@ export function usePlanVoiceAsk({
     chunks: Float32Array[];
   } | null>(null);
 
+  // Permission and transcription can resolve after release, cancel, unmount or a level change.
+  const recordingId = useRef(0);
   const stopMicResources = useCallback(() => {
+    recordingId.current++;
     const rec = recorderRef.current;
     recorderRef.current = null;
     analyserRef.current = null;
@@ -310,7 +317,7 @@ export function usePlanVoiceAsk({
   }, [stopMicResources]);
 
   const askModel = useCallback(
-    async (question: string) => {
+    async (question: string, via: LearnerInputVia) => {
       if (!workstationId || !providerId || !model?.trim()) {
         setAiError("Pick a provider and model first.");
         return;
@@ -347,6 +354,7 @@ export function usePlanVoiceAsk({
             providerId,
             model: model.trim(),
             question: trimmed,
+            via,
             lessonContext,
             pages,
             board,
@@ -422,12 +430,21 @@ export function usePlanVoiceAsk({
   const startRecording = useCallback(async () => {
     if (recording || transcribing || streaming) return;
     setAiError(null);
+    const id = ++recordingId.current;
+    setRecording(true);
+    let stream: MediaStream | undefined;
+    let context: AudioContext | undefined;
     try {
-      const stream = await openNoiseSuppressedMic();
+      stream = await openNoiseSuppressedMic();
+      if (id !== recordingId.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = new AudioCtx({ sampleRate: HELPER_STT_SAMPLE_RATE });
+      context = ctx;
       const source = ctx.createMediaStreamSource(stream);
 
       let analyser: AnalyserNode | null = null;
@@ -448,15 +465,21 @@ export function usePlanVoiceAsk({
       processor.connect(ctx.destination);
 
       recorderRef.current = { stream, ctx, processor, source, analyser, chunks };
-      setRecording(true);
     } catch (err) {
-      setAiError(describeMicError(err));
+      stream?.getTracks().forEach(track => track.stop());
+      void context?.close().catch(error => console.warn("[PlanVoiceAsk] could not close microphone", error));
+      if (id === recordingId.current) {
+        setRecording(false);
+        setAiError(describeMicError(err));
+      }
     }
   }, [recording, transcribing, streaming]);
 
   const cancelRecording = useCallback(() => {
+    // Also drops a transcription in flight: its result is ignored, so nothing else would clear the flag.
     stopMicResources();
     setRecording(false);
+    setTranscribing(false);
   }, [stopMicResources]);
 
   const confirmAndSend = useCallback(async () => {
@@ -467,24 +490,27 @@ export function usePlanVoiceAsk({
 
     // Transcribing ends when the words are back, not when the answer finishes streaming: while it is on,
     // Up/Down cannot switch between the answer and the lesson.
+    const id = recordingId.current;
     setTranscribing(true);
     let transcript: string;
     try {
       const pcm16k = resampleTo16k(captured.chunks, captured.sampleRate);
       transcript = await transcribeSpeechUtterance(pcm16k);
     } catch (err) {
+      if (id !== recordingId.current) return;
       console.error("[PlanVoiceAsk] transcription failed", err);
       setAiError(err instanceof Error ? err.message : "Local Parakeet STT failed. Is the voice helper running?");
       return;
     } finally {
-      setTranscribing(false);
+      if (id === recordingId.current) setTranscribing(false);
     }
+    if (id !== recordingId.current) return;
     if (!transcript.trim()) {
       setAiError("Didn't catch any speech. Try speaking a bit closer to the mic.");
       return;
     }
     try {
-      await askModel(transcript);
+      await askModel(transcript, "speech");
     } catch (err) {
       console.error("[PlanVoiceAsk] answer failed", err);
       setAiError(err instanceof Error ? err.message : "Failed to answer question.");
@@ -507,6 +533,7 @@ export function usePlanVoiceAsk({
     aiError,
     analyserRef,
     stageRef,
+    askModel,
     startRecording,
     cancelRecording,
     confirmAndSend,
@@ -557,15 +584,8 @@ export function PlanAiAnswerStage({
     }
   }, [maxSceneCount, widgetSceneCounts, sceneStep]);
 
-  const activeSceneNote = useMemo(() => {
-    if (maxSceneCount <= 1) return "";
-    for (const notes of Object.values(widgetSceneNotes)) {
-      if (notes[sceneStep]) return notes[sceneStep];
-    }
-    return "";
-  }, [maxSceneCount, widgetSceneNotes, sceneStep]);
-
-  const readingText = activeSceneNote || text.trim();
+  // A note replaces the answer text only while the learner steps through scenes.
+  const readingText = (maxSceneCount > 1 && widgetSceneNotes[sceneStep]) || text.trim();
   const hasVisualBoxes = visibleElements.length > 0;
   const showTextOnlyCenter = !streaming && !hasVisualBoxes && Boolean(readingText);
 
@@ -608,10 +628,13 @@ export function PlanAiAnswerStage({
       )}
 
       {/* Bottom pill slot: inline voice pill while asking follow-up, or scene navigation if animated widget */}
-      {(bottomPillOverride || (!streaming && maxSceneCount > 1)) && (
+      {!streaming && (
         <div className="flex shrink-0 items-center justify-center px-4 py-3">
-          {bottomPillOverride ?? (
+          {bottomPillOverride ?? (maxSceneCount <= 1 ? (
+            <PlanLessonControls active={keyboardNavEnabled} reading={readingText} />
+          ) : (
             <PlanStepNavPill
+              reading={readingText}
               canPrev={sceneStep > 1}
               canNext={sceneStep < maxSceneCount}
               onPrev={() => {
@@ -626,7 +649,7 @@ export function PlanAiAnswerStage({
               nextLabel="Next scene"
               keyboardEnabled={keyboardNavEnabled}
             />
-          )}
+          ))}
         </div>
       )}
     </div>

@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PlanBoardRunner } from "@/components/plan/plan-board-runner";
+import { PlanControlsContext } from "@/components/plan/plan-lesson-controls";
 import type { GeneratedNodeContent, PlanTrailNode } from "@/lib/plan/plan-types";
 
 const NODE: PlanTrailNode = {
@@ -140,6 +141,20 @@ describe("PlanBoardRunner (live measured CanvasBoard loop)", () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
     // No score on a board level: the server gives the tier's standard XP instead of 0.
     expect(onComplete.mock.calls[0][0]).not.toHaveProperty("xpEarned");
+  });
+
+  it("keeps asking and typing while the lesson is still building", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new ReadableStream(), { headers: { "Content-Type": "text/event-stream" } })));
+    const controls = { narrating: false, toggleNarration: vi.fn(), speak: vi.fn(), type: vi.fn(), onError: vi.fn() };
+    render(
+      <PlanControlsContext value={controls}>
+        <PlanBoardRunner workstationId="ws-1" node={NODE} providerId="claude-code" model="sonnet" onBack={vi.fn()} onSaved={vi.fn()} onComplete={vi.fn()} />
+      </PlanControlsContext>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Ask Synapse AI" }));
+    expect(controls.speak).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Type a message" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
   });
 
   it("stops the spinner with an error when the level stream ends without saving", async () => {

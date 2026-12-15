@@ -71,9 +71,9 @@ interface ActivityBase {
   explanation: string;
   isRevision?: boolean;
   /**
-   * Optional rich visual (`ui` CatalogueBox spec, custom `widget`, or `walkthrough`) rendered
-   * alongside the question on the left half of wide screens so the learner inspects the scenario,
-   * diagram, table, code, or ledger without scrolling.
+   * Optional visual (`ui` CatalogueBox spec, custom `widget`, or `walkthrough`) shown beside the question,
+   * only for something the learner must inspect that the question text and a small table cannot carry
+   * (a graph to read, a diagram to label, long code, a live lab). Most questions have none.
    */
   visual?: PlanVisual;
 }
@@ -209,7 +209,8 @@ export interface ConceptMasteryRecord {
   lastSeenAt: string;
 }
 
-export type CelebrationTier = "lesson" | "activity" | "milestone";
+/** What kind of level was finished: sets the standard XP and the completion chime. */
+export type CompletionTier = "lesson" | "activity" | "milestone";
 
 export interface PlanProgress {
   version: 1;
@@ -218,7 +219,6 @@ export interface PlanProgress {
   streak: number;
   completedNodes: Record<string, CompletedNodeRecord>;
   conceptStats: Record<string, ConceptMasteryRecord>;
-  celebrationCursor: Record<CelebrationTier, number>;
   updatedAt: string;
 }
 
@@ -230,7 +230,6 @@ export function createEmptyProgress(fingerprint: string): PlanProgress {
     streak: 0,
     completedNodes: {},
     conceptStats: {},
-    celebrationCursor: { lesson: 0, activity: 0, milestone: 0 },
     updatedAt: new Date().toISOString(),
   };
 }
@@ -296,7 +295,7 @@ export function safeNumericFormatExample(
 }
 
 /** Finds the first incomplete node on the trail, or the last node if all are done. */
-export function findNextUnlockedNodeId(map: CoursePlanMap, progress: PlanProgress): string | null {
+export function findNextIncompleteNodeId(map: CoursePlanMap, progress: PlanProgress): string | null {
   const nodes = listAllTrailNodes(map);
   if (!nodes.length) return null;
   const firstIncomplete = nodes.find((node) => !progress.completedNodes[node.id]);

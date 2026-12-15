@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeftRight, FileUp, Loader2, RefreshCw } from "lucide-react";
-import { SynapseMascot } from "@/components/mascot/synapse-mascot";
-import type { CelebrationAsset } from "@/lib/plan/celebration-catalog";
+import { ArrowLeftRight, PanelsTopLeft, FileUp, Loader2, RefreshCw } from "lucide-react";
+import { PlanControlsContext, PlanQuestionForm } from "./plan-lesson-controls";
+import type { SpeechEngineId } from "@/lib/speech/pocket-tts-client";
+import { describeTrailProgress, type TrailProgress } from "@/lib/plan/describe-trail-progress";
 import {
   createEmptyProgress,
   type CoursePlanMap,
@@ -16,9 +17,9 @@ import type { ProviderId } from "@/lib/providers/detect-installed-provider-clis"
 import { cn } from "@/lib/utils";
 import type { WorkstationRecord } from "@/lib/workstations/workstation-store";
 import { PlanBoardRunner } from "./plan-board-runner";
-import { PlanCelebrationOverlay } from "./plan-celebration-overlay";
 import { PlanLessonRunner, type NodeCompletionPayload } from "./plan-lesson-runner";
 import { PlanLoadingMascot } from "./plan-loading-mascot";
+import { PlanProgressOverlay } from "./plan-progress-overlay";
 import { isEditableKeyboardTarget } from "./plan-step-dots";
 import { PlanTrailMap } from "./plan-trail-map";
 import { readServerSentEvents } from "@/lib/conversation/read-server-sent-events";
@@ -56,24 +57,19 @@ interface BuildStatus {
   totalPages: number;
 }
 
-interface PendingCelebration {
-  asset: CelebrationAsset;
-  nodeTitle: string;
-  stars: 1 | 2 | 3;
-  scorePercent?: number;
+/** A just-finished level, shown with where it leaves the learner on the course. */
+interface FinishedLevel {
+  node: PlanTrailNode;
+  payload: NodeCompletionPayload;
+  trail: TrailProgress;
 }
 
-/**
- * Uncluttered, full-bleed Plan Mode inspired by Voice Mode:
- * - No top header, no divider lines, no XP/streak bars, no bottom dock.
- * - On the trail, only the Synapse mascot head floats in the corner — tapping it opens the
- *   Workstations navigation rail (clicking a workstation returns to the landing screen).
- * - Inside a lesson/activity, tapping the mascot head opens the grounded Ask AI context drawer.
- */
 export function PlanMode({
   workstation,
   providerId,
   model,
+  voice,
+  speechEngine,
   navigationSlot,
   onOpenNavigation,
   onClose,
@@ -82,6 +78,8 @@ export function PlanMode({
   workstation?: WorkstationRecord | null;
   providerId?: ProviderId;
   model?: string;
+  voice?: string;
+  speechEngine?: SpeechEngineId;
   navigationSlot?: HTMLElement | null;
   onOpenNavigation?: () => void;
   onSwitchToVoice?: () => void;
@@ -101,11 +99,16 @@ export function PlanMode({
   const [recapExamActive, setRecapExamActive] = useState(false);
   const [runnerVersion, setRunnerVersion] = useState(0);
   const [beatContext, setBeatContext] = useState("");
-  const [celebration, setCelebration] = useState<PendingCelebration | null>(null);
+  const [finishedLevel, setFinishedLevel] = useState<FinishedLevel | null>(null);
 
   const buildAbortRef = useRef<AbortController | null>(null);
   const nodeAbortRef = useRef<AbortController | null>(null);
   const completingRef = useRef(false);
+  /** The level open now, read after a save returns so a late save never opens the screen for a level already left. */
+  const openNodeId = useRef<string | null>(null);
+  useEffect(() => {
+    openNodeId.current = activeNode?.id ?? null;
+  }, [activeNode]);
   // The build reads the provider and model through refs, so changing them never re-runs the load effect
   // (which would close the open level and start a second paid build).
   const providerIdRef = useRef(providerId);
@@ -115,6 +118,15 @@ export function PlanMode({
     modelRef.current = model;
   }, [providerId, model]);
 
+  const [typing, setTyping] = useState(false);
+  const [narrating, setNarrating] = useState(false);
+  const spaceHeld = useRef(false);
+  // Space on a control reached with Tab presses it; after a click it still asks, like everywhere else in the lesson.
+  const focusFromKeyboard = useRef(false);
+  const narrationError = useCallback((message: string) => {
+    setNarrating(false);
+    setError(message);
+  }, []);
   const voiceAsk = usePlanVoiceAsk({
     workstationId: workstation?.id,
     providerId,
@@ -135,6 +147,8 @@ export function PlanMode({
   const toggleVoiceView = voiceAsk.toggleView;
 
   const leaveActiveNode = useCallback(() => {
+    spaceHeld.current = false;
+    setTyping(false);
     resetVoiceAsk();
     setActiveNode(null);
     setActiveContent(null);
@@ -144,18 +158,34 @@ export function PlanMode({
   // One window listener for the whole session; useEffectEvent reads the latest render's state, so a key pressed the
   // moment the voice pill appears is never handled by a listener left over from before recording began.
   const handlePlanKey = useEffectEvent((event: KeyboardEvent) => {
-    if (celebration) return;
+    if (finishedLevel) return;
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Tab") focusFromKeyboard.current = true;
+    // Held Space repeats keydown; without this the lesson behind the voice pill scrolls.
+    if (event.code === "Space" && spaceHeld.current) {
+      event.preventDefault();
+      return;
+    }
 
-    // While voice recording is open: Enter sends, Escape/Space cancels.
+    if (typing) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setTyping(false);
+      }
+      return;
+    }
+    if (isEditableKeyboardTarget(event.target)) return;
+    // A click uses explicit send/cancel. Holding Space sends on release.
     if (isVoiceRecording) {
       if (event.key === "Enter" && !event.repeat) {
         event.preventDefault();
+        spaceHeld.current = false;
         void confirmVoiceSend();
         return;
       }
-      if (event.key === "Escape" || (event.code === "Space" && !event.repeat)) {
+      if (event.key === "Escape") {
         event.preventDefault();
+        spaceHeld.current = false;
         cancelVoiceRecording();
         return;
       }
@@ -171,12 +201,12 @@ export function PlanMode({
       return;
     }
 
-    if (!activeNode || isEditableKeyboardTarget(event.target)) return;
-
-    // Space toggles the mascot voice input (opens the inline voice pill without leaving the screen).
-    if (event.code === "Space" && !event.repeat) {
-      if (!isVoiceTranscribing && !isVoiceStreaming && workstation && providerId && model?.trim()) {
+    if (!activeNode || event.defaultPrevented) return;
+    if (event.code === "Space") {
+      if (focusFromKeyboard.current && event.target instanceof Element && event.target.closest('button, a, [role="slider"]')) return;
+      if (!event.repeat && !spaceHeld.current && !isVoiceTranscribing && !isVoiceStreaming && workstation && providerId && model?.trim()) {
         event.preventDefault();
+        spaceHeld.current = true;
         void startVoiceRecording();
       }
       return;
@@ -189,10 +219,32 @@ export function PlanMode({
     }
   });
 
+  const releaseSpace = useEffectEvent((send: boolean) => {
+    if (!spaceHeld.current) return;
+    spaceHeld.current = false;
+    if (send && isVoiceRecording) void confirmVoiceSend();
+    else cancelVoiceRecording();
+  });
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => handlePlanKey(event);
+    const onRelease = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || !spaceHeld.current) return;
+      // A button clicked before holding Space keeps focus; its keyup must not press it.
+      event.preventDefault();
+      releaseSpace(true);
+    };
+    const onPointer = () => { focusFromKeyboard.current = false; };
+    const onBlur = () => releaseSpace(false);
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    window.addEventListener("keyup", onRelease, true);
+    window.addEventListener("pointerdown", onPointer, true);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keyup", onRelease, true);
+      window.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("blur", onBlur);
+    };
   }, []);
 
   useEffect(
@@ -377,7 +429,7 @@ export function PlanMode({
   };
 
   const handleCompleteNode = async (payload: NodeCompletionPayload) => {
-    if (!workstation || !activeNode || completingRef.current) return;
+    if (!workstation || !activeNode || completingRef.current || finishedLevel) return;
     completingRef.current = true;
     try {
       const res = await fetch(`/api/plan/${encodeURIComponent(workstation.id)}/progress`, {
@@ -386,14 +438,17 @@ export function PlanMode({
         body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error("Could not save progress.");
-      const data = (await res.json()) as { progress: PlanProgress; celebration: CelebrationAsset };
+      const data = (await res.json()) as { progress: PlanProgress };
       setProgress(data.progress);
-      setCelebration({
-        asset: data.celebration,
-        nodeTitle: activeNode.title,
-        stars: payload.stars,
-        scorePercent: payload.scorePercent,
-      });
+      if (openNodeId.current !== activeNode.id) {
+        console.info("[PlanMode] level saved after the learner left it", { nodeId: activeNode.id });
+        return;
+      }
+      if (map) {
+        setFinishedLevel({ node: activeNode, payload, trail: describeTrailProgress(map, data.progress, activeNode.id) });
+      } else {
+        leaveActiveNode();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save completion.");
       setActiveNode(null);
@@ -515,9 +570,14 @@ export function PlanMode({
       <PlanVoiceAskPill
         mode={voiceAsk.transcribing ? "transcribing" : "recording"}
         analyserRef={voiceAsk.analyserRef}
-        onCancel={voiceAsk.cancelRecording}
-        onSend={() => void voiceAsk.confirmAndSend()}
+        onCancel={() => { spaceHeld.current = false; voiceAsk.cancelRecording(); }}
+        onSend={() => { spaceHeld.current = false; void voiceAsk.confirmAndSend(); }}
       />
+    ) : typing ? (
+      <PlanQuestionForm onCancel={() => setTyping(false)} onSend={(question) => {
+        setTyping(false);
+        void voiceAsk.askModel(question, "keyboard");
+      }} />
     ) : undefined;
   const showSwitchButton = Boolean(activeNode && (voiceAsk.hasAiAnswer || voiceAsk.streaming));
 
@@ -532,6 +592,12 @@ export function PlanMode({
       {navigationSlot && navControls && createPortal(navControls, navigationSlot)}
 
       {/* Main full-bleed Plan Canvas */}
+      <PlanControlsContext value={{
+        narrating, engine: speechEngine, voice, onError: narrationError,
+        toggleNarration: () => setNarrating(value => !value),
+        type: () => setTyping(true),
+        speak: () => { void startVoiceRecording(); },
+      }}>
       <section aria-label="Plan" data-testid="plan-canvas" className="relative flex min-h-0 flex-1 flex-col">
         {/* Quiet floating status pill only while background windows continue mapping */}
         {buildStatus && map && !activeNode && (
@@ -563,7 +629,7 @@ export function PlanMode({
         )}
 
         {/* Top-right Switch button: flips seamlessly between AI Answer canvas and the normal Lesson/Quiz */}
-        {showSwitchButton && (
+        {showSwitchButton && !voicePill && (
           <button
             type="button"
             onClick={voiceAsk.toggleView}
@@ -584,7 +650,7 @@ export function PlanMode({
             streaming={voiceAsk.streaming}
             onBack={leaveActiveNode}
             bottomPillOverride={voicePill}
-            keyboardNavEnabled={!celebration && !voiceAsk.recording && !voiceAsk.transcribing}
+            keyboardNavEnabled={!finishedLevel && !voicePill && !voiceAsk.streaming}
           />
         )}
 
@@ -633,7 +699,7 @@ export function PlanMode({
               initialContent={activeContent}
               finishLabel={activeNode.kind === "recap" ? "Start Final Exam" : "Complete"}
               bottomPillOverride={voicePill}
-              keyboardNavEnabled={!voiceAsk.viewingAiAnswer && !celebration && !voiceAsk.recording && !voiceAsk.transcribing}
+              keyboardNavEnabled={!voiceAsk.viewingAiAnswer && !finishedLevel && !voicePill && !voiceAsk.streaming}
               onBack={leaveActiveNode}
               onSaved={(saved) => {
                 setActiveContent(saved);
@@ -658,7 +724,7 @@ export function PlanMode({
               content={activeContent}
               bottomPillOverride={voicePill}
               hasSwitchButton={showSwitchButton}
-              keyboardNavEnabled={!voiceAsk.viewingAiAnswer && !celebration && !voiceAsk.recording && !voiceAsk.transcribing}
+              keyboardNavEnabled={!voiceAsk.viewingAiAnswer && !finishedLevel && !voicePill && !voiceAsk.streaming}
               onBack={leaveActiveNode}
               onRegenerate={
                 activeNode.kind === "activity" || activeNode.kind === "exam" || recapExamActive
@@ -691,7 +757,6 @@ export function PlanMode({
           <PlanTrailMap
             map={map}
             progress={progress}
-            cachedNodeIds={cachedNodeIds}
             loadingNodeId={loadingNodeId}
             onSelectNode={(node) => void openTrailNode(node)}
           />
@@ -708,8 +773,9 @@ export function PlanMode({
           </div>
         )}
       </section>
+      </PlanControlsContext>
 
-      {/* Trail view: ONLY the Synapse mascot head floats in the corner — tapping opens the nav rail (like Voice Mode!) */}
+      {/* Keep navigation available on the trail. */}
       {!activeNode && onOpenNavigation && (
         <button
           type="button"
@@ -718,48 +784,31 @@ export function PlanMode({
           title="Open workstations"
           className="fixed bottom-5 right-5 z-[85] flex h-14 w-14 items-center justify-center rounded-full border border-border/60 bg-card/90 shadow-lg backdrop-blur-md transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          <SynapseMascot pose="idle" size={44} headOnly label="" />
+          <PanelsTopLeft size={21} />
         </button>
       )}
 
-      {/* Inside a lesson/activity: tapping the mascot head turns the bottom < | > pill into live voice asking (no dialog!) */}
-      {activeNode && workstation && providerId && model?.trim() && (
-        <button
-          type="button"
-          onClick={() => {
-            if (voiceAsk.recording) {
-              voiceAsk.cancelRecording();
-            } else {
-              void voiceAsk.startRecording();
-            }
-          }}
-          aria-label={voiceAsk.recording ? "Stop asking Synapse AI" : "Ask Synapse AI"}
-          title={voiceAsk.recording ? "Cancel voice question" : "Speak a question"}
-          className={cn(
-            "fixed bottom-5 right-5 z-[85] flex h-14 w-14 cursor-pointer items-center justify-center rounded-full border bg-card/90 shadow-lg backdrop-blur-md transition-all hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-            voiceAsk.recording
-              ? "border-primary/70 ring-4 ring-primary/20"
-              : "border-border/70",
-          )}
-        >
-          <SynapseMascot
-            pose={voiceAsk.recording || voiceAsk.transcribing || voiceAsk.streaming ? "think" : "idle"}
-            size={44}
-            headOnly
-            label=""
-          />
-        </button>
-      )}
-
-      {/* Real Studio Lottie Celebration Overlay (56 distinct animations!) */}
-      {celebration && (
-        <PlanCelebrationOverlay
-          asset={celebration.asset}
-          nodeTitle={celebration.nodeTitle}
-          stars={celebration.stars}
-          scorePercent={celebration.scorePercent}
-          onContinue={() => {
-            setCelebration(null);
+      {finishedLevel && (
+        <PlanProgressOverlay
+          nodeIndex={finishedLevel.node.index}
+          nodeTitle={finishedLevel.node.title}
+          tier={finishedLevel.payload.tier}
+          stars={finishedLevel.payload.stars}
+          scorePercent={finishedLevel.payload.scorePercent}
+          missedConcepts={finishedLevel.payload.missedConcepts}
+          trail={finishedLevel.trail}
+          onNext={
+            finishedLevel.trail.next
+              ? () => {
+                  const next = finishedLevel.trail.next;
+                  setFinishedLevel(null);
+                  leaveActiveNode();
+                  if (next) void openTrailNode(next);
+                }
+              : undefined
+          }
+          onBackToTrail={() => {
+            setFinishedLevel(null);
             leaveActiveNode();
           }}
         />

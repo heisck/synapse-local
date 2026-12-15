@@ -51,7 +51,7 @@ describe("WorkstationRail with voice options", () => {
     options.scrollTop = options.scrollHeight;
     options.dispatchEvent(new Event("scroll"));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    const last = [...options.querySelectorAll<HTMLElement>("[role=menuitemradio]")].at(-1)!.getBoundingClientRect();
+    const last = [...options.querySelectorAll<HTMLElement>("[role=menuitemradio], [role=menuitemcheckbox]")].at(-1)!.getBoundingClientRect();
     const box = options.getBoundingClientRect();
     expect(last.bottom).toBeLessThanOrEqual(box.bottom);
     expect(last.top).toBeGreaterThanOrEqual(box.top);

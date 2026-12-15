@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { PlanLessonControls } from "./plan-lesson-controls";
 import { cn } from "@/lib/utils";
 
 /** True when keyboard focus is inside an enabled text input/editable control where keys belong to typing. */
@@ -104,7 +105,7 @@ export function PlanBackButton({
 }
 
 /**
- * Joined split `< | >` navigation pill (matching the workspace split button).
+ * Previous and next actions inside the lesson controls.
  * Uses crisp `<` and `>` chevrons with no numbered play badges.
  */
 export function PlanStepNavPill({
@@ -118,6 +119,7 @@ export function PlanStepNavPill({
   finishLabel = "Complete",
   nextActionLabel,
   keyboardEnabled = true,
+  reading = "",
 }: {
   canPrev: boolean;
   canNext?: boolean;
@@ -131,6 +133,7 @@ export function PlanStepNavPill({
   nextActionLabel?: string;
   /** Enables Left/Right arrow keyboard shortcuts matching the Back and Next buttons. */
   keyboardEnabled?: boolean;
+  reading?: string;
 }) {
   const prominentLabel = nextActionLabel ?? (isLast ? finishLabel : null);
 
@@ -152,18 +155,17 @@ export function PlanStepNavPill({
   }, [keyboardEnabled, canPrev, canNext, onPrev, onNext]);
 
   return (
-    <div className="inline-flex items-center overflow-hidden rounded-full border border-border bg-card shadow-xs">
+    <PlanLessonControls active={keyboardEnabled} reading={reading}>
       <button
         type="button"
         disabled={!canPrev}
         onClick={onPrev}
         aria-label={prevLabel}
         title={prevLabel}
-        className="flex h-9 w-11 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
+        className="flex size-10 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-xs transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-35"
       >
         <ChevronLeft className="h-4 w-4" />
       </button>
-      <span aria-hidden className="h-5 w-px bg-border" />
       <button
         type="button"
         disabled={!canNext}
@@ -171,21 +173,12 @@ export function PlanStepNavPill({
         aria-label={prominentLabel ?? nextLabel}
         title={prominentLabel ?? nextLabel}
         className={cn(
-          "flex h-9 cursor-pointer items-center justify-center gap-1 transition-colors disabled:cursor-not-allowed disabled:opacity-35",
-          prominentLabel
-            ? "bg-primary px-4 text-xs font-semibold text-primary-foreground hover:opacity-90"
-            : "w-11 text-foreground hover:bg-accent",
+          "flex size-10 cursor-pointer items-center justify-center rounded-full border border-border shadow-xs transition-colors disabled:cursor-not-allowed disabled:opacity-35",
+          prominentLabel ? "bg-primary text-primary-foreground hover:opacity-90" : "bg-card text-foreground hover:bg-accent",
         )}
       >
-        {prominentLabel ? (
-          <>
-            <span>{prominentLabel}</span>
-            {!isLast && <ChevronRight className="h-3.5 w-3.5" />}
-          </>
-        ) : (
-          <ChevronRight className="h-4 w-4" />
-        )}
+        {isLast ? <Check size={18} /> : <ChevronRight size={18} />}
       </button>
-    </div>
+    </PlanLessonControls>
   );
 }

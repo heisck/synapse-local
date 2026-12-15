@@ -1,4 +1,4 @@
-import { pickTalkerModel } from "../conversation/pick-talker-model";
+import { pickCourseMapModel } from "../conversation/pick-course-map-model";
 import type { ProviderId } from "../providers/detect-installed-provider-clis";
 import type { WorkstationRecord } from "../workstations/workstation-store";
 import { extractDocumentPages, type ExtractedSlidePage } from "./extract-document-pages";
@@ -361,7 +361,7 @@ export async function buildCourseMap(options: BuildCourseMapOptions): Promise<Co
   const { workstation, providerId, model, signal } = options;
   const store = options.store ?? getSharedPlanStore();
   const windowSize = Math.max(5, Math.min(25, options.windowSize ?? PLAN_WINDOW_SIZE));
-  const fastModel = pickTalkerModel(providerId) ?? model;
+  const fastModel = pickCourseMapModel(providerId) ?? model;
   const extract = options.extractPages ?? extractDocumentPages;
   const callModel =
     options.callModelJson ??

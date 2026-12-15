@@ -249,6 +249,37 @@ describe("streamProviderReply with the live workspace view", () => {
     info.mockRestore();
   });
 
+  it("never offers a Plan lesson the voice-only tools, on any provider, and still offers them to Voice", async () => {
+    const voiceOnly = ["show_page", "keep_teaching", "end_session", "open_typing_box"];
+    const mcpToolNames = async (configPath: string) => {
+      const config = JSON.parse(await readFile(configPath, "utf8"));
+      return (JSON.parse(config.mcpServers.synapse_workspace.env.SYNAPSE_MCP_TOOLS_JSON) as Array<{ name: string }>).map((tool) => tool.name);
+    };
+    const ask = (providerId: string, model: string, key: string, reader: boolean) => collect(streamProviderReply(
+      { providerId, model, prompt: "Teach", workspaceTools: true, workspaceSessionKey: key, workspaceView: view, reader }, settingsPath));
+
+    streamClaudeCodeReplyMock.mockClear();
+    await ask("claude-code", "haiku", "plan:ws-1:node-1:a", true);
+    await ask("claude-code", "haiku", "voice-a", false);
+    const [planClaude, voiceClaude] = streamClaudeCodeReplyMock.mock.calls.map(([request]) => request as { mcpConfigPath: string });
+    const planNames = await mcpToolNames(planClaude.mcpConfigPath);
+    expect(planNames).toContain("put_elements");
+    for (const name of voiceOnly) expect(planNames).not.toContain(name);
+    expect(await mcpToolNames(voiceClaude.mcpConfigPath)).toEqual(expect.arrayContaining(voiceOnly));
+
+    streamAntigravityReplyMock.mockClear();
+    await ask("antigravity", ANTIGRAVITY_MODEL, "plan:ws-1:node-1:b", true);
+    const agy = streamAntigravityReplyMock.mock.calls[0][0] as { systemPrompt: string; mcpServers: { synapse_workspace: { env: { SYNAPSE_MCP_TOOLS_JSON: string } } } };
+    expect(agy.mcpServers.synapse_workspace.env.SYNAPSE_MCP_TOOLS_JSON).not.toContain("open_typing_box");
+    // Antigravity's model learns the tools from this list, not from the server.
+    expect(agy.systemPrompt).toContain("- put_elements(");
+    for (const name of voiceOnly) expect(agy.systemPrompt).not.toContain(`- ${name}(`);
+
+    streamCodexReplyMock.mockClear();
+    await ask("codex", "gpt-6-luna", "plan:ws-1:node-1:c", true);
+    expect(streamCodexReplyMock.mock.calls[0][0]).toMatchObject({ reader: true });
+  });
+
   it("refuses a turn whose view belongs to a workstation that is no longer active", async () => {
     getActiveWorkstationMock.mockResolvedValue({ ...WS, id: "ws-2" });
     const error = await errorFrom(streamProviderReply(
@@ -287,35 +318,6 @@ describe("streamProviderReply with the live workspace view", () => {
     expect(request.prompt).toContain("Screen for boxes: 1440×900 px");
     expect(store.getState("board-b")).toMatchObject({ page: 4 });
     expect(store.getState("board-b")).not.toHaveProperty("board");
-  });
-
-  it("runs a talker turn with no screen tools and the talker prompt, which still describes the document", async () => {
-    streamClaudeCodeReplyMock.mockClear();
-    await collect(streamProviderReply(
-      { providerId: "claude-code", model: "haiku", prompt: "What is a queue?", workspaceTools: true, workspaceSessionKey: "talker-a", role: "talker" }, settingsPath));
-    const request = streamClaudeCodeReplyMock.mock.calls[0][0] as { workspaceTools?: boolean; talker?: boolean; mcpConfigPath?: string; systemPrompt: string; prompt: string };
-    expect(request.workspaceTools).toBe(false);
-    expect(request.talker).toBe(true);
-    expect(request.mcpConfigPath).toBeUndefined();
-    expect(request.systemPrompt).toContain("you cannot build anything yourself");
-    expect(request.prompt).toMatch(/^\[Now: Active document: "Worksheet"[^\]]*Canvas[^\]]*\]\n\nWhat is a queue\?$/);
-  });
-
-  it("gives the voice the parts prompt and the builder the box prompt, each with its own tools (phase 8 decision 11)", async () => {
-    streamClaudeCodeReplyMock.mockClear();
-    delete (globalThis as Record<string, unknown>).__synapseLocalEphemeralMcpDir__;
-    for (const role of ["voice", "builder"] as const) {
-      await collect(streamProviderReply(
-        { providerId: "claude-code", model: "haiku", prompt: "Teach stacks", workspaceTools: true, workspaceSessionKey: `roles-${role}`, role }, settingsPath));
-    }
-    const [voice, builder] = streamClaudeCodeReplyMock.mock.calls.map(([request]) => request as { systemPrompt: string; mcpConfigPath?: string; toolRole?: string });
-    expect(voice.systemPrompt).toContain("PLAN THE SCREEN IN PARTS.");
-    expect(voice.systemPrompt).not.toContain("put_elements");
-    expect(builder.systemPrompt).toContain("You are never heard");
-    expect(builder.systemPrompt).not.toContain("keep_teaching");
-    expect([voice.toolRole, builder.toolRole]).toEqual(["voice", "builder"]);
-    expect(voice.mcpConfigPath).toMatch(/-voice\.json$/);
-    expect(builder.mcpConfigPath).toMatch(/-builder\.json$/);
   });
 
   it("continues a board turn once, in the same session, when its reply promised something on screen and nothing changed", async () => {

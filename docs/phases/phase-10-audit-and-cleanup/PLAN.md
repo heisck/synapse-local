@@ -48,6 +48,14 @@ Reports B, C, E, F, G and H are in the session scratchpad. The findings that mat
 
 12. **Listening lessons** (owner follow-up, 2026-12-14). Use the local voice helper's PyAV 17.1.0 atempo filter to slow speech without shifting pitch. Gentle is the default at 0.86×, Slow is 0.76× and Original keeps the old delivery. The browser adds breathing room between marked sentences, freezes the lesson clock on pause, and keeps at most ten seconds of heard speech plus one boundary buffer in memory. Replay uses a second clock and makes no provider call. Explain again starts a new turn from the sentence reached on the first clock. Allow typed turns and a one-tap lesson when mic access fails.
 
+13. **A scene cue needs words before it** (2026-12-15). Lesson traces showed the tutor cueing a box's next scene right after the last, so a shaded region and a second equation appeared with nothing said. `control_element` refuses the cue once if fewer than 20 characters were spoken since that box's previous cue, and tells the tutor to explain what is on screen. A second try goes through and is logged as silent, so a lesson can never stall.
+14. **The tutor knows how each turn arrived** (owner, 2026-12-15). The app tags every learner turn as spoken or typed (`noteHowLearnerAnswered`). The tag comes from the input path, not the text, so wording cannot fake it. The tutor can open the typing box (`open_typing_box`) when an answer is easier to type, such as a formula, code or a spelling. Plan questions carry the same tag (the client sends `via`; anything else gets no note). A Plan lesson or answer is never offered the voice-only tools (`show_page`, `keep_teaching`, `end_session`, `open_typing_box`): `workspaceToolsFor(reader)` filters every provider's list, so the prompt needs no rule against them.
+15. **Practice has no quotas** (owner, 2026-12-15). The drill length follows the material, with a floor of 3 items for a drill and 5 for an exam. An exam caps at clamp(round(concepts × 2.5 + pages × 0.2), 6, 30). The tutor picks each format by what the question tests. Everything the learner needs sits in the question, and a `visual` appears only for something they must inspect. The prompt lists up to 3,000 characters of earlier questions in an `<already_asked>` block, so drills do not repeat. It draws on the last 6 quizzes in the section (the whole course for the recap) and on this level's own last set when regenerating.
+16. **Every level opens** (owner). There are no locks. The trail marks the first unfinished level (`findNextIncompleteNodeId`).
+17. **The trail backdrop is an outline of the mascot head** (owner). It replaces the trees and scenery.
+18. **A progress screen replaces the celebrations** (owner). After a level it shows the stars, the score, course progress by section, the concepts worth another look, and a Next button. The 57 Lottie files (4.87 MB), `lottie-web` and the celebration cursor are removed. The tier still sets the default XP and the length of the chime.
+19. **Simulations follow a rule, and the prompt names no subject** (owner). For behaviour over time, the prompt asks for a widget that computes every frame from the governing rule. It has labelled controls with units, a live readout, and `synapse.on` commands for its parameters and for pause. A simulation never moves the lesson on by itself. A test keeps the owner's example subjects out of the prompt.
+
 ## Chunks
 
 <!-- not-code: refuseCrossSiteRequest searchCommons parseJsonStreamLine postNode layoutDependency; removed in chunk 1, helpers not built yet, and a motion prop -->
@@ -146,6 +154,36 @@ One `opus` agent runs `code-review` (high) and `security-review` over the phase 
 - **Goal** Follow a document by ear, interrupt and recover after losing the thread.
 - **Files** Voice mode, controls and options, speech queue and helper, teaching prompt, slide timing, widget sizing and their tests.
 - **Done when** A real deck plays through the last exercise, answers work without a mic, and pause, replay and a simpler explanation work from the lesson. Run the standard gates, replay, browser and the Pocket TTS round trip.
+
+### 12. Follow the work on screen
+- **Goal** Make each step understandable from the canvas and keep speech in step with it. Give the reader optional narration and the same ways to ask for help.
+- **Decision** One selected tutor controls speech and visuals. The comparison in PROGRESS explains the choice. Keep background course mapping separate. Retire the competing roles in [phase 8 decisions 11 and 13](../phase-8-no-silence-between-parts/PLAN.md#decisions).
+- **Files** Voice and Plan controls, the shared teaching prompt, provider dispatch and canvas tools, scene playback and their tests.
+- **Done when** Both modes show progressive working, the current row is distinct, Space sends on release and narration follows the active step. Run the standard gates, browser tests, replay, a real model comparison and the local speech round trip.
+
+### 13. Know how the learner answered
+- **Goal** The tutor knows whether a turn was spoken or typed, and can open the typing box itself (decision 14).
+- **Files** `note-how-learner-answered.ts`, voice mode and controls, the workspace tools and session store, the teaching prompt and their tests.
+- **Done when** A typed turn and a spoken turn reach the model with different tags, and `open_typing_box` opens and focuses the box. Run the standard gates.
+
+### 14. Practice that fits the material
+- **Goal** Drills are sized by content, hold everything they need, show a picture only when needed, and do not repeat (decision 15).
+- **Files** `author-plan-node.ts`, `plan-types.ts`, the quiz view and their tests, plus `model-tests/lib/plan/author-plan-node-quiz.test.ts`.
+- **Done when** Unit tests cover the cap, the floor and the `<already_asked>` list. One real Haiku run authors two drills with no repeated question, money as text, and visuals on fewer than half the items.
+
+### 15. An open trail and a progress screen
+- **Goal** Any level opens, the backdrop is the mascot outline, and a finished level shows where it leaves the course (decisions 16 to 18).
+- **Files** `describe-trail-progress.ts`, `plan-progress-overlay.tsx`, `plan-trail-backdrop.tsx`, `plan-mode.tsx`, `plan-store.ts`, the progress route, `plan-sounds.ts` and their tests.
+- **Done when** Locked levels and the celebration files are gone, and the screen passes the ten UI tests at 390 and 1440 px in light and dark. Run the standard gates and the browser tests.
+
+### 16. Explanations and simulations
+- **Goal** Plan explanations read as teaching, and lessons simulate behaviour over time (decision 19).
+- **Files** `plan-teaching-prompt.ts`, `teaching-prompt.ts` and their tests.
+- **Done when** Prompt tests pass and replay is clean.
+
+### 17. Second phase review
+One `opus` agent runs `code-review` (high) and `security-review` over chunks 11 to 16.
+- **Done when** every real finding is fixed with a regression test and every gate passes.
 
 ## Not in this phase
 

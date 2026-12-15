@@ -78,12 +78,12 @@ describe("mcp-workspace-server", () => {
     expect(await mcp.call("tools/list")).toMatchObject({ result: { tools: [{ name: "put_elements" }] } });
   });
 
-  it("posts a tool call to the app with the tool token, the session and the role, and returns the result as text", async () => {
+  it("posts a tool call to the app with the tool token, the session, and returns the result as text", async () => {
     const mcp = startMcpServer({ SYNAPSE_TOOL_ROLE: "builder" });
     const reply = await mcp.call("tools/call", { name: "put_elements", arguments: { elements: [] } });
     expect(received).toHaveLength(1);
     expect(received[0].headers["x-synapse-tool-token"]).toBe("token-123");
-    expect(received[0].body).toEqual({ sessionKey: "ws-1", name: "put_elements", arguments: { elements: [] }, role: "builder" });
+    expect(received[0].body).toEqual({ sessionKey: "ws-1", name: "put_elements", arguments: { elements: [] } });
     expect(reply).toMatchObject({ result: { content: [{ type: "text", text: JSON.stringify({ done: true }) }], isError: false } });
   });
 

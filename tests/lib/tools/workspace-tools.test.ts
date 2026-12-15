@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { WorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
-import { WORKSPACE_TOOLS, type ToolRole, describeBoard, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool, KEEP_TEACHING_PARTS_PER_REPLY, cutForModel } from "@/lib/tools/workspace-tools";
+import { WORKSPACE_TOOLS, describeBoard, buildWorkspaceSystemPrompt, describeToolsForGenericCaller, describeWorkspaceNow, executeWorkspaceTool, KEEP_TEACHING_PARTS_PER_REPLY, cutForModel } from "@/lib/tools/workspace-tools";
 import { PHYSIOLOGY_WORKSTATION, ACTION_POTENTIAL_PAGE } from "../../support/workspace-fixtures";
 
 describe("workspace tools", () => {
@@ -57,8 +57,7 @@ describe("workspace tools", () => {
 
   it("tells the model to explain a turned slide before its next tool call, only when the slide's words came back (p11h: 18.8 s silence)", async () => {
     const session = new WorkspaceSessionStore();
-    const deps = (role?: ToolRole) => ({
-      role,
+    const deps = () => ({
       getActiveWorkstation: async () => PHYSIOLOGY_WORKSTATION,
       setWorkstationPage: async () => ({ ...PHYSIOLOGY_WORKSTATION, currentPage: 12 }),
       processPage: async () => ACTION_POTENTIAL_PAGE,
@@ -66,11 +65,10 @@ describe("workspace tools", () => {
       getUiState: () => session.getState("s1"),
       applyCommand: (cmd: Parameters<WorkspaceSessionStore["applyCommand"]>[1]) => session.applyCommand("s1", cmd),
     });
-    expect(String((await executeWorkspaceTool("show_page", { page: 12 }, deps("voice"))).result.next)).toContain("two or three sentences, before build_parts");
     expect(String((await executeWorkspaceTool("show_page", { page: 12 }, deps())).result.next)).toContain("before you build its box");
-    expect((await executeWorkspaceTool("show_page", { page: 3 }, deps("voice"))).result.next).toBeUndefined();
+    expect((await executeWorkspaceTool("show_page", { page: 3 }, deps())).result.next).toBeUndefined();
     session.syncContext("s1", { slidesHiddenByLearner: true, viewerVisible: false });
-    expect(String((await executeWorkspaceTool("show_page", { page: 12 }, deps("voice"))).result.next)).toContain("before build_parts");
+    expect(String((await executeWorkspaceTool("show_page", { page: 12 }, deps())).result.next)).toContain("before you build its box");
   });
 
   it("still turns the page when the cache cannot be read, and says why in the log", async () => {
@@ -413,7 +411,7 @@ describe("set_layout sizing and mascot", () => {
 describe("describeToolsForGenericCaller", () => {
   it("gives a model that only has call_mcp_tool every tool of its turn with arguments and description, including the ui spec format", () => {
     const text = describeToolsForGenericCaller();
-    for (const tool of WORKSPACE_TOOLS.filter((each) => !["build_parts", "show_part", "show_earlier_boxes"].includes(each.name))) expect(text).toContain(`- ${tool.name}(`);
+    for (const tool of WORKSPACE_TOOLS) expect(text).toContain(`- ${tool.name}(`);
     expect(text).toContain('{"$bindState":"/path"}');
     expect(text).toContain("A lab (slider, live page and live code)");
     expect(text).toContain("call_mcp_tool on synapse_workspace");

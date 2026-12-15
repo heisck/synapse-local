@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-15"
+  },
+  "contentHash": "f7e3f642ac2ed682",
+  "knownModelFaults": [],
+  "box": {
+    "id": "outline",
+    "title": "The whole pipeline, left to right",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;color:#1d2433}.wrap{display:flex;flex-direction:column;gap:18px;height:100%;padding:14px;box-sizing:border-box;justify-content:center}.line{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}.b{border-radius:12px;padding:12px 14px;background:#f4f6fb;border:2px solid #9aa6c4;text-align:center;font-size:17px;min-width:120px}.fe{border-color:#4a7bd0;background:#eef4ff}.be{border-color:#7fb27f;background:#eef7ee}.ar{font-size:26px;color:#4a5a8a}.opt{border-style:dashed}.note{font-size:17px;text-align:center}</style><div class=\"wrap\"><div class=\"line\"><div class=\"b\" data-scene=\"1\">Source program<br><small>total = price * 2</small></div><div class=\"ar\" data-scene=\"1\">&rarr;</div><div class=\"b fe\" data-scene=\"1\">Lexical analyzer<br><small>tokens</small></div><div class=\"ar\" data-scene=\"1\">&rarr;</div><div class=\"b fe\" data-scene=\"1\">Syntax analyzer<br><small>parse tree</small></div><div class=\"ar\" data-scene=\"2\">&rarr;</div><div class=\"b fe\" data-scene=\"2\">Semantic analyzer<br><small>with symbol table</small></div><div class=\"ar\" data-scene=\"2\">&rarr;</div><div class=\"b fe\" data-scene=\"2\">Intermediate code generator</div></div><div class=\"line\"><div class=\"b opt be\" data-scene=\"3\">Optimization<br><small>optional</small></div><div class=\"ar\" data-scene=\"3\">&larr;</div><div class=\"b be\" data-scene=\"3\">Code generator</div><div class=\"ar\" data-scene=\"3\">&rarr;</div><div class=\"b be\" data-scene=\"3\">Machine language<br><small>LOAD, MUL, STORE</small></div><div class=\"ar\" data-scene=\"3\">&rarr;</div><div class=\"b\" data-scene=\"3\">Computer runs it<br><small>input data in, results out</small></div></div><div class=\"note\" data-scene=\"3\">Blue stages read the source. Green stages write the machine code. The optimization step is optional.</div></div>"
+  }
+}

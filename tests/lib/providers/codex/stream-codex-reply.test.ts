@@ -148,13 +148,11 @@ describe("buildCodexArgs", () => {
 });
 
 describe("codexTurnEffort", () => {
-  it("runs board turns at medium, the talker at low, and leaves other turns at the CLI's default", () => {
+  it("runs board turns at medium, course mapping at low, and leaves other turns at the CLI's default", () => {
     expect(codexTurnEffort({ workspaceTools: true })).toBe("medium");
-    expect(codexTurnEffort({ talker: true })).toBe("low");
+    expect(codexTurnEffort({ lowEffort: true })).toBe("low");
     expect(codexTurnEffort({})).toBeUndefined();
     // Phase 8: the builder only writes the planned parts; the voice that plans keeps medium.
-    expect(codexTurnEffort({ workspaceTools: true, toolRole: "builder" })).toBe("low");
-    expect(codexTurnEffort({ workspaceTools: true, toolRole: "voice" })).toBe("medium");
     const line = (effort?: "low" | "medium") => JSON.parse(buildCodexTurnStartLine(4, "t-1", "gpt-6-luna", "hi", effort)).params;
     expect(line("low").effort).toBe("low");
     expect(line()).not.toHaveProperty("effort");
@@ -517,6 +515,18 @@ describe("keepCodexSpareThread", () => {
     expect(worker).toMatchObject({ spareSessionId: "t-spare", spareRequested: false });
     keepCodexSpareThread(accepted("t-1"), worker, request);
     expect(worker.sendToStdin).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens a Plan reader's spare without the voice-only tools, and a voice turn's spare with them", () => {
+    const toolNames = (reader: boolean) => {
+      const worker = makeWorker();
+      keepCodexSpareThread(accepted("t-1"), worker, { ...request, reader });
+      return (JSON.parse(worker.sendToStdin.mock.calls[0][0]).params.dynamicTools as Array<{ name: string }>).map((tool) => tool.name);
+    };
+    expect(toolNames(true)).toContain("put_elements");
+    expect(toolNames(true)).not.toContain("open_typing_box");
+    expect(toolNames(true)).not.toContain("keep_teaching");
+    expect(toolNames(false)).toEqual(expect.arrayContaining(["open_typing_box", "keep_teaching"]));
   });
 
   it("keeps lines about another conversation from the turn, and passes this turn's lines and lines naming no thread", () => {

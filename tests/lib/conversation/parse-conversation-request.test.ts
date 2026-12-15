@@ -20,21 +20,8 @@ describe("parseConversationRequest", () => {
     expect(parseConversationRequest({ ...validBody, quizAfterTopic: "no" })).toBe("quizAfterTopic must be true or false.");
   });
 
-  it("passes the talker, voice and builder roles through and refuses any other role", () => {
-    expect(parseConversationRequest({ ...validBody, role: "talker" })).toEqual({ ...validBody, role: "talker" });
-    expect(parseConversationRequest({ ...validBody, workspaceTools: true, role: "voice" })).toEqual({ ...validBody, workspaceTools: true, role: "voice" });
-    expect(parseConversationRequest({ ...validBody, workspaceTools: true, role: "builder" })).toEqual({ ...validBody, workspaceTools: true, role: "builder" });
-    expect(parseConversationRequest({ ...validBody, role: "painter" })).toBe('role must be "talker", "voice", "builder" or left out.');
-  });
-
-  it("refuses a voice or builder turn without the workspace tools, which are all such a turn does", () => {
-    expect(parseConversationRequest({ ...validBody, role: "builder" })).toBe("A voice or builder turn needs workspaceTools.");
-  });
-
-  it("passes a chained lesson reply's continuesLesson through, and refuses one that is not true or false (phase 8, p11h)", () => {
-    expect(parseConversationRequest({ ...validBody, continuesLesson: true })).toEqual({ ...validBody, continuesLesson: true });
-    expect(parseConversationRequest({ ...validBody, continuesLesson: false })).toEqual(validBody);
-    expect(parseConversationRequest({ ...validBody, continuesLesson: "yes" })).toBe("continuesLesson must be true or false.");
+  it.each(["voice", "builder", "talker"])("rejects the retired %s role", (role) => {
+    expect(parseConversationRequest({ ...validBody, role })).toMatch(/without a separate reply role/);
   });
 
   it("keeps sessionId when the body gives a valid one", () => {

@@ -98,10 +98,10 @@ describe("buildClaudeCodeArgs", () => {
     expect(args.indexOf("mcp__synapse_workspace__*")).toBeGreaterThan(args.indexOf("--allowedTools"));
   });
 
-  it("asks for low effort on turns with the workspace tools and on the talker, so the first word isn't held up by long thinking", () => {
+  it("asks for low effort on turns with the workspace tools and on the lowEffort, so the first word isn't held up by long thinking", () => {
     expect(buildClaudeCodeArgs({ model: "haiku", mcpConfigPath: "/tmp/mcp.json" }).join(" ")).toContain("--effort low");
-    expect(buildClaudeCodeArgs({ model: "haiku", talker: true }).join(" ")).toContain("--effort low");
-    expect(buildClaudeCodeArgs({ model: "haiku", talker: true })).not.toContain("--mcp-config");
+    expect(buildClaudeCodeArgs({ model: "haiku", lowEffort: true }).join(" ")).toContain("--effort low");
+    expect(buildClaudeCodeArgs({ model: "haiku", lowEffort: true })).not.toContain("--mcp-config");
     expect(buildClaudeCodeArgs({ model: "haiku" })).not.toContain("--effort");
   });
 
@@ -116,9 +116,9 @@ describe("claudeCodeWarmWorkerKey", () => {
   it("is the same for the same setup, whatever session is resumed", () => {
     expect(claudeCodeWarmWorkerKey("claude", base)).toBe(claudeCodeWarmWorkerKey("claude", { ...base, sessionId: SESSION_ID } as typeof base));
   });
-  it("keeps a talker turn (started with --effort low) off a worker started without it", () => {
+  it("keeps a lowEffort turn (started with --effort low) off a worker started without it", () => {
     const plain = { model: "haiku", systemPrompt: "Talk.", workingDirectory: "/w" };
-    expect(claudeCodeWarmWorkerKey("claude", { ...plain, talker: true })).not.toBe(claudeCodeWarmWorkerKey("claude", plain));
+    expect(claudeCodeWarmWorkerKey("claude", { ...plain, lowEffort: true })).not.toBe(claudeCodeWarmWorkerKey("claude", plain));
   });
   it("changes with anything that changes the worker's flags or folder", () => {
     const key = claudeCodeWarmWorkerKey("claude", base);

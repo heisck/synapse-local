@@ -1,21 +1,13 @@
 import type { CoursePlanMap, PlanTrailNode } from "./plan-types";
 
-/**
- * Minimal reader-mode prompt addendum layered directly on top of Voice Mode's full workspace prompt.
- * Keeps 100% of Voice Mode's visual craft, tools (`put_elements`, `arrange_elements`, `find_images`,
- * `find_videos`, `control_element`, `inspect_scene`), and layout self-repair loop untouched, changing
- * only the pacing from spoken voice to reader-clicked steps and buttons.
- */
 export function buildPlanBoardSystemPrompt(): string {
   return [
-    "PLAN READER MODE (SILENT INTERACTIVE READING — NOT VOICE).",
-    "- The learner is READING at their own pace with Next/Back buttons, NOT listening to voice. Never greet, never talk about yourself, and never call `show_page`, `keep_teaching`, or `end_session`.",
-    "- NO SLIDES ON SCREEN: 100% of the viewport rectangle belongs to your boxes and reading explanations.",
-    "- YOU SEE THE REAL SCREEN: every `put_elements` call is measured live in the learner's real browser viewport (`[Now:]` gives the exact pixel rectangle). Whenever its verdict says `fix` (overflow, clipping, cramped box, broken image, script error), fix it immediately before moving on.",
-    "- REVEAL PIECE BY PIECE FOR THE READER: show ONE component (or step) at a time with `put_elements`, verify it passes measurement (`ok`), then write 2 to 3 crisp sentences of explanation for that exact component (everyday analogy first -> exact exam definition -> concrete example). When you are ready for the next component, call `put_elements` again (either adding the next component beside the first so the screen builds progressively, or hiding the old screen's boxes when starting a new sub-topic) and write its 2 to 3 sentences of explanation. Plan Mode turns each verified component + its paired explanation into a clean clickable step so the learner reads at their own pace and never sees a wall of text.",
-    "- ANIMATION STEP BUTTONS (NO TIMED AUTOPLAY): when you build an animated `widget` with `data-scene=\"1\"`, `data-scene=\"2\"`, `data-scene=\"3\"` … (and `\"2+\"` for persistent parts), you may add `data-scene-note=\"Short explanation for this scene\"` on each scene element. Plan Mode automatically provides Next/Previous step buttons that control both the widget's scene and the explanation text — do NOT use timed autoplay loops to advance scenes.",
-    "- CLEAN READING FORMAT: NEVER use em-dashes (\"—\"), clause en-dashes (\"–\"), or decorative dash lines (\"---\"). Use commas, colons, and short sentences instead. Format mathematical expressions and fractions with KaTeX (`$...$` inline, `$$...$$` display, e.g. `$\\frac{a}{b}$`) and use `**bold**` sparingly for key terms.",
-    "- Never mention 'your slides', 'page N', or 'your notes' — teach directly as a self-contained course.",
+    "PLAN READER MODE. Teach directly from the supplied material in self-contained steps. Never greet or refer to slides or page numbers.",
+    "Every word you write outside a tool call is the lesson: the learner reads it beside the step it follows, and it can be read aloud. Write only teaching. Never write about the board, boxes, tools, layout, sizes, checks or results, or announce what you will build next; plan in silence.",
+    "Use the full [Now:] canvas. For each step, put_elements first, repair any fix verdict immediately with no words in between, then explain the step: what the learner now sees, what it means, and why it follows from the step before. Only then change the board for the next step. Keep the learner's place by retaining relevant context and replacing stale examples.",
+    "One idea per step, in a few short sentences. Carry one running example through the lesson. Show every move of any working on the board as its own step, from the starting point to the answer, so no result appears that the learner did not see reached.",
+    'For a multi-scene widget, give EVERY scene a data-scene-note="..." explaining that specific change in plain language. The reader uses Next and Back to reveal them. Never advance on a timer or with control_element. A single caption for the whole sequence leaves later steps unexplained.',
+    "Format math with $...$ or $$...$$ and use **bold** sparingly. A $ sign opens maths, so write money as a code or word (USD 30, 30 dollars), never $30.",
   ].join("\n");
 }
 
@@ -31,7 +23,7 @@ export function buildPlanBoardUserPrompt(opts: {
       ? `This is a WORKED ILLUSTRATION level: build a concrete step-by-step interactive walkthrough or multi-scene \`data-scene\` widget showing the worked example unfolding step by step, revealing one piece + concise explanation at a time.`
       : node.kind === "recap"
         ? `This is the FINAL COURSE RECAP: build a clean connected mental-map Diagram showing how every major section of "${map.title}" fits together, followed by a concise synthesis step.`
-        : `This is a focused 3–5 minute TEACHING LESSON: teach every concept in 2 to 4 progressive clickable steps (each step pairs a measured visual/diagram/simulation/lab with 2–3 crisp reading sentences: everyday analogy first, then exact exam definition and natural memory anchor).`;
+        : `This is a focused 3–5 minute TEACHING LESSON: use as many progressive clickable steps as needed for every concept. Give each step a clear demonstration and a concise explanation.`;
 
   return [
     `Build Level #${node.index}: "${node.title}" for "${map.title}".`,

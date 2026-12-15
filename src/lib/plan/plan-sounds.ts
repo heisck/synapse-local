@@ -1,4 +1,4 @@
-import type { CelebrationTier } from "./plan-types";
+import type { CompletionTier } from "./plan-types";
 
 let sharedAudioCtx: AudioContext | null = null;
 
@@ -67,8 +67,8 @@ export function playAnswerWrong(): void {
   playTone(ctx, { freq: 196.0, endFreq: 174.61, startOffset: 0.11, duration: 0.22, gain: 0.08, type: "sine" }); // G3 -> F3
 }
 
-/** Joyful harmonic arpeggio when a studio Lottie celebration screen opens. */
-export function playCelebrationFanfare(tier: CelebrationTier): void {
+/** Short rising arpeggio when a level is finished; longer for a bigger level. */
+export function playCompletionChime(tier: CompletionTier): void {
   const ctx = getAudioContext();
   if (!ctx) return;
   const notes =

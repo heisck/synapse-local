@@ -70,3 +70,18 @@ describe("PlanScreenCapturer & scene detection", () => {
     expect(screens[0].widgetScenes).toEqual({ anim: 3 });
   });
 });
+
+it("keeps short explained steps and reads math and apostrophes in scene notes", () => {
+  const cap = new PlanScreenCapturer();
+  const board = makeCanvas([{
+    id: "work", kind: "widget", title: "Working", cell: { column: 1, row: 1, columnSpan: 1, rowSpan: 1 },
+    content: `<div data-scene="1+" data-scene-note="Leo's share is &lt; 5">L</div>
+      <div data-scene-note="M > L" data-scene=2+>M</div>`,
+  }]);
+  expect(detectWidgetSceneCounts(board)).toEqual({ work: 2 });
+  expect(detectWidgetSceneNotes(board)).toEqual({ 1: "Leo's share is < 5", 2: "M > L" });
+  cap.noteCanvas(board);
+  cap.noteText("Halve it.");
+  cap.noteCanvas({ ...board, elements: [{ ...board.elements[0], content: "L = 3" }] });
+  expect(cap.finalize("Work").map(s => s.explanation)).toEqual(["Halve it.", ""]);
+});

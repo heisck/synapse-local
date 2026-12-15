@@ -1,0 +1,14 @@
+{
+  "source": {
+    "run": "claude-code-haiku",
+    "step": "final",
+    "harvested": "2026-12-15"
+  },
+  "contentHash": "2ac16cb2a0f87300",
+  "knownModelFaults": [],
+  "box": {
+    "id": "compiler_idea",
+    "title": "A compiler translates one language into another",
+    "content": "<style>body{margin:0;font-family:system-ui,sans-serif;background:transparent;color:#1d2433}.wrap{display:flex;align-items:center;justify-content:center;gap:18px;height:100%;padding:12px;box-sizing:border-box}.box{border-radius:12px;padding:16px 18px;min-width:230px;background:#f4f6fb;border:2px solid #9aa6c4}.box h3{margin:0 0 8px;font-size:18px}.code{font-family:ui-monospace,monospace;font-size:19px;line-height:1.6;white-space:pre}.mach{background:#eef7ee;border-color:#7fb27f}.arrow{font-size:40px;color:#4a5a8a}.comp{background:#fff4e0;border-color:#e0a44a;text-align:center}.comp b{font-size:20px}</style><div class=\"wrap\"><div class=\"box\" data-scene=\"1\"><h3>Source program (high-level)</h3><div class=\"code\">total = price * 2</div></div><div class=\"arrow\" data-scene=\"2\">&rarr;</div><div class=\"box comp\" data-scene=\"2\"><b>COMPILER</b><div>reads it, checks it,<br>then writes it again</div></div><div class=\"arrow\" data-scene=\"3\">&rarr;</div><div class=\"box mach\" data-scene=\"3\"><h3>Target program (low-level)</h3><div class=\"code\">LOAD price\nMUL 2\nSTORE total</div></div></div>"
+  }
+}

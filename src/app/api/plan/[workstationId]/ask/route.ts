@@ -1,21 +1,20 @@
 import { randomUUID } from "node:crypto";
+import { noteHowLearnerAnswered } from "@/lib/conversation/note-how-learner-answered";
 import { getSharedPageCache } from "@/lib/documents/page-cache";
 import { serverSentEventsResponse } from "@/lib/http/server-sent-events-response";
 import { isProviderId } from "@/lib/providers/detect-installed-provider-clis";
 import { streamProviderReply } from "@/lib/providers/stream-provider-reply";
 import { getSharedWorkspaceSessionStore } from "@/lib/tools/workspace-session-store";
+import { LEARNER_INPUT_NOTE } from "@/lib/tools/workspace-tools";
 import { getSharedWorkstationStore } from "@/lib/workstations/workstation-store";
 import { EMPTY_CANVAS } from "@/lib/workspace/canvas-state";
 
 const ASK_CANVAS_SYSTEM_PROMPT = [
   "PLAN FULL-SCREEN ANSWER MODE (LIVE INTERACTIVE CANVAS + BOTTOM EXPLANATION STRIP).",
-  "- The learner tapped the mascot mid-lesson and spoke a question. The full screen has switched to YOUR live answer canvas (with a top-right Switch button to return to the lesson).",
-  "- Never greet, never talk about yourself, and never call `show_page`, `keep_teaching`, or `end_session`.",
-  "- YOU HAVE THE FULL VIEWPORT CANVAS AND ALL VISUAL TOOLS (`put_elements`, `arrange_elements`, `find_images`, `find_videos`, `control_element`, `get_workspace_state`) with live browser measurement (`inspect_scene`).",
-  "- USE THE FULL SCREEN CLEANLY: `[Now:]` reports the exact pixel rectangle of the learner's canvas. Use side-by-side columns when comparing or pairing a visual with a walkthrough/table/code/math box, and repair any overflow or clipping reported by `inspect_scene` immediately.",
-  "- Use visuals (diagrams, charts, worked tables, code traces, equations, or animated `data-scene` widgets) whenever they make the answer click immediately; for a simple one-line factual question, a crisp equation/callout or concise text alone is fine.",
-  "- For multi-step animations inside a `widget`, use `data-scene=\"1\"`, `data-scene=\"2\"` … (and optional `data-scene-note=\"...\"`) so the learner steps through scenes with the bottom `< | >` pill.",
-  "- BOTTOM EXPLANATION STRIP: Your prose text appears in the clean reading strip directly beneath the canvas. Keep it crisp (2 to 4 clear sentences: everyday intuition first, then the exact concept/rule grounded in the active lesson).",
+  "Answer the learner's typed or spoken question in the context of their current step. No greeting.",
+  LEARNER_INPUT_NOTE,
+  "This view retains the final canvas. Show all steps of the answer there. Use a widget with numbered data-scene reveals for a sequence, giving each scene its own data-scene-note explaining why it follows. The learner controls Next and Back. Do not auto-advance or cue scenes yourself.",
+  "Use the [Now:] dimensions and repair any fix verdict. Keep the bottom explanation brief and suitable for optional narration.",
   "- CLEAN FORMATTING: Never use em-dashes (\"—\"), clause en-dashes (\"–\"), or decorative dash lines (\"---\"). Format math and fractions with KaTeX (`$...$` / `$$...$$`) and use `**bold**` cleanly.",
 ].join("\n");
 
@@ -35,6 +34,8 @@ export async function POST(request: Request, context: { params: Promise<{ workst
   const providerId = body?.providerId;
   const model = typeof body?.model === "string" ? body.model.trim() : "";
   const question = typeof body?.question === "string" ? body.question.trim() : "";
+  // From the input the learner used, never from the text (decision 14); an older page sends none and gets no note.
+  const via = body?.via === "speech" || body?.via === "keyboard" ? body.via : null;
   const lessonContext = typeof body?.lessonContext === "string" ? body.lessonContext.slice(0, 4_000) : "";
   const rawBoard = body?.board as { width?: unknown; height?: unknown } | undefined;
   const board =
@@ -88,7 +89,8 @@ export async function POST(request: Request, context: { params: Promise<{ workst
         "\n</conversation>",
     );
   }
-  promptParts.push(`Learner question: ${question}`);
+  const studying = { name: workstation.name, page: pages[0] ?? workstation.currentPage };
+  promptParts.push(`Learner question: ${via ? noteHowLearnerAnswered(question, via, studying) : question}`);
 
   const originUrl = new URL(request.url);
   const apiBaseUrl = `${originUrl.protocol}//${originUrl.host}`;
@@ -101,10 +103,10 @@ export async function POST(request: Request, context: { params: Promise<{ workst
     slidesHiddenByLearner: true,
     page: pages[0] ?? 1,
   });
-  sessionStore.startReply(sessionKey, { keepPlan: false });
+  sessionStore.startReply(sessionKey);
 
   return serverSentEventsResponse(request, async (send, signal) => {
-    const unsubscribe = sessionStore.subscribe(sessionKey, (command) => send("tool", command), "voice");
+    const unsubscribe = sessionStore.subscribe(sessionKey, (command) => send("tool", command));
     try {
       for await (const ev of streamProviderReply({
         providerId,
@@ -112,12 +114,17 @@ export async function POST(request: Request, context: { params: Promise<{ workst
         systemPrompt: ASK_CANVAS_SYSTEM_PROMPT,
         prompt: promptParts.join("\n\n"),
         workspaceTools: true,
+        reader: true,
         workspaceSessionKey: sessionKey,
         board,
         apiBaseUrl,
         signal,
       })) {
-        if (ev.type === "text-delta") send("text", { text: ev.text });
+        if (ev.type === "text-delta") {
+          // Counted like the voice route's text, so a cue can tell whether the answer said anything before it.
+          sessionStore.noteSpokenText(sessionKey, ev.text.length);
+          send("text", { text: ev.text });
+        }
         if (ev.type === "done") send("done", { durationMs: ev.durationMs });
       }
     } catch (err) {

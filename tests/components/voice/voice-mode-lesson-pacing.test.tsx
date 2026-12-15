@@ -113,8 +113,8 @@ describe("VoiceMode lesson pacing", () => {
       await speak();
       // The speech never ends here, so only a chained request can be the second one.
       await waitFor(() => expect(prompts).toHaveLength(2));
-      expect(prompts[0]).toContain("transcribed from audio");
-      expect(prompts[1]).not.toContain("transcribed from audio");
+      expect(prompts[0]).toContain("said this aloud and speech recognition wrote it down");
+      expect(prompts[1]).not.toContain("said this aloud");
       expect(prompts[1]).toContain(KEPT);
       expect(bodies[0].workspaceView).toBeDefined();
       expect(bodies[1].workspaceView).toBeUndefined();
